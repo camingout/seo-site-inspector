@@ -1,5 +1,7 @@
 import {
+  check,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -10,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -28,6 +31,11 @@ export const crawlJobStatusEnum = pgEnum('crawl_job_status', [
   'failed',
 ]);
 export const urlSourceEnum = pgEnum('url_source', ['start_url', 'sitemap', 'internal_link']);
+export const sitemapEntryStatusEnum = pgEnum('sitemap_entry_status', [
+  'valid',
+  'invalid',
+  'not_checked',
+]);
 export const crawlStatusEnum = pgEnum('crawl_status', [
   'discovered',
   'queued',
@@ -49,6 +57,20 @@ export const checkResultStatusEnum = pgEnum('check_result_status', [
   'passed',
   'failed',
   'skipped',
+  'insufficient_data',
+]);
+export const checkRunStatusEnum = pgEnum('check_run_status', [
+  'queued',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+]);
+export const moduleScoreStatusEnum = pgEnum('module_score_status', [
+  'passed',
+  'issues_found',
+  'not_applicable',
+  'not_tested',
   'insufficient_data',
 ]);
 
@@ -111,6 +133,11 @@ export const crawlJobs = pgTable(
   (table) => [
     uniqueIndex('crawl_jobs_audit_batch_uidx').on(table.auditId, table.batchNumber),
     index('crawl_jobs_status_idx').on(table.status),
+    check('crawl_jobs_batch_number_positive', sql`${table.batchNumber} > 0`),
+    check(
+      'crawl_jobs_counters_nonnegative',
+      sql`${table.urlsProcessed} >= 0 AND ${table.urlsFailed} >= 0 AND ${table.retryCount} >= 0`,
+    ),
   ],
 );
 
@@ -123,20 +150,84 @@ export const urls = pgTable(
       .references(() => audits.id, { onDelete: 'cascade' }),
     originalUrl: text('original_url').notNull(),
     normalizedUrl: text('normalized_url').notNull(),
-    source: urlSourceEnum('source').notNull(),
     discoveredFrom: text('discovered_from'),
     depth: integer('depth').notNull().default(0),
     crawlStatus: crawlStatusEnum('crawl_status').notNull().default('discovered'),
     httpStatus: integer('http_status'),
     contentType: text('content_type'),
     redirectTarget: text('redirect_target'),
+    robotsAllowed: sql<boolean>`true`,
+    robotsCheckedAt: timestamp('robots_checked_at', { withTimezone: true }),
+    robotsMatchedRule: text('robots_matched_rule'),
+    skipReason: text('skip_reason'),
+    failureReason: text('failure_reason'),
     discoveredAt: createdAt(),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('urls_audit_normalized_uidx').on(table.auditId, table.normalizedUrl),
+    uniqueIndex('urls_audit_id_uidx').on(table.auditId, table.id),
     index('urls_audit_status_idx').on(table.auditId, table.crawlStatus),
-    index('urls_audit_source_idx').on(table.auditId, table.source),
+    check('urls_depth_nonnegative', sql`${table.depth} >= 0`),
+    check(
+      'urls_http_status_valid',
+      sql`${table.httpStatus} IS NULL OR (${table.httpStatus} >= 100 AND ${table.httpStatus} <= 599)`,
+    ),
+  ],
+);
+
+// A URL may be discovered through several independent routes during one audit.
+// Keep one record per source; individual referring pages remain represented in links.
+export const urlDiscoveries = pgTable(
+  'url_discoveries',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    auditId: uuid('audit_id').notNull(),
+    urlId: uuid('url_id').notNull(),
+    source: urlSourceEnum('source').notNull(),
+    discoveredFrom: text('discovered_from'),
+    discoveredAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'url_discoveries_audit_url_fk',
+      columns: [table.auditId, table.urlId],
+      foreignColumns: [urls.auditId, urls.id],
+    }).onDelete('cascade'),
+    uniqueIndex('url_discoveries_audit_url_source_uidx').on(
+      table.auditId,
+      table.urlId,
+      table.source,
+    ),
+    index('url_discoveries_url_idx').on(table.urlId),
+  ],
+);
+
+// Retain invalid sitemap locations instead of silently dropping them.
+// This makes Sitemap ∩ Crawl, Crawl − Sitemap, Sitemap − Crawl and invalid entries auditable.
+export const sitemapEntries = pgTable(
+  'sitemap_entries',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    auditId: uuid('audit_id')
+      .notNull()
+      .references(() => audits.id, { onDelete: 'cascade' }),
+    sitemapUrl: text('sitemap_url').notNull(),
+    rawUrl: text('raw_url').notNull(),
+    normalizedUrl: text('normalized_url'),
+    status: sitemapEntryStatusEnum('status').notNull().default('not_checked'),
+    validationError: text('validation_error'),
+    urlId: uuid('url_id').references(() => urls.id, { onDelete: 'set null' }),
+    discoveredAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('sitemap_entries_audit_source_url_uidx').on(
+      table.auditId,
+      table.sitemapUrl,
+      table.rawUrl,
+    ),
+    index('sitemap_entries_audit_status_idx').on(table.auditId, table.status),
+    index('sitemap_entries_audit_normalized_idx').on(table.auditId, table.normalizedUrl),
   ],
 );
 
@@ -144,12 +235,8 @@ export const pageSnapshots = pgTable(
   'page_snapshots',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    auditId: uuid('audit_id')
-      .notNull()
-      .references(() => audits.id, { onDelete: 'cascade' }),
-    urlId: uuid('url_id')
-      .notNull()
-      .references(() => urls.id, { onDelete: 'cascade' }),
+    auditId: uuid('audit_id').notNull(),
+    urlId: uuid('url_id').notNull(),
     title: text('title'),
     metaDescription: text('meta_description'),
     canonical: text('canonical'),
@@ -175,6 +262,11 @@ export const pageSnapshots = pgTable(
     extractedAt: createdAt(),
   },
   (table) => [
+    foreignKey({
+      name: 'page_snapshots_audit_url_fk',
+      columns: [table.auditId, table.urlId],
+      foreignColumns: [urls.auditId, urls.id],
+    }).onDelete('cascade'),
     uniqueIndex('page_snapshots_audit_url_uidx').on(table.auditId, table.urlId),
     index('page_snapshots_url_idx').on(table.urlId),
   ],
@@ -184,12 +276,8 @@ export const links = pgTable(
   'links',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    auditId: uuid('audit_id')
-      .notNull()
-      .references(() => audits.id, { onDelete: 'cascade' }),
-    sourceUrlId: uuid('source_url_id')
-      .notNull()
-      .references(() => urls.id, { onDelete: 'cascade' }),
+    auditId: uuid('audit_id').notNull(),
+    sourceUrlId: uuid('source_url_id').notNull(),
     targetUrlId: uuid('target_url_id').references(() => urls.id, { onDelete: 'set null' }),
     targetUrl: text('target_url').notNull(),
     anchorText: text('anchor_text'),
@@ -198,6 +286,11 @@ export const links = pgTable(
     discoveredAt: createdAt(),
   },
   (table) => [
+    foreignKey({
+      name: 'links_audit_source_url_fk',
+      columns: [table.auditId, table.sourceUrlId],
+      foreignColumns: [urls.auditId, urls.id],
+    }).onDelete('cascade'),
     index('links_audit_source_idx').on(table.auditId, table.sourceUrlId),
     index('links_audit_target_idx').on(table.auditId, table.targetUrlId),
     index('links_audit_type_idx').on(table.auditId, table.linkType),
@@ -216,21 +309,23 @@ export const checkRuns = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
-    status: text('status').notNull().default('queued'),
+    status: checkRunStatusEnum('status').notNull().default('queued'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (table) => [index('check_runs_audit_created_idx').on(table.auditId, table.createdAt)],
+  (table) => [
+    uniqueIndex('check_runs_audit_id_uidx').on(table.auditId, table.id),
+    index('check_runs_audit_created_idx').on(table.auditId, table.createdAt),
+  ],
 );
 
 export const checkResults = pgTable(
   'check_results',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    checkRunId: uuid('check_run_id')
-      .notNull()
-      .references(() => checkRuns.id, { onDelete: 'cascade' }),
+    auditId: uuid('audit_id').notNull(),
+    checkRunId: uuid('check_run_id').notNull(),
     checkId: text('check_id').notNull(),
     category: text('category').notNull(),
     scope: checkScopeEnum('scope').notNull(),
@@ -247,9 +342,22 @@ export const checkResults = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    foreignKey({
+      name: 'check_results_audit_run_fk',
+      columns: [table.auditId, table.checkRunId],
+      foreignColumns: [checkRuns.auditId, checkRuns.id],
+    }).onDelete('cascade'),
     uniqueIndex('check_results_run_fingerprint_uidx').on(table.checkRunId, table.fingerprint),
-    index('check_results_run_severity_idx').on(table.checkRunId, table.severity),
+    index('check_results_audit_severity_idx').on(table.auditId, table.severity),
     index('check_results_url_idx').on(table.urlId),
+    check(
+      'check_results_counts_nonnegative',
+      sql`${table.affectedCount} >= 0 AND ${table.checkedCount} >= 0`,
+    ),
+    check(
+      'check_results_confidence_range',
+      sql`${table.confidence} IS NULL OR (${table.confidence} >= 0 AND ${table.confidence} <= 1)`,
+    ),
   ],
 );
 
@@ -257,12 +365,8 @@ export const healthScores = pgTable(
   'health_scores',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    auditId: uuid('audit_id')
-      .notNull()
-      .references(() => audits.id, { onDelete: 'cascade' }),
-    checkRunId: uuid('check_run_id')
-      .notNull()
-      .references(() => checkRuns.id, { onDelete: 'cascade' }),
+    auditId: uuid('audit_id').notNull(),
+    checkRunId: uuid('check_run_id').notNull(),
     scoringVersion: text('scoring_version').notNull(),
     overallScore: doublePrecision('overall_score').notNull(),
     coverage: doublePrecision('coverage').notNull(),
@@ -273,7 +377,21 @@ export const healthScores = pgTable(
       .default({}),
     calculatedAt: createdAt(),
   },
-  (table) => [index('health_scores_audit_calculated_idx').on(table.auditId, table.calculatedAt)],
+  (table) => [
+    foreignKey({
+      name: 'health_scores_audit_run_fk',
+      columns: [table.auditId, table.checkRunId],
+      foreignColumns: [checkRuns.auditId, checkRuns.id],
+    }).onDelete('cascade'),
+    uniqueIndex('health_scores_audit_id_uidx').on(table.auditId, table.id),
+    index('health_scores_audit_calculated_idx').on(table.auditId, table.calculatedAt),
+    check(
+      'health_scores_score_range',
+      sql`${table.overallScore} >= 0 AND ${table.overallScore} <= 100`,
+    ),
+    check('health_scores_coverage_range', sql`${table.coverage} >= 0 AND ${table.coverage} <= 100`),
+    check('health_scores_critical_nonnegative', sql`${table.criticalIssues} >= 0`),
+  ],
 );
 
 export const moduleScores = pgTable(
@@ -288,10 +406,16 @@ export const moduleScores = pgTable(
     score: doublePrecision('score').notNull(),
     issuesCount: integer('issues_count').notNull().default(0),
     affectedPages: integer('affected_pages').notNull().default(0),
-    status: text('status').notNull(),
+    status: moduleScoreStatusEnum('status').notNull(),
     details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
   },
   (table) => [
     uniqueIndex('module_scores_health_module_uidx').on(table.healthScoreId, table.moduleId),
+    check('module_scores_weight_nonnegative', sql`${table.weight} >= 0`),
+    check('module_scores_score_range', sql`${table.score} >= 0 AND ${table.score} <= 100`),
+    check(
+      'module_scores_counters_nonnegative',
+      sql`${table.issuesCount} >= 0 AND ${table.affectedPages} >= 0`,
+    ),
   ],
 );
