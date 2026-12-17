@@ -18,4 +18,6 @@ export { fetchSitemapTree } from './sitemap-fetcher.js';
 export type { SitemapFetchOptions, SitemapDocumentResult, SitemapFetchFailure, SitemapTreeResult } from './sitemap-fetcher.js';
 
 export { parseRobotsTxt, evaluateRobotsAccess } from './robots-parser.js';
+export { fetchRobotsTxt } from './robots-fetcher.js';
+export type { RobotsFetchOptions, RobotsFetchResult, RobotsFetchStatus } from './robots-fetcher.js';
 export type { RobotsRule, RobotsGroup, ParsedRobotsTxt, RobotsDecision } from './robots-parser.js';
