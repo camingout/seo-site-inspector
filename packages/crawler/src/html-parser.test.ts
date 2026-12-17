@@ -138,6 +138,7 @@ describe('parseHtmlPage', () => {
     const result = parseHtmlPage(html, 'https://example.com/');
 
     expect(result.headings[0]?.text.length).toBeLessThan(25_000);
+    expect(result.diagnostics.textExtractionTruncated).toBe(true);
   });
 
   it('bounds DOM traversal and marks truncated extraction', () => {
