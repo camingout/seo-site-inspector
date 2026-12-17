@@ -126,11 +126,11 @@ describe('parseHtmlPage', () => {
   });
 
   it('bounds the traversal queue for documents with many sibling nodes', () => {
-    const html = '<body>' + '<div></div>'.repeat(1_500) + '</body>';
+    const html = '<body>' + '<h2>Sibling</h2>'.repeat(1_500) + '</body>';
     const result = parseHtmlPage(html, 'https://example.com/', { maxNodes: 1_000 });
 
     expect(result.semanticStructure.traversalTruncated).toBe(true);
-    expect(result.semanticStructure.elementCounts.div).toBeLessThan(1_500);
+    expect(result.headings.filter((heading) => heading.level === 2).length).toBeLessThan(1_500);
   });
 
   it('bounds DOM traversal and marks truncated extraction', () => {
