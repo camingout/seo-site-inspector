@@ -51,6 +51,26 @@ describe('fetchSitemapTree', () => {
     expect(result.entries).toHaveLength(1);
   });
 
+  it('reports unsupported HTTP content encodings explicitly', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from('compressed bytes'), { 'content-encoding': 'br' }),
+    );
+
+    expect(result.documents).toHaveLength(0);
+    expect(result.failures[0]?.code).toBe('unsupported_content');
+  });
+
+  it('reports malformed gzip payloads as decompression failures', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from('not gzip'), { 'content-encoding': 'gzip' }),
+    );
+
+    expect(result.documents).toHaveLength(0);
+    expect(result.failures[0]?.code).toBe('decompression_failed');
+  });
+
   it('rejects nested sitemap URLs outside the crawl scope', async () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
