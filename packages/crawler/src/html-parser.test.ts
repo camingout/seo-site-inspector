@@ -98,6 +98,20 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('reports DOM depth and invalid nested landmark or interactive elements', () => {
+    const result = parseHtmlPage(
+      '<main><section><main><a href="/outer"><a href="/inner">Nested</a></a><button><button>Nested button</button></button><form><form>Nested form</form></form></main></section></main>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.maxDomDepth).toBeGreaterThan(0);
+    expect(result.semanticStructure.nestingIssues).toContainEqual({
+      code: 'nested-main',
+      element: 'main',
+      ancestor: 'main',
+    });
+  });
+
   it('uses HTML error recovery for malformed markup and returns parse diagnostics', () => {
     const result = parseHtmlPage('<html><head><title>Broken</title><body><p>One<p>Two</body></html>', 'https://example.com/');
 
