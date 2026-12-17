@@ -203,7 +203,10 @@ function requestOnce(
       response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
     });
 
-    deadline = setTimeout(() => {\n      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));\n    }, timeoutMs);\n    request.setTimeout(timeoutMs, () => {
+    deadline = setTimeout(() => {
+      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+    }, timeoutMs);
+    request.setTimeout(timeoutMs, () => {
       request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
     });
     request.on('error', (error: Error) => {
@@ -224,12 +227,21 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
   const maxBytes = Math.max(1024, Math.min(options.maxBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
   const userAgent = options.userAgent ?? 'SEO Site Inspector';
 
+  const startValidation = validateCrawlTargetUrl(options.startUrl);
+  if (!startValidation.ok) {
+    throw new HttpFetcherError(`Invalid crawl start URL: ${startValidation.reason}`, 'invalid_target', options.startUrl);
+  }
+
   const initial = validateCrawlTargetUrl(input);
   if (!initial.ok) {
     throw new HttpFetcherError(`Target rejected: ${initial.reason}`, 'invalid_target', input);
   }
 
-  if (!isWithinCrawlScope(initial.url, startValidation.url, options.includeSubdomains ?? false)) {\n    throw new HttpFetcherError('Target is outside the configured crawl scope', 'invalid_target', input);\n  }\n\n  let currentUrl = initial.url;
+  if (!isWithinCrawlScope(initial.url, startValidation.url, options.includeSubdomains ?? false)) {
+    throw new HttpFetcherError('Target is outside the configured crawl scope', 'invalid_target', input);
+  }
+
+  let currentUrl = initial.url;
   const redirectChain: HttpRedirectHop[] = [];
 
   for (let redirectCount = 0; ; redirectCount += 1) {
