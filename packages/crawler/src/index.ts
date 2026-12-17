@@ -24,3 +24,14 @@ export type { RobotsRule, RobotsGroup, ParsedRobotsTxt, RobotsDecision } from '.
 
 export { discoverSiteUrls } from './site-discovery.js';
 export type { SiteDiscoveryOptions, SiteDiscoveryResult, SiteDiscoveryUrl, RobotsAccessStatus } from './site-discovery.js';
+
+export { parseHtmlPage } from './html-parser.js';
+export type {
+  HtmlParserOptions,
+  HtmlParseDiagnostic,
+  ParsedHeading,
+  ParsedLink,
+  ParsedImage,
+  ParsedJsonLd,
+  ParsedPage,
+} from './html-parser.js';
