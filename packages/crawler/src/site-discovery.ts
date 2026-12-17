@@ -99,12 +99,16 @@ export async function discoverSiteUrls(
     };
   });
 
-  const crawlReady = robots.status === 'available' || robots.status === 'not_found';
+  const policyReadable = robots.status === 'available' || robots.status === 'not_found';
+  const hasAllowedUrls = urls.some((item) => item.robotsStatus === 'allowed');
+  const crawlReady = policyReadable && hasAllowedUrls;
   const crawlBlockedReason = robots.status === 'forbidden'
     ? 'robots.txt returned HTTP 401/403; crawling is blocked.'
     : robots.status === 'unreachable'
       ? 'robots.txt could not be verified; crawling is paused until the policy can be read.'
-      : null;
+      : policyReadable && !hasAllowedUrls
+        ? 'robots.txt disallows every discovered URL.'
+        : null;
 
   return { robots, sitemap, urls, crawlReady, crawlBlockedReason };
 }
