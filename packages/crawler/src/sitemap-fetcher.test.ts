@@ -71,6 +71,24 @@ describe('fetchSitemapTree', () => {
     expect(result.failures[0]?.code).toBe('decompression_failed');
   });
 
+  it('excludes out-of-scope page URLs declared in a sitemap', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from(
+        '<urlset><url><loc>https://example.com/allowed</loc></url><url><loc>https://attacker.test/foreign</loc></url></urlset>',
+      )),
+    );
+
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/allowed', sourceSitemap: 'https://example.com/sitemap.xml' },
+    ]);
+    expect(result.failures).toEqual([{
+      url: 'https://attacker.test/foreign',
+      reason: 'Sitemap page URL is outside the configured crawl scope',
+      code: 'outside_scope',
+    }]);
+  });
+
   it('rejects nested sitemap URLs outside the crawl scope', async () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
