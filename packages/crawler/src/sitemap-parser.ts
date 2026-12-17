@@ -41,7 +41,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
   }
 
   const entryTag = root === 'urlset' ? 'url' : 'sitemap';
-  const entries: SitemapLocation[] = [];
+  const entries: SitemapLocation[] = [];\n  const invalidEntries: SitemapInvalidEntry[] = [];
   const entryPattern = new RegExp(`<\\s*${entryTag}\\b[^>]*>([\\s\\S]*?)<\\s*\\/\\s*${entryTag}\\s*>`, 'gi');
   let match: RegExpExecArray | null;
 
@@ -64,5 +64,5 @@ export function parseSitemap(xml: string): ParsedSitemap {
     entries.push({ loc: parsedUrl.toString(), ...(lastmod ? { lastmod: decodeXml(lastmod) } : {}) });
   }
 
-  return { type: root, entries };
+  return { type: root, entries, invalidEntries };
 }
