@@ -86,6 +86,7 @@ export interface ParsedPage {
     duplicateMetaDescriptions: number;
     duplicateCanonicals: number;
     duplicateH1: number;
+    textExtractionTruncated: boolean;
   };
 }
 
@@ -125,7 +126,7 @@ function attributes(node: HtmlNode): Map<string, string> {
   return new Map((node.attrs ?? []).map((attribute) => [attribute.name.toLowerCase(), attribute.value]));
 }
 
-function textContent(node: HtmlNode): string {
+function textContent(node: HtmlNode, onTruncated?: () => void): string {
   const parts: string[] = [];
   const stack = [node];
   let visited = 0;
@@ -143,12 +144,14 @@ function textContent(node: HtmlNode): string {
     const children = current.childNodes ?? [];
     const availableSlots = Math.max(0, maxNodes - visited - stack.length);
     const childCount = Math.min(children.length, availableSlots);
+    if (childCount < children.length) onTruncated?.();
     for (let index = childCount - 1; index >= 0; index -= 1) {
       const child = children[index];
       if (child) stack.push(child);
     }
   }
 
+  if (stack.length > 0) onTruncated?.();
   return parts.join('').replace(/\\s+/g, ' ').trim();
 }
 
@@ -246,6 +249,8 @@ export function parseHtmlPage(
   const landmarkCounts: Record<string, number> = {};
   let visited = 0;
   let traversalTruncated = baseTraversalTruncated;
+  let textExtractionTruncated = false;
+  const extractText = (node: HtmlNode) => textContent(node, () => { textExtractionTruncated = true; });
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
 
@@ -275,7 +280,7 @@ export function parseHtmlPage(
       }
 
       if (tag === 'title') {
-        titleValues.push(textContent(node));
+        titleValues.push(extractText(node));
       } else if (tag === 'meta') {
         const key = (attrs.get('name') ?? attrs.get('property') ?? attrs.get('http-equiv') ?? '').trim().toLowerCase();
         const value = attrs.get('content')?.trim() ?? '';
@@ -317,7 +322,7 @@ export function parseHtmlPage(
           links.push({
             href,
             resolvedUrl,
-            text: tag === 'a' ? textContent(node) : (attrs.get('alt') ?? ''),
+            text: tag === 'a' ? extractText(node) : (attrs.get('alt') ?? ''),
             rel: (attrs.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean),
             hreflang: attrs.get('hreflang') ?? null,
             target: attrs.get('target') ?? null,
@@ -327,7 +332,7 @@ export function parseHtmlPage(
           });
         }
       } else if (/^h[1-6]$/.test(tag)) {
-        headings.push({ level: Number(tag[1]), text: textContent(node) });
+        headings.push({ level: Number(tag[1]), text: extractText(node) });
       } else if (tag === 'img') {
         const src = attrs.get('src') ?? attrs.get('data-src') ?? '';
         images.push({
@@ -341,7 +346,7 @@ export function parseHtmlPage(
           height: attrs.get('height') ?? null,
         });
       } else if (tag === 'script' && (attrs.get('type') ?? '').split(';')[0]?.trim().toLowerCase() === 'application/ld+json') {
-        const raw = textContent(node);
+        const raw = extractText(node);
         try {
           jsonLd.push({ raw, parsed: JSON.parse(raw) as unknown, valid: true, error: null });
         } catch (error) {
@@ -413,6 +418,7 @@ export function parseHtmlPage(
       duplicateMetaDescriptions: Math.max(0, descriptions.length - 1),
       duplicateCanonicals: Math.max(0, canonicalValues.length - 1),
       duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1).length - 1),
+      textExtractionTruncated,
     },
   };
 }
