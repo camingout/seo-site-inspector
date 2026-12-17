@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { parseHtmlPage } from './html-parser.js';
+
+describe('parseHtmlPage', () => {
+  it('extracts metadata, headings, canonical and document language', () => {
+    const result = parseHtmlPage(
+      '<!doctype html><html lang="uk"><head><title> Головна </title><meta name="description" content="Опис"><meta name="robots" content="index,follow"><link rel="canonical" href="/home"></head><body><h1>Привіт</h1><h2>Розділ</h2></body></html>',
+      'https://example.com/',
+    );
+
+    expect(result.title).toBe('Головна');
+    expect(result.metaDescription).toBe('Опис');
+    expect(result.metaRobots).toBe('index,follow');
+    expect(result.canonical).toBe('https://example.com/home');
+    expect(result.htmlLang).toBe('uk');
+    expect(result.headings).toEqual([
+      { level: 1, text: 'Привіт' },
+      { level: 2, text: 'Розділ' },
+    ]);
+  });
+
+  it('resolves relative links against the first valid base URL and classifies internal links', () => {
+    const result = parseHtmlPage(
+      '<html><head><base href="https://cdn.example.com/assets/"></head><body><a href="../page?b=2"> Go <strong>there</strong> </a><a href="https://other.test/">External</a><a href="mailto:a@example.com">Email</a></body></html>',
+      'https://example.com/start',
+    );
+
+    expect(result.baseUrl).toBe('https://cdn.example.com/assets/');
+    expect(result.links.map((link) => [link.resolvedUrl, link.isInternal])).toEqual([
+      ['https://cdn.example.com/page?b=2', false],
+      ['https://other.test/', false],
+      [null, null],
+    ]);
+    expect(result.links[0]?.text).toBe('Go there');
+  });
+
+  it('extracts rel tokens and hreflang alternatives', () => {
+    const result = parseHtmlPage(
+      '<link rel="alternate nofollow" hreflang="fr" href="/fr/"><a href="/offer" rel="nofollow sponsored noopener">Offer</a>',
+      'https://example.com/',
+    );
+
+    expect(result.hreflang).toEqual([
+      { lang: 'fr', href: '/fr/', resolvedUrl: 'https://example.com/fr/' },
+    ]);
+    expect(result.links[1]?.rel).toEqual(['nofollow', 'sponsored', 'noopener']);
+  });
+
+  it('extracts Open Graph and Twitter metadata without losing repeated values', () => {
+    const result = parseHtmlPage(
+      '<meta property="og:title" content="Title"><meta property="og:image" content="/one.jpg"><meta property="og:image" content="/two.jpg"><meta name="twitter:card" content="summary_large_image">',
+      'https://example.com/',
+    );
+
+    expect(result.openGraph['og:image']).toEqual(['/one.jpg', '/two.jpg']);
+    expect(result.twitterMetadata['twitter:card']).toEqual(['summary_large_image']);
+  });
+
+  it('parses valid JSON-LD and retains invalid JSON-LD diagnostics', () => {
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">{"@type":"Organization","name":"Example"}</script><script type="application/ld+json">{bad json}</script>',
+      'https://example.com/',
+    );
+
+    expect(result.jsonLd).toHaveLength(2);
+    expect(result.jsonLd[0]).toMatchObject({ valid: true, parsed: { '@type': 'Organization' } });
+    expect(result.jsonLd[1]).toMatchObject({ valid: false, parsed: null });
+    expect(result.jsonLd[1]?.error).toBeTruthy();
+  });
+
+  it('distinguishes missing image alt from an empty decorative alt', () => {
+    const result = parseHtmlPage(
+      '<img src="/missing-alt.jpg"><img src="/decorative.svg" alt=""><img data-src="/lazy.jpg" alt="Lazy">',
+      'https://example.com/',
+    );
+
+    expect(result.images).toEqual([
+      expect.objectContaining({ src: '/missing-alt.jpg', alt: null, hasAlt: false }),
+      expect.objectContaining({ src: '/decorative.svg', alt: '', hasAlt: true }),
+      expect.objectContaining({ src: '/lazy.jpg', alt: 'Lazy', hasAlt: true }),
+    ]);
+  });
+
+  it('counts semantic elements and reports duplicate SEO elements', () => {
+    const result = parseHtmlPage(
+      '<title>One</title><title>Two</title><meta name="description" content="A"><meta name="description" content="B"><link rel="canonical" href="/a"><link rel="canonical" href="/b"><main><article><h1>A</h1><h1>B</h1></article></main>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.elementCounts.main).toBe(1);
+    expect(result.semanticStructure.elementCounts.article).toBe(1);
+    expect(result.semanticStructure.landmarkCounts.main).toBe(1);
+    expect(result.diagnostics).toMatchObject({
+      duplicateTitleElements: 1,
+      duplicateMetaDescriptions: 1,
+      duplicateCanonicals: 1,
+      duplicateH1: 1,
+    });
+  });
+
+  it('uses HTML error recovery for malformed markup and returns parse diagnostics', () => {
+    const result = parseHtmlPage('<html><head><title>Broken</title><body><p>One<p>Two</body></html>', 'https://example.com/');
+
+    expect(result.title).toBe('Broken');
+    expect(result.headings).toEqual([]);
+    expect(result.semanticStructure.parseErrorCount).toBeGreaterThan(0);
+  });
+
+  it('rejects invalid and non-HTTP source URLs', () => {
+    expect(() => parseHtmlPage('<p>x</p>', 'not-a-url')).toThrow('absolute URL');
+    expect(() => parseHtmlPage('<p>x</p>', 'file:///tmp/page.html')).toThrow('HTTP or HTTPS');
+  });
+
+  it('bounds DOM traversal and marks truncated extraction', () => {
+    const html = '<main>' + '<section>'.repeat(30) + '<h1>Deep</h1>' + '</section>'.repeat(30) + '</main>';
+    const result = parseHtmlPage(html, 'https://example.com/', { maxDepth: 16 });
+
+    expect(result.semanticStructure.traversalTruncated).toBe(true);
+  });
+});
