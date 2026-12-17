@@ -83,7 +83,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
       if (name === entryTag) {
         currentEntry = { loc: '', lastmod: '' };
       }
-    } else if (currentEntry && stack.at(-2) === entryTag) {
+    } else if (currentEntry && parent === entryTag) {
       if (name === 'loc' || name === 'lastmod') {
         activeField = name;
       }
