@@ -34,6 +34,17 @@ describe('parseHtmlPage', () => {
     expect(result.links[0]?.text).toBe('Go there');
   });
 
+  it('normalizes whitespace in extracted titles, headings and link text', () => {
+    const result = parseHtmlPage(
+      '<title>  A\\n   title  </title><h1>  Main\\n   heading </h1><a href="/next">  Read\\n   more </a>',
+      'https://example.com/',
+    );
+
+    expect(result.title).toBe('A title');
+    expect(result.headings[0]?.text).toBe('Main heading');
+    expect(result.links[0]?.text).toBe('Read more');
+  });
+
   it('extracts rel tokens and hreflang alternatives', () => {
     const result = parseHtmlPage(
       '<link rel="alternate nofollow" hreflang="fr" href="/fr/"><a href="/offer" rel="nofollow sponsored noopener">Offer</a>',
@@ -98,7 +109,7 @@ describe('parseHtmlPage', () => {
     });
   });
 
-  it('reports DOM depth and invalid nested landmark or interactive elements', () => {
+  it('reports DOM depth and nested main landmarks', () => {
     const result = parseHtmlPage(
       '<main><section><main><a href="/outer"><a href="/inner">Nested</a></a><button><button>Nested button</button></button><form><form>Nested form</form></form></main></section></main>',
       'https://example.com/',
