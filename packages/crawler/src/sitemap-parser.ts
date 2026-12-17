@@ -5,9 +5,15 @@ export interface SitemapLocation {
   lastmod?: string;
 }
 
+export interface SitemapInvalidEntry {
+  rawLoc: string | null;
+  reason: 'missing_loc' | 'invalid_url' | 'unsupported_protocol';
+}
+
 export interface ParsedSitemap {
   type: SitemapDocumentType;
   entries: SitemapLocation[];
+  invalidEntries: SitemapInvalidEntry[];
 }
 
 export class SitemapParseError extends Error {
@@ -41,7 +47,8 @@ export function parseSitemap(xml: string): ParsedSitemap {
   }
 
   const entryTag = root === 'urlset' ? 'url' : 'sitemap';
-  const entries: SitemapLocation[] = [];\n  const invalidEntries: SitemapInvalidEntry[] = [];
+  const entries: SitemapLocation[] = [];
+  const invalidEntries: SitemapInvalidEntry[] = [];
   const entryPattern = new RegExp(`<\\s*${entryTag}\\b[^>]*>([\\s\\S]*?)<\\s*\\/\\s*${entryTag}\\s*>`, 'gi');
   let match: RegExpExecArray | null;
 
@@ -49,16 +56,23 @@ export function parseSitemap(xml: string): ParsedSitemap {
     // RegExp capture groups are typed as possibly undefined under strict TS settings.
     const entryContent = match[1] ?? '';
     const loc = entryContent.match(/<\s*loc\s*>([\s\S]*?)<\s*\/\s*loc\s*>/i)?.[1];
-    if (!loc) continue;
+    if (!loc) {
+      invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
+      continue;
+    }
 
     const normalizedLoc = decodeXml(loc.trim());
     let parsedUrl: URL;
     try {
       parsedUrl = new URL(normalizedLoc);
     } catch {
+      invalidEntries.push({ rawLoc: normalizedLoc, reason: 'invalid_url' });
       continue;
     }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') continue;
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      invalidEntries.push({ rawLoc: normalizedLoc, reason: 'unsupported_protocol' });
+      continue;
+    }
 
     const lastmod = entryContent.match(/<\s*lastmod\s*>([\s\S]*?)<\s*\/\s*lastmod\s*>/i)?.[1]?.trim();
     entries.push({ loc: parsedUrl.toString(), ...(lastmod ? { lastmod: decodeXml(lastmod) } : {}) });
