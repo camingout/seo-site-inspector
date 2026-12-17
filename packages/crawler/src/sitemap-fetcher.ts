@@ -79,12 +79,13 @@ export async function fetchSitemapTree(
     includeSubdomains: options.includeSubdomains ?? false,
     timeoutMs: options.timeoutMs ?? 15_000,
     maxBytes: maxCompressedBytes,
-    userAgent: options.userAgent ?? 'SEO Site Inspector',
+    userAgent: options.userAgent ?? 'SEO-Site-Inspector',
   };
 
   const result: SitemapTreeResult = { documents: [], failures: [], entries: [], truncated: false };
   const pending = [initialUrl];
   const visited = new Set<string>();
+  let fetchAttempts = 0;
 
   while (pending.length > 0) {
     const requestedUrl = pending.shift();
@@ -96,13 +97,14 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    if (result.documents.length + result.failures.length >= maxDocuments) {
+    if (fetchAttempts >= maxDocuments) {
       result.truncated = true;
       result.failures.push({ url: requestedUrl, reason: 'Maximum sitemap document count reached', code: 'document_limit' });
       break;
     }
 
     let response: HttpFetchResult;
+    fetchAttempts += 1;
     try {
       response = await fetchDocument(requestedUrl, fetchOptions);
     } catch (error) {
