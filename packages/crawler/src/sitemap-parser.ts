@@ -24,12 +24,25 @@ export class SitemapParseError extends Error {
 }
 
 function decodeXml(value: string): string {
-  return value
+  const named = value
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'");
+
+  return named.replace(/&#(?:x([0-9a-f]+)|([0-9]+));/gi, (reference, hex: string | undefined, decimal: string | undefined) => {
+    const codePoint = Number.parseInt(hex ?? decimal ?? '', hex ? 16 : 10);
+    const isXmlCharacter = codePoint === 0x9 || codePoint === 0xa || codePoint === 0xd
+      || (codePoint >= 0x20 && codePoint <= 0xd7ff)
+      || (codePoint >= 0xe000 && codePoint <= 0xfffd)
+      || (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+
+    if (!Number.isInteger(codePoint) || !isXmlCharacter) {
+      throw new SitemapParseError('Invalid numeric XML character reference.');
+    }
+    return String.fromCodePoint(codePoint);
+  });
 }
 
 /**
