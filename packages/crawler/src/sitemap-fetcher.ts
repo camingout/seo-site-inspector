@@ -180,6 +180,14 @@ export async function fetchSitemapTree(
 
     if (parsed.type === 'urlset') {
       for (const entry of parsed.entries) {
+        if (!isWithinCrawlScope(entry.loc, start, options.includeSubdomains ?? false)) {
+          result.failures.push({
+            url: entry.loc,
+            reason: 'Sitemap page URL is outside the configured crawl scope',
+            code: 'outside_scope',
+          });
+          continue;
+        }
         result.entries.push({ loc: entry.loc, ...(entry.lastmod ? { lastmod: entry.lastmod } : {}), sourceSitemap: requestedUrl });
       }
       continue;
