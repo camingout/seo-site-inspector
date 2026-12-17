@@ -243,16 +243,26 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
 
   let currentUrl = initial.url;
   const redirectChain: HttpRedirectHop[] = [];
+  // The timeout bounds the entire fetch, including DNS resolution and every redirect hop.
+  const deadlineAt = Date.now() + timeoutMs;
 
   for (let redirectCount = 0; ; redirectCount += 1) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
+    }
     const current = new URL(currentUrl);
     const currentValidation = validateCrawlTargetUrl(currentUrl);
     if (!currentValidation.ok) {
       throw new HttpFetcherError(`Target rejected: ${currentValidation.reason}`, 'invalid_target', currentUrl);
     }
 
-    const pinned = await resolvePinnedAddress(currentValidation.hostname, timeoutMs, currentUrl);
-    const response = await requestOnce(current, pinned, timeoutMs, maxBytes, userAgent);
+    const pinned = await resolvePinnedAddress(currentValidation.hostname, remainingMs, currentUrl);
+    const requestBudgetMs = deadlineAt - Date.now();
+    if (requestBudgetMs <= 0) {
+      throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
+    }
+    const response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent);
     const location = response.headers.location;
 
     if (!REDIRECT_STATUSES.has(response.status) || typeof location !== 'string') {
