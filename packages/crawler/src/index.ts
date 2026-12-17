@@ -21,3 +21,6 @@ export { parseRobotsTxt, evaluateRobotsAccess } from './robots-parser.js';
 export { fetchRobotsTxt } from './robots-fetcher.js';
 export type { RobotsFetchOptions, RobotsFetchResult, RobotsFetchStatus } from './robots-fetcher.js';
 export type { RobotsRule, RobotsGroup, ParsedRobotsTxt, RobotsDecision } from './robots-parser.js';
+
+export { discoverSiteUrls } from './site-discovery.js';
+export type { SiteDiscoveryOptions, SiteDiscoveryResult, SiteDiscoveryUrl, RobotsAccessStatus } from './site-discovery.js';
