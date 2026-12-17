@@ -1,3 +1,4 @@
+import type { LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
@@ -89,7 +90,7 @@ async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: st
     return { address: hostname, family: ipVersion };
   }
 
-  let records: Awaited<ReturnType<typeof lookup>>;
+  let records: LookupAddress[];
   try {
     records = await withTimeout(lookup(hostname, { all: true, verbatim: true }), timeoutMs, url);
   } catch (error) {
