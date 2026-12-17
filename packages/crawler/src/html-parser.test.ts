@@ -133,6 +133,13 @@ describe('parseHtmlPage', () => {
     expect(result.headings.filter((heading) => heading.level === 2).length).toBeLessThan(1_500);
   });
 
+  it('bounds text extraction for elements with many child nodes', () => {
+    const html = '<h2>' + '<span>x</span>'.repeat(25_000) + '</h2>';
+    const result = parseHtmlPage(html, 'https://example.com/');
+
+    expect(result.headings[0]?.text.length).toBeLessThan(25_000);
+  });
+
   it('bounds DOM traversal and marks truncated extraction', () => {
     const html = '<main>' + '<section>'.repeat(30) + '<h1>Deep</h1>' + '</section>'.repeat(30) + '</main>';
     const result = parseHtmlPage(html, 'https://example.com/', { maxDepth: 16 });
