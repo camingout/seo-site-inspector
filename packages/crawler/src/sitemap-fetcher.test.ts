@@ -95,4 +95,39 @@ describe('fetchSitemapTree', () => {
     );
     expect(result.failures.map((failure) => failure.code)).toEqual(['invalid_xml', 'http_error']);
   });
+
+  it('fetches sitemap URLs declared in robots.txt alongside the default sitemap', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
+      async (url) => {
+        fetched.push(url);
+        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+      },
+    );
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/custom.xml']);
+    expect(result.documents).toHaveLength(2);
+    expect(result.entries).toHaveLength(2);
+  });
+
+  it('does not count out-of-scope sitemap references against the fetch limit', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDocuments: 2 },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex><sitemap><loc>https://attacker.test/out.xml</loc></sitemap><sitemap><loc>https://example.com/valid.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+      },
+    );
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/valid.xml']);
+    expect(result.entries).toHaveLength(1);
+    expect(result.failures.some((failure) => failure.code === 'outside_scope')).toBe(true);
+    expect(result.truncated).toBe(false);
+  });
+
 });
