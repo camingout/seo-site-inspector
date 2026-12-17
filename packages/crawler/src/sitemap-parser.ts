@@ -28,6 +28,8 @@ export class SitemapParseError extends Error {
 interface MutableSitemapEntry {
   loc: string;
   lastmod: string;
+  locCount: number;
+  lastmodCount: number;
 }
 
 function localName(qualifiedName: string): string {
@@ -81,11 +83,25 @@ export function parseSitemap(xml: string): ParsedSitemap {
       }
     } else if (parent === (documentType ?? '')) {
       if (name === entryTag) {
-        currentEntry = { loc: '', lastmod: '' };
+        currentEntry = { loc: '', lastmod: '', locCount: 0, lastmodCount: 0 };
+      } else {
+        parseState.error ??= new Error('Unexpected element inside sitemap root.');
       }
+    } else if (currentEntry && activeField && parent === activeField) {
+      parseState.error ??= new Error('Sitemap location and lastmod fields must contain text only.');
     } else if (currentEntry && parent === entryTag) {
+      const allowedFields = documentType === 'urlset'
+        ? ['loc', 'lastmod', 'changefreq', 'priority']
+        : ['loc', 'lastmod'];
       if (name === 'loc' || name === 'lastmod') {
+        const countKey = name === 'loc' ? 'locCount' : 'lastmodCount';
+        currentEntry[countKey] += 1;
+        if (currentEntry[countKey] > 1) {
+          parseState.error ??= new Error(`Duplicate sitemap ${name} element.`);
+        }
         activeField = name;
+      } else if (!allowedFields.includes(name) && !tag.name.includes(':')) {
+        parseState.error ??= new Error('Unexpected unqualified element inside sitemap entry.');
       }
     }
 
