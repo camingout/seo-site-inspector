@@ -1,6 +1,6 @@
 /**
- * Enforces the crawler's origin boundary. Subdomain inclusion is explicit;
- * suffix lookalikes (for example, example.com.attacker.test) never match.
+ * Enforces the crawler's host and port boundary. Subdomain inclusion is
+ * explicit; suffix lookalikes (example.com.attacker.test) never match.
  */
 export function isWithinCrawlScope(
   candidate: string,
@@ -19,8 +19,8 @@ export function isWithinCrawlScope(
   if (!['http:', 'https:'].includes(candidateUrl.protocol)) return false;
   if (!['http:', 'https:'].includes(start.protocol)) return false;
 
-  const candidateHost = candidateUrl.hostname.toLowerCase().replace(/\\.$/, '');
-  const startHost = start.hostname.toLowerCase().replace(/\\.$/, '');
+  const candidateHost = candidateUrl.hostname.toLowerCase().replace(/\.$/, '');
+  const startHost = start.hostname.toLowerCase().replace(/\.$/, '');
   const hostMatches = candidateHost === startHost
     || (includeSubdomains && candidateHost.endsWith(`.${startHost}`));
 
