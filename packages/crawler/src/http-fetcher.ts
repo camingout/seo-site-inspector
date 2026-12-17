@@ -148,7 +148,7 @@ function requestOnce(
       method: 'GET',
       path,
       agent: false,
-      ...(secure && isIP(url.hostname.replace(/^\\[|\\]$/g, '')) === 0 ? { servername: url.hostname } : {}),
+      ...(secure && isIP(url.hostname.replace(/^\[|\]$/g, '')) === 0 ? { servername: url.hostname } : {}),
       headers: {
         host: hostHeader,
         'user-agent': userAgent,
