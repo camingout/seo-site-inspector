@@ -129,12 +129,14 @@ function requestOnce(
     const path = `${url.pathname || '/'}${url.search}`;
     const hostHeader = url.host;
     let settled = false;
-    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const deadline = setTimeout(() => {
+      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+    }, timeoutMs);
 
     const fail = (error: Error) => {
       if (settled) return;
       settled = true;
-      if (deadline) clearTimeout(deadline);
+      clearTimeout(deadline);
       reject(error);
     };
 
@@ -164,7 +166,7 @@ function requestOnce(
         response.resume();
         if (settled) return;
         settled = true;
-        if (deadline) clearTimeout(deadline);
+        clearTimeout(deadline);
         resolve({ status, headers, body: Buffer.alloc(0) });
         return;
       }
@@ -196,16 +198,13 @@ function requestOnce(
       response.on('end', () => {
         if (settled) return;
         settled = true;
-        if (deadline) clearTimeout(deadline);
+        clearTimeout(deadline);
         resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
       });
 
       response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
     });
 
-    deadline = setTimeout(() => {
-      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
-    }, timeoutMs);
     request.setTimeout(timeoutMs, () => {
       request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
     });
