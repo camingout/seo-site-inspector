@@ -25,8 +25,8 @@ describe('validateRedirectTarget', () => {
   });
 
   it.each([
-    'https://attacker.test/path',
-    'https://example.com.attacker.test/path',
+    'https://attacker.example.org/path',
+    'https://example.com.attacker.example.org/path',
     'https://example.com:8443/path',
   ])('rejects redirect outside the original crawl scope: %s', (location) => {
     expect(validateRedirectTarget(location, start, start)).toMatchObject({
