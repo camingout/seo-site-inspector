@@ -6,3 +6,4 @@ export { parseSitemap, SitemapParseError } from './sitemap-parser.js';
 export type { ParsedSitemap, SitemapDocumentType, SitemapLocation } from './sitemap-parser.js';
 export { discoverUrls } from './discovery.js';
 export type { DiscoveryInput, DiscoverySource, DiscoveredUrl } from './discovery.js';
+export { isWithinCrawlScope } from './url-scope.js';
