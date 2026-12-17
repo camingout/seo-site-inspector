@@ -2,7 +2,7 @@
   "name": "seo-site-inspector",
   "private": true,
   "version": "0.1.0",
-  "packageManager": "pnpm@10.24.1",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=22.12.0"
   },
