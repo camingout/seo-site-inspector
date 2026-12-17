@@ -22,7 +22,12 @@ export interface DiscoveryInput {
 
 export function discoverUrls(input: DiscoveryInput): DiscoveredUrl[] {
   const discovered = new Map<string, DiscoveredUrl>();
-  const startUrl = normalizeUrl(input.startUrl);
+  let startUrl: string;
+  try {
+    startUrl = normalizeUrl(input.startUrl);
+  } catch {
+    return [];
+  }
   const includeSubdomains = input.includeSubdomains ?? false;
 
   const add = (value: string, source: DiscoverySource, entry?: SitemapLocation) => {
