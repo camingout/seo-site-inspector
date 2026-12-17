@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@seo-inspector/shared": "workspace:*",
-    "parse5": "^7.3.0"
+    "parse5": "^7.3.0",
+    "saxes": "^6.0.0"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
