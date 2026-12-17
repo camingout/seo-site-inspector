@@ -3,13 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts"
+  },
   "scripts": {
-    "lint": "eslint src",
+    "lint": "eslint src drizzle.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config=drizzle.config.ts",
+    "db:check": "drizzle-kit check --config=drizzle.config.ts",
     "clean": "rimraf dist"
   },
-  "dependencies": { "@seo-inspector/shared": "workspace:*" },
-  "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@seo-inspector/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "dotenv": "^17.2.3",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.8"
+  }
 }
