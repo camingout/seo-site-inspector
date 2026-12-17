@@ -1,0 +1,386 @@
+import { parse } from 'parse5';
+
+interface HtmlAttribute {
+  name: string;
+  value: string;
+}
+
+interface HtmlNode {
+  nodeName: string;
+  tagName?: string;
+  value?: string;
+  attrs?: HtmlAttribute[];
+  childNodes?: HtmlNode[];
+}
+
+export interface ParsedHeading {
+  level: number;
+  text: string;
+}
+
+export interface ParsedLink {
+  href: string;
+  resolvedUrl: string | null;
+  text: string;
+  rel: string[];
+  hreflang: string | null;
+  target: string | null;
+  type: string | null;
+  linkKind: 'anchor' | 'area' | 'link';
+  isInternal: boolean | null;
+}
+
+export interface ParsedImage {
+  src: string;
+  resolvedSrc: string | null;
+  alt: string | null;
+  hasAlt: boolean;
+  title: string | null;
+  loading: string | null;
+  width: string | null;
+  height: string | null;
+}
+
+export interface ParsedJsonLd {
+  raw: string;
+  parsed: unknown | null;
+  valid: boolean;
+  error: string | null;
+}
+
+export interface HtmlParseDiagnostic {
+  code: string;
+  line: number | null;
+  column: number | null;
+}
+
+export interface ParsedPage {
+  sourceUrl: string;
+  baseUrl: string;
+  title: string | null;
+  metaDescription: string | null;
+  canonical: string | null;
+  metaRobots: string | null;
+  htmlLang: string | null;
+  headings: ParsedHeading[];
+  links: ParsedLink[];
+  hreflang: Array<{ lang: string; href: string; resolvedUrl: string | null }>;
+  jsonLd: ParsedJsonLd[];
+  openGraph: Record<string, string[]>;
+  twitterMetadata: Record<string, string[]>;
+  images: ParsedImage[];
+  semanticStructure: {
+    elementCounts: Record<string, number>;
+    landmarkCounts: Record<string, number>;
+    headingCount: number;
+    imageCount: number;
+    linkCount: number;
+    parseErrorCount: number;
+    traversalTruncated: boolean;
+  };
+  diagnostics: {
+    htmlParseErrors: HtmlParseDiagnostic[];
+    duplicateTitleElements: number;
+    duplicateMetaDescriptions: number;
+    duplicateCanonicals: number;
+    duplicateH1: number;
+  };
+}
+
+export interface HtmlParserOptions {
+  maxNodes?: number;
+  maxDepth?: number;
+}
+
+const SEMANTIC_ELEMENTS = [
+  'article',
+  'aside',
+  'blockquote',
+  'details',
+  'dialog',
+  'figure',
+  'figcaption',
+  'footer',
+  'header',
+  'main',
+  'mark',
+  'nav',
+  'section',
+  'summary',
+  'time',
+] as const;
+
+const LANDMARK_ELEMENTS = ['main', 'nav', 'header', 'footer', 'aside'] as const;
+
+function attributes(node: HtmlNode): Map<string, string> {
+  return new Map((node.attrs ?? []).map((attribute) => [attribute.name.toLowerCase(), attribute.value]));
+}
+
+function textContent(node: HtmlNode): string {
+  const parts: string[] = [];
+  const stack = [node];
+  let visited = 0;
+
+  while (stack.length > 0 && visited < 20_000) {
+    const current = stack.pop()!;
+    visited += 1;
+
+    if (current.nodeName === '#text' && typeof current.value === 'string') {
+      parts.push(current.value);
+      continue;
+    }
+
+    const children = current.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push(child);
+    }
+  }
+
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
+function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
+  if (!raw) return null;
+  try {
+    const resolved = new URL(raw, baseUrl);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null;
+    resolved.hash = '';
+    return resolved.toString();
+  } catch {
+    return null;
+  }
+}
+
+function isInternalUrl(resolvedUrl: string | null, sourceUrl: string): boolean | null {
+  if (!resolvedUrl) return null;
+  try {
+    return new URL(resolvedUrl).origin === new URL(sourceUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
+function firstMetaValue(
+  metaValues: Array<{ key: string; value: string }>,
+  key: string,
+): string | null {
+  return metaValues.find((item) => item.key.toLowerCase() === key)?.value ?? null;
+}
+
+/**
+ * Parses a fetched HTML document without executing scripts or loading subresources.
+ * The caller should enforce the HTTP response byte limit before passing the document here.
+ */
+export function parseHtmlPage(
+  html: string,
+  sourceUrl: string,
+  options: HtmlParserOptions = {},
+): ParsedPage {
+  let source: URL;
+  try {
+    source = new URL(sourceUrl);
+  } catch {
+    throw new TypeError('sourceUrl must be an absolute URL');
+  }
+
+  if (source.protocol !== 'http:' && source.protocol !== 'https:') {
+    throw new TypeError('sourceUrl must use HTTP or HTTPS');
+  }
+
+  const maxNodes = Math.max(1_000, Math.min(options.maxNodes ?? 100_000, 500_000));
+  const maxDepth = Math.max(16, Math.min(options.maxDepth ?? 256, 1_024));
+  const parseErrors: HtmlParseDiagnostic[] = [];
+  const document = parse(html, {
+    onParseError(error) {
+      if (parseErrors.length < 1_000) {
+        parseErrors.push({
+          code: error.code,
+          line: error.startLine ?? null,
+          column: error.startCol ?? null,
+        });
+      }
+    },
+  }) as unknown as HtmlNode;
+
+  const baseStack = [document];
+  let baseHref: string | null = null;
+  let baseVisited = 0;
+  while (baseStack.length > 0 && baseVisited < maxNodes && baseHref === null) {
+    const node = baseStack.pop()!;
+    baseVisited += 1;
+    if (node.tagName === 'base') {
+      const candidate = resolveWebUrl(attributes(node).get('href'), source.toString());
+      if (candidate) baseHref = candidate;
+    }
+    const children = node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) baseStack.push(child);
+    }
+  }
+
+  const baseUrl = baseHref ?? source.toString();
+  const stack: Array<{ node: HtmlNode; depth: number }> = [{ node: document, depth: 0 }];
+  const metaValues: Array<{ key: string; value: string }> = [];
+  const titleValues: string[] = [];
+  const canonicalValues: string[] = [];
+  const headings: ParsedHeading[] = [];
+  const links: ParsedLink[] = [];
+  const hreflang: ParsedPage['hreflang'] = [];
+  const jsonLd: ParsedJsonLd[] = [];
+  const openGraph: Record<string, string[]> = {};
+  const twitterMetadata: Record<string, string[]> = {};
+  const images: ParsedImage[] = [];
+  const elementCounts: Record<string, number> = {};
+  const landmarkCounts: Record<string, number> = {};
+  let visited = 0;
+  let traversalTruncated = false;
+
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    visited += 1;
+    if (visited > maxNodes || current.depth > maxDepth) {
+      traversalTruncated = true;
+      continue;
+    }
+
+    const node = current.node;
+    const tag = node.tagName?.toLowerCase();
+    const attrs = attributes(node);
+    const children = node.childNodes ?? [];
+
+    if (tag) {
+      elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
+      if ((LANDMARK_ELEMENTS as readonly string[]).includes(tag)) {
+        landmarkCounts[tag] = (landmarkCounts[tag] ?? 0) + 1;
+      }
+
+      if (tag === 'title') {
+        titleValues.push(textContent(node));
+      } else if (tag === 'meta') {
+        const key = (attrs.get('name') ?? attrs.get('property') ?? attrs.get('http-equiv') ?? '').trim().toLowerCase();
+        const value = attrs.get('content')?.trim() ?? '';
+        if (key && value) {
+          metaValues.push({ key, value });
+          if (key.startsWith('og:')) (openGraph[key] ??= []).push(value);
+          if (key.startsWith('twitter:')) (twitterMetadata[key] ??= []).push(value);
+        }
+      } else if (tag === 'link') {
+        const href = attrs.get('href');
+        const rel = (attrs.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+        if (href) {
+          const resolvedUrl = resolveWebUrl(href, baseUrl);
+          const link: ParsedLink = {
+            href,
+            resolvedUrl,
+            text: '',
+            rel,
+            hreflang: attrs.get('hreflang') ?? null,
+            target: attrs.get('target') ?? null,
+            type: attrs.get('type') ?? null,
+            linkKind: 'link',
+            isInternal: isInternalUrl(resolvedUrl, source.toString()),
+          };
+          links.push(link);
+          if (rel.includes('canonical') && resolvedUrl) canonicalValues.push(resolvedUrl);
+          if (rel.includes('alternate') && attrs.get('hreflang')) {
+            hreflang.push({
+              lang: attrs.get('hreflang')!,
+              href,
+              resolvedUrl,
+            });
+          }
+        }
+      } else if (tag === 'a' || tag === 'area') {
+        const href = attrs.get('href');
+        if (href) {
+          const resolvedUrl = resolveWebUrl(href, baseUrl);
+          links.push({
+            href,
+            resolvedUrl,
+            text: tag === 'a' ? textContent(node) : (attrs.get('alt') ?? ''),
+            rel: (attrs.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean),
+            hreflang: attrs.get('hreflang') ?? null,
+            target: attrs.get('target') ?? null,
+            type: attrs.get('type') ?? null,
+            linkKind: tag,
+            isInternal: isInternalUrl(resolvedUrl, source.toString()),
+          });
+        }
+      } else if (/^h[1-6]$/.test(tag)) {
+        headings.push({ level: Number(tag[1]), text: textContent(node) });
+      } else if (tag === 'img') {
+        const src = attrs.get('src') ?? attrs.get('data-src') ?? '';
+        images.push({
+          src,
+          resolvedSrc: resolveWebUrl(src, baseUrl),
+          alt: attrs.has('alt') ? attrs.get('alt')! : null,
+          hasAlt: attrs.has('alt'),
+          title: attrs.get('title') ?? null,
+          loading: attrs.get('loading') ?? null,
+          width: attrs.get('width') ?? null,
+          height: attrs.get('height') ?? null,
+        });
+      } else if (tag === 'script' && (attrs.get('type') ?? '').split(';')[0]?.trim().toLowerCase() === 'application/ld+json') {
+        const raw = textContent(node);
+        try {
+          jsonLd.push({ raw, parsed: JSON.parse(raw) as unknown, valid: true, error: null });
+        } catch (error) {
+          jsonLd.push({
+            raw,
+            parsed: null,
+            valid: false,
+            error: error instanceof Error ? error.message : 'Invalid JSON',
+          });
+        }
+      }
+    }
+
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, depth: current.depth + 1 });
+    }
+  }
+
+  const descriptions = metaValues.filter((item) => item.key === 'description');
+  const robotsValues = metaValues
+    .filter((item) => item.key === 'robots' || item.key === 'googlebot')
+    .map((item) => item.value);
+
+  return {
+    sourceUrl: source.toString(),
+    baseUrl,
+    title: titleValues[0] ?? null,
+    metaDescription: descriptions[0]?.value ?? null,
+    canonical: canonicalValues[0] ?? null,
+    metaRobots: robotsValues.length > 0 ? robotsValues.join(', ') : null,
+    htmlLang: (() => {
+      const htmlNode = document.childNodes?.find((node) => node.tagName === 'html');
+      return htmlNode ? attributes(htmlNode).get('lang') ?? null : null;
+    })(),
+    headings,
+    links,
+    hreflang,
+    jsonLd,
+    openGraph,
+    twitterMetadata,
+    images,
+    semanticStructure: {
+      elementCounts: Object.fromEntries(SEMANTIC_ELEMENTS.map((name) => [name, elementCounts[name] ?? 0])),
+      landmarkCounts,
+      headingCount: headings.length,
+      imageCount: images.length,
+      linkCount: links.length,
+      parseErrorCount: parseErrors.length,
+      traversalTruncated,
+    },
+    diagnostics: {
+      htmlParseErrors: parseErrors,
+      duplicateTitleElements: Math.max(0, titleValues.length - 1),
+      duplicateMetaDescriptions: Math.max(0, descriptions.length - 1),
+      duplicateCanonicals: Math.max(0, canonicalValues.length - 1),
+      duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1).length - 1),
+    },
+  };
+}
