@@ -35,4 +35,5 @@ export type {
   ParsedJsonLd,
   ParsedPage,
 } from './html-parser.js';
-\nexport { UrlQueue } from './url-queue.js';\nexport type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueStatus } from './url-queue.js';\n
+export { UrlQueue } from './url-queue.js';
+export type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueStatus } from './url-queue.js';
