@@ -25,12 +25,12 @@ export function validateRedirectTarget(
     return { ok: false, reason: 'invalid_redirect' };
   }
 
+  const target = validateCrawlTargetUrl(resolved.toString());
+  if (!target.ok) return target;
+
   if (current.protocol === 'https:' && resolved.protocol === 'http:') {
     return { ok: false, reason: 'https_downgrade' };
   }
-
-  const target = validateCrawlTargetUrl(resolved.toString());
-  if (!target.ok) return target;
 
   if (!isWithinCrawlScope(target.url, startUrl, includeSubdomains)) {
     return { ok: false, reason: 'redirect_outside_crawl_scope' };
