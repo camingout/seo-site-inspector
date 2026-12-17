@@ -25,22 +25,22 @@ const BLOCKED_EXACT_HOSTS = new Set([
 
 // Non-global, private, loopback, link-local, documentation, benchmarking,
 // multicast, and reserved IPv4 ranges. This intentionally errs on the safe side.
-const BLOCKED_IPV4_RANGES: ReadonlyArray<readonly [number, number, number]> = [
-  [0x00000000, 8, 0],
-  [0x0a000000, 8, 0],
-  [0x64400000, 10, 0],
-  [0x7f000000, 8, 0],
-  [0xa9fe0000, 16, 0],
-  [0xac100000, 12, 0],
-  [0xc0000000, 24, 0],
-  [0xc0000200, 24, 0],
-  [0xc0586300, 24, 0],
-  [0xc0a80000, 16, 0],
-  [0xc6120000, 15, 0],
-  [0xc6336400, 24, 0],
-  [0xcb007100, 24, 0],
-  [0xe0000000, 4, 0],
-  [0xf0000000, 4, 0],
+const BLOCKED_IPV4_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x00000000, 8],
+  [0x0a000000, 8],
+  [0x64400000, 10],
+  [0x7f000000, 8],
+  [0xa9fe0000, 16],
+  [0xac100000, 12],
+  [0xc0000000, 24],
+  [0xc0000200, 24],
+  [0xc0586300, 24],
+  [0xc0a80000, 16],
+  [0xc6120000, 15],
+  [0xc6336400, 24],
+  [0xcb007100, 24],
+  [0xe0000000, 4],
+  [0xf0000000, 4],
 ];
 
 function ipv4ToNumber(address: string): number | null {
@@ -62,7 +62,7 @@ function inIpv4Range(address: number, network: number, prefix: number): boolean 
   return ((address & mask) >>> 0) === ((network & mask) >>> 0);
 }
 
-function isPublicIpv4(address: string): boolean {
+function numberToIpv4(value: number): string {\n  return [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');\n}\n\nfunction isPublicIpv4(address: string): boolean {
   const numeric = ipv4ToNumber(address);
   if (numeric === null) return false;
   return !BLOCKED_IPV4_RANGES.some(([network, prefix]) => inIpv4Range(numeric, network, prefix));
@@ -112,9 +112,9 @@ function isPublicIpv6(input: string): boolean {
 
   // Exclude special-purpose and transition/documentation ranges.
   if ((value >> 96n) === 0x20010db8n) return false; // 2001:db8::/32
-  if ((value >> 105n) === 0x2001n) return false; // 2001::/23
+  if ((value >> 105n) === (0x2001n << 7n)) return false; // 2001::/23
   if ((value >> 112n) === 0x2002n) return false; // 2002::/16 (6to4)
-  if ((value >> 108n) === 0x3ffn) return false; // 3fff::/20
+  if ((value >> 108n) === (0x3fffn << 4n)) return false; // 3fff::/20
 
   return true;
 }
