@@ -7,3 +7,5 @@ export type { ParsedSitemap, SitemapDocumentType, SitemapLocation } from './site
 export { discoverUrls } from './discovery.js';
 export type { DiscoveryInput, DiscoverySource, DiscoveredUrl } from './discovery.js';
 export { isWithinCrawlScope } from './url-scope.js';
+export { validateCrawlTargetUrl, validateResolvedAddresses } from './target-validation.js';
+export type { CrawlTargetValidation } from './target-validation.js';
