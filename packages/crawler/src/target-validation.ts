@@ -62,7 +62,11 @@ function inIpv4Range(address: number, network: number, prefix: number): boolean 
   return ((address & mask) >>> 0) === ((network & mask) >>> 0);
 }
 
-function numberToIpv4(value: number): string {\n  return [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');\n}\n\nfunction isPublicIpv4(address: string): boolean {
+function numberToIpv4(value: number): string {
+  return [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join('.');
+}
+
+function isPublicIpv4(address: string): boolean {
   const numeric = ipv4ToNumber(address);
   if (numeric === null) return false;
   return !BLOCKED_IPV4_RANGES.some(([network, prefix]) => inIpv4Range(numeric, network, prefix));
