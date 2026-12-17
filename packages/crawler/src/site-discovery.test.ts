@@ -67,7 +67,7 @@ describe('discoverSiteUrls', () => {
     const result = await discoverSiteUrls(
       { startUrl: 'https://example.com/' },
       async (url) => url.endsWith('/robots.txt')
-        ? response(url, 200, 'User-agent: *\\nDisallow: /')
+        ? response(url, 200, 'User-agent: *\nDisallow: /')
         : response(url, 404),
     );
     expect(result.crawlReady).toBe(false);
