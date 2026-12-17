@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { isWithinCrawlScope } from './url-scope.js';
 import { validateRedirectTarget } from './redirect-validation.js';
 import { validateCrawlTargetUrl, validateResolvedAddresses } from './target-validation.js';
 
@@ -127,10 +128,12 @@ function requestOnce(
     const path = `${url.pathname || '/'}${url.search}`;
     const hostHeader = url.host;
     let settled = false;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
 
     const fail = (error: Error) => {
       if (settled) return;
       settled = true;
+      if (deadline) clearTimeout(deadline);
       reject(error);
     };
 
@@ -160,6 +163,7 @@ function requestOnce(
         response.resume();
         if (settled) return;
         settled = true;
+        if (deadline) clearTimeout(deadline);
         resolve({ status, headers, body: Buffer.alloc(0) });
         return;
       }
@@ -191,13 +195,14 @@ function requestOnce(
       response.on('end', () => {
         if (settled) return;
         settled = true;
+        if (deadline) clearTimeout(deadline);
         resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
       });
 
       response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
     });
 
-    request.setTimeout(timeoutMs, () => {
+    deadline = setTimeout(() => {\n      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));\n    }, timeoutMs);\n    request.setTimeout(timeoutMs, () => {
       request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
     });
     request.on('error', (error: Error) => {
@@ -223,7 +228,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     throw new HttpFetcherError(`Target rejected: ${initial.reason}`, 'invalid_target', input);
   }
 
-  let currentUrl = initial.url;
+  if (!isWithinCrawlScope(initial.url, startValidation.url, options.includeSubdomains ?? false)) {\n    throw new HttpFetcherError('Target is outside the configured crawl scope', 'invalid_target', input);\n  }\n\n  let currentUrl = initial.url;
   const redirectChain: HttpRedirectHop[] = [];
 
   for (let redirectCount = 0; ; redirectCount += 1) {
