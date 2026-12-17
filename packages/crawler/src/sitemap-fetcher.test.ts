@@ -1,0 +1,98 @@
+import { gzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { fetchSitemapTree } from './sitemap-fetcher.js';
+import type { HttpFetchResult } from './http-fetcher.js';
+
+function response(url: string, body: Buffer, headers: HttpFetchResult['headers'] = {}): HttpFetchResult {
+  return {
+    requestedUrl: url,
+    finalUrl: url,
+    status: 200,
+    headers,
+    body,
+    text: body.toString('utf8'),
+    redirectChain: [],
+  };
+}
+
+describe('fetchSitemapTree', () => {
+  it('fetches nested sitemap indexes and aggregates page URLs', async () => {
+    const docs = new Map([
+      ['https://example.com/sitemap.xml', '<sitemapindex><sitemap><loc>https://example.com/parts.xml</loc></sitemap></sitemapindex>'],
+      ['https://example.com/parts.xml', '<urlset><url><loc>https://example.com/a</loc></url><url><loc>https://example.com/b</loc><lastmod>2026-12-01</lastmod></url></urlset>'],
+    ]);
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        fetched.push(url);
+        const xml = docs.get(url);
+        if (!xml) throw new Error('not found');
+        return response(url, Buffer.from(xml));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/parts.xml']);
+    expect(result.documents).toHaveLength(2);
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/a', sourceSitemap: 'https://example.com/parts.xml' },
+      { loc: 'https://example.com/b', lastmod: '2026-12-01', sourceSitemap: 'https://example.com/parts.xml' },
+    ]);
+    expect(result.failures).toEqual([]);
+  });
+
+  it('supports gzip sitemap files', async () => {
+    const xml = '<urlset><url><loc>https://example.com/a</loc></url></urlset>';
+    const compressed = gzipSync(Buffer.from(xml));
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, compressed, { 'content-type': 'application/gzip' }),
+    );
+    expect(result.entries).toHaveLength(1);
+  });
+
+  it('rejects nested sitemap URLs outside the crawl scope', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from(
+        '<sitemapindex><sitemap><loc>https://example.com.attacker.test/evil.xml</loc></sitemap></sitemapindex>',
+      )),
+    );
+    expect(result.documents).toHaveLength(1);
+    expect(result.failures[0]?.code).toBe('outside_scope');
+  });
+
+  it('does not fetch more documents than the configured limit', async () => {
+    let calls = 0;
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDocuments: 1 },
+      async (url) => {
+        calls += 1;
+        return response(url, Buffer.from(
+          '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+        ));
+      },
+    );
+    expect(calls).toBe(1);
+    expect(result.truncated).toBe(true);
+    expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
+  });
+
+  it('reports malformed XML and HTTP errors without aborting the tree', async () => {
+    let calls = 0;
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        calls += 1;
+        if (calls === 1) {
+          return response(url, Buffer.from(
+            '<sitemapindex><sitemap><loc>https://example.com/bad.xml</loc></sitemap><sitemap><loc>https://example.com/missing.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        if (url.endsWith('bad.xml')) return response(url, Buffer.from('<html/>'));
+        return { ...response(url, Buffer.alloc(0)), status: 404 };
+      },
+    );
+    expect(result.failures.map((failure) => failure.code)).toEqual(['invalid_xml', 'http_error']);
+  });
+});
