@@ -92,6 +92,22 @@ describe('parseSitemap', () => {
     expect(result.invalidEntries).toEqual([{ rawLoc: null, reason: 'missing_loc' }]);
   });
 
+  it('rejects sitemap entries with an unexpected root child or duplicate location', () => {
+    expect(() => parseSitemap('<urlset><sitemap><loc>https://example.com/</loc></sitemap></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset><url><loc>https://example.com/a</loc><loc>https://example.com/b</loc></url></urlset>')).toThrow(SitemapParseError);
+  });
+
+  it('rejects markup nested inside location text', () => {
+    expect(() => parseSitemap('<urlset><url><loc><value>https://example.com/</value></loc></url></urlset>')).toThrow(SitemapParseError);
+  });
+
+  it('accepts standard optional sitemap fields', () => {
+    const result = parseSitemap(
+      '<urlset><url><loc>https://example.com/</loc><changefreq>weekly</changefreq><priority>0.8</priority></url></urlset>',
+    );
+    expect(result.entries).toEqual([{ loc: 'https://example.com/' }]);
+  });
+
   it('rejects unknown root elements', () => {
     expect(() => parseSitemap('<html/>')).toThrow(SitemapParseError);
   });
