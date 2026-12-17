@@ -43,7 +43,7 @@ function compileRobotsPattern(pattern: string): RegExp | null {
     .map((part) => part.replace(/[|\\{}()[\]^$+?.]/g, '\\$&'))
     .join('.*');
   try {
-    return new RegExp(\`^\${source}\${anchored ? '$' : ''}\`);
+    return new RegExp('^' + source + (anchored ? '$' : ''));
   } catch {
     return null;
   }
@@ -51,7 +51,7 @@ function compileRobotsPattern(pattern: string): RegExp | null {
 
 function pathForUrl(input: string): string {
   const url = new URL(input);
-  return \`\${url.pathname || '/'}\${url.search}\`;
+  return (url.pathname || '/') + url.search;
 }
 
 /** Parses robots.txt directives without performing network requests. */
@@ -111,10 +111,7 @@ export function parseRobotsTxt(input: string): ParsedRobotsTxt {
   return { groups, sitemaps };
 }
 
-/**
- * Applies the most-specific matching user-agent group. The longest matching
- * path rule wins; Allow wins ties. No matching rule means allowed.
- */
+/** Applies the most-specific matching user-agent group. Longest rule wins; Allow wins ties. */
 export function evaluateRobotsAccess(
   robots: ParsedRobotsTxt,
   url: string,
@@ -128,10 +125,11 @@ export function evaluateRobotsAccess(
   }
 
   const token = userAgent.toLowerCase().trim();
-  const specificMatches = robots.groups
-    .flatMap((group) => group.userAgents
+  const specificMatches = robots.groups.flatMap((group) =>
+    group.userAgents
       .filter((agent) => agent !== '*' && agent && token.includes(agent))
-      .map((agent) => ({ group, agent })));
+      .map((agent) => ({ group, agent })),
+  );
   const bestSpecificLength = specificMatches.reduce((max, match) => Math.max(max, match.agent.length), 0);
   const selected = bestSpecificLength > 0
     ? specificMatches.filter((match) => match.agent.length === bestSpecificLength)
@@ -156,7 +154,7 @@ export function evaluateRobotsAccess(
 
   return {
     allowed: winner ? winner.rule.type === 'allow' : true,
-    matchedRule: winner ? \`\${winner.rule.type === 'allow' ? 'Allow' : 'Disallow'}: \${winner.rule.path}\` : null,
+    matchedRule: winner ? (winner.rule.type === 'allow' ? 'Allow: ' : 'Disallow: ') + winner.rule.path : null,
     matchedAgent: selected[0]?.agent ?? null,
     ...(crawlDelay === undefined ? {} : { crawlDelay }),
   };
