@@ -62,4 +62,17 @@ describe('discoverSiteUrls', () => {
     expect(result.crawlReady).toBe(true);
     expect(result.urls.every((item) => item.robotsStatus === 'allowed')).toBe(true);
   });
+
+  it('does not report crawl readiness when robots.txt disallows every discovered URL', async () => {
+    const result = await discoverSiteUrls(
+      { startUrl: 'https://example.com/' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 200, 'User-agent: *\\nDisallow: /')
+        : response(url, 404),
+    );
+    expect(result.crawlReady).toBe(false);
+    expect(result.urls.every((item) => item.robotsStatus === 'blocked')).toBe(true);
+    expect(result.crawlBlockedReason).toContain('disallows every discovered URL');
+  });
+
 });
