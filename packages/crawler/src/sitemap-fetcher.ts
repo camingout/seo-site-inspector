@@ -1,0 +1,180 @@
+import { gunzipSync } from 'node:zlib';
+import { fetchHttpPage, type HttpFetchResult, type HttpFetcherOptions } from './http-fetcher.js';
+import { isWithinCrawlScope } from './url-scope.js';
+import { parseSitemap, SitemapParseError, type ParsedSitemap } from './sitemap-parser.js';
+import { normalizeUrl } from './url-normalizer.js';
+
+export interface SitemapFetchOptions {
+  startUrl: string;
+  sitemapUrl?: string;
+  includeSubdomains?: boolean;
+  maxDocuments?: number;
+  timeoutMs?: number;
+  maxCompressedBytes?: number;
+  maxDecompressedBytes?: number;
+  userAgent?: string;
+}
+
+export interface SitemapDocumentResult {
+  url: string;
+  finalUrl: string;
+  status: number;
+  type: ParsedSitemap['type'];
+  entryCount: number;
+  redirectChain: HttpFetchResult['redirectChain'];
+}
+
+export interface SitemapFetchFailure {
+  url: string;
+  reason: string;
+  code: 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
+}
+
+export interface SitemapTreeResult {
+  documents: SitemapDocumentResult[];
+  failures: SitemapFetchFailure[];
+  entries: Array<{ loc: string; lastmod?: string; sourceSitemap: string }>;
+  truncated: boolean;
+}
+
+const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
+
+function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number): string {
+  const isGzip = result.body.subarray(0, 2).equals(GZIP_MAGIC)
+    || /gzip/i.test(result.headers['content-type'] ?? '')
+    || /gzip/i.test(result.headers['content-encoding'] ?? '');
+
+  if (!isGzip) return result.text;
+
+  try {
+    const decompressed = gunzipSync(result.body, { maxOutputLength: maxDecompressedBytes });
+    if (decompressed.length > maxDecompressedBytes) {
+      throw new Error('Decompressed sitemap exceeds configured byte limit');
+    }
+    return decompressed.toString('utf8');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown gzip error';
+    if (/larger than|output length|buffer too large/i.test(message)) {
+      throw Object.assign(new Error(message), { code: 'decompressed_too_large' });
+    }
+    throw Object.assign(new Error(message), { code: 'decompression_failed' });
+  }
+}
+
+/**
+ * Fetches and parses a sitemap tree. Network access is injected for deterministic
+ * tests; the default implementation uses the SSRF-safe HTTP fetcher.
+ */
+export async function fetchSitemapTree(
+  options: SitemapFetchOptions,
+  fetchDocument: (url: string, fetchOptions: HttpFetcherOptions) => Promise<HttpFetchResult> = fetchHttpPage,
+): Promise<SitemapTreeResult> {
+  const start = normalizeUrl(options.startUrl);
+  const initialUrl = normalizeUrl(options.sitemapUrl ?? new URL('/sitemap.xml', start).toString());
+  const maxDocuments = Math.max(1, Math.min(options.maxDocuments ?? 100, 500));
+  const maxCompressedBytes = Math.max(1024, Math.min(options.maxCompressedBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
+  const maxDecompressedBytes = Math.max(1024, Math.min(options.maxDecompressedBytes ?? 10 * 1024 * 1024, 30 * 1024 * 1024));
+  const fetchOptions: HttpFetcherOptions = {
+    startUrl: start,
+    includeSubdomains: options.includeSubdomains ?? false,
+    timeoutMs: options.timeoutMs ?? 15_000,
+    maxBytes: maxCompressedBytes,
+    userAgent: options.userAgent ?? 'SEO Site Inspector',
+  };
+
+  const result: SitemapTreeResult = { documents: [], failures: [], entries: [], truncated: false };
+  const pending = [initialUrl];
+  const visited = new Set<string>();
+
+  while (pending.length > 0) {
+    const requestedUrl = pending.shift();
+    if (!requestedUrl || visited.has(requestedUrl)) continue;
+    visited.add(requestedUrl);
+
+    if (!isWithinCrawlScope(requestedUrl, start, options.includeSubdomains ?? false)) {
+      result.failures.push({ url: requestedUrl, reason: 'Sitemap URL is outside the configured crawl scope', code: 'outside_scope' });
+      continue;
+    }
+
+    if (result.documents.length + result.failures.length >= maxDocuments) {
+      result.truncated = true;
+      result.failures.push({ url: requestedUrl, reason: 'Maximum sitemap document count reached', code: 'document_limit' });
+      break;
+    }
+
+    let response: HttpFetchResult;
+    try {
+      response = await fetchDocument(requestedUrl, fetchOptions);
+    } catch (error) {
+      result.failures.push({
+        url: requestedUrl,
+        reason: error instanceof Error ? error.message : 'Unknown fetch error',
+        code: 'fetch_failed',
+      });
+      continue;
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      result.failures.push({ url: requestedUrl, reason: `HTTP status ${response.status}`, code: 'http_error' });
+      continue;
+    }
+
+    let xml: string;
+    try {
+      xml = decodeSitemapBody(response, maxDecompressedBytes);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      result.failures.push({
+        url: requestedUrl,
+        reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
+        code: code === 'decompressed_too_large' ? 'decompressed_too_large' : 'decompression_failed',
+      });
+      continue;
+    }
+
+    let parsed: ParsedSitemap;
+    try {
+      parsed = parseSitemap(xml);
+    } catch (error) {
+      result.failures.push({
+        url: requestedUrl,
+        reason: error instanceof SitemapParseError ? error.message : 'Invalid sitemap XML',
+        code: 'invalid_xml',
+      });
+      continue;
+    }
+
+    result.documents.push({
+      url: requestedUrl,
+      finalUrl: response.finalUrl,
+      status: response.status,
+      type: parsed.type,
+      entryCount: parsed.entries.length,
+      redirectChain: response.redirectChain,
+    });
+
+    if (parsed.type === 'urlset') {
+      for (const entry of parsed.entries) {
+        result.entries.push({ loc: entry.loc, ...(entry.lastmod ? { lastmod: entry.lastmod } : {}), sourceSitemap: requestedUrl });
+      }
+      continue;
+    }
+
+    for (const entry of parsed.entries) {
+      let childUrl: string;
+      try {
+        childUrl = normalizeUrl(entry.loc);
+      } catch {
+        result.failures.push({ url: entry.loc, reason: 'Invalid sitemap URL in sitemap index', code: 'invalid_xml' });
+        continue;
+      }
+      if (!isWithinCrawlScope(childUrl, start, options.includeSubdomains ?? false)) {
+        result.failures.push({ url: childUrl, reason: 'Nested sitemap is outside the configured crawl scope', code: 'outside_scope' });
+        continue;
+      }
+      if (!visited.has(childUrl)) pending.push(childUrl);
+    }
+  }
+
+  return result;
+}
