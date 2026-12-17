@@ -17,6 +17,11 @@ describe('fetchHttpPage', () => {
       .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
   });
 
+  it('rejects a target outside the configured crawl scope before DNS lookup', async () => {
+    await expect(fetchHttpPage('https://elsewhere.example.net/', { startUrl: 'https://example.com/' }))
+      .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
+  });
+
   it('rejects a public URL when the configured crawl start URL is invalid at redirect time only', async () => {
     // The initial target is validated before DNS; no network is needed for this
     // invalid target case and the start URL is deliberately not used as a fetch target.
