@@ -13,6 +13,22 @@ describe('parseSitemap', () => {
     expect(result.invalidEntries).toEqual([]);
   });
 
+  it('decodes decimal and hexadecimal numeric XML character references', () => {
+    const result = parseSitemap(
+      '<urlset><url><loc>https://example.com/search?q=one&#38;page=2&#x26;sort=asc</loc></url></urlset>',
+    );
+
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/search?q=one&page=2&sort=asc' },
+    ]);
+  });
+
+  it('rejects invalid numeric XML character references', () => {
+    expect(() => parseSitemap(
+      '<urlset><url><loc>https://example.com/&#0;</loc></url></urlset>',
+    )).toThrow(SitemapParseError);
+  });
+
   it('recognizes sitemap indexes', () => {
     expect(parseSitemap('<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>')).toEqual({
       type: 'sitemapindex',
