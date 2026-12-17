@@ -146,7 +146,7 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    result.documents.push({
+    for (const invalid of parsed.invalidEntries) {\n      result.failures.push({\n        url: invalid.rawLoc ?? requestedUrl,\n        reason: `Invalid sitemap location: ${invalid.reason}`,\n        code: 'invalid_xml',\n      });\n    }\n\n    result.documents.push({
       url: requestedUrl,
       finalUrl: response.finalUrl,
       status: response.status,
