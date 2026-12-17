@@ -43,7 +43,7 @@ function compileRobotsPattern(pattern: string): RegExp | null {
     .map((part) => part.replace(/[|\\{}()[\]^$+?.]/g, '\\$&'))
     .join('.*');
   try {
-    return new RegExp(`^${source}${anchored ? '$' : ''}`);
+    return new RegExp(\`^\${source}\${anchored ? '$' : ''}\`);
   } catch {
     return null;
   }
@@ -51,18 +51,18 @@ function compileRobotsPattern(pattern: string): RegExp | null {
 
 function pathForUrl(input: string): string {
   const url = new URL(input);
-  return `${url.pathname || '/'}${url.search}`;
+  return \`\${url.pathname || '/'}\${url.search}\`;
 }
 
 /** Parses robots.txt directives without performing network requests. */
 export function parseRobotsTxt(input: string): ParsedRobotsTxt {
-  const text = input.replace(/^\\uFEFF/, '');
+  const text = input.replace(/^\uFEFF/, '');
   const groups: RobotsGroup[] = [];
   const sitemaps: string[] = [];
   let current: RobotsGroup | null = null;
   let hasGroupDirective = false;
 
-  for (const [index, rawLine] of text.split(/\\r?\\n/).entries()) {
+  for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
     const line = stripComment(rawLine);
     if (!line) continue;
     const directive = parseDirective(line);
@@ -141,7 +141,7 @@ export function evaluateRobotsAccess(
   const matches = rules.flatMap((rule) => {
     const regex = compileRobotsPattern(rule.path);
     if (!regex?.test(path)) return [];
-    return [{ rule, specificity: Buffer.byteLength(rule.path.replace(/\\*|\\$$/g, ''), 'utf8') }];
+    return [{ rule, specificity: Buffer.byteLength(rule.path.replace(/\*|\$$/g, ''), 'utf8') }];
   }).sort((a, b) => {
     if (a.specificity !== b.specificity) return b.specificity - a.specificity;
     if (a.rule.type !== b.rule.type) return a.rule.type === 'allow' ? -1 : 1;
@@ -156,7 +156,7 @@ export function evaluateRobotsAccess(
 
   return {
     allowed: winner ? winner.rule.type === 'allow' : true,
-    matchedRule: winner ? `${winner.rule.type === 'allow' ? 'Allow' : 'Disallow'}: ${winner.rule.path}` : null,
+    matchedRule: winner ? \`\${winner.rule.type === 'allow' ? 'Allow' : 'Disallow'}: \${winner.rule.path}\` : null,
     matchedAgent: selected[0]?.agent ?? null,
     ...(crawlDelay === undefined ? {} : { crawlDelay }),
   };
