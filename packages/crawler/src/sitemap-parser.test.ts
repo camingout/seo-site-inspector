@@ -23,6 +23,20 @@ describe('parseSitemap', () => {
     ]);
   });
 
+  it('decodes XML entities only once', () => {
+    const result = parseSitemap(
+      '<urlset><url><loc>https://example.com/</loc><lastmod>&amp;#x41;</lastmod></url></urlset>',
+    );
+
+    expect(result.entries[0]?.lastmod).toBe('&#x41;');
+  });
+
+  it('rejects unknown XML entity references', () => {
+    expect(() => parseSitemap(
+      '<urlset><url><loc>https://example.com/?a=&unknown;</loc></url></urlset>',
+    )).toThrow(SitemapParseError);
+  });
+
   it('rejects invalid numeric XML character references', () => {
     expect(() => parseSitemap(
       '<urlset><url><loc>https://example.com/&#0;</loc></url></urlset>',
