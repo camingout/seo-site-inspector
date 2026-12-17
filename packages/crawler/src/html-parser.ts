@@ -208,6 +208,7 @@ export function parseHtmlPage(
   const baseStack = [document];
   let baseHref: string | null = null;
   let baseVisited = 0;
+  let baseTraversalTruncated = false;
   while (baseStack.length > 0 && baseVisited < maxNodes && baseHref === null) {
     const node = baseStack.pop()!;
     baseVisited += 1;
@@ -216,11 +217,15 @@ export function parseHtmlPage(
       if (candidate) baseHref = candidate;
     }
     const children = node.childNodes ?? [];
-    for (let index = children.length - 1; index >= 0; index -= 1) {
+    const availableSlots = Math.max(0, maxNodes - baseVisited - baseStack.length);
+    if (children.length > availableSlots) baseTraversalTruncated = true;
+    const childCount = Math.min(children.length, availableSlots);
+    for (let index = childCount - 1; index >= 0; index -= 1) {
       const child = children[index];
       if (child) baseStack.push(child);
     }
   }
+  if (baseStack.length > 0 && baseHref === null) baseTraversalTruncated = true;
 
   const baseUrl = baseHref ?? source.toString();
   const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[] }> = [{ node: document, depth: 0, ancestors: [] }];
@@ -237,7 +242,7 @@ export function parseHtmlPage(
   const elementCounts: Record<string, number> = {};
   const landmarkCounts: Record<string, number> = {};
   let visited = 0;
-  let traversalTruncated = false;
+  let traversalTruncated = baseTraversalTruncated;
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
 
@@ -347,7 +352,15 @@ export function parseHtmlPage(
       }
     }
 
-    for (let index = children.length - 1; index >= 0; index -= 1) {
+    if (children.length > 0 && current.depth >= maxDepth) {
+      traversalTruncated = true;
+      continue;
+    }
+
+    const availableSlots = Math.max(0, maxNodes - visited - stack.length);
+    if (children.length > availableSlots) traversalTruncated = true;
+    const childCount = Math.min(children.length, availableSlots);
+    for (let index = childCount - 1; index >= 0; index -= 1) {
       const child = children[index];
       if (child) stack.push({
         node: child,
