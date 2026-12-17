@@ -70,6 +70,7 @@ describe('database schema', () => {
     expect(columnNames(urlDiscoveries)).toEqual(
       expect.arrayContaining(['audit_id', 'url_id', 'source', 'discovered_from']),
     );
+    expect(columnNames(urls)).not.toContain('discovered_from');
   });
 
   it('stores extracted page structures and response metadata', () => {
