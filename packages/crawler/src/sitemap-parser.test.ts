@@ -24,8 +24,10 @@ describe('parseSitemap', () => {
   it('ignores invalid and non-http locations', () => {
     const result = parseSitemap('<urlset><url><loc>not a URL</loc></url><url><loc>ftp://example.com/a</loc></url></urlset>');
     expect(result.entries).toEqual([]);
-    expect(result.invalidEntries).toEqual([\n      { rawLoc: 'not a URL', reason: 'invalid_url' },
-      { rawLoc: 'ftp://example.com/a', reason: 'unsupported_protocol' },\n    ]);
+    expect(result.invalidEntries).toEqual([
+      { rawLoc: 'not a URL', reason: 'invalid_url' },
+      { rawLoc: 'ftp://example.com/a', reason: 'unsupported_protocol' },
+    ]);
   });
 
   it('rejects DTD and entity declarations', () => {
