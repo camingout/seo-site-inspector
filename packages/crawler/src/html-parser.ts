@@ -114,6 +114,13 @@ const SEMANTIC_ELEMENTS = [
 
 const LANDMARK_ELEMENTS = ['main', 'nav', 'header', 'footer', 'aside'] as const;
 
+const NESTING_RULES = [
+  { element: 'main', ancestor: 'main', code: 'nested-main' },
+  { element: 'a', ancestor: 'a', code: 'nested-anchor' },
+  { element: 'button', ancestor: 'button', code: 'nested-button' },
+  { element: 'form', ancestor: 'form', code: 'nested-form' },
+] as const;
+
 function attributes(node: HtmlNode): Map<string, string> {
   return new Map((node.attrs ?? []).map((attribute) => [attribute.name.toLowerCase(), attribute.value]));
 }
@@ -249,13 +256,7 @@ export function parseHtmlPage(
     const children = node.childNodes ?? [];
 
     if (tag) {
-      const nestingRules = [
-        { element: 'main', ancestor: 'main', code: 'nested-main' },
-        { element: 'a', ancestor: 'a', code: 'nested-anchor' },
-        { element: 'button', ancestor: 'button', code: 'nested-button' },
-        { element: 'form', ancestor: 'form', code: 'nested-form' },
-      ];
-      for (const rule of nestingRules) {
+      for (const rule of NESTING_RULES) {
         if (tag === rule.element && current.ancestors.includes(rule.ancestor)) {
           nestingIssues.push({ code: rule.code, element: tag, ancestor: rule.ancestor });
         }
