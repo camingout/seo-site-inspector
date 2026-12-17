@@ -105,10 +105,7 @@ function isPublicIpv6(input: string): boolean {
 
   // IPv4-mapped IPv6 (::ffff:a.b.c.d) inherits the IPv4 policy.
   if ((value >> 32n) === 0xffffn) {
-    return isPublicIpv4(Number(value & 0xffffffffn).toString().replace(/.*/, () => {
-      const v4 = Number(value & 0xffffffffn);
-      return [v4 >>> 24, (v4 >>> 16) & 255, (v4 >>> 8) & 255, v4 & 255].join('.');
-    }));
+    return isPublicIpv4(numberToIpv4(Number(value & 0xffffffffn)));
   }
 
   // Only global-unicast 2000::/3 is considered routable here.
@@ -145,7 +142,7 @@ export function validateCrawlTargetUrl(input: string): CrawlTargetValidation {
   const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
   if (!hostname) return { ok: false, reason: 'missing_hostname' };
 
-  if (BLOCKED_EXACT_HOSTS.has(hostname) || BLOCKED_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
+  if (BLOCKED_EXACT_HOSTS.has(hostname) || BLOCKED_HOST_SUFFIXES.some((suffix) => hostname === suffix.slice(1) || hostname.endsWith(suffix))) {
     return { ok: false, reason: 'non_public_hostname' };
   }
 
