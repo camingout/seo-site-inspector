@@ -24,7 +24,7 @@ export class SitemapParseError extends Error {
 }
 
 function decodeXml(value: string): string {
-  return value.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);/gi, (reference, entity: string) => {
+  return value.replace(/&([^;\\s<&]+);/g, (reference, entity: string) => {
     const named: Record<string, string> = {
       amp: '&',
       lt: '<',
@@ -34,6 +34,10 @@ function decodeXml(value: string): string {
     };
     const normalized = entity.toLowerCase();
     if (normalized in named) return named[normalized]!;
+
+    if (!/^#(?:x[0-9a-f]+|[0-9]+)$/i.test(normalized)) {
+      throw new SitemapParseError('Unknown XML entity reference.');
+    }
 
     const isHex = normalized.startsWith('#x');
     const digits = normalized.slice(isHex ? 2 : 1);
@@ -47,8 +51,6 @@ function decodeXml(value: string): string {
       throw new SitemapParseError('Invalid numeric XML character reference.');
     }
     return String.fromCodePoint(codePoint);
-  }).replace(/&(?!(?:#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);)/gi, () => {
-    throw new SitemapParseError('Unknown or malformed XML entity reference.');
   });
 }
 
