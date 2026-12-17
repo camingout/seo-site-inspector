@@ -332,7 +332,11 @@ export function parseHtmlPage(
 
     for (let index = children.length - 1; index >= 0; index -= 1) {
       const child = children[index];
-      if (child) stack.push({\n        node: child,\n        depth: current.depth + 1,\n        ancestors: tag ? [...current.ancestors, tag] : current.ancestors,\n      });
+      if (child) stack.push({
+        node: child,
+        depth: current.depth + 1,
+        ancestors: tag ? [...current.ancestors, tag] : current.ancestors,
+      });
     }
   }
 
