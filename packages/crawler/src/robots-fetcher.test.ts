@@ -15,7 +15,7 @@ describe('fetchRobotsTxt', () => {
       async (url, options) => {
         requested = url;
         expect(options.userAgent).toBe('SEO-Site-Inspector');
-        return response(url, 200, 'User-agent: *\\nDisallow: /private\\nSitemap: https://example.com/sitemap.xml');
+        return response(url, 200, 'User-agent: *\nDisallow: /private\nSitemap: https://example.com/sitemap.xml');
       },
     );
     expect(requested).toBe('https://example.com/robots.txt');
