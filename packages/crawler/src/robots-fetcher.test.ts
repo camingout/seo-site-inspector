@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { fetchRobotsTxt } from './robots-fetcher.js';
+import type { HttpFetchResult } from './http-fetcher.js';
+
+function response(url: string, status: number, text = ''): HttpFetchResult {
+  const body = Buffer.from(text);
+  return { requestedUrl: url, finalUrl: url, status, headers: {}, body, text, redirectChain: [] };
+}
+
+describe('fetchRobotsTxt', () => {
+  it('fetches the origin robots file and returns parsed rules and sitemap directives', async () => {
+    let requested = '';
+    const result = await fetchRobotsTxt(
+      { startUrl: 'https://example.com/shop/page' },
+      async (url, options) => {
+        requested = url;
+        expect(options.userAgent).toBe('SEO-Site-Inspector');
+        return response(url, 200, 'User-agent: *\\nDisallow: /private\\nSitemap: https://example.com/sitemap.xml');
+      },
+    );
+    expect(requested).toBe('https://example.com/robots.txt');
+    expect(result.status).toBe('available');
+    expect(result.parsed?.groups[0]?.rules[0]?.path).toBe('/private');
+    expect(result.sitemapUrls).toEqual(['https://example.com/sitemap.xml']);
+  });
+
+  it('treats 404 as no published robots policy', async () => {
+    const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async (url) => response(url, 404));
+    expect(result.status).toBe('not_found');
+    expect(result.parsed).toBeNull();
+  });
+
+  it.each([401, 403])('treats HTTP %s as forbidden', async (status) => {
+    const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async (url) => response(url, status));
+    expect(result.status).toBe('forbidden');
+  });
+
+  it('does not treat server errors as permission to crawl', async () => {
+    const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async (url) => response(url, 503));
+    expect(result.status).toBe('unreachable');
+    expect(result.failureReason).toBe('HTTP status 503');
+  });
+
+  it('reports network failures as unreachable', async () => {
+    const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async () => { throw new Error('network down'); });
+    expect(result.status).toBe('unreachable');
+    expect(result.failureReason).toBe('network down');
+  });
+});
