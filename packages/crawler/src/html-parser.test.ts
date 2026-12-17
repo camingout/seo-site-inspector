@@ -36,7 +36,7 @@ describe('parseHtmlPage', () => {
 
   it('normalizes whitespace in extracted titles, headings and link text', () => {
     const result = parseHtmlPage(
-      '<title>  A\\n   title  </title><h1>  Main\\n   heading </h1><a href="/next">  Read\\n   more </a>',
+      '<title>  A&#10;   title  </title><h1>  Main&#10;   heading </h1><a href="/next">  Read&#10;   more </a>',
       'https://example.com/',
     );
 
