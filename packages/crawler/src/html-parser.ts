@@ -117,9 +117,6 @@ const LANDMARK_ELEMENTS = ['main', 'nav', 'header', 'footer', 'aside'] as const;
 
 const NESTING_RULES = [
   { element: 'main', ancestor: 'main', code: 'nested-main' },
-  { element: 'a', ancestor: 'a', code: 'nested-anchor' },
-  { element: 'button', ancestor: 'button', code: 'nested-button' },
-  { element: 'form', ancestor: 'form', code: 'nested-form' },
 ] as const;
 
 function attributes(node: HtmlNode): Map<string, string> {
@@ -152,7 +149,7 @@ function textContent(node: HtmlNode, onTruncated?: () => void): string {
   }
 
   if (stack.length > 0) onTruncated?.();
-  return parts.join('').replace(/\\s+/g, ' ').trim();
+  return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
 function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
