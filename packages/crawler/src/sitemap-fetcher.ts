@@ -6,7 +6,8 @@ import { normalizeUrl } from './url-normalizer.js';
 
 export interface SitemapFetchOptions {
   startUrl: string;
-  sitemapUrl?: string;\n  sitemapUrls?: string[];
+  sitemapUrl?: string;
+  sitemapUrls?: string[];
   includeSubdomains?: boolean;
   maxDocuments?: number;
   timeoutMs?: number;
@@ -70,7 +71,12 @@ export async function fetchSitemapTree(
   fetchDocument: (url: string, fetchOptions: HttpFetcherOptions) => Promise<HttpFetchResult> = fetchHttpPage,
 ): Promise<SitemapTreeResult> {
   const start = normalizeUrl(options.startUrl);
-  const initialUrls = [\n    options.sitemapUrl ?? new URL('/sitemap.xml', start).toString(),\n    ...(options.sitemapUrls ?? []),\n  ].flatMap((value) => {\n    try { return [normalizeUrl(value)]; } catch { return []; }\n  });
+  const initialUrls = [
+    options.sitemapUrl ?? new URL('/sitemap.xml', start).toString(),
+    ...(options.sitemapUrls ?? []),
+  ].flatMap((value) => {
+    try { return [normalizeUrl(value)]; } catch { return []; }
+  });
   const maxDocuments = Math.max(1, Math.min(options.maxDocuments ?? 100, 500));
   const maxCompressedBytes = Math.max(1024, Math.min(options.maxCompressedBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
   const maxDecompressedBytes = Math.max(1024, Math.min(options.maxDecompressedBytes ?? 10 * 1024 * 1024, 30 * 1024 * 1024));
@@ -146,7 +152,15 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    for (const invalid of parsed.invalidEntries) {\n      result.failures.push({\n        url: invalid.rawLoc ?? requestedUrl,\n        reason: `Invalid sitemap location: ${invalid.reason}`,\n        code: 'invalid_xml',\n      });\n    }\n\n    result.documents.push({
+    for (const invalid of parsed.invalidEntries) {
+      result.failures.push({
+        url: invalid.rawLoc ?? requestedUrl,
+        reason: `Invalid sitemap location: ${invalid.reason}`,
+        code: 'invalid_xml',
+      });
+    }
+
+    result.documents.push({
       url: requestedUrl,
       finalUrl: response.finalUrl,
       status: response.status,
