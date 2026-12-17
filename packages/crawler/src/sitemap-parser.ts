@@ -52,13 +52,13 @@ export function parseSitemap(xml: string): ParsedSitemap {
   let entryTag: 'url' | 'sitemap' | null = null;
   let currentEntry: MutableSitemapEntry | null = null;
   let activeField: 'loc' | 'lastmod' | null = null;
-  let parseError: Error | null = null;
+  const parseState: { error?: Error } = {};
   let doctypeFound = false;
   let rootClosed = false;
 
   const parser = new SaxesParser({ xmlns: false });
   parser.on('error', (error) => {
-    parseError ??= error;
+    parseState.error ??= error;
   });
   parser.on('doctype', () => {
     doctypeFound = true;
@@ -69,7 +69,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
 
     if (stack.length === 0) {
       if (documentType !== null || rootClosed) {
-        parseError ??= new Error('XML must contain exactly one root element.');
+        parseState.error ??= new Error('XML must contain exactly one root element.');
       } else if (name === 'urlset') {
         documentType = 'urlset';
         entryTag = 'url';
@@ -77,7 +77,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
         documentType = 'sitemapindex';
         entryTag = 'sitemap';
       } else {
-        parseError ??= new Error('Expected a urlset or sitemapindex root element.');
+        parseState.error ??= new Error('Expected a urlset or sitemapindex root element.');
       }
     } else if (parent === (documentType ?? '')) {
       if (name === entryTag) {
