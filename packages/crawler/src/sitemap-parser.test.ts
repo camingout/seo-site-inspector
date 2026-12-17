@@ -64,6 +64,34 @@ describe('parseSitemap', () => {
     expect(() => parseSitemap('<!DOCTYPE urlset [<!ENTITY x "boom">]><urlset/>')).toThrow(SitemapParseError);
   });
 
+  it('rejects mismatched and unclosed XML elements', () => {
+    expect(() => parseSitemap('<urlset><url><loc>https://example.com/</url></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset><url><loc>https://example.com/</loc></url>')).toThrow(SitemapParseError);
+  });
+
+  it('rejects multiple root elements and trailing non-whitespace content', () => {
+    expect(() => parseSitemap('<urlset></urlset><urlset></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset></urlset>unexpected')).toThrow(SitemapParseError);
+  });
+
+  it('rejects empty documents and malformed XML entities', () => {
+    expect(() => parseSitemap('  ')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset><url><loc>https://example.com/?a=&broken</loc></url></urlset>')).toThrow(SitemapParseError);
+  });
+
+  it('supports prefixed sitemap elements and CDATA text', () => {
+    const result = parseSitemap(
+      '<sm:urlset xmlns:sm="http://www.sitemaps.org/schemas/sitemap/0.9"><sm:url><sm:loc><![CDATA[https://example.com/a]]></sm:loc></sm:url></sm:urlset>',
+    );
+
+    expect(result.entries).toEqual([{ loc: 'https://example.com/a' }]);
+  });
+
+  it('records entries with missing locations as invalid', () => {
+    const result = parseSitemap('<urlset><url><lastmod>2026-12-01</lastmod></url></urlset>');
+    expect(result.invalidEntries).toEqual([{ rawLoc: null, reason: 'missing_loc' }]);
+  });
+
   it('rejects unknown root elements', () => {
     expect(() => parseSitemap('<html/>')).toThrow(SitemapParseError);
   });
