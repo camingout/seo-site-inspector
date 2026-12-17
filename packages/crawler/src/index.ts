@@ -13,3 +13,6 @@ export { validateRedirectTarget } from './redirect-validation.js';
 export type { RedirectTargetValidation } from './redirect-validation.js';
 export { fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
 export type { HttpFetcherOptions, HttpFetchResult, HttpRedirectHop, HttpFetcherErrorCode } from './http-fetcher.js';
+
+export { fetchSitemapTree } from './sitemap-fetcher.js';
+export type { SitemapFetchOptions, SitemapDocumentResult, SitemapFetchFailure, SitemapTreeResult } from './sitemap-fetcher.js';
