@@ -221,7 +221,7 @@ export function parseHtmlPage(
   }
 
   const baseUrl = baseHref ?? source.toString();
-  const stack: Array<{ node: HtmlNode; depth: number }> = [{ node: document, depth: 0 }];
+  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[] }> = [{ node: document, depth: 0, ancestors: [] }];
   const metaValues: Array<{ key: string; value: string }> = [];
   const titleValues: string[] = [];
   const canonicalValues: string[] = [];
@@ -339,7 +339,7 @@ export function parseHtmlPage(
 
     for (let index = children.length - 1; index >= 0; index -= 1) {
       const child = children[index];
-      if (child) stack.push({ node: child, depth: current.depth + 1 });
+      if (child) stack.push({\n        node: child,\n        depth: current.depth + 1,\n        ancestors: tag ? [...current.ancestors, tag] : current.ancestors,\n      });
     }
   }
 
