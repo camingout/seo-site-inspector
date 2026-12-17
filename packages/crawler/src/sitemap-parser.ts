@@ -145,8 +145,8 @@ export function parseSitemap(xml: string): ParsedSitemap {
   if (doctypeFound) {
     throw new SitemapParseError('DOCTYPE and entity declarations are not allowed.');
   }
-  if (parseError) {
-    throw new SitemapParseError(parseError.message);
+  if (parseState.error) {
+    throw new SitemapParseError(parseState.error.message);
   }
   if (!documentType || !rootClosed || stack.length !== 0) {
     throw new SitemapParseError('Incomplete or malformed sitemap XML document.');
