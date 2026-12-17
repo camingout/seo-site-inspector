@@ -113,7 +113,7 @@ export class UrlQueue {
   retry(url: string): UrlQueueItem {
     const item = this.require(url, 'failed');
     item.status = 'queued';
-    item.failureReason = undefined;
+    delete item.failureReason;
     item.updatedAt = Date.now();
     return this.copy(item);
   }
