@@ -7,8 +7,8 @@
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "clean": "rm -rf dist"
+    "test": "vitest run --passWithNoTests",
+    "clean": "rimraf dist"
   },
   "dependencies": { "zod": "^4.1.12" },
   "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
