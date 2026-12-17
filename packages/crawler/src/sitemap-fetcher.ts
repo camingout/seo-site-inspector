@@ -52,7 +52,7 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
 
   const isGzip = result.body.subarray(0, 2).equals(GZIP_MAGIC)
     || contentEncodings.includes('gzip')
-    || /application\\/(?:x-)?gzip/i.test(result.headers['content-type'] ?? '');
+    || /application\/(?:x-)?gzip/i.test(result.headers['content-type'] ?? '');
 
   if (!isGzip) return result.text;
 
