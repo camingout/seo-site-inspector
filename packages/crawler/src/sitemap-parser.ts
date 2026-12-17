@@ -46,7 +46,9 @@ export function parseSitemap(xml: string): ParsedSitemap {
   let match: RegExpExecArray | null;
 
   while ((match = entryPattern.exec(xml)) !== null) {
-    const loc = match[1].match(/<\s*loc\s*>([\s\S]*?)<\s*\/\s*loc\s*>/i)?.[1];
+    // RegExp capture groups are typed as possibly undefined under strict TS settings.
+    const entryContent = match[1] ?? '';
+    const loc = entryContent.match(/<\s*loc\s*>([\s\S]*?)<\s*\/\s*loc\s*>/i)?.[1];
     if (!loc) continue;
 
     const normalizedLoc = decodeXml(loc.trim());
@@ -58,7 +60,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
     }
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') continue;
 
-    const lastmod = match[1].match(/<\s*lastmod\s*>([\s\S]*?)<\s*\/\s*lastmod\s*>/i)?.[1]?.trim();
+    const lastmod = entryContent.match(/<\s*lastmod\s*>([\s\S]*?)<\s*\/\s*lastmod\s*>/i)?.[1]?.trim();
     entries.push({ loc: parsedUrl.toString(), ...(lastmod ? { lastmod: decodeXml(lastmod) } : {}) });
   }
 
