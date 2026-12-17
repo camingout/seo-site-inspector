@@ -151,7 +151,6 @@ export const urls = pgTable(
       .references(() => audits.id, { onDelete: 'cascade' }),
     originalUrl: text('original_url').notNull(),
     normalizedUrl: text('normalized_url').notNull(),
-    discoveredFrom: text('discovered_from'),
     depth: integer('depth').notNull().default(0),
     crawlStatus: crawlStatusEnum('crawl_status').notNull().default('discovered'),
     httpStatus: integer('http_status'),
