@@ -1,4 +1,5 @@
 import { normalizeUrl } from './url-normalizer.js';
+import { isWithinCrawlScope } from './url-scope.js';
 import { parseSitemap, type SitemapLocation } from './sitemap-parser.js';
 
 export type DiscoverySource = 'start_url' | 'sitemap' | 'internal_link';
@@ -12,16 +13,23 @@ export interface DiscoveredUrl {
 export interface DiscoveryInput {
   startUrl: string;
   sitemapXml?: string;
+  /** Additional sitemap XML documents, keyed by their absolute sitemap URL. */
+  sitemapDocuments?: Record<string, string>;
   internalLinks?: string[];
+  includeSubdomains?: boolean;
+  maxSitemapDocuments?: number;
 }
 
 export function discoverUrls(input: DiscoveryInput): DiscoveredUrl[] {
   const discovered = new Map<string, DiscoveredUrl>();
+  const startUrl = normalizeUrl(input.startUrl);
+  const includeSubdomains = input.includeSubdomains ?? false;
 
   const add = (value: string, source: DiscoverySource, entry?: SitemapLocation) => {
     let normalizedUrl: string;
     try {
       normalizedUrl = normalizeUrl(value);
+      if (!isWithinCrawlScope(normalizedUrl, startUrl, includeSubdomains)) return;
     } catch {
       return;
     }
@@ -40,12 +48,46 @@ export function discoverUrls(input: DiscoveryInput): DiscoveredUrl[] {
     });
   };
 
-  add(input.startUrl, 'start_url');
+  add(startUrl, 'start_url');
 
   if (input.sitemapXml) {
-    const sitemap = parseSitemap(input.sitemapXml);
-    if (sitemap.type === 'urlset') {
-      for (const entry of sitemap.entries) add(entry.loc, 'sitemap', entry);
+    const documents = new Map<string, string>();
+    for (const [url, xml] of Object.entries(input.sitemapDocuments ?? {})) {
+      try {
+        documents.set(normalizeUrl(url), xml);
+      } catch {
+        // Ignore malformed sitemap document keys.
+      }
+    }
+
+    const visited = new Set<string>();
+    const pending = [input.sitemapXml];
+    const maxDocuments = Math.max(1, Math.min(input.maxSitemapDocuments ?? 100, 500));
+    let processed = 0;
+
+    while (pending.length > 0 && processed < maxDocuments) {
+      const xml = pending.shift();
+      if (xml === undefined) continue;
+      processed += 1;
+
+      const sitemap = parseSitemap(xml);
+      if (sitemap.type === 'urlset') {
+        for (const entry of sitemap.entries) add(entry.loc, 'sitemap', entry);
+        continue;
+      }
+
+      for (const entry of sitemap.entries) {
+        let childUrl: string;
+        try {
+          childUrl = normalizeUrl(entry.loc);
+        } catch {
+          continue;
+        }
+        if (!isWithinCrawlScope(childUrl, startUrl, includeSubdomains) || visited.has(childUrl)) continue;
+        visited.add(childUrl);
+        const childXml = documents.get(childUrl);
+        if (childXml !== undefined) pending.push(childXml);
+      }
     }
   }
 
