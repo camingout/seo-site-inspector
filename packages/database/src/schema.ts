@@ -1,4 +1,5 @@
 import {
+  boolean,
   check,
   doublePrecision,
   foreignKey,
@@ -156,7 +157,7 @@ export const urls = pgTable(
     httpStatus: integer('http_status'),
     contentType: text('content_type'),
     redirectTarget: text('redirect_target'),
-    robotsAllowed: sql<boolean>`true`,
+    robotsAllowed: boolean('robots_allowed'),
     robotsCheckedAt: timestamp('robots_checked_at', { withTimezone: true }),
     robotsMatchedRule: text('robots_matched_rule'),
     skipReason: text('skip_reason'),
