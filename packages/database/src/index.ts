@@ -1,1 +1,2 @@
-export const PACKAGE_NAME = '@seo-inspector/database';
+export { createDatabase } from './client';
+export * from './schema';
