@@ -1,3 +1,5 @@
+import { SaxesParser } from 'saxes';
+
 export type SitemapDocumentType = 'urlset' | 'sitemapindex';
 
 export interface SitemapLocation {
@@ -23,82 +25,132 @@ export class SitemapParseError extends Error {
   }
 }
 
-function decodeXml(value: string): string {
-  return value.replace(/&([^;\\s<&]+);/g, (reference, entity: string) => {
-    const named: Record<string, string> = {
-      amp: '&',
-      lt: '<',
-      gt: '>',
-      quot: '"',
-      apos: "'",
-    };
-    const normalized = entity.toLowerCase();
-    if (normalized in named) return named[normalized]!;
+interface MutableSitemapEntry {
+  loc: string;
+  lastmod: string;
+}
 
-    if (!/^#(?:x[0-9a-f]+|[0-9]+)$/i.test(normalized)) {
-      throw new SitemapParseError('Unknown XML entity reference.');
-    }
-
-    const isHex = normalized.startsWith('#x');
-    const digits = normalized.slice(isHex ? 2 : 1);
-    const codePoint = Number.parseInt(digits, isHex ? 16 : 10);
-    const isXmlCharacter = codePoint === 0x9 || codePoint === 0xa || codePoint === 0xd
-      || (codePoint >= 0x20 && codePoint <= 0xd7ff)
-      || (codePoint >= 0xe000 && codePoint <= 0xfffd)
-      || (codePoint >= 0x10000 && codePoint <= 0x10ffff);
-
-    if (!Number.isInteger(codePoint) || !isXmlCharacter) {
-      throw new SitemapParseError('Invalid numeric XML character reference.');
-    }
-    return String.fromCodePoint(codePoint);
-  });
+function localName(qualifiedName: string): string {
+  const separator = qualifiedName.lastIndexOf(':');
+  return qualifiedName.slice(separator + 1).toLowerCase();
 }
 
 /**
- * Parses the sitemap subset needed by the crawler. DTDs and entity declarations
- * are rejected to avoid XML external-entity and entity-expansion attacks.
+ * Parses sitemap XML with a strict SAX parser. DTDs are rejected, so external
+ * entities and entity declarations cannot be used. XML well-formedness is
+ * validated by the parser rather than inferred from regular expressions.
  */
 export function parseSitemap(xml: string): ParsedSitemap {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
-    throw new SitemapParseError('DOCTYPE and entity declarations are not allowed.');
+  if (!xml.trim()) {
+    throw new SitemapParseError('Sitemap XML is empty.');
   }
 
-  const root = xml.match(/<\s*(urlset|sitemapindex)\b[^>]*>/i)?.[1]?.toLowerCase();
-  if (root !== 'urlset' && root !== 'sitemapindex') {
-    throw new SitemapParseError('Expected a urlset or sitemapindex root element.');
-  }
-
-  const entryTag = root === 'urlset' ? 'url' : 'sitemap';
   const entries: SitemapLocation[] = [];
   const invalidEntries: SitemapInvalidEntry[] = [];
-  const entryPattern = new RegExp(`<\\s*${entryTag}\\b[^>]*>([\\s\\S]*?)<\\s*\\/\\s*${entryTag}\\s*>`, 'gi');
-  let match: RegExpExecArray | null;
+  const stack: string[] = [];
+  let documentType: SitemapDocumentType | null = null;
+  let entryTag: 'url' | 'sitemap' | null = null;
+  let currentEntry: MutableSitemapEntry | null = null;
+  let activeField: 'loc' | 'lastmod' | null = null;
+  let parseError: Error | null = null;
+  let doctypeFound = false;
+  let rootClosed = false;
 
-  while ((match = entryPattern.exec(xml)) !== null) {
-    // RegExp capture groups are typed as possibly undefined under strict TS settings.
-    const entryContent = match[1] ?? '';
-    const loc = entryContent.match(/<\s*loc\s*>([\s\S]*?)<\s*\/\s*loc\s*>/i)?.[1];
-    if (!loc) {
-      invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
-      continue;
+  const parser = new SaxesParser({ xmlns: false });
+  parser.on('error', (error) => {
+    parseError ??= error;
+  });
+  parser.on('doctype', () => {
+    doctypeFound = true;
+  });
+  parser.on('opentag', (tag) => {
+    const name = localName(tag.name);
+    const parent = stack.at(-1);
+
+    if (stack.length === 0) {
+      if (documentType !== null || rootClosed) {
+        parseError ??= new Error('XML must contain exactly one root element.');
+      } else if (name === 'urlset') {
+        documentType = 'urlset';
+        entryTag = 'url';
+      } else if (name === 'sitemapindex') {
+        documentType = 'sitemapindex';
+        entryTag = 'sitemap';
+      } else {
+        parseError ??= new Error('Expected a urlset or sitemapindex root element.');
+      }
+    } else if (parent === (documentType ?? '')) {
+      if (name === entryTag) {
+        currentEntry = { loc: '', lastmod: '' };
+      }
+    } else if (currentEntry && stack.at(-2) === entryTag) {
+      if (name === 'loc' || name === 'lastmod') {
+        activeField = name;
+      }
     }
 
-    const normalizedLoc = decodeXml(loc.trim());
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(normalizedLoc);
-    } catch {
-      invalidEntries.push({ rawLoc: normalizedLoc, reason: 'invalid_url' });
-      continue;
-    }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      invalidEntries.push({ rawLoc: normalizedLoc, reason: 'unsupported_protocol' });
-      continue;
+    stack.push(name);
+  });
+  const appendText = (value: string) => {
+    if (!currentEntry || !activeField) return;
+    currentEntry[activeField] += value;
+  };
+  parser.on('text', appendText);
+  parser.on('cdata', appendText);
+  parser.on('closetag', (tag) => {
+    const name = typeof tag === 'string' ? localName(tag) : localName(tag.name);
+
+    if ((name === 'loc' || name === 'lastmod') && stack.at(-2) === entryTag) {
+      activeField = null;
     }
 
-    const lastmod = entryContent.match(/<\s*lastmod\s*>([\s\S]*?)<\s*\/\s*lastmod\s*>/i)?.[1]?.trim();
-    entries.push({ loc: parsedUrl.toString(), ...(lastmod ? { lastmod: decodeXml(lastmod) } : {}) });
+    if (name === entryTag && stack.length === 2 && currentEntry) {
+      const rawLoc = currentEntry.loc.trim();
+      if (!rawLoc) {
+        invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
+      } else {
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(rawLoc);
+        } catch {
+          invalidEntries.push({ rawLoc, reason: 'invalid_url' });
+          currentEntry = null;
+          stack.pop();
+          return;
+        }
+
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+          invalidEntries.push({ rawLoc, reason: 'unsupported_protocol' });
+        } else {
+          const lastmod = currentEntry.lastmod.trim();
+          entries.push({
+            loc: parsedUrl.toString(),
+            ...(lastmod ? { lastmod } : {}),
+          });
+        }
+      }
+      currentEntry = null;
+    }
+
+    stack.pop();
+    if (stack.length === 0) rootClosed = true;
+  });
+
+  try {
+    parser.write(xml).close();
+  } catch (error) {
+    throw new SitemapParseError(error instanceof Error ? error.message : 'Malformed sitemap XML.');
   }
 
-  return { type: root, entries, invalidEntries };
+  if (doctypeFound) {
+    throw new SitemapParseError('DOCTYPE and entity declarations are not allowed.');
+  }
+  if (parseError) {
+    throw new SitemapParseError(parseError.message);
+  }
+  if (!documentType || !rootClosed || stack.length !== 0) {
+    throw new SitemapParseError('Incomplete or malformed sitemap XML document.');
+  }
+
+  return { type: documentType, entries, invalidEntries };
 }
