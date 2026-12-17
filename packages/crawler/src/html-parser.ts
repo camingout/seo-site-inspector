@@ -161,13 +161,6 @@ function isInternalUrl(resolvedUrl: string | null, sourceUrl: string): boolean |
   }
 }
 
-function firstMetaValue(
-  metaValues: Array<{ key: string; value: string }>,
-  key: string,
-): string | null {
-  return metaValues.find((item) => item.key.toLowerCase() === key)?.value ?? null;
-}
-
 /**
  * Parses a fetched HTML document without executing scripts or loading subresources.
  * The caller should enforce the HTTP response byte limit before passing the document here.
