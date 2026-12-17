@@ -77,6 +77,8 @@ export interface ParsedPage {
     linkCount: number;
     parseErrorCount: number;
     traversalTruncated: boolean;
+    maxDomDepth: number;
+    nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
   };
   diagnostics: {
     htmlParseErrors: HtmlParseDiagnostic[];
@@ -229,6 +231,8 @@ export function parseHtmlPage(
   const landmarkCounts: Record<string, number> = {};
   let visited = 0;
   let traversalTruncated = false;
+  let maxDomDepth = 0;
+  const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
 
   while (stack.length > 0) {
     const current = stack.pop()!;
@@ -238,12 +242,24 @@ export function parseHtmlPage(
       continue;
     }
 
+    maxDomDepth = Math.max(maxDomDepth, current.depth);
     const node = current.node;
     const tag = node.tagName?.toLowerCase();
     const attrs = attributes(node);
     const children = node.childNodes ?? [];
 
     if (tag) {
+      const nestingRules = [
+        { element: 'main', ancestor: 'main', code: 'nested-main' },
+        { element: 'a', ancestor: 'a', code: 'nested-anchor' },
+        { element: 'button', ancestor: 'button', code: 'nested-button' },
+        { element: 'form', ancestor: 'form', code: 'nested-form' },
+      ];
+      for (const rule of nestingRules) {
+        if (tag === rule.element && current.ancestors.includes(rule.ancestor)) {
+          nestingIssues.push({ code: rule.code, element: tag, ancestor: rule.ancestor });
+        }
+      }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
       if ((LANDMARK_ELEMENTS as readonly string[]).includes(tag)) {
         landmarkCounts[tag] = (landmarkCounts[tag] ?? 0) + 1;
@@ -371,6 +387,8 @@ export function parseHtmlPage(
       linkCount: links.length,
       parseErrorCount: parseErrors.length,
       traversalTruncated,
+      maxDomDepth,
+      nestingIssues,
     },
     diagnostics: {
       htmlParseErrors: parseErrors,
