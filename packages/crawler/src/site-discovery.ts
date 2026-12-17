@@ -41,7 +41,6 @@ export async function discoverSiteUrls(
   fetchDocument?: FetchDocument,
 ): Promise<SiteDiscoveryResult> {
   const startUrl = normalizeUrl(options.startUrl);
-  const shared = fetchDocument ? { fetchDocument } : {};
   const robotsOptions: RobotsFetchOptions = {
     startUrl,
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
