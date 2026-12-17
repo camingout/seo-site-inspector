@@ -125,6 +125,14 @@ describe('parseHtmlPage', () => {
     expect(() => parseHtmlPage('<p>x</p>', 'file:///tmp/page.html')).toThrow('HTTP or HTTPS');
   });
 
+  it('bounds the traversal queue for documents with many sibling nodes', () => {
+    const html = '<body>' + '<div></div>'.repeat(1_500) + '</body>';
+    const result = parseHtmlPage(html, 'https://example.com/', { maxNodes: 1_000 });
+
+    expect(result.semanticStructure.traversalTruncated).toBe(true);
+    expect(result.semanticStructure.elementCounts.div).toBeLessThan(1_500);
+  });
+
   it('bounds DOM traversal and marks truncated extraction', () => {
     const html = '<main>' + '<section>'.repeat(30) + '<h1>Deep</h1>' + '</section>'.repeat(30) + '</main>';
     const result = parseHtmlPage(html, 'https://example.com/', { maxDepth: 16 });
