@@ -9,22 +9,26 @@ import {
   moduleScores,
   pageSnapshots,
   projects,
+  sitemapEntries,
+  urlDiscoveries,
   urls,
 } from './schema';
 
 describe('database schema exports', () => {
-  it('defines all core audit persistence tables', () => {
+  it('defines the core audit persistence tables and provenance tables', () => {
     expect([
       projects,
       audits,
       crawlJobs,
       urls,
+      urlDiscoveries,
+      sitemapEntries,
       pageSnapshots,
       links,
       checkRuns,
       checkResults,
       healthScores,
       moduleScores,
-    ]).toHaveLength(10);
+    ]).toHaveLength(12);
   });
 });
