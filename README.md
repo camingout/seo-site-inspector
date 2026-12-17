@@ -1,10 +1,10 @@
 # SEO Site Inspector
 
-A private, modular SEO auditing tool for small and medium-sized websites.
+A private, modular technical SEO auditing tool for small and medium-sized websites.
 
 ## Project status
 
-Early foundation phase. The repository bootstrap commit exists only to establish the default branch. Active development takes place on `foundation/bootstrap`; changes are not merged into `main` until explicitly approved.
+Foundation phase. Active development takes place on `foundation/bootstrap`. The `main` branch is reserved as the stable baseline and is not updated during feature work without explicit approval.
 
 ## Product principles
 
@@ -15,15 +15,16 @@ Early foundation phase. The repository bootstrap commit exists only to establish
 - Apply strict SSRF, redirect, DNS, response-size, and XML parsing protections.
 - Keep authentication disabled in the initial private single-user version.
 
-## Planned stack
+## Stack
 
 - Next.js, TypeScript, Tailwind CSS
 - pnpm workspaces and Turborepo
-- Neon PostgreSQL and Drizzle ORM
+- Neon PostgreSQL and Drizzle ORM (database phase)
 - Zod and Vitest
+- GitHub Actions for validation
 - Vercel deployment after repository validation
 
-## Planned workspace
+## Workspace
 
 - `apps/web` — web application
 - `packages/crawler` — URL discovery, fetching, parsing
@@ -32,7 +33,30 @@ Early foundation phase. The repository bootstrap commit exists only to establish
 - `packages/database` — schema, migrations, repositories
 - `packages/shared` — shared types and contracts
 - `packages/report-engine` — report generation
-- `docs/` — architecture and specifications
-- `tests/` — fixtures and integration tests
+- `docs/` — architecture and security specifications
 
-See the project specifications and architecture documentation as they are added on the development branch.
+## Local development
+
+Requirements: Node.js 22.12+ and pnpm 10.24.1.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+## Validation
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+pnpm format:check
+```
+
+Database connection and migrations are intentionally not configured in this phase. Do not connect this repository to an existing production database. The dedicated Neon project is reserved for the later database phase.
+
+## Documentation
+
+- [Foundation architecture](docs/architecture/foundation.md)
+- [Crawler security baseline](docs/security/crawler-threat-model.md)
