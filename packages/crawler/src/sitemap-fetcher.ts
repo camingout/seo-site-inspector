@@ -41,9 +41,18 @@ export interface SitemapTreeResult {
 const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 
 function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number): string {
+  const contentEncodings = (result.headers['content-encoding'] ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value && value !== 'identity');
+
+  if (contentEncodings.some((encoding) => encoding !== 'gzip')) {
+    throw Object.assign(new Error('Unsupported sitemap content encoding'), { code: 'unsupported_content' });
+  }
+
   const isGzip = result.body.subarray(0, 2).equals(GZIP_MAGIC)
-    || /gzip/i.test(result.headers['content-type'] ?? '')
-    || /gzip/i.test(result.headers['content-encoding'] ?? '');
+    || contentEncodings.includes('gzip')
+    || /application\\/(?:x-)?gzip/i.test(result.headers['content-type'] ?? '');
 
   if (!isGzip) return result.text;
 
@@ -135,7 +144,7 @@ export async function fetchSitemapTree(
       result.failures.push({
         url: requestedUrl,
         reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
-        code: code === 'decompressed_too_large' ? 'decompressed_too_large' : 'decompression_failed',
+        code: code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
       });
       continue;
     }
