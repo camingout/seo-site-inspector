@@ -129,8 +129,9 @@ function textContent(node: HtmlNode): string {
   const parts: string[] = [];
   const stack = [node];
   let visited = 0;
+  const maxNodes = 20_000;
 
-  while (stack.length > 0 && visited < 20_000) {
+  while (stack.length > 0 && visited < maxNodes) {
     const current = stack.pop()!;
     visited += 1;
 
@@ -140,13 +141,15 @@ function textContent(node: HtmlNode): string {
     }
 
     const children = current.childNodes ?? [];
-    for (let index = children.length - 1; index >= 0; index -= 1) {
+    const availableSlots = Math.max(0, maxNodes - visited - stack.length);
+    const childCount = Math.min(children.length, availableSlots);
+    for (let index = childCount - 1; index >= 0; index -= 1) {
       const child = children[index];
       if (child) stack.push(child);
     }
   }
 
-  return parts.join('').replace(/\s+/g, ' ').trim();
+  return parts.join('').replace(/\\s+/g, ' ').trim();
 }
 
 function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
