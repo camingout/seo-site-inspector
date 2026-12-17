@@ -224,7 +224,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
   const maxRedirects = Math.max(0, Math.min(options.maxRedirects ?? 5, 10));
   const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 15_000, 60_000));
   const maxBytes = Math.max(1024, Math.min(options.maxBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
-  const userAgent = options.userAgent ?? 'SEO Site Inspector';
+  const userAgent = options.userAgent ?? 'SEO-Site-Inspector';
 
   const startValidation = validateCrawlTargetUrl(options.startUrl);
   if (!startValidation.ok) {
