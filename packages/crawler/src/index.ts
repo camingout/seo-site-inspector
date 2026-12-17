@@ -9,3 +9,5 @@ export type { DiscoveryInput, DiscoverySource, DiscoveredUrl } from './discovery
 export { isWithinCrawlScope } from './url-scope.js';
 export { validateCrawlTargetUrl, validateResolvedAddresses } from './target-validation.js';
 export type { CrawlTargetValidation } from './target-validation.js';
+export { validateRedirectTarget } from './redirect-validation.js';
+export type { RedirectTargetValidation } from './redirect-validation.js';
