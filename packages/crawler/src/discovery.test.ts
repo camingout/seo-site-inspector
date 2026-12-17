@@ -16,7 +16,35 @@ describe('discoverUrls', () => {
     ]);
   });
 
-  it('does not treat sitemap index files as page URLs', () => {
+  it('recursively processes supplied sitemap index documents', () => {
+    const result = discoverUrls({
+      startUrl: 'https://example.com/',
+      sitemapXml: '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+      sitemapDocuments: {
+        'https://example.com/child.xml': '<urlset><url><loc>https://example.com/page</loc><lastmod>2026-12-01</lastmod></url></urlset>',
+      },
+    });
+
+    expect(result).toContainEqual({
+      normalizedUrl: 'https://example.com/page',
+      sources: ['sitemap'],
+      sitemapLastmod: '2026-12-01',
+    });
+  });
+
+  it('does not follow sitemap index entries outside the crawl scope', () => {
+    const result = discoverUrls({
+      startUrl: 'https://example.com/',
+      sitemapXml: '<sitemapindex><sitemap><loc>https://attacker.test/child.xml</loc></sitemap></sitemapindex>',
+      sitemapDocuments: {
+        'https://attacker.test/child.xml': '<urlset><url><loc>https://attacker.test/steal</loc></url></urlset>',
+      },
+    });
+
+    expect(result).toHaveLength(1);
+  });
+
+  it('does not treat unavailable sitemap index documents as page URLs', () => {
     const result = discoverUrls({
       startUrl: 'https://example.com/',
       sitemapXml: '<sitemapindex><sitemap><loc>https://example.com/sitemap-pages.xml</loc></sitemap></sitemapindex>',
