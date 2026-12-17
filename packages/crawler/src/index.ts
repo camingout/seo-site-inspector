@@ -16,3 +16,6 @@ export type { HttpFetcherOptions, HttpFetchResult, HttpRedirectHop, HttpFetcherE
 
 export { fetchSitemapTree } from './sitemap-fetcher.js';
 export type { SitemapFetchOptions, SitemapDocumentResult, SitemapFetchFailure, SitemapTreeResult } from './sitemap-fetcher.js';
+
+export { parseRobotsTxt, evaluateRobotsAccess } from './robots-parser.js';
+export type { RobotsRule, RobotsGroup, ParsedRobotsTxt, RobotsDecision } from './robots-parser.js';
