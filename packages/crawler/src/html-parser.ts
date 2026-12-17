@@ -297,7 +297,7 @@ export function parseHtmlPage(
             hreflang: attrs.get('hreflang') ?? null,
             target: attrs.get('target') ?? null,
             type: attrs.get('type') ?? null,
-            linkKind: tag,
+            linkKind: tag === 'a' ? 'anchor' : 'area',
             isInternal: isInternalUrl(resolvedUrl, source.toString()),
           });
         }
