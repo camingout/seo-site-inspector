@@ -113,7 +113,8 @@ function isPublicIpv6(input: string): boolean {
 
   // Exclude special-purpose and transition/documentation ranges.
   if ((value >> 96n) === 0x20010db8n) return false; // 2001:db8::/32
-  if ((value >> 105n) === (0x2001n << 7n)) return false; // 2001::/23
+  const special2001Prefix = 0x20010000000000000000000000000000n;
+  if ((value >> 105n) === (special2001Prefix >> 105n)) return false; // 2001::/23
   if ((value >> 112n) === 0x2002n) return false; // 2002::/16 (6to4)
   if ((value >> 108n) === (0x3fffn << 4n)) return false; // 3fff::/20
 

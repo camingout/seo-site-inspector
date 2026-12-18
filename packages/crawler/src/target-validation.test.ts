@@ -43,6 +43,8 @@ describe('validateCrawlTargetUrl', () => {
     'http://[ff02::1]/',
     'http://[2001:db8::1]/',
     'http://[2001::1]/',
+    'http://[2001:0100::1]/',
+    'http://[2001:01ff::1]/',
     'http://[2002::1]/',
     'http://[3fff::1]/',
     'http://[::ffff:127.0.0.1]/',
