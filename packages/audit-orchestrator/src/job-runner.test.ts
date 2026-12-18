@@ -103,7 +103,7 @@ describe('AuditJobRunner', () => {
       id: 'job-date-overflow', auditId: 'audit-date-overflow', payload: {},
       createdAt: '2026-12-18T00:00:00.000Z',
     });
-    const maxDate = new Date(8_640_000_000_000).toISOString();
+    const maxDate = new Date(8_640_000_000_000_000).toISOString();
     await expect(repository.claimNext({
       workerId: 'worker-a', now: maxDate, leaseMs: 1_000,
     })).rejects.toThrow('Lease expiry is outside the supported timestamp range');
