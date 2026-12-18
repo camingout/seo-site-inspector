@@ -123,6 +123,13 @@ describe('resumable crawl batches', () => {
     state = first.state;
 
     expect(first.processed).toBe(1);
+    expect(first.processedPages).toHaveLength(1);
+    expect(first.processedPages[0]?.requestedUrl).toBe('https://example.com/');
+    expect(first.changedQueueItems.map((item) => item.url)).toContain('https://example.com/');
+    expect(first.newDiscoverySources).toEqual([
+      { url: 'https://example.com/one', source: 'internal_link' },
+      { url: 'https://example.com/two', source: 'internal_link' },
+    ]);
     expect(first.hasMore).toBe(true);
     expect(state.pages).toHaveLength(1);
 
@@ -158,6 +165,23 @@ describe('resumable crawl batches', () => {
     expect(resumed.processed).toBe(0);
     expect(resumed.hasMore).toBe(false);
     expect(calls.filter((url) => url === 'https://example.com/')).toHaveLength(1);
+  });
+
+  it('preserves start URL and sitemap as separate discovery sources', async () => {
+    const { initializeCrawl } = await import('./crawl-runner.js');
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200, '<urlset><url><loc>https://example.com/</loc></url></urlset>', 'application/xml');
+        }
+        throw new Error('Page fetching must not happen during initialization');
+      },
+    );
+
+    expect(state.queueSnapshot.items).toHaveLength(1);
+    expect(state.queueSnapshot.items[0]?.sources).toEqual(['start_url', 'sitemap']);
   });
 
   it('rejects invalid batch sizes', async () => {
