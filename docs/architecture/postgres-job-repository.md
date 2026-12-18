@@ -104,3 +104,49 @@ Before implementing the production adapter, introduce a narrowly typed atomic ba
 - No production database connection.
 - No migration execution.
 - No worker route, Vercel deployment, or merge to the default branch.
+
+
+## Crawl batch persistence contract
+
+The current crawler output is resumable but is not yet a safe persistence delta:
+
+- `CrawlBatchResult.state.pages` contains the complete page history accumulated so far, not only pages processed by the current batch.
+- `CrawlBatchResult.state.queueSnapshot` is a full queue snapshot. It includes existing items whose status changed and existing URLs that gained an additional discovery source.
+- `UrlQueueItem.sources` carries multiple discovery sources for one normalized URL. Persisting only the latest source or treating the whole snapshot as new rows would lose attribution or create unnecessary writes.
+
+Therefore the PostgreSQL adapter must not persist `state.pages` or the full queue snapshot as if either were a batch delta.
+
+### Required crawler boundary change
+
+Before adding the adapter, extend the crawler's batch result with explicit, deterministic deltas:
+
+- `processedPages`: only the page results produced during this invocation of `processCrawlBatch`.
+- `changedQueueItems`: queue items whose persisted fields changed during this invocation, including newly discovered URLs, status transitions, and depth changes.
+- `newDiscoverySources`: only the newly observed (normalized URL, source) pairs. Existing sources must not be reinserted.
+- Keep `state.pages` and `state.queueSnapshot` as the resumable continuation state; they remain part of the next job payload and are not the persistence delta.
+
+The delta must be computed from the input and output queue snapshots or tracked explicitly by the queue. It must be stable and idempotent. It must preserve every discovery source independently.
+
+### Typed persistence envelope
+
+The orchestrator should pass a serializable, domain-level persistence envelope into `completeBatch`, alongside the next payload:
+
+- batch page results;
+- changed URL state;
+- new URL discovery-source records;
+- link observations derived from the processed pages;
+- any initialization-only robots and sitemap observations, persisted with the initial queued batch.
+
+These are domain inputs, not Drizzle rows. The database adapter owns ID resolution, URL upserts, cross-audit validation, and mapping to `urls`, `url_discoveries`, `page_snapshots`, `links`, and `sitemap_entries`. It must not expose a raw Drizzle transaction to crawler code.
+
+The initial enqueue operation also needs an atomic persistence envelope for robots/sitemap initialization and seed discoveries. Otherwise a crash between initialization persistence and the first job insert can leave an audit with partial state.
+
+### Transaction and retry semantics
+
+- `completeBatch` locks and validates the active lease before applying any persistence envelope.
+- All envelope writes, current-batch completion, and continuation insertion commit in one transaction.
+- A lease mismatch or expiry rejects the whole transaction before any durable crawl output is written.
+- Unique constraints and upserts make replay safe, but must not hide conflicting data from a different audit.
+- The in-memory adapter should retain enough persisted-output state in tests to verify that a failed lease or injected transaction failure produces no partial writes.
+
+This contract is a prerequisite for the durable adapter, not a reason to widen the current repository interface with an untyped callback or unrestricted database handle.
