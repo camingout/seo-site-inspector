@@ -271,6 +271,46 @@ describe('resumable crawl batches', () => {
     expect(secondRedirect.state.pages.filter((page) => page.finalUrl === 'https://example.com/folder/landing' && page.parsed)).toHaveLength(1);
   });
 
+  it('deduplicates concurrent requests that redirect to the same final URL', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const calls: string[] = [];
+    let redirectRequests = 0;
+    let releaseRedirects!: () => void;
+    const bothRedirectsStarted = new Promise<void>((resolve) => {
+      releaseRedirects = resolve;
+    });
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><body><a href="/alias-a">A</a><a href="/alias-b">B</a></body></html>');
+      }
+      if (url === 'https://example.com/alias-a' || url === 'https://example.com/alias-b') {
+        redirectRequests += 1;
+        if (redirectRequests === 2) releaseRedirects();
+        await bothRedirectsStarted;
+        return {
+          ...response(url, 200, '<html><body><h1>Shared destination</h1></body></html>'),
+          finalUrl: 'https://example.com/shared-destination',
+          redirectChain: [{ from: url, to: 'https://example.com/shared-destination', status: 301 }],
+        };
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    let state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 2 },
+      fetcher,
+    );
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    const batch = await processCrawlBatch(state, 2, fetcher);
+
+    expect(redirectRequests).toBe(2);
+    expect(batch.processedPages.filter((page) => page.parsed !== null)).toHaveLength(1);
+    expect(batch.processedPages.filter((page) => page.skipReason === 'Final URL was already processed from another requested URL.')).toHaveLength(1);
+    expect(batch.state.pages.filter((page) => page.finalUrl === 'https://example.com/shared-destination' && page.parsed !== null)).toHaveLength(1);
+  });
+
   it('does not fetch a URL that was already processed as a redirect destination in a prior batch', async () => {
     const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
     const calls: string[] = [];
