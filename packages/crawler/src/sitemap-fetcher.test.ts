@@ -333,4 +333,32 @@ describe('fetchSitemapTree', () => {
     }]);
   });
 
+
+  it('fetches child sitemaps whose query parameter order differs as separate documents', async () => {
+    const first = 'https://example.com/parts.xml?sort=price&filter=blue';
+    const second = 'https://example.com/parts.xml?filter=blue&sort=price';
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        fetched.push(url);
+        if (url === 'https://example.com/sitemap.xml') {
+          return response(url, Buffer.from(
+            `<sitemapindex><sitemap><loc>${first}</loc></sitemap><sitemap><loc>${second}</loc></sitemap></sitemapindex>`,
+          ));
+        }
+        return response(url, Buffer.from(
+          `<urlset><url><loc>https://example.com/page-${fetched.length}</loc></url></urlset>`,
+        ));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', first, second]);
+    expect(result.documents).toHaveLength(3);
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/page-2', sourceSitemap: first },
+      { loc: 'https://example.com/page-3', sourceSitemap: second },
+    ]);
+  });
+
 });
