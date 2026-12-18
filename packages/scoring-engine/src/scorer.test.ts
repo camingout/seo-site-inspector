@@ -18,10 +18,7 @@ describe('calculateHealthScore', () => {
   it('returns a weighted score and coverage from tested modules only', () => {
     const score = calculateHealthScore({
       totalPages: 2,
-      results: [
-        result(),
-        result({ status: 'passed', url: 'https://example.com/about/' }),
-      ],
+      results: [result(), result({ status: 'passed', url: 'https://example.com/about/' })],
     });
 
     expect(score.overallScore).not.toBeNull();
@@ -67,8 +64,66 @@ describe('calculateHealthScore', () => {
       totalChecks: 2,
       testedChecks: 1,
       insufficientDataChecks: 1,
+      skippedChecks: 0,
       score: 8,
     });
+  });
+
+  it('marks a module as partially tested when some checks are skipped', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({ status: 'passed', category: 'sitemap' }),
+        result({ check: 'sitemap_optional_check', category: 'sitemap', status: 'skipped' }),
+      ],
+    });
+    const sitemap = score.modules.find((item) => item.module === 'sitemap');
+
+    expect(sitemap).toMatchObject({
+      status: 'partially_tested',
+      totalChecks: 2,
+      testedChecks: 1,
+      insufficientDataChecks: 0,
+      skippedChecks: 1,
+      score: 8,
+    });
+    expect(sitemap?.explanation).toContain('пропущено: 1');
+  });
+
+  it('keeps issues_found as the primary status while exposing skipped checks', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({ category: 'sitemap' }),
+        result({ check: 'sitemap_optional_check', category: 'sitemap', status: 'skipped' }),
+      ],
+    });
+    const sitemap = score.modules.find((item) => item.module === 'sitemap');
+
+    expect(sitemap).toMatchObject({
+      status: 'issues_found',
+      testedChecks: 1,
+      skippedChecks: 1,
+      failedChecks: 1,
+    });
+    expect(sitemap?.explanation).toContain('пропущено: 1');
+  });
+
+  it('does not assign a score when all checks were skipped', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [result({ category: 'sitemap', status: 'skipped' })],
+    });
+    const sitemap = score.modules.find((item) => item.module === 'sitemap');
+
+    expect(sitemap).toMatchObject({
+      status: 'not_tested',
+      score: null,
+      totalChecks: 1,
+      testedChecks: 0,
+      skippedChecks: 1,
+    });
+    expect(sitemap?.explanation).toContain('усі 1 перевірок пропущено');
   });
 
   it('does not score not-applicable modules and reports full coverage for remaining tested modules', () => {
