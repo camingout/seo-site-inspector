@@ -23,6 +23,13 @@ describe('UrlQueue', () => {
     });
   });
 
+  it('keeps query strings with different parameter order as distinct URLs', () => {
+    const queue = new UrlQueue();
+    queue.enqueue('https://example.com/search?sort=price&filter=blue', 1, 'sitemap');
+    queue.enqueue('https://example.com/search?filter=blue&sort=price', 1, 'internal_link');
+    expect(queue.list()).toHaveLength(2);
+  });
+
   it('reactivates a depth-skipped URL when a shallower discovery arrives', () => {
     const queue = new UrlQueue({ maxDepth: 1 });
     expect(queue.enqueue('https://example.com/deep', 3).status).toBe('skipped');

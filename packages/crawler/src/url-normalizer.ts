@@ -23,6 +23,5 @@ export function normalizeUrl(input: string, options: NormalizeUrlOptions = {}): 
     }
   }
 
-  url.searchParams.sort();
   return url.toString();
 }
