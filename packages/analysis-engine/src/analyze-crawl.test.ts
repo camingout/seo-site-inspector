@@ -82,6 +82,60 @@ describe('analyzeCrawlResult', () => {
   });
 
 
+  it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
+    const requested: string[] = [];
+    const landingUrl = 'https://example.com/landing';
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset><url><loc>https://example.com/old</loc></url><url><loc>https://example.com/landing</loc></url></urlset>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/old') {
+          const result = response(url, 200,
+            '<html><head><link rel="canonical" href="https://example.com/canonical"><meta name="robots" content="noindex"></head><body><h1>Landing</h1></body></html>');
+          result.finalUrl = landingUrl;
+          result.redirectChain = [{ from: url, to: landingUrl, status: 301 }];
+          return result;
+        }
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+
+    const landingPage = crawl.pages.find((page) => page.requestedUrl === landingUrl);
+    expect(landingPage).toMatchObject({
+      status: 200,
+      finalUrl: landingUrl,
+      parsed: null,
+      skipReason: 'URL was already processed as the final destination of another request.',
+    });
+    expect(requested.filter((url) => url === landingUrl)).toHaveLength(0);
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-redirect-destination', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) =>
+      item.check === 'sitemap_url_http_status' && item.url === landingUrl,
+    )).toMatchObject({ status: 'passed', evidence: { status: 200 } });
+    expect(result.checkResults.find((item) =>
+      item.check === 'sitemap_url_canonical_mismatch' && item.url === landingUrl,
+    )).toMatchObject({ status: 'failed', evidence: { canonical: 'https://example.com/canonical' } });
+    expect(result.checkResults.find((item) =>
+      item.check === 'sitemap_url_noindex' && item.url === landingUrl,
+    )).toMatchObject({ status: 'failed', evidence: { metaRobots: 'noindex' } });
+  });
+
   it('detects X-Robots-Tag noindex on sitemap URLs', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined' },

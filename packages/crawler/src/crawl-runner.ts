@@ -228,16 +228,17 @@ export async function processCrawlBatch(
       // A previously parsed redirect destination is already represented by its
       // original requested URL. Avoid fetching that destination again in a later batch.
       if (processedFinalUrls.has(item.url)) {
+        const previouslyProcessed = pages.find((page) => page.finalUrl === item.url && page.status !== null);
         const pageResult: CrawledPageResult = {
           requestedUrl: item.url,
           finalUrl: item.url,
           depth: item.depth,
-          status: null,
-          contentType: null,
-          xRobotsTag: null,
+          status: previouslyProcessed?.status ?? null,
+          contentType: previouslyProcessed?.contentType ?? null,
+          xRobotsTag: previouslyProcessed?.xRobotsTag ?? null,
           redirectChain: [],
           parsed: null,
-          error: null,
+          error: previouslyProcessed?.error ?? null,
           skipReason: 'URL was already processed as the final destination of another request.',
         };
         pages.push(pageResult);

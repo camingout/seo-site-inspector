@@ -344,7 +344,8 @@ describe('resumable crawl batches', () => {
     expect(landingBatch.processedPages[0]).toMatchObject({
       requestedUrl: 'https://example.com/z-landing',
       finalUrl: 'https://example.com/z-landing',
-      status: null,
+      status: 200,
+      contentType: 'text/html',
       parsed: null,
       skipReason: 'URL was already processed as the final destination of another request.',
     });

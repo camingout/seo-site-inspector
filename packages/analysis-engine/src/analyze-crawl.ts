@@ -17,6 +17,9 @@ export interface AnalyzeCrawlResultInput {
 
 /** Connects crawler facts to page/site checks, scoring and reporting without network requests. */
 export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysisResult {
+  const parsedByFinalUrl = new Map(input.crawl.pages.flatMap((result) =>
+    result.parsed && result.finalUrl ? [[result.finalUrl, result.parsed] as const] : [],
+  ));
   const pages = input.crawl.pages.flatMap((result) =>
     result.parsed ? [toCheckContext(result.parsed)] : [],
   );
@@ -46,16 +49,19 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           redirectCount: document.redirectChain.length,
         })),
       },
-      pages: input.crawl.pages.map((page) => ({
-        requestedUrl: page.requestedUrl,
-        finalUrl: page.finalUrl,
-        status: page.status,
-        redirectCount: page.redirectChain.length,
-        error: page.error,
-        canonical: page.parsed?.canonical ?? null,
-        metaRobots: page.parsed?.metaRobots ?? null,
-        xRobotsTag: page.xRobotsTag ?? null,
-      })),
+      pages: input.crawl.pages.map((page) => {
+        const parsed = page.parsed ?? (page.finalUrl ? parsedByFinalUrl.get(page.finalUrl) ?? null : null);
+        return {
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+          status: page.status,
+          redirectCount: page.redirectChain.length,
+          error: page.error,
+          canonical: parsed?.canonical ?? null,
+          metaRobots: parsed?.metaRobots ?? null,
+          xRobotsTag: page.xRobotsTag ?? null,
+        };
+      }),
       blockedUrls: input.crawl.queue
         .filter((item) => item.status === 'skipped' && item.sources.includes('sitemap'))
         .map((item) => ({ url: item.url, reason: item.skipReason ?? 'Skipped during crawl' })),
