@@ -73,8 +73,43 @@ jobs:
             exit 1
           fi
           for migration in "${migrations[@]}"; do
-            echo "Applying ${migration}"
-            psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file "$migration"
+            echo "Applying ${migration} (indexes before foreign keys)"
+            python3 - "$migration" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          source = Path(sys.argv[1]).read_text()
+          statements = [
+              statement.strip()
+              for statement in re.split(r"--> statement-breakpoint", source)
+              if statement.strip()
+          ]
+
+          foreign_keys = [
+              statement
+              for statement in statements
+              if re.match(
+                  r"ALTER\\s+TABLE\\s+.*?ADD\\s+CONSTRAINT\\s+.*?FOREIGN\\s+KEY",
+                  statement,
+                  flags=re.IGNORECASE | re.DOTALL,
+              )
+          ]
+          schema_statements = [
+              statement for statement in statements if statement not in foreign_keys
+          ]
+
+          Path("/tmp/ordered-migration.sql").write_text(
+              "\\n--> statement-breakpoint\\n".join(schema_statements + foreign_keys)
+              + "\\n"
+          )
+          print(
+              f"Reordered {len(statements)} statements: "
+              f"{len(schema_statements)} schema/index statements, "
+              f"{len(foreign_keys)} foreign keys."
+          )
+          PY
+            psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file /tmp/ordered-migration.sql
           done
       - name: Assert audit isolation at the database layer
         run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file packages/database/test/audit-isolation.sql
