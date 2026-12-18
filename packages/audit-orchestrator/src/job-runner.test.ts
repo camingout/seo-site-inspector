@@ -27,6 +27,25 @@ describe('AuditJobRunner', () => {
     expect(second.job).toMatchObject({ batchNumber: 2, status: 'completed' });
   });
 
+  it('tracks retry attempts per batch rather than across the entire job', async () => {
+    const repository = new InMemoryAuditJobRepository<number>();
+    await repository.enqueue({ id: 'job-many', auditId: 'audit-many', payload: 0, maxAttempts: 1 });
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-1',
+      processBatch: async ({ job }) => ({
+        done: job.batchNumber === 4,
+        ...(job.batchNumber < 4 ? { nextPayload: job.payload + 1 } : {}),
+      }),
+    });
+    for (let batch = 1; batch < 4; batch += 1) {
+      const result = await runner.runNextBatch();
+      expect(result.status).toBe('queued');
+      if (result.status !== 'idle') expect(result.job.attempts).toBe(0);
+    }
+    expect((await runner.runNextBatch()).status).toBe('completed');
+  });
+
   it('retries a failed batch and eventually marks it failed', async () => {
     const repository = new InMemoryAuditJobRepository();
     await repository.enqueue({ id: 'job-2', auditId: 'audit-2', payload: {}, maxAttempts: 2 });
