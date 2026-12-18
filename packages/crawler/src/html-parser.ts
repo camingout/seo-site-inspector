@@ -247,6 +247,7 @@ export function parseHtmlPage(
   const metaValues: Array<{ key: string; value: string }> = [];
   const titleValues: string[] = [];
   const canonicalValues: string[] = [];
+  let canonicalDeclarationCount = 0;
   const headings: ParsedHeading[] = [];
   const links: ParsedLink[] = [];
   const hreflang: ParsedPage['hreflang'] = [];
@@ -315,7 +316,10 @@ export function parseHtmlPage(
             isInternal: isInternalUrl(resolvedUrl, source.toString()),
           };
           links.push(link);
-          if (rel.includes('canonical') && resolvedUrl) canonicalValues.push(resolvedUrl);
+          if (rel.includes('canonical')) {
+            canonicalDeclarationCount += 1;
+            if (resolvedUrl) canonicalValues.push(resolvedUrl);
+          }
           if (rel.includes('alternate') && attrs.get('hreflang')) {
             hreflang.push({
               lang: attrs.get('hreflang')!,
@@ -425,7 +429,7 @@ export function parseHtmlPage(
       htmlParseErrors: parseErrors,
       duplicateTitleElements: Math.max(0, titleValues.length - 1),
       duplicateMetaDescriptions: Math.max(0, descriptions.length - 1),
-      duplicateCanonicals: Math.max(0, canonicalValues.length - 1),
+      duplicateCanonicals: Math.max(0, canonicalDeclarationCount - 1),
       duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1).length - 1),
       textExtractionTruncated,
     },

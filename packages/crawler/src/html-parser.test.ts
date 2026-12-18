@@ -151,6 +151,16 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('counts declared canonical links even when their href is not a valid web URL', () => {
+    const result = parseHtmlPage(
+      '<link rel="canonical" href="javascript:alert(1)"><link rel="canonical" href="/valid">',
+      'https://example.com/page',
+    );
+
+    expect(result.canonical).toBe('https://example.com/valid');
+    expect(result.diagnostics.duplicateCanonicals).toBe(1);
+  });
+
   it('reports DOM depth and nested main landmarks', () => {
     const result = parseHtmlPage(
       '<main><section><main><a href="/outer"><a href="/inner">Nested</a></a><button><button>Nested button</button></button><form><form>Nested form</form></form></main></section></main>',
