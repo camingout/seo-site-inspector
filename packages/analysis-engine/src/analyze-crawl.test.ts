@@ -175,13 +175,16 @@ describe('analyzeCrawlResult', () => {
 
   it('reports URLs skipped by robots rules and crawl limits', async () => {
     const crawl = await runCrawl(
-      { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 0, concurrency: 1 },
+      { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 1, concurrency: 1 },
       async (url) => {
         if (url.endsWith('/robots.txt')) {
           return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         }
+        if (url.endsWith('/level-one')) {
+          return response(url, 200, '<html><body><a href="/deeper">Deeper</a></body></html>');
+        }
         return response(url, 200,
-          '<html><body><a href="/private">Private</a><a href="/deeper">Deeper</a></body></html>');
+          '<html><body><a href="/private">Private</a><a href="/level-one">Level one</a></body></html>');
       },
     );
 
