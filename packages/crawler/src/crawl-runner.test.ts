@@ -103,3 +103,72 @@ describe('runCrawl', () => {
     });
   });
 });
+
+
+describe('resumable crawl batches', () => {
+  it('initializes robots once and resumes from persisted state across bounded batches', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const calls: string[] = [];
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><body><a href="/one">One</a><a href="/two">Two</a></body></html>');
+      }
+      return response(url, 200, '<html><body><h1>Page</h1></body></html>');
+    };
+
+    let state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    const first = await processCrawlBatch(state, 1, fetcher);
+    state = first.state;
+
+    expect(first.processed).toBe(1);
+    expect(first.hasMore).toBe(true);
+    expect(state.pages).toHaveLength(1);
+
+    // JSON round-trip models persistence between independent worker invocations.
+    state = JSON.parse(JSON.stringify(state)) as typeof state;
+    const second = await processCrawlBatch(state, 1, fetcher);
+    state = second.state;
+    expect(second.processed).toBe(1);
+    expect(second.hasMore).toBe(true);
+
+    const third = await processCrawlBatch(second.state, 1, fetcher);
+    expect(third.processed).toBe(1);
+    expect(third.hasMore).toBe(false);
+    expect(third.state.pages).toHaveLength(3);
+    expect(calls.filter((url) => url.endsWith('/robots.txt'))).toHaveLength(1);
+    expect(calls.filter((url) => url === 'https://example.com/')).toHaveLength(1);
+  });
+
+  it('does not refetch completed URLs after restoring a session snapshot', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const calls: string[] = [];
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      return response(url, 200, '<html><body></body></html>');
+    };
+
+    const initialized = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    const completed = await processCrawlBatch(initialized, 1, fetcher);
+    const restored = JSON.parse(JSON.stringify(completed.state)) as typeof completed.state;
+    const resumed = await processCrawlBatch(restored, 1, fetcher);
+
+    expect(resumed.processed).toBe(0);
+    expect(resumed.hasMore).toBe(false);
+    expect(calls.filter((url) => url === 'https://example.com/')).toHaveLength(1);
+  });
+
+  it('rejects invalid batch sizes', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => response(url, 404, '', 'text/plain'),
+    );
+
+    await expect(processCrawlBatch(state, 0, async (url) => response(url, 404))).rejects.toThrow(RangeError);
+    await expect(processCrawlBatch(state, 1.5, async (url) => response(url, 404))).rejects.toThrow(RangeError);
+    await expect(processCrawlBatch(state, 1_001, async (url) => response(url, 404))).rejects.toThrow(RangeError);
+  });
+});
