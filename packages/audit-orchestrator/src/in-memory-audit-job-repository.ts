@@ -118,6 +118,10 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       throw new Error(`Audit batch already exists: ${job.auditId}/${job.batchNumber + 1}`);
     }
 
+    // Prepare the continuation payload before mutating the current batch. A
+    // clone failure must leave the active lease and batch state untouched.
+    const nextPayload = input.done ? undefined : structuredClone(input.nextPayload as Payload);
+
     // Each batch is an immutable history row. Complete this lease-owned batch,
     // then create a distinct queued row for its continuation.
     job.status = 'completed';
@@ -135,7 +139,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       id: input.nextJobId!,
       batchNumber: job.batchNumber + 1,
       status: 'queued',
-      payload: structuredClone(input.nextPayload as Payload),
+      payload: nextPayload as Payload,
       attempts: 0,
       availableAt: input.now,
       leaseToken: null,

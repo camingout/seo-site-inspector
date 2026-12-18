@@ -135,6 +135,43 @@ describe('AuditJobRunner', () => {
     })).rejects.toThrow('Audit batch already exists: audit-unique/1');
   });
 
+  it('does not partially complete a batch when continuation payload cloning fails', async () => {
+    const repository = new InMemoryAuditJobRepository<unknown>();
+    await repository.enqueue({ id: 'job-clone', auditId: 'audit-clone', payload: { step: 1 } });
+    const claimed = await repository.claimNext({
+      workerId: 'worker-a',
+      now: '2026-12-18T00:00:00.000Z',
+      leaseMs: 10_000,
+    });
+    if (!claimed?.leaseToken) throw new Error('Expected claimed job');
+
+    await expect(repository.completeBatch({
+      jobId: claimed.id,
+      leaseToken: claimed.leaseToken,
+      now: '2026-12-18T00:00:01.000Z',
+      done: false,
+      nextPayload: () => 'not cloneable',
+      nextJobId: 'job-clone-next',
+    })).rejects.toThrow();
+
+    expect(await repository.get('job-clone')).toMatchObject({
+      status: 'processing',
+      leaseToken: claimed.leaseToken,
+      completedAt: null,
+    });
+    expect(await repository.get('job-clone-next')).toBeNull();
+
+    const continuation = await repository.completeBatch({
+      jobId: claimed.id,
+      leaseToken: claimed.leaseToken,
+      now: '2026-12-18T00:00:02.000Z',
+      done: false,
+      nextPayload: { step: 2 },
+      nextJobId: 'job-clone-next',
+    });
+    expect(continuation).toMatchObject({ status: 'queued', payload: { step: 2 } });
+  });
+
   it('keeps continuation batch numbers sequential and preserves history', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({
