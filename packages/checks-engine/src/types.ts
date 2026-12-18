@@ -1,0 +1,51 @@
+export type CheckSeverity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
+export type CheckStatus = 'passed' | 'failed' | 'skipped' | 'insufficient_data';
+export type CheckScope = 'page' | 'site' | 'link';
+
+export interface CheckContext {
+  url: string;
+  page: {
+    title: string | null;
+    metaDescription: string | null;
+    canonical: string | null;
+    metaRobots: string | null;
+    headings: Array<{ level: number; text: string }>;
+    images: Array<{ alt: string | null; hasAlt: boolean }>;
+    diagnostics: {
+      duplicateTitleElements: number;
+      duplicateMetaDescriptions: number;
+      duplicateCanonicals: number;
+      duplicateH1: number;
+    };
+  };
+}
+
+export interface CheckResult {
+  check: string;
+  category: string;
+  scope: CheckScope;
+  severity: CheckSeverity;
+  status: CheckStatus;
+  url: string;
+  message: string;
+  recommendation: string | null;
+  evidence: Record<string, unknown>;
+  ruleVersion: string;
+}
+
+export interface CheckDefinition {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  scope: CheckScope;
+  defaultEnabled: boolean;
+  version: string;
+  severity: CheckSeverity;
+  run(context: CheckContext): CheckResult;
+}
+
+export interface CheckRunOptions {
+  enabledChecks?: string[];
+  disabledChecks?: string[];
+}

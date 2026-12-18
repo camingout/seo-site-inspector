@@ -1,0 +1,88 @@
+import type { CrawlRunnerResult } from '@seo-inspector/crawler';
+import { runSitemapChecks, type CheckRunOptions } from '@seo-inspector/checks-engine';
+import { generateSeoAuditReport, type ReportAuditMetadata } from '@seo-inspector/report-engine';
+import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleId } from '@seo-inspector/scoring-engine';
+import { analyzeCrawledPages } from './analyze.js';
+import { toCheckContext } from './crawler-adapter.js';
+import type { AuditAnalysisResult } from './types.js';
+
+export interface AnalyzeCrawlResultInput {
+  audit: ReportAuditMetadata;
+  generatedAt: string;
+  crawl: CrawlRunnerResult;
+  checkOptions?: CheckRunOptions;
+  notApplicableModules?: ScoreModuleId[];
+  scoringConfig?: CalculateHealthScoreInput['config'];
+}
+
+/** Connects crawler facts to page/site checks, scoring and reporting without network requests. */
+export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysisResult {
+  const parsedByFinalUrl = new Map(input.crawl.pages.flatMap((result) =>
+    result.parsed && result.finalUrl ? [[result.finalUrl, result.parsed] as const] : [],
+  ));
+  const pages = input.crawl.pages.flatMap((result) =>
+    result.parsed ? [toCheckContext(result.parsed)] : [],
+  );
+  const audit = {
+    ...input.audit,
+    totalPages: input.crawl.queue.length,
+    discoveredUrls: input.crawl.queue.length,
+    crawledPages: pages.length,
+  };
+  const base = analyzeCrawledPages({
+    audit,
+    generatedAt: input.generatedAt,
+    pages,
+    ...(input.checkOptions === undefined ? {} : { checkOptions: input.checkOptions }),
+    ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),
+    ...(input.scoringConfig === undefined ? {} : { scoringConfig: input.scoringConfig }),
+  });
+
+  const sitemapChecks = input.crawl.sitemap
+    ? runSitemapChecks({
+      siteUrl: input.crawl.startUrl,
+      sitemap: {
+        ...input.crawl.sitemap,
+        documents: input.crawl.sitemap.documents.map((document) => ({
+          url: document.url,
+          finalUrl: document.finalUrl,
+          redirectCount: document.redirectChain.length,
+        })),
+      },
+      pages: input.crawl.pages.map((page) => {
+        const parsed = page.parsed ?? (page.finalUrl ? parsedByFinalUrl.get(page.finalUrl) ?? null : null);
+        return {
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+          status: page.status,
+          redirectCount: page.redirectChain.length,
+          error: page.error,
+          canonical: parsed?.canonical ?? null,
+          metaRobots: parsed?.metaRobots ?? null,
+          xRobotsTag: page.xRobotsTag ?? null,
+        };
+      }),
+      blockedUrls: input.crawl.queue
+        .filter((item) => item.status === 'skipped' && item.sources.includes('sitemap'))
+        .map((item) => ({ url: item.url, reason: item.skipReason ?? 'Skipped during crawl' })),
+    }, input.checkOptions)
+    : [];
+
+  if (sitemapChecks.length === 0) return base;
+  const checkResults = [...base.checkResults, ...sitemapChecks];
+  const healthScore = calculateHealthScore({
+    totalPages: input.crawl.queue.length,
+    ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),
+    ...(input.scoringConfig === undefined ? {} : { config: input.scoringConfig }),
+    results: checkResults.map((result) => ({
+      check: result.check,
+      category: result.category,
+      scope: result.scope,
+      severity: result.severity,
+      status: result.status,
+      url: result.url,
+    })),
+  });
+  const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore });
+  return { report, checkResults };
+}

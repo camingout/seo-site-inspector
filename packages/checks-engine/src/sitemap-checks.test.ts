@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { runSitemapChecks, type SitemapCheckContext } from './sitemap-checks.js';
+
+describe('runSitemapChecks URL normalization', () => {
+  it('matches sitemap, crawled URL, and canonical when query parameters have the same order', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/products?b=2&a=1', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/products?b=2&a=1',
+        finalUrl: 'https://example.com/products?b=2&a=1',
+        status: 200,
+        redirectCount: 0,
+        error: null,
+        canonical: 'https://example.com/products?b=2&a=1',
+        metaRobots: null,
+      }],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability')).toBeUndefined();
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('passed');
+  });
+
+
+  it('does not treat different query parameter orders as the same URL', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/products?b=2&a=1', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/products?a=1&b=2',
+        finalUrl: 'https://example.com/products?a=1&b=2',
+        status: 200,
+        redirectCount: 0,
+        error: null,
+        canonical: null,
+        metaRobots: null,
+      }],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability')).toMatchObject({
+      status: 'insufficient_data',
+    });
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')).toBeUndefined();
+  });
+
+  it('reports sitemap documents that redirect and accepts direct final URLs', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+        documents: [
+          { url: 'https://example.com/sitemap.xml', finalUrl: 'https://example.com/sitemaps/main.xml', redirectCount: 1 },
+          { url: 'https://example.com/sitemaps/child.xml', finalUrl: 'https://example.com/sitemaps/child.xml', redirectCount: 0 },
+        ],
+      },
+      pages: [],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.filter((result) => result.check === 'sitemap_document_redirect')).toMatchObject([
+      { url: 'https://example.com/sitemap.xml', status: 'failed', severity: 'warning' },
+      { url: 'https://example.com/sitemaps/child.xml', status: 'passed', severity: 'warning' },
+    ]);
+  });
+
+  it('reports repeated sitemap references across discovery sources separately from index duplicates', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        duplicateReferences: [{
+          normalizedUrl: 'https://example.com/sitemap.xml',
+          occurrenceCount: 2,
+          sources: ['default', 'robots_txt'],
+          sourceSitemaps: [],
+        }],
+        duplicateDocumentAliases: [{
+          normalizedFinalUrl: 'https://example.com/current.xml',
+          requestedUrls: ['https://example.com/old.xml', 'https://example.com/alias.xml'],
+        }],
+        failures: [],
+      },
+      pages: [],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.find((result) => result.check === 'sitemap_duplicate_references')).toMatchObject({
+      status: 'failed',
+      evidence: { duplicateGroups: 1 },
+    });
+    expect(results.find((result) => result.check === 'sitemap_document_aliases')).toMatchObject({
+      status: 'failed',
+      evidence: { aliasGroups: 1 },
+    });
+    expect(results.find((result) => result.check === 'sitemap_duplicate_documents')?.status).toBe('passed');
+  });
+
+  it('treats the none directive as noindex in meta robots and X-Robots-Tag', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [
+          { loc: 'https://example.com/meta-none', sourceSitemap: 'https://example.com/sitemap.xml' },
+          { loc: 'https://example.com/header-none', sourceSitemap: 'https://example.com/sitemap.xml' },
+        ],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+      },
+      pages: [
+        {
+          requestedUrl: 'https://example.com/meta-none',
+          finalUrl: 'https://example.com/meta-none',
+          status: 200,
+          redirectCount: 0,
+          error: null,
+          canonical: null,
+          metaRobots: 'none',
+        },
+        {
+          requestedUrl: 'https://example.com/header-none',
+          finalUrl: 'https://example.com/header-none',
+          status: 200,
+          redirectCount: 0,
+          error: null,
+          canonical: null,
+          metaRobots: null,
+          xRobotsTag: 'googlebot: none nofollow',
+        },
+      ],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context).filter((result) =>
+      result.check === 'sitemap_url_noindex' && result.status === 'failed',
+    );
+    expect(results).toHaveLength(2);
+    expect(results.find((result) => result.url.endsWith('/meta-none'))?.evidence).toMatchObject({
+      detectedIn: ['meta_robots'],
+    });
+    expect(results.find((result) => result.url.endsWith('/header-none'))?.evidence).toMatchObject({
+      detectedIn: ['x_robots_tag'],
+    });
+  });
+});
