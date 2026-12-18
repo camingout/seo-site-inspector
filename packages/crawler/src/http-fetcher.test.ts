@@ -514,4 +514,33 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).not.toHaveBeenCalled();
   });
 
+
+  it('does not exceed a positive redirect limit', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 301, headers: { location: '/second' } },
+      { status: 302, headers: { location: '/third' } },
+    ];
+    const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('A redirect beyond the configured limit must not be requested');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      responses.push(created);
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/first', {
+      startUrl: 'http://example.com/',
+      maxRedirects: 1,
+    })).rejects.toMatchObject({
+      code: 'too_many_redirects',
+      url: 'http://example.com/second',
+    });
+
+    expect(httpRequest).toHaveBeenCalledTimes(2);
+    expect(responses).toHaveLength(2);
+    expect(responses.every(({ response }) => response.destroy.mock.calls.length === 1)).toBe(true);
+    expect(options).toHaveLength(0);
+  });
+
 });
