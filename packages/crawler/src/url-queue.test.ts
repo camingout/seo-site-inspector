@@ -126,6 +126,66 @@ describe('UrlQueue', () => {
     expect(queue.get('https://example.com/')?.sources).toEqual(['start_url']);
   });
 
+
+  it('does not mutate a processing item when failure reason validation fails', () => {
+    const queue = new UrlQueue();
+    queue.enqueue('https://example.com/');
+    queue.claim();
+
+    expect(() => queue.fail('https://example.com/', '  ')).toThrow();
+    expect(queue.get('https://example.com/')).toMatchObject({
+      status: 'processing',
+      attempts: 1,
+    });
+    expect(queue.counts()).toMatchObject({ processing: 1, failed: 0 });
+  });
+
+  it('keeps failure and skip reasons mutually exclusive', () => {
+    const queue = new UrlQueue();
+    queue.enqueue('https://example.com/failed');
+    queue.claim();
+    queue.fail('https://example.com/failed', 'timeout');
+    queue.skip('https://example.com/failed', 'manually excluded');
+
+    expect(queue.get('https://example.com/failed')).toMatchObject({
+      status: 'skipped',
+      skipReason: 'manually excluded',
+    });
+    expect(queue.get('https://example.com/failed')?.failureReason).toBeUndefined();
+  });
+
+  it('rejects snapshots with reasons inconsistent with item status', () => {
+    const base = {
+      url: 'https://example.com/',
+      depth: 0,
+      status: 'queued' as const,
+      sources: ['start_url'],
+      discoveredAt: 1,
+      updatedAt: 1,
+      attempts: 0,
+    };
+
+    expect(() => new UrlQueue({}, {
+      version: 1,
+      items: [{ ...base, skipReason: 'blocked' }],
+    })).toThrow('Invalid URL queue snapshot item');
+
+    expect(() => new UrlQueue({}, {
+      version: 1,
+      items: [{ ...base, failureReason: 'timeout' }],
+    })).toThrow('Invalid URL queue snapshot item');
+
+    expect(() => new UrlQueue({}, {
+      version: 1,
+      items: [{ ...base, status: 'failed', attempts: 1 }],
+    })).toThrow('Invalid URL queue snapshot item');
+
+    expect(() => new UrlQueue({}, {
+      version: 1,
+      items: [{ ...base, status: 'processing', attempts: 0 }],
+    })).toThrow('Invalid URL queue snapshot item');
+  });
+
   it('rejects malformed snapshots', () => {
     expect(() => new UrlQueue({}, { version: 1, items: [{ url: '', depth: -1 } as never] })).toThrow();
   });

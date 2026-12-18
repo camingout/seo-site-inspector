@@ -118,8 +118,10 @@ export class UrlQueue {
 
   fail(url: string, reason: string): UrlQueueItem {
     const item = this.require(url, 'processing');
+    const failureReason = this.validateReason(reason, 'Failure reason');
     item.status = 'failed';
-    item.failureReason = this.validateReason(reason, 'Failure reason');
+    delete item.skipReason;
+    item.failureReason = failureReason;
     item.updatedAt = Date.now();
     return this.copy(item);
   }
@@ -129,8 +131,10 @@ export class UrlQueue {
     if (!item || item.status === 'completed' || item.status === 'processing') {
       throw new Error(`URL cannot be skipped in its current state: ${url}`);
     }
+    const skipReason = this.validateReason(reason, 'Skip reason');
     item.status = 'skipped';
-    item.skipReason = this.validateReason(reason, 'Skip reason');
+    delete item.failureReason;
+    item.skipReason = skipReason;
     item.updatedAt = Date.now();
     return this.copy(item);
   }
@@ -221,7 +225,14 @@ export class UrlQueue {
           !Number.isFinite(candidate.updatedAt) || candidate.updatedAt < candidate.discoveredAt ||
           !Number.isInteger(candidate.attempts) || candidate.attempts < 0 ||
           (candidate.skipReason !== undefined && (typeof candidate.skipReason !== 'string' || !candidate.skipReason.trim())) ||
-          (candidate.failureReason !== undefined && (typeof candidate.failureReason !== 'string' || !candidate.failureReason.trim()))) {
+          (candidate.failureReason !== undefined && (typeof candidate.failureReason !== 'string' || !candidate.failureReason.trim())) ||
+          (candidate.status === 'skipped'
+            ? candidate.skipReason === undefined || candidate.failureReason !== undefined
+            : candidate.skipReason !== undefined) ||
+          (candidate.status === 'failed'
+            ? candidate.failureReason === undefined || candidate.skipReason !== undefined
+            : candidate.failureReason !== undefined) ||
+          (['processing', 'completed', 'failed'].includes(candidate.status) && candidate.attempts < 1)) {
         throw new Error('Invalid URL queue snapshot item');
       }
       this.items.set(key, this.copy(candidate));
