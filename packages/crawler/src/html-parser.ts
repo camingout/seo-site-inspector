@@ -347,7 +347,8 @@ export function parseHtmlPage(
       } else if (/^h[1-6]$/.test(tag)) {
         headings.push({ level: Number(tag[1]), text: extractText(node) });
       } else if (tag === 'img') {
-        const src = attrs.get('src') ?? attrs.get('data-src') ?? '';
+        const srcAttribute = attrs.get('src');
+        const src = srcAttribute?.trim() ? srcAttribute : attrs.get('data-src') ?? srcAttribute ?? '';
         images.push({
           src,
           resolvedSrc: resolveWebUrl(src, baseUrl),

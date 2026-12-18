@@ -123,7 +123,7 @@ describe('parseHtmlPage', () => {
 
   it('distinguishes missing image alt from an empty decorative alt', () => {
     const result = parseHtmlPage(
-      '<img src="/missing-alt.jpg"><img src="/decorative.svg" alt=""><img data-src="/lazy.jpg" alt="Lazy">',
+      '<img src="/missing-alt.jpg"><img src="/decorative.svg" alt=""><img data-src="/lazy.jpg" alt="Lazy"><img src="" data-src="/empty-src-lazy.jpg" alt="Empty src lazy"><img src=" " data-src="/whitespace-src-lazy.jpg" alt="Whitespace src lazy">',
       'https://example.com/',
     );
 
@@ -131,6 +131,8 @@ describe('parseHtmlPage', () => {
       expect.objectContaining({ src: '/missing-alt.jpg', alt: null, hasAlt: false }),
       expect.objectContaining({ src: '/decorative.svg', alt: '', hasAlt: true }),
       expect.objectContaining({ src: '/lazy.jpg', alt: 'Lazy', hasAlt: true }),
+      expect.objectContaining({ src: '/empty-src-lazy.jpg', resolvedSrc: 'https://example.com/empty-src-lazy.jpg', alt: 'Empty src lazy', hasAlt: true }),
+      expect.objectContaining({ src: '/whitespace-src-lazy.jpg', resolvedSrc: 'https://example.com/whitespace-src-lazy.jpg', alt: 'Whitespace src lazy', hasAlt: true }),
     ]);
   });
 
