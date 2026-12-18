@@ -62,7 +62,7 @@ describe('parseRobotsTxt', () => {
 
   it('decodes percent-encoded unreserved ASCII octets before matching', () => {
     const parsed = parseRobotsTxt('User-agent: *\nDisallow: /foo/bar/baz$');
-    expect(evaluateRobotsAccess(parsed, 'https://example.com/foo/%62%61%7A').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/foo/bar/%62%61%7A').allowed).toBe(false);
   });
 
   it('keeps percent-encoded reserved characters encoded during matching', () => {
