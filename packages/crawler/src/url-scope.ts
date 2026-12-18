@@ -6,6 +6,7 @@ export function isWithinCrawlScope(
   candidate: string,
   startUrl: string,
   includeSubdomains = false,
+  allowHttpToHttpsUpgrade = false,
 ): boolean {
   let candidateUrl: URL;
   let start: URL;
@@ -27,5 +28,12 @@ export function isWithinCrawlScope(
   const effectivePort = (url: URL): string =>
     url.port || (url.protocol === 'https:' ? '443' : '80');
 
-  return hostMatches && effectivePort(candidateUrl) === effectivePort(start);
+  const portsMatch = effectivePort(candidateUrl) === effectivePort(start);
+  const isDefaultPortUpgrade = allowHttpToHttpsUpgrade
+    && start.protocol === 'http:'
+    && candidateUrl.protocol === 'https:'
+    && start.port === ''
+    && candidateUrl.port === '';
+
+  return hostMatches && (portsMatch || isDefaultPortUpgrade);
 }

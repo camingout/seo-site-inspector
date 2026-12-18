@@ -32,7 +32,7 @@ export function validateRedirectTarget(
     return { ok: false, reason: 'https_downgrade' };
   }
 
-  if (!isWithinCrawlScope(target.url, startUrl, includeSubdomains)) {
+  if (!isWithinCrawlScope(target.url, startUrl, includeSubdomains, true)) {
     return { ok: false, reason: 'redirect_outside_crawl_scope' };
   }
 

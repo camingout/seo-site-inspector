@@ -11,9 +11,16 @@ describe('validateRedirectTarget', () => {
     });
   });
 
-  it('allows an HTTP to HTTPS upgrade', () => {
+  it('allows an HTTP to HTTPS upgrade on the default ports', () => {
     expect(validateRedirectTarget('https://example.com/secure', 'http://example.com/', 'http://example.com/')).toMatchObject({
       ok: true,
+    });
+  });
+
+  it('does not allow an HTTP to HTTPS upgrade onto a different non-default port', () => {
+    expect(validateRedirectTarget('https://example.com:8443/secure', 'http://example.com/', 'http://example.com/')).toMatchObject({
+      ok: false,
+      reason: 'redirect_outside_crawl_scope',
     });
   });
 
