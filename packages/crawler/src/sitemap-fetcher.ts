@@ -43,12 +43,37 @@ export interface SitemapDuplicateDocument {
   sourceSitemaps: string[];
 }
 
+export type SitemapReferenceSource = 'default' | 'configured' | 'robots_txt' | 'sitemap_index';
+
+export interface SitemapReference {
+  url: string;
+  normalizedUrl: string;
+  source: SitemapReferenceSource;
+  sourceSitemap: string | null;
+  finalUrl: string | null;
+}
+
+export interface SitemapDuplicateReference {
+  normalizedUrl: string;
+  occurrenceCount: number;
+  sources: SitemapReferenceSource[];
+  sourceSitemaps: string[];
+}
+
+export interface SitemapDocumentAlias {
+  normalizedFinalUrl: string;
+  requestedUrls: string[];
+}
+
 export interface SitemapTreeResult {
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
   entries: Array<{ loc: string; lastmod?: string; sourceSitemap: string }>;
   duplicateEntries: SitemapDuplicateEntry[];
   duplicateSitemaps: SitemapDuplicateDocument[];
+  references: SitemapReference[];
+  duplicateReferences: SitemapDuplicateReference[];
+  duplicateDocumentAliases: SitemapDocumentAlias[];
   truncated: boolean;
 }
 
@@ -94,12 +119,20 @@ export async function fetchSitemapTree(
   fetchDocument: (url: string, fetchOptions: HttpFetcherOptions) => Promise<HttpFetchResult> = fetchHttpPage,
 ): Promise<SitemapTreeResult> {
   const start = normalizeUrl(options.startUrl);
-  const initialUrls = [
-    options.sitemapUrl ?? new URL('/sitemap.xml', start).toString(),
-    ...(options.sitemapUrls ?? []),
-  ].flatMap((value) => {
-    try { return [normalizeUrl(value)]; } catch { return []; }
+  const defaultSitemapUrl = new URL('/sitemap.xml', start).toString();
+  const initialDeclarations = [
+    { value: options.sitemapUrl ?? defaultSitemapUrl, source: options.sitemapUrl ? 'configured' as const : 'default' as const },
+    ...(options.sitemapUrls ?? []).map((value) => ({ value, source: 'robots_txt' as const })),
+  ];
+  const initialReferences: SitemapReference[] = initialDeclarations.flatMap(({ value, source }) => {
+    try {
+      const normalizedUrl = normalizeUrl(value);
+      return [{ url: value, normalizedUrl, source, sourceSitemap: null, finalUrl: null }];
+    } catch {
+      return [];
+    }
   });
+  const initialUrls = [...new Set(initialReferences.map((reference) => reference.normalizedUrl))];
   const maxDocuments = Math.max(1, Math.min(options.maxDocuments ?? 100, 500));
   const maxCompressedBytes = Math.max(1024, Math.min(options.maxCompressedBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
   const maxDecompressedBytes = Math.max(1024, Math.min(options.maxDecompressedBytes ?? 10 * 1024 * 1024, 30 * 1024 * 1024));
@@ -111,9 +144,13 @@ export async function fetchSitemapTree(
     userAgent: options.userAgent ?? 'SEO-Site-Inspector',
   };
 
-  const result: SitemapTreeResult = { documents: [], failures: [], entries: [], duplicateEntries: [], duplicateSitemaps: [], truncated: false };
-  const pending = [...new Set(initialUrls)];
+  const result: SitemapTreeResult = {
+    documents: [], failures: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
+    references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
+  };
+  const pending = [...initialUrls];
   const visited = new Set<string>();
+  const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   let fetchAttempts = 0;
 
@@ -163,10 +200,20 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    // Treat the final URL as an alias of the requested URL. If it is also
-    // listed directly (for example in robots.txt), do not fetch the same
-    // sitemap document a second time.
+    // Treat the final URL as an alias of the requested URL. This also lets
+    // later references to the canonical URL reuse the already parsed document.
     visited.add(finalUrl);
+    finalUrlByAlias.set(requestedUrl, finalUrl);
+    finalUrlByAlias.set(finalUrl, finalUrl);
+    for (const reference of result.references) {
+      if (reference.normalizedUrl === requestedUrl) reference.finalUrl = finalUrl;
+    }
+
+    // A second requested URL may redirect to a document already parsed through
+    // another alias. Keep its provenance, but do not parse or emit that document twice.
+    if (finalUrl !== requestedUrl && result.documents.some((document) => normalizeUrl(document.finalUrl) === finalUrl)) {
+      continue;
+    }
 
     if (response.status < 200 || response.status >= 300) {
       result.failures.push({ url: requestedUrl, reason: `HTTP status ${response.status}`, code: 'http_error' });
@@ -246,6 +293,13 @@ export async function fetchSitemapTree(
       reference.count += 1;
       reference.sourceSitemaps.add(requestedUrl);
       sitemapReferences.set(childUrl, reference);
+      result.references.push({
+        url: entry.loc,
+        normalizedUrl: childUrl,
+        source: 'sitemap_index',
+        sourceSitemap: requestedUrl,
+        finalUrl: finalUrlByAlias.get(childUrl) ?? null,
+      });
       if (!visited.has(childUrl) && !pending.includes(childUrl)) pending.push(childUrl);
     }
   }
@@ -272,6 +326,40 @@ export async function fetchSitemapTree(
       normalizedUrl,
       occurrenceCount: value.count,
       sourceSitemaps: [...value.sourceSitemaps].sort(),
+    }));
+
+  for (const reference of result.references) {
+    reference.finalUrl ??= finalUrlByAlias.get(reference.normalizedUrl) ?? null;
+  }
+
+  const referenceGroups = new Map<string, SitemapReference[]>();
+  for (const reference of result.references) {
+    const group = referenceGroups.get(reference.normalizedUrl) ?? [];
+    group.push(reference);
+    referenceGroups.set(reference.normalizedUrl, group);
+  }
+  result.duplicateReferences = [...referenceGroups.entries()]
+    .filter(([, references]) => references.length > 1)
+    .map(([normalizedUrl, references]) => ({
+      normalizedUrl,
+      occurrenceCount: references.length,
+      sources: [...new Set(references.map((reference) => reference.source))].sort(),
+      sourceSitemaps: [...new Set(references.flatMap((reference) => reference.sourceSitemap ? [reference.sourceSitemap] : []))].sort(),
+    }));
+
+  const aliasesByFinalUrl = new Map<string, Set<string>>();
+  for (const reference of result.references) {
+    const finalUrl = reference.finalUrl;
+    if (!finalUrl) continue;
+    const aliases = aliasesByFinalUrl.get(finalUrl) ?? new Set<string>();
+    aliases.add(reference.normalizedUrl);
+    aliasesByFinalUrl.set(finalUrl, aliases);
+  }
+  result.duplicateDocumentAliases = [...aliasesByFinalUrl.entries()]
+    .filter(([, aliases]) => aliases.size > 1)
+    .map(([normalizedFinalUrl, aliases]) => ({
+      normalizedFinalUrl,
+      requestedUrls: [...aliases].sort(),
     }));
 
   return result;

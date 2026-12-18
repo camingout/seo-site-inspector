@@ -275,4 +275,62 @@ describe('fetchSitemapTree', () => {
     }]);
   });
 
+  it('preserves multiple discovery sources for the same initial sitemap without fetching twice', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/sitemap.xml'] },
+      async (url) => {
+        fetched.push(url);
+        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml']);
+    expect(result.references).toMatchObject([
+      { normalizedUrl: 'https://example.com/sitemap.xml', source: 'default', finalUrl: 'https://example.com/sitemap.xml' },
+      { normalizedUrl: 'https://example.com/sitemap.xml', source: 'robots_txt', finalUrl: 'https://example.com/sitemap.xml' },
+    ]);
+    expect(result.duplicateReferences).toEqual([{
+      normalizedUrl: 'https://example.com/sitemap.xml',
+      occurrenceCount: 2,
+      sources: ['default', 'robots_txt'],
+      sourceSitemaps: [],
+    }]);
+  });
+
+  it('records distinct sitemap URLs that redirect to the same final document and parses it once', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex><sitemap><loc>https://example.com/old.xml</loc></sitemap><sitemap><loc>https://example.com/alias.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        return {
+          ...response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>')),
+          finalUrl: 'https://example.com/current.xml',
+          redirectChain: [{ from: url, to: 'https://example.com/current.xml', status: 301 }],
+        };
+      },
+    );
+
+    expect(fetched).toEqual([
+      'https://example.com/sitemap.xml',
+      'https://example.com/old.xml',
+      'https://example.com/alias.xml',
+    ]);
+    expect(result.documents).toHaveLength(2);
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/page',
+      sourceSitemap: 'https://example.com/old.xml',
+    }]);
+    expect(result.duplicateDocumentAliases).toEqual([{
+      normalizedFinalUrl: 'https://example.com/current.xml',
+      requestedUrls: ['https://example.com/alias.xml', 'https://example.com/old.xml'],
+    }]);
+  });
+
 });
