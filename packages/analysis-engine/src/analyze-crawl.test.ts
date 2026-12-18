@@ -178,7 +178,7 @@ describe('analyzeCrawlResult', () => {
       { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 0, concurrency: 1 },
       async (url) => {
         if (url.endsWith('/robots.txt')) {
-          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+          return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         }
         return response(url, 200,
           '<html><body><a href="/private">Private</a><a href="/deeper">Deeper</a></body></html>');
