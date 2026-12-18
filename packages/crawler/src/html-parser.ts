@@ -301,7 +301,7 @@ export function parseHtmlPage(
       } else if (tag === 'link') {
         const href = attrs.get('href');
         const rel = (attrs.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-        if (href) {
+        if (href !== undefined) {
           const resolvedUrl = resolveWebUrl(href, baseUrl);
           const link: ParsedLink = {
             href,

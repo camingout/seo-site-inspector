@@ -54,6 +54,28 @@ describe('parseHtmlPage', () => {
     expect(result.links[0]?.resolvedUrl).toBe('https://example.com/page');
   });
 
+  it('retains empty href attributes as links to the current document', () => {
+    const result = parseHtmlPage(
+      '<link rel="canonical" href=""><a href="">Home</a><a>Missing href</a>',
+      'https://example.com/page?source=menu',
+    );
+
+    expect(result.canonical).toBe('https://example.com/page?source=menu');
+    expect(result.links).toHaveLength(2);
+    expect(result.links[0]).toMatchObject({
+      href: '',
+      resolvedUrl: 'https://example.com/page?source=menu',
+      linkKind: 'link',
+      isInternal: true,
+    });
+    expect(result.links[1]).toMatchObject({
+      href: '',
+      resolvedUrl: 'https://example.com/page?source=menu',
+      linkKind: 'anchor',
+      isInternal: true,
+    });
+  });
+
   it('normalizes whitespace in extracted titles, headings and link text', () => {
     const result = parseHtmlPage(
       '<title>  A&#10;   title  </title><h1>  Main&#10;   heading </h1><a href="/next">  Read&#10;   more </a>',
