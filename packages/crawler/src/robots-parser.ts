@@ -57,6 +57,18 @@ function normalizePercentEncoding(value: string): string {
   });
 }
 
+function normalizeRobotsPattern(value: string): string | null {
+  try {
+    return value.replace(/[^\x00-\x7F]/gu, (character) => encodeURIComponent(character));
+  } catch {
+    return null;
+  }
+}
+
+function patternOctetLength(pattern: string): number {
+  return Buffer.byteLength(pattern.replace(/%[0-9a-f]{2}/gi, 'x').replace(/\*|\$$/g, ''), 'utf8');
+}
+
 function pathForUrl(input: string): string {
   const url = new URL(input);
   return normalizePercentEncoding((url.pathname || '/') + url.search);
@@ -145,9 +157,11 @@ export function evaluateRobotsAccess(
 
   const rules = selected.flatMap(({ group }) => group.rules);
   const matches = rules.flatMap((rule) => {
-    const regex = compileRobotsPattern(rule.path);
+    const pattern = normalizeRobotsPattern(rule.path);
+    if (pattern === null) return [];
+    const regex = compileRobotsPattern(pattern);
     if (!regex?.test(path)) return [];
-    return [{ rule, specificity: Buffer.byteLength(rule.path.replace(/\*|\$$/g, ''), 'utf8') }];
+    return [{ rule, specificity: patternOctetLength(pattern) }];
   }).sort((a, b) => {
     if (a.specificity !== b.specificity) return b.specificity - a.specificity;
     if (a.rule.type !== b.rule.type) return a.rule.type === 'allow' ? -1 : 1;

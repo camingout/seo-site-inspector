@@ -73,6 +73,11 @@ describe('parseRobotsTxt', () => {
     expect(evaluateRobotsAccess(encodedRule, 'https://example.com/foo/bar%2fbaz').allowed).toBe(false);
   });
 
+  it('matches raw UTF-8 rule paths against percent-encoded URL paths', () => {
+    const parsed = parseRobotsTxt('User-agent: *\nDisallow: /café');
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/caf%C3%A9').allowed).toBe(false);
+  });
+
   it('matches URL query strings as part of the path', () => {
     const parsed = parseRobotsTxt('User-agent: *\nDisallow: /*?preview=1$');
     expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=1').allowed).toBe(false);
