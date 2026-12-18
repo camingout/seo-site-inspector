@@ -337,6 +337,9 @@ describe('fetchSitemapTree', () => {
   it('fetches child sitemaps whose query parameter order differs as separate documents', async () => {
     const first = 'https://example.com/parts.xml?sort=price&filter=blue';
     const second = 'https://example.com/parts.xml?filter=blue&sort=price';
+    // Query separators must be XML-escaped inside <loc> text nodes.
+    const firstXml = first.replaceAll('&', '&amp;');
+    const secondXml = second.replaceAll('&', '&amp;');
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
@@ -344,7 +347,7 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         if (url === 'https://example.com/sitemap.xml') {
           return response(url, Buffer.from(
-            `<sitemapindex><sitemap><loc>${first}</loc></sitemap><sitemap><loc>${second}</loc></sitemap></sitemapindex>`,
+            `<sitemapindex><sitemap><loc>${firstXml}</loc></sitemap><sitemap><loc>${secondXml}</loc></sitemap></sitemapindex>`,
           ));
         }
         return response(url, Buffer.from(
