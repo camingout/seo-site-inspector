@@ -39,14 +39,8 @@ function scoreModule(
 ): ScoreModuleResult {
   if (notApplicable) {
     return {
-      module: moduleId,
-      weight,
-      score: null,
-      penalty: 0,
-      status: 'not_applicable',
-      testedChecks: 0,
-      failedChecks: 0,
-      affectedPages: 0,
+      module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
+      testedChecks: 0, failedChecks: 0, affectedPages: 0,
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
   }
@@ -55,14 +49,9 @@ function scoreModule(
   if (tested.length === 0) {
     const hasInsufficientData = results.some((result) => result.status === 'insufficient_data');
     return {
-      module: moduleId,
-      weight,
-      score: null,
-      penalty: 0,
+      module: moduleId, weight, score: null, penalty: 0,
       status: hasInsufficientData ? 'insufficient_data' : 'not_tested',
-      testedChecks: 0,
-      failedChecks: 0,
-      affectedPages: 0,
+      testedChecks: 0, failedChecks: 0, affectedPages: 0,
       explanation: hasInsufficientData
         ? 'Недостатньо даних для оцінювання модуля.'
         : 'У цьому аудиті модуль не перевірявся.',
@@ -92,7 +81,6 @@ function scoreModule(
 
     const affectsWholeSite = ruleResults.some((result) => result.scope === 'site');
     siteWideFailure ||= affectsWholeSite;
-
     const affectedRatio = affectsWholeSite
       ? 1
       : totalPages > 0
@@ -103,13 +91,12 @@ function scoreModule(
   }
 
   const cappedPenalty = clamp(penalty, 0, weight);
-  const score = round(weight - cappedPenalty);
   const failedChecks = failedByRule.size;
 
   return {
     module: moduleId,
     weight,
-    score,
+    score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
     status: failedChecks > 0 ? 'issues_found' : 'passed',
     testedChecks: tested.length,
@@ -166,12 +153,12 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   const tested = applicable.filter((item) => item.score !== null);
   const applicableWeight = applicable.reduce((sum, item) => sum + item.weight, 0);
   const testedWeight = tested.reduce((sum, item) => sum + item.weight, 0);
-  const weightedScore = tested.reduce(
-    (sum, item) => sum + (item.score ?? 0) * item.weight,
-    0,
-  );
+
+  // Module scores are already expressed in weighted points (0..module weight).
+  // Sum them first, then normalize against the tested weight to a 0..100 scale.
+  const earnedPoints = tested.reduce((sum, item) => sum + (item.score ?? 0), 0);
   const overallScore = testedWeight > 0
-    ? round(clamp(weightedScore / testedWeight, 0, 100))
+    ? round(clamp((earnedPoints / testedWeight) * 100, 0, 100))
     : null;
   const coverage = applicableWeight > 0
     ? round((testedWeight / applicableWeight) * 100)
