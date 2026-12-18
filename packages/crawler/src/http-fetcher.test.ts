@@ -235,6 +235,56 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).toHaveBeenCalledOnce();
   });
 
+  it('rejects request-level socket errors', async () => {
+    vi.mocked(httpRequest).mockImplementation((() => {
+      const request = new EventEmitter() as FakeRequest;
+      request.setTimeout = vi.fn();
+      request.destroy = vi.fn();
+      request.end = vi.fn(() => queueMicrotask(() => request.emit('error', new Error('socket reset'))));
+      return request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed', message: 'socket reset' });
+  });
+
+  it('rejects response-level stream errors', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('error', new Error('response stream failed'));
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed', message: 'response stream failed' });
+  });
+
+  it('rejects a response whose declared content length exceeds the byte limit', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1025' },
+      });
+      responseDestroy = created.response.destroy;
+      requestDestroy = created.request.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    })).rejects.toMatchObject({ code: 'response_too_large' });
+
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(requestDestroy).toHaveBeenCalledOnce();
+  });
+
   it('rejects a response that exceeds the byte limit while streaming', async () => {
     let responseDestroy: ReturnType<typeof vi.fn> | undefined;
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
