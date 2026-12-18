@@ -100,12 +100,17 @@ export function parseSitemap(xml: string): ParsedSitemap {
     doctypeFound = true;
   });
   parser.on('opentag', (tag) => {
-    const name = localName(tag.local);
+    const local = localName(tag.local);
     const parent = stack.at(-1);
-    const protocolElements = ['urlset', 'sitemapindex', 'url', 'sitemap', 'loc', 'lastmod', 'changefreq', 'priority'];
-    if (protocolElements.includes(name) && tag.uri !== SITEMAP_NAMESPACE) {
+    const isCorePosition = (stack.length === 0 && ['urlset', 'sitemapindex'].includes(local))
+      || (parent === (documentType ?? '') && local === entryTag)
+      || (parent === entryTag && !tag.name.includes(':') && ['loc', 'lastmod', 'changefreq', 'priority'].includes(local));
+    if (isCorePosition && tag.uri !== SITEMAP_NAMESPACE) {
       parseState.error ??= new Error('Sitemap elements must use the Sitemap protocol namespace.');
     }
+    // Namespace-aware names prevent extension elements such as image:loc from
+    // colliding with protocol elements that share the same local name.
+    const name = tag.uri === SITEMAP_NAMESPACE ? local : `extension:${local}`;
 
     if (stack.length === 0) {
       if (documentType !== null || rootClosed) {
@@ -152,7 +157,8 @@ export function parseSitemap(xml: string): ParsedSitemap {
   parser.on('text', appendText);
   parser.on('cdata', appendText);
   parser.on('closetag', (tag) => {
-    const name = typeof tag === 'string' ? localName(tag) : localName(tag.local);
+    // Use the namespace-aware name recorded when the opening tag was parsed.
+    const name = stack.at(-1) ?? (typeof tag === 'string' ? localName(tag) : localName(tag.local));
 
     if ((name === 'loc' || name === 'lastmod') && stack.at(-2) === entryTag) {
       activeField = null;
