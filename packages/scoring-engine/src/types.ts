@@ -49,6 +49,7 @@ export interface ScoreModuleResult {
   totalChecks: number;
   testedChecks: number;
   insufficientDataChecks: number;
+  skippedChecks: number;
   failedChecks: number;
   affectedPages: number;
   explanation: string;
