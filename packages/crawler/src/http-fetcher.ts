@@ -195,7 +195,7 @@ function requestOnce(
       const declaredLength = Number(headers['content-length']);
       if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
         response.destroy();
-        request.destroy();
+        request?.destroy();
         fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
         return;
       }
@@ -209,7 +209,7 @@ function requestOnce(
         totalBytes += buffer.length;
         if (totalBytes > maxBytes) {
           response.destroy();
-          request.destroy();
+          request?.destroy();
           fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
           return;
         }
