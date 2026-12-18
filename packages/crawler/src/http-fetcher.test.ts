@@ -1,13 +1,68 @@
-import { describe, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { lookup } from 'node:dns/promises';
+import { request as httpRequest } from 'node:http';
 import { discardRedirectResponseBody, fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
 
+vi.mock('node:dns/promises', () => ({ lookup: vi.fn() }));
+vi.mock('node:http', () => ({ request: vi.fn() }));
+
+interface FakeResponse extends EventEmitter {
+  statusCode: number;
+  headers: Record<string, string>;
+  destroy: ReturnType<typeof vi.fn>;
+}
+
+interface FakeRequest extends EventEmitter {
+  setTimeout: ReturnType<typeof vi.fn>;
+  destroy: ReturnType<typeof vi.fn>;
+  end: ReturnType<typeof vi.fn>;
+}
+
+interface FakeResponseOptions {
+  status?: number;
+  headers?: Record<string, string>;
+  chunks?: Array<Buffer | string>;
+  hang?: boolean;
+}
+
+function createFakeRequest(
+  callback: (response: FakeResponse) => void,
+  options: FakeResponseOptions = {},
+): { request: FakeRequest; response: FakeResponse } {
+  const request = new EventEmitter() as FakeRequest;
+  const response = new EventEmitter() as FakeResponse;
+  response.statusCode = options.status ?? 200;
+  response.headers = options.headers ?? { 'content-type': 'text/html' };
+  response.destroy = vi.fn();
+
+  request.setTimeout = vi.fn();
+  request.destroy = vi.fn((error?: Error) => {
+    if (error) queueMicrotask(() => request.emit('error', error));
+  });
+  request.end = vi.fn(() => {
+    queueMicrotask(() => {
+      callback(response);
+      if (options.hang) return;
+      for (const chunk of options.chunks ?? ['<html></html>']) response.emit('data', chunk);
+      response.emit('end');
+    });
+  });
+
+  return { request, response };
+}
+
 describe('fetchHttpPage', () => {
+  beforeEach(() => {
+    vi.mocked(lookup).mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    vi.mocked(httpRequest).mockReset();
+  });
+
   it('destroys redirect responses instead of draining an unbounded body', () => {
     const destroy = vi.fn();
     const resume = vi.fn();
 
-    const response = { destroy, resume };
-    discardRedirectResponseBody(response);
+    discardRedirectResponseBody({ destroy, resume });
 
     expect(destroy).toHaveBeenCalledOnce();
     expect(resume).not.toHaveBeenCalled();
@@ -33,10 +88,76 @@ describe('fetchHttpPage', () => {
       .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
   });
 
-  it('rejects a public URL when the configured crawl start URL is invalid at redirect time only', async () => {
-    // The initial target is validated before DNS; no network is needed for this
-    // invalid target case and the start URL is deliberately not used as a fetch target.
+  it('rejects a public URL when the configured crawl start URL is invalid', async () => {
     await expect(fetchHttpPage('https://example.com/', { startUrl: 'not-a-url' }))
       .rejects.toBeInstanceOf(HttpFetcherError);
+  });
+
+  it('rejects a response that exceeds the byte limit while streaming', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options, callback) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        chunks: [Buffer.alloc(1025)],
+      });
+      responseDestroy = created.response.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    })).rejects.toMatchObject({ code: 'response_too_large' });
+
+    expect(responseDestroy).toHaveBeenCalledOnce();
+  });
+
+  it('times out when the response body stops streaming', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(httpRequest).mockImplementation(((_options, callback) => {
+        const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+        return created.request as never;
+      }) as never);
+
+      const result = fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+
+      await expect(result).rejects.toMatchObject({ code: 'request_timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('follows a redirect chain and returns the final response', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: '/next' } },
+      { status: 200, headers: { 'content-type': 'text/html' }, chunks: ['final page'] },
+    ];
+    const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
+    vi.mocked(httpRequest).mockImplementation(((_options, callback) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      responses.push(created);
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      maxRedirects: 2,
+    });
+
+    expect(result.finalUrl).toBe('http://example.com/next');
+    expect(result.text).toBe('final page');
+    expect(result.redirectChain).toEqual([{
+      from: 'http://example.com/start',
+      to: 'http://example.com/next',
+      status: 302,
+    }]);
+    expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
+    expect(responses).toHaveLength(2);
   });
 });
