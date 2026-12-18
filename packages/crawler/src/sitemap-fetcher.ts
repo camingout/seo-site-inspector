@@ -10,7 +10,7 @@ export interface SitemapFetchOptions {
   sitemapUrls?: string[];
   includeSubdomains?: boolean;
   maxDocuments?: number;
-  /** Maximum number of page URLs and child sitemap references retained across the tree. */
+  /** Maximum page URLs and child sitemap references retained per tree, with separate caps. */
   maxEntries?: number;
   timeoutMs?: number;
   maxCompressedBytes?: number;
@@ -298,25 +298,16 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    const remainingEntrySlots = Math.max(
-      0,
-      maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount),
-    );
+    const remainingEntrySlots = Math.max(0, maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount));
     if (parsed.invalidEntries.length + parsed.entries.length > remainingEntrySlots) result.truncated = true;
     const invalidEntriesToProcess = parsed.invalidEntries.slice(0, remainingEntrySlots);
     for (const invalid of invalidEntriesToProcess) {
       if (failureLimitReached) break;
-      recordFailure({
-        url: invalid.rawLoc ?? requestedUrl,
-        reason: `Invalid sitemap location: ${invalid.reason}`,
-        code: 'invalid_entry',
-      });
+      recordFailure({ url: invalid.rawLoc ?? requestedUrl, reason: `Invalid sitemap location: ${invalid.reason}`, code: 'invalid_entry' });
     }
     if (parsed.type === 'urlset') processedPageEntryCount += invalidEntriesToProcess.length;
     else childReferenceCount += invalidEntriesToProcess.length;
-    const validEntriesToProcess = parsed.entries.slice(0, Math.max(0, maxEntries - (
-      parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount
-    )));
+    const validEntriesToProcess = parsed.entries.slice(0, Math.max(0, maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount)));
     if (validEntriesToProcess.length < parsed.entries.length) result.truncated = true;
     if ((parsed.invalidLastmod?.length ?? 0) + result.warnings.length > maxEntries) result.truncated = true;
     for (const invalid of (parsed.invalidLastmod ?? []).slice(0, Math.max(0, maxEntries - result.warnings.length))) {
@@ -344,11 +335,7 @@ export async function fetchSitemapTree(
       for (const entry of validEntriesToProcess) {
         if (failureLimitReached) break;
         if (!isWithinCrawlScope(entry.loc, start, options.includeSubdomains ?? false)) {
-          recordFailure({
-            url: entry.loc,
-            reason: 'Sitemap page URL is outside the configured crawl scope',
-            code: 'outside_scope',
-          });
+          recordFailure({ url: entry.loc, reason: 'Sitemap page URL is outside the configured crawl scope', code: 'outside_scope' });
           continue;
         }
         result.entries.push({ loc: entry.loc, ...(entry.lastmod ? { lastmod: entry.lastmod } : {}), sourceSitemap: requestedUrl });
@@ -360,12 +347,8 @@ export async function fetchSitemapTree(
     for (const entry of validEntriesToProcess) {
       if (failureLimitReached) break;
       let childUrl: string;
-      try {
-        childUrl = normalizeUrl(entry.loc);
-      } catch {
-        recordFailure({ url: entry.loc, reason: 'Invalid sitemap URL in sitemap index', code: 'invalid_xml' });
-        continue;
-      }
+      try { childUrl = normalizeUrl(entry.loc); }
+      catch { recordFailure({ url: entry.loc, reason: 'Invalid sitemap URL in sitemap index', code: 'invalid_xml' }); continue; }
       if (!isWithinCrawlScope(childUrl, start, options.includeSubdomains ?? false)) {
         recordFailure({ url: childUrl, reason: 'Nested sitemap is outside the configured crawl scope', code: 'outside_scope' });
         continue;
@@ -374,13 +357,7 @@ export async function fetchSitemapTree(
       reference.count += 1;
       reference.sourceSitemaps.add(requestedUrl);
       sitemapReferences.set(childUrl, reference);
-      result.references.push({
-        url: entry.loc,
-        normalizedUrl: childUrl,
-        source: 'sitemap_index',
-        sourceSitemap: requestedUrl,
-        finalUrl: finalUrlByAlias.get(childUrl) ?? null,
-      });
+      result.references.push({ url: entry.loc, normalizedUrl: childUrl, source: 'sitemap_index', sourceSitemap: requestedUrl, finalUrl: finalUrlByAlias.get(childUrl) ?? null });
       if (!visited.has(childUrl) && !pending.includes(childUrl)) pending.push(childUrl);
     }
   }
