@@ -16,7 +16,7 @@ describe('discoverSiteUrls', () => {
           return response(url, 200, 'User-agent: *\nDisallow: /private\nSitemap: https://example.com/custom.xml');
         }
         if (url.endsWith('/sitemap.xml') || url.endsWith('/custom.xml')) {
-          return response(url, 200, '<urlset><url><loc>https://example.com/public</loc></url><url><loc>https://example.com/private</loc></url></urlset>');
+          return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/public</loc></url><url><loc>https://example.com/private</loc></url></urlset>');
         }
         return response(url, 404);
       },
@@ -32,7 +32,7 @@ describe('discoverSiteUrls', () => {
       { startUrl: 'https://example.com/' },
       async (url) => {
         if (url.endsWith('/robots.txt')) throw new Error('network down');
-        return response(url, 200, '<urlset><url><loc>https://example.com/a</loc></url></urlset>');
+        return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>');
       },
     );
     expect(result.crawlReady).toBe(false);
@@ -45,7 +45,7 @@ describe('discoverSiteUrls', () => {
       { startUrl: 'https://example.com/' },
       async (url) => {
         if (url.endsWith('/robots.txt')) return response(url, 403);
-        return response(url, 200, '<urlset><url><loc>https://example.com/a</loc></url></urlset>');
+        return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>');
       },
     );
     expect(result.crawlReady).toBe(false);
@@ -57,7 +57,7 @@ describe('discoverSiteUrls', () => {
       { startUrl: 'https://example.com/' },
       async (url) => url.endsWith('/robots.txt')
         ? response(url, 404)
-        : response(url, 200, '<urlset><url><loc>https://example.com/a</loc></url></urlset>'),
+        : response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>'),
     );
     expect(result.crawlReady).toBe(true);
     expect(result.urls.every((item) => item.robotsStatus === 'allowed')).toBe(true);

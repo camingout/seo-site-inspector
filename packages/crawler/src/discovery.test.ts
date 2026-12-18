@@ -5,7 +5,7 @@ describe('discoverUrls', () => {
   it('deduplicates URLs and preserves all discovery sources', () => {
     const result = discoverUrls({
       startUrl: 'https://example.com/',
-      sitemapXml: '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+      sitemapXml: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
       internalLinks: ['https://example.com/page#top', 'https://example.com/other'],
     });
 
@@ -19,9 +19,9 @@ describe('discoverUrls', () => {
   it('recursively processes supplied sitemap index documents', () => {
     const result = discoverUrls({
       startUrl: 'https://example.com/',
-      sitemapXml: '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+      sitemapXml: '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
       sitemapDocuments: {
-        'https://example.com/child.xml': '<urlset><url><loc>https://example.com/page</loc><lastmod>2026-12-01</lastmod></url></urlset>',
+        'https://example.com/child.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc><lastmod>2026-12-01</lastmod></url></urlset>',
       },
     });
 
@@ -39,13 +39,13 @@ describe('discoverUrls', () => {
     const documents = Object.fromEntries(
       Array.from({ length: 101 }, (_, index) => [
         `https://example.com/${index}.xml`,
-        `<urlset><url><loc>https://example.com/page-${index}</loc></url></urlset>`,
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page-${index}</loc></url></urlset>`,
       ]),
     );
 
     const result = discoverUrls({
       startUrl: 'https://example.com/',
-      sitemapXml: `<sitemapindex>${entries}</sitemapindex>`,
+      sitemapXml: `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</sitemapindex>`,
       sitemapDocuments: documents,
       maxSitemapDocuments: Number.NaN,
     });
@@ -64,10 +64,10 @@ describe('discoverUrls', () => {
   it('floors fractional sitemap document limits', () => {
     const result = discoverUrls({
       startUrl: 'https://example.com/',
-      sitemapXml: '<sitemapindex><sitemap><loc>https://example.com/first.xml</loc></sitemap><sitemap><loc>https://example.com/second.xml</loc></sitemap></sitemapindex>',
+      sitemapXml: '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/first.xml</loc></sitemap><sitemap><loc>https://example.com/second.xml</loc></sitemap></sitemapindex>',
       sitemapDocuments: {
-        'https://example.com/first.xml': '<urlset><url><loc>https://example.com/first-page</loc></url></urlset>',
-        'https://example.com/second.xml': '<urlset><url><loc>https://example.com/second-page</loc></url></urlset>',
+        'https://example.com/first.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/first-page</loc></url></urlset>',
+        'https://example.com/second.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/second-page</loc></url></urlset>',
       },
       maxSitemapDocuments: 1.5,
     });
@@ -86,9 +86,9 @@ describe('discoverUrls', () => {
   it('does not follow sitemap index entries outside the crawl scope', () => {
     const result = discoverUrls({
       startUrl: 'https://example.com/',
-      sitemapXml: '<sitemapindex><sitemap><loc>https://attacker.test/child.xml</loc></sitemap></sitemapindex>',
+      sitemapXml: '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://attacker.test/child.xml</loc></sitemap></sitemapindex>',
       sitemapDocuments: {
-        'https://attacker.test/child.xml': '<urlset><url><loc>https://attacker.test/steal</loc></url></urlset>',
+        'https://attacker.test/child.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://attacker.test/steal</loc></url></urlset>',
       },
     });
 
@@ -98,7 +98,7 @@ describe('discoverUrls', () => {
   it('does not treat unavailable sitemap index documents as page URLs', () => {
     const result = discoverUrls({
       startUrl: 'https://example.com/',
-      sitemapXml: '<sitemapindex><sitemap><loc>https://example.com/sitemap-pages.xml</loc></sitemap></sitemapindex>',
+      sitemapXml: '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/sitemap-pages.xml</loc></sitemap></sitemapindex>',
     });
     expect(result).toHaveLength(1);
   });
