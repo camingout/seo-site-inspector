@@ -5,15 +5,15 @@ import type {
   AuditJobRunnerOptions,
 } from './job-types.js';
 
-export class AuditJobRunner<Payload = unknown> {
-  private readonly repository: AuditJobRepository<Payload>;
-  private readonly processBatch: AuditBatchHandler<Payload>;
+export class AuditJobRunner<Payload = unknown, Output = unknown> {
+  private readonly repository: AuditJobRepository<Payload, Output>;
+  private readonly processBatch: AuditBatchHandler<Payload, Output>;
   private readonly workerId: string;
   private readonly leaseMs: number;
   private readonly now: () => Date;
   private readonly createJobId: () => string;
 
-  constructor(options: AuditJobRunnerOptions<Payload>) {
+  constructor(options: AuditJobRunnerOptions<Payload, Output>) {
     if (!options.workerId.trim()) throw new TypeError('workerId must be non-empty');
     this.repository = options.repository;
     this.processBatch = options.processBatch;
@@ -59,6 +59,7 @@ export class AuditJobRunner<Payload = unknown> {
         leaseToken,
         now: this.now().toISOString(),
         done: result.done,
+        ...(result.output !== undefined ? { output: result.output } : {}),
         ...(result.nextPayload !== undefined ? { nextPayload: result.nextPayload } : {}),
         ...(!result.done ? { nextJobId: this.createJobId() } : {}),
       });

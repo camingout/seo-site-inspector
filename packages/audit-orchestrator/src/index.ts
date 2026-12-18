@@ -1,3 +1,12 @@
+export {
+  toCrawlBatchPersistenceOutput,
+  toCrawlInitializationPersistenceOutput,
+} from './crawl-persistence.js';
+export type {
+  CrawlBatchPersistenceOutput,
+  CrawlInitializationPersistenceOutput,
+  CrawlPersistenceOutput,
+} from './crawl-persistence.js';
 export { AuditOrchestrator } from './orchestrator.js';
 export { AuditJobRunner } from './job-runner.js';
 export { InMemoryAuditJobRepository } from './in-memory-audit-job-repository.js';

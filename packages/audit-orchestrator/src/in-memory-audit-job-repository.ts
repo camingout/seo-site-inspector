@@ -9,10 +9,11 @@ import type {
 } from './job-types.js';
 
 /** Test/development adapter only; it is not shared across processes or restarts. */
-export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRepository<Payload> {
+export class InMemoryAuditJobRepository<Payload = unknown, Output = unknown> implements AuditJobRepository<Payload, Output> {
+  private readonly outputs = new Map<string, Output[]>();
   private readonly jobs = new Map<string, AuditJob<Payload>>();
 
-  async enqueue(input: EnqueueAuditJobInput<Payload>): Promise<AuditJob<Payload>> {
+  async enqueue(input: EnqueueAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>> {
     if (this.jobs.has(input.id)) throw new Error(`Audit job already exists: ${input.id}`);
     if ([...this.jobs.values()].some((job) => job.auditId === input.auditId && job.batchNumber === 1)) {
       throw new Error(`Audit batch already exists: ${input.auditId}/1`);
@@ -26,6 +27,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100) {
       throw new RangeError('maxAttempts must be an integer between 1 and 100');
     }
+    const initialOutput = input.initialOutput === undefined ? undefined : structuredClone(input.initialOutput);
     const job: AuditJob<Payload> = {
       id: input.id,
       auditId: input.auditId,
@@ -44,6 +46,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       completedAt: null,
     };
     this.jobs.set(job.id, job);
+    if (initialOutput !== undefined) this.outputs.set(job.id, [initialOutput]);
     return structuredClone(job);
   }
 
@@ -110,7 +113,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     return structuredClone(job);
   }
 
-  async completeBatch(input: CompleteAuditJobInput<Payload>): Promise<AuditJob<Payload>> {
+  async completeBatch(input: CompleteAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>> {
     const job = this.requireLease(input.jobId, input.leaseToken);
     const now = Date.parse(input.now);
     if (!Number.isFinite(now) || job.leaseExpiresAt === null || Date.parse(job.leaseExpiresAt) <= now) {
@@ -131,6 +134,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     // Prepare the continuation payload before mutating the current batch. A
     // clone failure must leave the active lease and batch state untouched.
     const nextPayload = input.done ? undefined : structuredClone(input.nextPayload as Payload);
+    const output = input.output === undefined ? undefined : structuredClone(input.output);
 
     // Each batch is an immutable history row. Complete this lease-owned batch,
     // then create a distinct queued row for its continuation.
@@ -141,6 +145,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     job.leaseOwner = null;
     job.leaseExpiresAt = null;
     job.lastError = null;
+    if (output !== undefined) this.outputs.set(job.id, [...(this.outputs.get(job.id) ?? []), output]);
 
     if (input.done) return structuredClone(job);
 
@@ -187,6 +192,10 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       job.availableAt = input.retryAt ?? input.now;
     }
     return structuredClone(job);
+  }
+
+  async getOutputs(jobId: string): Promise<Output[]> {
+    return structuredClone(this.outputs.get(jobId) ?? []);
   }
 
   async get(jobId: string): Promise<AuditJob<Payload> | null> {

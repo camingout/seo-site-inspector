@@ -4,8 +4,8 @@ import { InMemoryAuditJobRepository } from './in-memory-audit-job-repository.js'
 
 describe('AuditJobRunner', () => {
   it('processes one bounded batch and requeues the continuation', async () => {
-    const repository = new InMemoryAuditJobRepository<number>();
-    await repository.enqueue({ id: 'job-1', auditId: 'audit-1', payload: 0, createdAt: '2026-12-18T00:00:00.000Z' });
+    const repository = new InMemoryAuditJobRepository<number, { robots: string } | { processed: number }>();
+    await repository.enqueue({ id: 'job-1', auditId: 'audit-1', payload: 0, createdAt: '2026-12-18T00:00:00.000Z', initialOutput: { robots: 'available' } });
     let nextId = 0;
     const runner = new AuditJobRunner({
       repository,
@@ -14,6 +14,7 @@ describe('AuditJobRunner', () => {
       createJobId: () => `job-next-${++nextId}`,
       processBatch: async ({ job }) => ({
         done: job.payload >= 1,
+        output: { processed: job.payload + 1 },
         ...(job.payload < 1 ? { nextPayload: job.payload + 1 } : {}),
       }),
     });
@@ -23,12 +24,19 @@ describe('AuditJobRunner', () => {
     if (first.status === 'idle') throw new Error('Expected a claimed job');
     expect(first.job).toMatchObject({ batchNumber: 2, payload: 1, status: 'queued' });
     expect(await repository.get('job-1')).toMatchObject({ batchNumber: 1, status: 'completed', payload: 0 });
+    expect(await repository.getOutputs('job-1')).toEqual([
+      { robots: 'available' }, { processed: 1 },
+    ]);
 
     const second = await runner.runNextBatch();
     expect(second.status).toBe('completed');
     if (second.status === 'idle') throw new Error('Expected a claimed job');
     expect(second.job).toMatchObject({ batchNumber: 2, status: 'completed' });
     expect(await repository.get(first.job.id)).toMatchObject({ batchNumber: 2, status: 'completed' });
+    expect(await repository.getOutputs(first.job.id)).toEqual([{ processed: 2 }]);
+    expect(await repository.getOutputs('job-1')).toEqual([
+      { robots: 'available' }, { processed: 1 },
+    ]);
   });
 
   it('tracks retry attempts per batch rather than across the entire job', async () => {
@@ -124,7 +132,7 @@ describe('AuditJobRunner', () => {
   });
 
   it('does not let a worker complete or fail a job after its lease is reclaimed', async () => {
-    const repository = new InMemoryAuditJobRepository();
+    const repository = new InMemoryAuditJobRepository<unknown, { stale: boolean }>();
     await repository.enqueue({
       id: 'job-stale-worker', auditId: 'audit-stale-worker', payload: {},
       createdAt: '2026-12-18T00:00:00.000Z',
@@ -142,7 +150,7 @@ describe('AuditJobRunner', () => {
       processBatch: async () => {
         markStarted();
         await gate;
-        return { done: true };
+        return { done: true, output: { stale: true } };
       },
     });
 
@@ -158,6 +166,7 @@ describe('AuditJobRunner', () => {
 
     releaseBatch();
     await expect(staleRun).rejects.toThrow('Audit job lease is no longer valid');
+    expect(await repository.getOutputs('job-stale-worker')).toEqual([]);
     expect(await repository.get('job-stale-worker')).toMatchObject({
       status: 'processing',
       attempts: 2,
@@ -241,6 +250,18 @@ describe('AuditJobRunner', () => {
     })).rejects.toThrow('Audit batch already exists: audit-unique/1');
   });
 
+  it('does not enqueue batch one when the initialization envelope cannot be cloned', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await expect(repository.enqueue({
+      id: 'job-invalid-output',
+      auditId: 'audit-invalid-output',
+      payload: {},
+      initialOutput: () => 'not cloneable',
+    })).rejects.toThrow();
+    expect(await repository.get('job-invalid-output')).toBeNull();
+    expect(await repository.getOutputs('job-invalid-output')).toEqual([]);
+  });
+
   it('rejects invalid enqueue timestamps without creating a job', async () => {
     const repository = new InMemoryAuditJobRepository();
     await expect(repository.enqueue({
@@ -285,6 +306,7 @@ describe('AuditJobRunner', () => {
       done: false,
       nextPayload: () => 'not cloneable',
       nextJobId: 'job-clone-next',
+      output: () => 'not cloneable',
     })).rejects.toThrow();
 
     expect(await repository.get('job-clone')).toMatchObject({
@@ -293,6 +315,7 @@ describe('AuditJobRunner', () => {
       completedAt: null,
     });
     expect(await repository.get('job-clone-next')).toBeNull();
+    expect(await repository.getOutputs('job-clone')).toEqual([]);
 
     const continuation = await repository.completeBatch({
       jobId: claimed.id,
@@ -301,8 +324,10 @@ describe('AuditJobRunner', () => {
       done: false,
       nextPayload: { step: 2 },
       nextJobId: 'job-clone-next',
+      output: { pages: ['https://example.com/'] },
     });
     expect(continuation).toMatchObject({ status: 'queued', payload: { step: 2 } });
+    expect(await repository.getOutputs('job-clone')).toEqual([{ pages: ['https://example.com/'] }]);
   });
 
   it('keeps continuation batch numbers sequential and preserves history', async () => {

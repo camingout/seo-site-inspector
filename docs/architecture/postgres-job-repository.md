@@ -87,7 +87,7 @@ Read by id and map the database row into the domain type. Reads do not grant aut
 
 The current `completeBatch()` input contains only the job transition and next payload. It has no explicit batch-output parameter or transaction callback. If URL/page/link writes are performed outside the repository, the current interface cannot guarantee that those writes are fenced by the same transaction as batch completion.
 
-Before implementing the production adapter, introduce a narrowly typed atomic batch-commit contract (for example, a `commitBatch` operation that accepts validated persistence commands, or a transaction-scoped batch writer supplied to the runner). Do not expose an unrestricted raw database handle to crawler code. Keep crawler domain types independent from Drizzle schema types.
+The in-memory contract now carries a generic, serializable `Output` envelope through `enqueue.initialOutput` and `completeBatch.output`. `AuditJobRunner` forwards the handler's output only after the repository has validated the lease; the in-memory adapter clones the envelope before mutating state and retains each committed envelope for tests. This establishes the domain boundary without exposing Drizzle types. The production adapter must persist the initial envelope with batch 1 and each later envelope in the same transaction as its lease-fenced completion and continuation insert. Keep crawler domain types independent from Drizzle schema types.
 
 ## Verification gates
 

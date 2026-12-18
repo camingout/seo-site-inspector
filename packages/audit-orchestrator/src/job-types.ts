@@ -18,13 +18,15 @@ export interface AuditJob<Payload = unknown> {
   completedAt: string | null;
 }
 
-export interface EnqueueAuditJobInput<Payload = unknown> {
+export interface EnqueueAuditJobInput<Payload = unknown, Output = unknown> {
   id: string;
   auditId: string;
   payload: Payload;
   maxAttempts?: number;
   availableAt?: string;
   createdAt?: string;
+  /** Initialization observations committed atomically with batch 1 creation. */
+  initialOutput?: Output;
 }
 
 export interface ClaimAuditJobInput {
@@ -33,11 +35,13 @@ export interface ClaimAuditJobInput {
   leaseMs: number;
 }
 
-export interface CompleteAuditJobInput<Payload = unknown> {
+export interface CompleteAuditJobInput<Payload = unknown, Output = unknown> {
   jobId: string;
   leaseToken: string;
   now: string;
   done: boolean;
+  /** Domain-level persistence delta committed under the active lease fence. */
+  output?: Output;
   nextPayload?: Payload;
   nextJobId?: string;
 }
@@ -62,11 +66,11 @@ export interface RenewAuditJobLeaseInput {
  * Implementations must make claimNext and lease-token guarded mutations atomic.
  * A database adapter should claim with a transaction/row lock (e.g. SKIP LOCKED).
  */
-export interface AuditJobRepository<Payload = unknown> {
-  enqueue(input: EnqueueAuditJobInput<Payload>): Promise<AuditJob<Payload>>;
+export interface AuditJobRepository<Payload = unknown, Output = unknown> {
+  enqueue(input: EnqueueAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>>;
   claimNext(input: ClaimAuditJobInput): Promise<AuditJob<Payload> | null>;
   renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>>;
-  completeBatch(input: CompleteAuditJobInput<Payload>): Promise<AuditJob<Payload>>;
+  completeBatch(input: CompleteAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>>;
   fail(input: FailAuditJobInput): Promise<AuditJob<Payload>>;
   get(jobId: string): Promise<AuditJob<Payload> | null>;
 }
@@ -77,18 +81,20 @@ export interface AuditBatchContext<Payload = unknown> {
   renewLease(): Promise<void>;
 }
 
-export interface AuditBatchResult<Payload = unknown> {
+export interface AuditBatchResult<Payload = unknown, Output = unknown> {
   done: boolean;
+  /** Serializable persistence delta; never a raw database handle or ORM row. */
+  output?: Output;
   nextPayload?: Payload;
 }
 
-export type AuditBatchHandler<Payload = unknown> = (
+export type AuditBatchHandler<Payload = unknown, Output = unknown> = (
   context: AuditBatchContext<Payload>,
-) => Promise<AuditBatchResult<Payload>>;
+) => Promise<AuditBatchResult<Payload, Output>>;
 
-export interface AuditJobRunnerOptions<Payload = unknown> {
-  repository: AuditJobRepository<Payload>;
-  processBatch: AuditBatchHandler<Payload>;
+export interface AuditJobRunnerOptions<Payload = unknown, Output = unknown> {
+  repository: AuditJobRepository<Payload, Output>;
+  processBatch: AuditBatchHandler<Payload, Output>;
   workerId: string;
   leaseMs?: number;
   now?: () => Date;
