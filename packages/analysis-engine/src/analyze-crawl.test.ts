@@ -371,8 +371,6 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((item) => item.check)).toContain('sitemap_document_redirect');
   });
 
-});
-
   it('scores sitemap page issues against processed HTML pages, not the full URL inventory', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
@@ -411,7 +409,8 @@ describe('analyzeCrawlResult', () => {
       url: 'https://example.com/blocked',
     });
     expect(sitemapModule?.penalty).toBe(0.8);
-  
+  });
+
   it('surfaces a truncated sitemap as a site-level report finding', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', maxPages: 1 },
