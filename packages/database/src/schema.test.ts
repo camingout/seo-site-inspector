@@ -116,8 +116,16 @@ describe('database schema', () => {
 
   it('retains crawl batch counters and URL identity fields', () => {
     expect(columnNames(crawlJobs)).toEqual(
-      expect.arrayContaining(['batch_number', 'urls_processed', 'urls_failed', 'retry_count']),
+      expect.arrayContaining([
+        'batch_number', 'urls_processed', 'urls_failed', 'retry_count', 'max_attempts',
+        'payload', 'available_at', 'lease_token', 'lease_owner', 'lease_expires_at',
+        'last_error', 'updated_at',
+      ]),
     );
+    const jobIndexes = getTableConfig(crawlJobs).indexes.map((entry) => entry.config.name);
+    expect(jobIndexes).toEqual(expect.arrayContaining([
+      'crawl_jobs_queued_claim_idx', 'crawl_jobs_expired_lease_idx',
+    ]));
     expect(columnNames(urls)).toEqual(
       expect.arrayContaining(['audit_id', 'original_url', 'normalized_url', 'crawl_status']),
     );

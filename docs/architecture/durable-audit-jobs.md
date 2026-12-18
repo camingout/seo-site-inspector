@@ -19,10 +19,11 @@ A durable adapter alone would therefore be insufficient: the current crawler API
 Keep the existing `crawl_jobs` table as an append-only execution history: one row per batch, not one mutable row reused for every batch. Extend it with the minimum durable queue fields:
 
 - `payload` JSONB: versioned batch state, including the URL queue snapshot and discovery state needed to resume without repeating completed fetches.
-- `available_at` timestamptz: retry/eligibility time.
-- `lease_token` UUID, `lease_owner` text, `lease_expires_at` timestamptz: fenced worker lease.
+- `available_at` timestamptz: retry/eligibility time, indexed for queued-job selection.
+- `lease_token` UUID, `lease_owner` text, `lease_expires_at` timestamptz: fenced worker lease; expired leases have a dedicated partial index.
 - `max_attempts` integer and retain `retry_count` as attempts for this batch.
 - `updated_at` timestamptz and `last_error` text.
+- Enforce positive `max_attempts` and non-negative attempt/counter values with database checks.
 
 The row's `batch_number` is immutable. A successful non-final batch is marked completed and a new queued row is inserted with batch_number + 1 and the returned next payload. A failed attempt retries the same batch row until max_attempts is reached. This preserves an auditable history and keeps the existing unique index meaningful.
 

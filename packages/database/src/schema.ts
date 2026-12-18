@@ -126,15 +126,30 @@ export const crawlJobs = pgTable(
     urlsProcessed: integer('urls_processed').notNull().default(0),
     urlsFailed: integer('urls_failed').notNull().default(0),
     retryCount: integer('retry_count').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull().defaultNow(),
+    leaseToken: uuid('lease_token'),
+    leaseOwner: text('lease_owner'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    lastError: text('last_error'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     errorMessage: text('error_message'),
     createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex('crawl_jobs_audit_batch_uidx').on(table.auditId, table.batchNumber),
     index('crawl_jobs_status_idx').on(table.status),
+    index('crawl_jobs_queued_claim_idx')
+      .on(table.availableAt, table.createdAt)
+      .where(sql`${table.status} = 'queued'`),
+    index('crawl_jobs_expired_lease_idx')
+      .on(table.leaseExpiresAt)
+      .where(sql`${table.status} = 'processing'`),
     check('crawl_jobs_batch_number_positive', sql`${table.batchNumber} > 0`),
+    check('crawl_jobs_max_attempts_positive', sql`${table.maxAttempts} > 0`),
     check(
       'crawl_jobs_counters_nonnegative',
       sql`${table.urlsProcessed} >= 0 AND ${table.urlsFailed} >= 0 AND ${table.retryCount} >= 0`,
