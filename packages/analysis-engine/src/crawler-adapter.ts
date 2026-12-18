@@ -1,0 +1,26 @@
+import type { CheckContext } from '@seo-inspector/checks-engine';
+import type { ParsedPage } from '@seo-inspector/crawler';
+
+/**
+ * Converts crawler facts into the deliberately smaller input contract used by
+ * page-level SEO checks. Network and persistence concerns stay in the crawler.
+ */
+export function toCheckContext(page: ParsedPage): CheckContext {
+  return {
+    url: page.sourceUrl,
+    page: {
+      title: page.title,
+      metaDescription: page.metaDescription,
+      canonical: page.canonical,
+      metaRobots: page.metaRobots,
+      headings: page.headings.map(({ level, text }) => ({ level, text })),
+      images: page.images.map(({ alt, hasAlt }) => ({ alt, hasAlt })),
+      diagnostics: {
+        duplicateTitleElements: page.diagnostics.duplicateTitleElements,
+        duplicateMetaDescriptions: page.diagnostics.duplicateMetaDescriptions,
+        duplicateCanonicals: page.diagnostics.duplicateCanonicals,
+        duplicateH1: page.diagnostics.duplicateH1,
+      },
+    },
+  };
+}
