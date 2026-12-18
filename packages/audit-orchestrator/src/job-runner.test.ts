@@ -137,7 +137,12 @@ describe('AuditJobRunner', () => {
 
   it('keeps continuation batch numbers sequential and preserves history', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
-    await repository.enqueue({ id: 'job-base', auditId: 'audit-continuation', payload: 0 });
+    await repository.enqueue({
+      id: 'job-base',
+      auditId: 'audit-continuation',
+      payload: 0,
+      createdAt: '2026-12-18T00:00:00.000Z',
+    });
     const firstClaim = await repository.claimNext({
       workerId: 'worker-a',
       now: '2026-12-18T00:00:00.000Z',
