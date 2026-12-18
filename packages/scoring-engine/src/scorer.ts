@@ -43,10 +43,13 @@ function scoreModule(
   config: ScoringConfig,
   notApplicable: boolean,
 ): ScoreModuleResult {
+  const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
+  const skippedChecks = results.filter((result) => result.status === 'skipped').length;
+
   if (notApplicable) {
     return {
       module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
-      totalChecks: results.length, testedChecks: 0, insufficientDataChecks: results.filter((result) => result.status === 'insufficient_data').length,
+      totalChecks: results.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
       failedChecks: 0, affectedPages: 0,
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
@@ -54,15 +57,17 @@ function scoreModule(
 
   const tested = results.filter((result) => result.status === 'passed' || result.status === 'failed');
   if (tested.length === 0) {
-    const hasInsufficientData = results.some((result) => result.status === 'insufficient_data');
+    const hasInsufficientData = insufficientDataChecks > 0;
     return {
       module: moduleId, weight, score: null, penalty: 0,
       status: hasInsufficientData ? 'insufficient_data' : 'not_tested',
-      totalChecks: results.length, testedChecks: 0, insufficientDataChecks: results.filter((result) => result.status === 'insufficient_data').length,
+      totalChecks: results.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
       failedChecks: 0, affectedPages: 0,
       explanation: hasInsufficientData
-        ? 'Недостатньо даних для оцінювання модуля.'
-        : 'У цьому аудиті модуль не перевірявся.',
+        ? `Недостатньо даних для оцінювання модуля; пропущено перевірок: ${skippedChecks}.`
+        : skippedChecks > 0
+          ? `Модуль не оцінено: усі ${skippedChecks} перевірок пропущено.`
+          : 'У цьому аудиті модуль не перевірявся.',
     };
   }
 
@@ -100,23 +105,24 @@ function scoreModule(
 
   const cappedPenalty = clamp(penalty, 0, weight);
   const failedChecks = failedByRule.size;
-  const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
+  const incompleteChecks = insufficientDataChecks + skippedChecks;
 
   return {
     module: moduleId,
     weight,
     score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
-    status: failedChecks > 0 ? 'issues_found' : insufficientDataChecks > 0 ? 'partially_tested' : 'passed',
+    status: failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
     totalChecks: results.length,
     testedChecks: tested.length,
     insufficientDataChecks,
+    skippedChecks,
     failedChecks,
     affectedPages: siteWideFailure ? totalPages : affectedUrls.size,
     explanation: failedChecks > 0
-      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${insufficientDataChecks > 0 ? ` Ще ${insufficientDataChecks} перевірок не виконано.` : ''}`
-      : insufficientDataChecks > 0
-        ? `Виконано ${tested.length} із ${results.length} перевірок; ${insufficientDataChecks} перевірок потребують додаткових даних.`
+      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
+      : incompleteChecks > 0
+        ? `Виконано ${tested.length} із ${results.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
         : 'Усі виконані перевірки модуля пройдено.',
   };
 }
