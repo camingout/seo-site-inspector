@@ -88,15 +88,28 @@ export class UrlQueue {
     return this.copy(stored);
   }
 
-  claim(): UrlQueueItem | null {
-    const next = [...this.items.values()]
+  /** Claims at most limit queued URLs in deterministic breadth-first order. */
+  claimBatch(limit: number): UrlQueueItem[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) {
+      throw new RangeError('Batch limit must be an integer between 1 and 1000.');
+    }
+
+    const candidates = [...this.items.values()]
       .filter((item) => item.status === 'queued')
-      .sort((a, b) => a.depth - b.depth || a.discoveredAt - b.discoveredAt)[0];
-    if (!next) return null;
-    next.status = 'processing';
-    next.attempts += 1;
-    next.updatedAt = Date.now();
-    return this.copy(next);
+      .sort((a, b) => a.depth - b.depth || a.discoveredAt - b.discoveredAt || a.url.localeCompare(b.url))
+      .slice(0, limit);
+
+    const now = Date.now();
+    for (const item of candidates) {
+      item.status = 'processing';
+      item.attempts += 1;
+      item.updatedAt = now;
+    }
+    return candidates.map((item) => this.copy(item));
+  }
+
+  claim(): UrlQueueItem | null {
+    return this.claimBatch(1)[0] ?? null;
   }
 
   complete(url: string): UrlQueueItem {
