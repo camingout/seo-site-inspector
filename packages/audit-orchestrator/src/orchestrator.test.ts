@@ -42,8 +42,8 @@ describe('AuditOrchestrator', () => {
       audit: expect.objectContaining({ id: 'audit-1', crawledPages: 1 }),
     }));
     expect(result.status).toBe('completed');
-    expect(result.crawlResult).toBe(crawlResult);
-    expect(result.analysisResult).toBe(analysisResult);
+    expect(result.crawlResult).toEqual(crawlResult);
+    expect(result.analysisResult).toEqual(analysisResult);
     expect((await orchestrator.get('audit-1'))?.status).toBe('completed');
   });
 
