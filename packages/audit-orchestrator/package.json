@@ -1,0 +1,18 @@
+{
+  "name": "@seo-inspector/audit-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@seo-inspector/analysis-engine": "workspace:*",
+    "@seo-inspector/crawler": "workspace:*"
+  },
+  "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
+}
