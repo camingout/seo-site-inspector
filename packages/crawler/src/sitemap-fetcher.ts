@@ -190,10 +190,20 @@ export async function fetchSitemapTree(
   const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   let fetchAttempts = 0;
+  let processedPageEntryCount = 0;
   let childReferenceCount = 0;
+  let failureLimitReached = false;
+  const recordFailure = (failure: SitemapFetchFailure): void => {
+    if (result.failures.length >= maxEntries) {
+      result.truncated = true;
+      failureLimitReached = true;
+      return;
+    }
+    result.failures.push(failure);
+  };
 
   while (pending.length > 0) {
-    if (result.entries.length >= maxEntries) {
+    if (failureLimitReached || processedPageEntryCount >= maxEntries) {
       result.truncated = true;
       break;
     }
@@ -202,13 +212,13 @@ export async function fetchSitemapTree(
     visited.add(requestedUrl);
 
     if (!isWithinCrawlScope(requestedUrl, start, options.includeSubdomains ?? false)) {
-      result.failures.push({ url: requestedUrl, reason: 'Sitemap URL is outside the configured crawl scope', code: 'outside_scope' });
+      recordFailure({ url: requestedUrl, reason: 'Sitemap URL is outside the configured crawl scope', code: 'outside_scope' });
       continue;
     }
 
     if (fetchAttempts >= maxDocuments) {
       result.truncated = true;
-      result.failures.push({ url: requestedUrl, reason: 'Maximum sitemap document count reached', code: 'document_limit' });
+      recordFailure({ url: requestedUrl, reason: 'Maximum sitemap document count reached', code: 'document_limit' });
       break;
     }
 
@@ -217,7 +227,7 @@ export async function fetchSitemapTree(
     try {
       response = await fetchDocument(requestedUrl, fetchOptions);
     } catch (error) {
-      result.failures.push({
+      recordFailure({
         url: requestedUrl,
         reason: error instanceof Error ? error.message : 'Unknown fetch error',
         code: 'fetch_failed',
@@ -229,12 +239,12 @@ export async function fetchSitemapTree(
     try {
       finalUrl = normalizeUrl(response.finalUrl);
     } catch {
-      result.failures.push({ url: requestedUrl, reason: 'Sitemap response has an invalid final URL', code: 'fetch_failed' });
+      recordFailure({ url: requestedUrl, reason: 'Sitemap response has an invalid final URL', code: 'fetch_failed' });
       continue;
     }
 
     if (!isWithinCrawlScope(finalUrl, start, options.includeSubdomains ?? false)) {
-      result.failures.push({
+      recordFailure({
         url: requestedUrl,
         reason: 'Sitemap redirect ended outside the configured crawl scope',
         code: 'outside_scope',
@@ -259,7 +269,7 @@ export async function fetchSitemapTree(
     }
 
     if (response.status < 200 || response.status >= 300) {
-      result.failures.push({ url: requestedUrl, reason: `HTTP status ${response.status}`, code: 'http_error' });
+      recordFailure({ url: requestedUrl, reason: `HTTP status ${response.status}`, code: 'http_error' });
       continue;
     }
 
@@ -268,7 +278,7 @@ export async function fetchSitemapTree(
       xml = decodeSitemapBody(response, maxDecompressedBytes);
     } catch (error) {
       const code = (error as { code?: string }).code;
-      result.failures.push({
+      recordFailure({
         url: requestedUrl,
         reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
         code: code === 'invalid_xml' ? 'invalid_xml' : code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
@@ -280,7 +290,7 @@ export async function fetchSitemapTree(
     try {
       parsed = parseSitemap(xml);
     } catch (error) {
-      result.failures.push({
+      recordFailure({
         url: requestedUrl,
         reason: error instanceof SitemapParseError ? error.message : 'Invalid sitemap XML',
         code: 'invalid_xml',
@@ -288,14 +298,26 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    if (parsed.invalidEntries.length + result.failures.length > maxEntries) result.truncated = true;
-    for (const invalid of parsed.invalidEntries.slice(0, Math.max(0, maxEntries - result.failures.length))) {
-      result.failures.push({
+    const remainingEntrySlots = Math.max(
+      0,
+      maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount),
+    );
+    if (parsed.invalidEntries.length + parsed.entries.length > remainingEntrySlots) result.truncated = true;
+    const invalidEntriesToProcess = parsed.invalidEntries.slice(0, remainingEntrySlots);
+    for (const invalid of invalidEntriesToProcess) {
+      if (failureLimitReached) break;
+      recordFailure({
         url: invalid.rawLoc ?? requestedUrl,
         reason: `Invalid sitemap location: ${invalid.reason}`,
         code: 'invalid_entry',
       });
     }
+    if (parsed.type === 'urlset') processedPageEntryCount += invalidEntriesToProcess.length;
+    else childReferenceCount += invalidEntriesToProcess.length;
+    const validEntriesToProcess = parsed.entries.slice(0, Math.max(0, maxEntries - (
+      parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount
+    )));
+    if (validEntriesToProcess.length < parsed.entries.length) result.truncated = true;
     if ((parsed.invalidLastmod?.length ?? 0) + result.warnings.length > maxEntries) result.truncated = true;
     for (const invalid of (parsed.invalidLastmod ?? []).slice(0, Math.max(0, maxEntries - result.warnings.length))) {
       result.warnings.push({
@@ -318,11 +340,11 @@ export async function fetchSitemapTree(
     });
 
     if (parsed.type === 'urlset') {
-      const remainingEntries = Math.max(0, maxEntries - result.entries.length);
-      if (parsed.entries.length > remainingEntries) result.truncated = true;
-      for (const entry of parsed.entries.slice(0, remainingEntries)) {
+      processedPageEntryCount += validEntriesToProcess.length;
+      for (const entry of validEntriesToProcess) {
+        if (failureLimitReached) break;
         if (!isWithinCrawlScope(entry.loc, start, options.includeSubdomains ?? false)) {
-          result.failures.push({
+          recordFailure({
             url: entry.loc,
             reason: 'Sitemap page URL is outside the configured crawl scope',
             code: 'outside_scope',
@@ -334,20 +356,18 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    for (const entry of parsed.entries) {
-      if (childReferenceCount >= maxEntries) {
-        result.truncated = true;
-        break;
-      }
+    childReferenceCount += validEntriesToProcess.length;
+    for (const entry of validEntriesToProcess) {
+      if (failureLimitReached) break;
       let childUrl: string;
       try {
         childUrl = normalizeUrl(entry.loc);
       } catch {
-        result.failures.push({ url: entry.loc, reason: 'Invalid sitemap URL in sitemap index', code: 'invalid_xml' });
+        recordFailure({ url: entry.loc, reason: 'Invalid sitemap URL in sitemap index', code: 'invalid_xml' });
         continue;
       }
       if (!isWithinCrawlScope(childUrl, start, options.includeSubdomains ?? false)) {
-        result.failures.push({ url: childUrl, reason: 'Nested sitemap is outside the configured crawl scope', code: 'outside_scope' });
+        recordFailure({ url: childUrl, reason: 'Nested sitemap is outside the configured crawl scope', code: 'outside_scope' });
         continue;
       }
       const reference = sitemapReferences.get(childUrl) ?? { count: 0, sourceSitemaps: new Set<string>() };
@@ -361,7 +381,6 @@ export async function fetchSitemapTree(
         sourceSitemap: requestedUrl,
         finalUrl: finalUrlByAlias.get(childUrl) ?? null,
       });
-      childReferenceCount += 1;
       if (!visited.has(childUrl) && !pending.includes(childUrl)) pending.push(childUrl);
     }
   }

@@ -161,14 +161,20 @@ describe('fetchSitemapTree', () => {
       { startUrl: 'https://example.com/', maxEntries: 1 },
       async (url) => {
         fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
         return response(url, Buffer.from(
-          '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/one</loc></url></urlset>',
         ));
       },
     );
 
-    expect(fetched).toEqual(['https://example.com/sitemap.xml']);
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/one.xml']);
     expect(result.references.filter((reference) => reference.source === 'sitemap_index')).toHaveLength(1);
+    expect(result.entries).toEqual([{ loc: 'https://example.com/one', sourceSitemap: 'https://example.com/one.xml' }]);
     expect(result.truncated).toBe(true);
   });
 
