@@ -131,7 +131,7 @@ export function parseRobotsTxt(input: string): ParsedRobotsTxt {
   return { groups, sitemaps };
 }
 
-/** Applies the most-specific matching user-agent group. Longest rule wins; Allow wins ties. */
+/** Combines all matching user-agent groups. Longest rule wins; Allow wins ties. */
 export function evaluateRobotsAccess(
   robots: ParsedRobotsTxt,
   url: string,
@@ -145,15 +145,17 @@ export function evaluateRobotsAccess(
   }
 
   const token = userAgent.toLowerCase().trim();
-  const specificMatches = robots.groups.flatMap((group) =>
-    group.userAgents
-      .filter((agent) => agent !== '*' && agent && token.includes(agent))
-      .map((agent) => ({ group, agent })),
-  );
-  const bestSpecificLength = specificMatches.reduce((max, match) => Math.max(max, match.agent.length), 0);
-  const selected = bestSpecificLength > 0
-    ? specificMatches.filter((match) => match.agent.length === bestSpecificLength)
-    : robots.groups.filter((group) => group.userAgents.includes('*')).map((group) => ({ group, agent: '*' }));
+  const specificMatches = robots.groups.flatMap((group) => {
+    const agent = group.userAgents.find((candidate) =>
+      candidate !== '*' && candidate.length > 0 && token.includes(candidate),
+    );
+    return agent ? [{ group, agent }] : [];
+  });
+  const selected = specificMatches.length > 0
+    ? specificMatches
+    : robots.groups
+      .filter((group) => group.userAgents.includes('*'))
+      .map((group) => ({ group, agent: '*' }));
 
   const rules = selected.flatMap(({ group }) => group.rules);
   const matches = rules.flatMap((rule) => {

@@ -21,7 +21,7 @@ describe('parseRobotsTxt', () => {
     expect(parsed.groups[1]?.crawlDelay).toBe(2.5);
   });
 
-  it('selects the most specific user-agent group', () => {
+  it('combines every matching specific user-agent group and ignores wildcard groups', () => {
     const parsed = parseRobotsTxt([
       'User-agent: *',
       'Disallow: /',
@@ -32,9 +32,32 @@ describe('parseRobotsTxt', () => {
       'User-agent: SEO-Site-Inspector',
       'Allow: /private/open',
     ].join('\n'));
-    const decision = evaluateRobotsAccess(parsed, 'https://example.com/private/secret');
-    expect(decision.matchedAgent).toBe('seo-site-inspector');
-    expect(decision.allowed).toBe(true);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/private/secret').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/private/open').allowed).toBe(true);
+  });
+
+  it('combines repeated matching groups and matches user-agent tokens case-insensitively', () => {
+    const parsed = parseRobotsTxt([
+      'User-agent: seo',
+      'Disallow: /blocked',
+      '',
+      'User-agent: SEO',
+      'Allow: /blocked/public',
+    ].join('\n'));
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/blocked/page', 'sEo-site-inspector').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/blocked/public', 'sEo-site-inspector').allowed).toBe(true);
+  });
+
+  it('uses wildcard groups only when no specific user-agent group matches', () => {
+    const parsed = parseRobotsTxt([
+      'User-agent: *',
+      'Disallow: /',
+      '',
+      'User-agent: otherbot',
+      'Allow: /public',
+    ].join('\n'));
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/anything').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/anything', 'otherbot').allowed).toBe(true);
   });
 
   it('uses the longest matching path and prefers Allow on equal length', () => {
