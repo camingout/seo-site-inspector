@@ -8,6 +8,7 @@ export interface SitemapCheckContext {
     duplicateSitemaps?: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
     duplicateReferences?: Array<{ normalizedUrl: string; occurrenceCount: number; sources: string[]; sourceSitemaps: string[] }>;
     duplicateDocumentAliases?: Array<{ normalizedFinalUrl: string; requestedUrls: string[] }>;
+    truncated?: boolean;
     failures: Array<{ url: string; reason: string; code: string }>;
     documents?: Array<{ url: string; finalUrl: string; redirectCount: number }>;
   } | null;
@@ -65,6 +66,15 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   };
   const sitemap = context.sitemap;
   if (!sitemap) return checks;
+
+  if (sitemap.truncated === true) {
+    add(makeResult(
+      'sitemap_truncated', 'site', context.siteUrl, 'warning', 'failed',
+      'Sitemap оброблено частково через досягнення ліміту аудиту',
+      'Збільште ліміти аудиту або зменште sitemap до потрібного набору URL і запустіть перевірку повторно.',
+      { truncated: true },
+    ));
+  }
 
   add(makeResult(
     'sitemap_duplicate_urls', 'site', context.siteUrl, 'warning',

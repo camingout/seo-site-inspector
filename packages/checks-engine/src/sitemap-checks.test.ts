@@ -217,4 +217,39 @@ describe('runSitemapChecks URL normalization', () => {
       detectedIn: ['x_robots_tag'],
     });
   });
+
+  it('reports a warning when sitemap processing was truncated', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: { entries: [], duplicateEntries: [], failures: [], truncated: true },
+      pages: [],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_truncated')).toMatchObject({
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      evidence: { truncated: true },
+    });
+  });
+
+  it('does not report sitemap truncation when sitemap is complete or unavailable', () => {
+    const complete = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: { entries: [], duplicateEntries: [], failures: [], truncated: false },
+      pages: [],
+      skippedUrls: [],
+    });
+    const unavailable = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: null,
+      pages: [],
+      skippedUrls: [],
+    });
+
+    expect(complete.find((result) => result.check === 'sitemap_truncated')).toBeUndefined();
+    expect(unavailable.find((result) => result.check === 'sitemap_truncated')).toBeUndefined();
+  });
+
 });

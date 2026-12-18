@@ -411,4 +411,38 @@ describe('analyzeCrawlResult', () => {
       url: 'https://example.com/blocked',
     });
     expect(sitemapModule?.penalty).toBe(0.8);
+  
+  it('surfaces a truncated sitemap as a site-level report finding', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', maxPages: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/one</loc></url><url><loc>https://example.com/two</loc></url></urlset>',
+            'application/xml');
+        }
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+
+    expect(crawl.sitemap?.truncated).toBe(true);
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-truncated-sitemap', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'sitemap_truncated')).toMatchObject({
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+    });
+    expect(result.report.findings.map((item) => item.check)).toContain('sitemap_truncated');
   });
+
+});
