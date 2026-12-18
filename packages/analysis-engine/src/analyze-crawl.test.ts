@@ -378,11 +378,11 @@ describe('analyzeCrawlResult', () => {
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
       async (url) => {
         if (url.endsWith('/robots.txt')) {
-          return response(url, 200, 'User-agent: *\\nDisallow: /blocked', 'text/plain');
+          return response(url, 200, 'User-agent: *\nDisallow: /blocked\nDisallow: /blocked-extra', 'text/plain');
         }
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/blocked</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/blocked</loc></url><url><loc>https://example.com/blocked-extra</loc></url></urlset>',
             'application/xml');
         }
         return response(url, 200,
