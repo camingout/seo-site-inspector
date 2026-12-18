@@ -63,8 +63,19 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
       - name: Generate migrations from schema
         run: pnpm --filter @seo-inspector/database db:generate
-      - name: Apply migrations to disposable PostgreSQL
-        run: pnpm --filter @seo-inspector/database db:migrate
+      - name: Apply generated SQL migrations to disposable PostgreSQL
+        shell: bash
+        run: |
+          shopt -s nullglob
+          migrations=(packages/database/drizzle/*.sql)
+          if (( ${#migrations[@]} == 0 )); then
+            echo "No generated Drizzle migrations found."
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            echo "Applying ${migration}"
+            psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file "$migration"
+          done
       - name: Assert audit isolation at the database layer
         run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file packages/database/test/audit-isolation.sql
 
