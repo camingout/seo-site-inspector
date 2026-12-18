@@ -158,13 +158,15 @@ describe('fetchSitemapTree', () => {
   });
 
   it('reports unsupported HTTP content encodings explicitly', async () => {
-    const result = await fetchSitemapTree(
-      { startUrl: 'https://example.com/' },
-      async (url) => response(url, Buffer.from('compressed bytes'), { 'content-encoding': 'br' }),
-    );
+    for (const contentEncoding of ['br', 'gzip, gzip']) {
+      const result = await fetchSitemapTree(
+        { startUrl: 'https://example.com/' },
+        async (url) => response(url, Buffer.from('compressed bytes'), { 'content-encoding': contentEncoding }),
+      );
 
-    expect(result.documents).toHaveLength(0);
-    expect(result.failures[0]?.code).toBe('unsupported_content');
+      expect(result.documents, contentEncoding).toHaveLength(0);
+      expect(result.failures[0]?.code, contentEncoding).toBe('unsupported_content');
+    }
   });
 
   it('rejects invalid UTF-8 in both plain and gzip sitemap bodies', async () => {
