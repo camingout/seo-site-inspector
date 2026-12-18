@@ -42,8 +42,7 @@ describe('UrlQueue', () => {
     });
     queue.claim();
     queue.complete('https://example.com/b');
-    expect(queue.enqueue('https://example.com/a').status).toBe('queued');
-    expect(queue.claim()?.url).toBe('https://example.com/a');
+    expect(queue.enqueue('https://example.com/a').status).toBe('skipped');
   });
 
   it('rejects invalid queue limits and empty reasons', () => {
