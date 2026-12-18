@@ -3,11 +3,15 @@ import { createPostgresClient } from '@seo-inspector/database';
 import { PostgresAuditJobRepository } from './postgres-audit-job-repository.js';
 
 const databaseUrl = process.env.DATABASE_URL;
-const sql = databaseUrl ? createPostgresClient(databaseUrl, { max: 4 }) : null;
+const sql = databaseUrl ? createPostgresClient(databaseUrl) : null;
 const repository = sql ? new PostgresAuditJobRepository<Record<string, unknown>, unknown>(sql) : null;
 const projectId = '10000000-0000-4000-8000-000000000001';
 const auditId = '20000000-0000-4000-8000-000000000001';
 const baseTime = '2026-12-19T00:00:00.000Z';
+
+function parseJsonColumn<T>(value: T | string): T {
+  return (typeof value === 'string' ? JSON.parse(value) : value) as T;
+}
 
 describe('PostgresAuditJobRepository', () => {
   beforeAll(async () => {
@@ -45,7 +49,7 @@ describe('PostgresAuditJobRepository', () => {
     expect(continued).toMatchObject({ id: secondId, batchNumber: 2, status: 'queued', payload: { cursor: 5 } });
     expect(await repository!.get(firstId)).toMatchObject({ status: 'completed', batchNumber: 1 });
     const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [firstId]);
-    expect(rows[0]?.output).toEqual([
+    expect(parseJsonColumn(rows[0]?.output)).toEqual([
       { kind: 'initialization', state: { version: 1 } },
       { kind: 'batch', processed: 5 },
     ]);

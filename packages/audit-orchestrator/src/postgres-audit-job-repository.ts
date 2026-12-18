@@ -7,7 +7,7 @@ import type {
 interface CrawlJobRow {
   id: string; audit_id: string; batch_number: number;
   status: 'queued' | 'processing' | 'completed' | 'failed';
-  payload: Record<string, unknown>; output: unknown[];
+  payload: Record<string, unknown> | string; output: unknown[] | string;
   retry_count: number; max_attempts: number; available_at: Date | string;
   lease_token: string | null; lease_owner: string | null;
   lease_expires_at: Date | string | null; last_error: string | null;
@@ -20,10 +20,13 @@ function toIso(value: Date | string | null): string | null {
   if (!Number.isFinite(date.getTime())) throw new Error('Database returned an invalid timestamp');
   return date.toISOString();
 }
+function parseJsonColumn<T>(value: T | string): T {
+  return (typeof value === 'string' ? JSON.parse(value) : value) as T;
+}
 function mapJob<Payload>(row: CrawlJobRow): AuditJob<Payload> {
   return {
     id: row.id, auditId: row.audit_id, batchNumber: row.batch_number,
-    status: row.status, payload: row.payload as Payload, attempts: row.retry_count,
+    status: row.status, payload: parseJsonColumn(row.payload) as Payload, attempts: row.retry_count,
     maxAttempts: row.max_attempts, availableAt: toIso(row.available_at)!,
     leaseToken: row.lease_token, leaseOwner: row.lease_owner,
     leaseExpiresAt: toIso(row.lease_expires_at), lastError: row.last_error,
