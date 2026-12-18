@@ -23,7 +23,7 @@ describe('toCheckContext', () => {
           duplicateMetaDescriptions: 0,
           duplicateCanonicals: 0,
           duplicateH1: 0,
-          htmlParseErrorCount: 0,
+          htmlParseErrorCount: parsed.semanticStructure.parseErrorCount,
           traversalTruncated: false,
           textExtractionTruncated: false,
         },
