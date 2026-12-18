@@ -10,6 +10,8 @@ export interface SitemapFetchOptions {
   sitemapUrls?: string[];
   includeSubdomains?: boolean;
   maxDocuments?: number;
+  /** Maximum number of page URLs and child sitemap references retained across the tree. */
+  maxEntries?: number;
   timeoutMs?: number;
   maxCompressedBytes?: number;
   maxDecompressedBytes?: number;
@@ -148,13 +150,14 @@ export async function fetchSitemapTree(
 ): Promise<SitemapTreeResult> {
   const start = normalizeUrl(options.startUrl);
   const defaultSitemapUrl = new URL('/sitemap.xml', start).toString();
+  const maxEntries = boundedInteger(options.maxEntries, 50_000, 1, 100_000);
   const initialDeclarations = [
     { value: options.sitemapUrl ?? defaultSitemapUrl, source: options.sitemapUrl ? 'configured' as const : 'default' as const },
     ...(options.sitemapUrls ?? []).map((value) => ({ value, source: 'robots_txt' as const })),
   ];
   const initialReferences: SitemapReference[] = [];
   const initialFailures: SitemapFetchFailure[] = [];
-  for (const { value, source } of initialDeclarations) {
+  for (const { value, source } of initialDeclarations.slice(0, maxEntries)) {
     try {
       const normalizedUrl = normalizeUrl(value);
       initialReferences.push({ url: value, normalizedUrl, source, sourceSitemap: null, finalUrl: null });
@@ -180,15 +183,20 @@ export async function fetchSitemapTree(
 
   const result: SitemapTreeResult = {
     documents: [], failures: initialFailures, warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
-    references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
+    references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: initialDeclarations.length > maxEntries,
   };
   const pending = [...initialUrls];
   const visited = new Set<string>();
   const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   let fetchAttempts = 0;
+  let childReferenceCount = 0;
 
   while (pending.length > 0) {
+    if (result.entries.length >= maxEntries) {
+      result.truncated = true;
+      break;
+    }
     const requestedUrl = pending.shift();
     if (!requestedUrl || visited.has(requestedUrl)) continue;
     visited.add(requestedUrl);
@@ -280,14 +288,16 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    for (const invalid of parsed.invalidEntries) {
+    if (parsed.invalidEntries.length + result.failures.length > maxEntries) result.truncated = true;
+    for (const invalid of parsed.invalidEntries.slice(0, Math.max(0, maxEntries - result.failures.length))) {
       result.failures.push({
         url: invalid.rawLoc ?? requestedUrl,
         reason: `Invalid sitemap location: ${invalid.reason}`,
         code: 'invalid_entry',
       });
     }
-    for (const invalid of parsed.invalidLastmod ?? []) {
+    if ((parsed.invalidLastmod?.length ?? 0) + result.warnings.length > maxEntries) result.truncated = true;
+    for (const invalid of (parsed.invalidLastmod ?? []).slice(0, Math.max(0, maxEntries - result.warnings.length))) {
       result.warnings.push({
         url: invalid.rawLoc ?? requestedUrl,
         reason: `Invalid sitemap lastmod value: ${invalid.value}`,
@@ -308,7 +318,9 @@ export async function fetchSitemapTree(
     });
 
     if (parsed.type === 'urlset') {
-      for (const entry of parsed.entries) {
+      const remainingEntries = Math.max(0, maxEntries - result.entries.length);
+      if (parsed.entries.length > remainingEntries) result.truncated = true;
+      for (const entry of parsed.entries.slice(0, remainingEntries)) {
         if (!isWithinCrawlScope(entry.loc, start, options.includeSubdomains ?? false)) {
           result.failures.push({
             url: entry.loc,
@@ -323,6 +335,10 @@ export async function fetchSitemapTree(
     }
 
     for (const entry of parsed.entries) {
+      if (childReferenceCount >= maxEntries) {
+        result.truncated = true;
+        break;
+      }
       let childUrl: string;
       try {
         childUrl = normalizeUrl(entry.loc);
@@ -345,6 +361,7 @@ export async function fetchSitemapTree(
         sourceSitemap: requestedUrl,
         finalUrl: finalUrlByAlias.get(childUrl) ?? null,
       });
+      childReferenceCount += 1;
       if (!visited.has(childUrl) && !pending.includes(childUrl)) pending.push(childUrl);
     }
   }

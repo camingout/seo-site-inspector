@@ -118,6 +118,7 @@ export async function initializeCrawl(
   const sitemap = mode === 'crawl' ? null : await fetchSitemapTree({
     startUrl,
     includeSubdomains,
+    maxEntries: options.maxPages,
     timeoutMs,
     userAgent,
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0

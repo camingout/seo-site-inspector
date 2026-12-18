@@ -129,6 +129,49 @@ describe('fetchSitemapTree', () => {
     ]);
   });
 
+  it('caps retained sitemap entries across a sitemap tree and marks the result truncated', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxEntries: 2 },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        const suffix = url.endsWith('/one.xml') ? 'one' : 'two';
+        return response(url, Buffer.from(
+          `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/${suffix}-1</loc></url><url><loc>https://example.com/${suffix}-2</loc></url></urlset>`,
+        ));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/one.xml']);
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/one-1', sourceSitemap: 'https://example.com/one.xml' },
+      { loc: 'https://example.com/one-2', sourceSitemap: 'https://example.com/one.xml' },
+    ]);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('caps child sitemap references and reports truncation', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxEntries: 1 },
+      async (url) => {
+        fetched.push(url);
+        return response(url, Buffer.from(
+          '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
+        ));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml']);
+    expect(result.references.filter((reference) => reference.source === 'sitemap_index')).toHaveLength(1);
+    expect(result.truncated).toBe(true);
+  });
+
   it('supports gzip sitemap files', async () => {
     const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>';
     const compressed = gzipSync(Buffer.from(xml));
