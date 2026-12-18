@@ -117,6 +117,49 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).not.toHaveBeenCalled();
   });
 
+  it('rejects a private IPv6 DNS answer even when another answer is public', async () => {
+    vi.mocked(lookup).mockImplementation((async () => [
+      { address: '93.184.216.34', family: 4 },
+      { address: '::1', family: 6 },
+    ]) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_resolved_non_public_ip',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('pins an HTTPS connection to a validated IPv6 DNS answer', async () => {
+    vi.mocked(lookup).mockImplementation((async () => [
+      { address: '2606:2800:220:1:248:1893:25c8:1946', family: 6 },
+      { address: '93.184.216.34', family: 4 },
+    ]) as never);
+    let requestOptions: Record<string, unknown> | undefined;
+    vi.mocked(httpsRequest).mockImplementation(((options: Record<string, unknown>, callback: (response: FakeResponse) => void) => {
+      requestOptions = options;
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void);
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('https://example.com/ipv6', {
+      startUrl: 'https://example.com/',
+    });
+
+    expect(result.status).toBe(200);
+    expect(requestOptions).toMatchObject({
+      hostname: '2606:2800:220:1:248:1893:25c8:1946',
+      family: 6,
+      servername: 'example.com',
+      headers: { host: 'example.com' },
+    });
+    expect(httpsRequest).toHaveBeenCalledOnce();
+  });
+
   it('reports DNS resolution failures without opening a connection', async () => {
     vi.mocked(lookup).mockRejectedValueOnce(new Error('DNS unavailable'));
 
