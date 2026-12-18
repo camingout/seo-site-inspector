@@ -116,12 +116,21 @@ function isPublicIpv6(input: string): boolean {
   const special2001Prefix = 0x20010000000000000000000000000000n;
   if ((value >> 105n) === (special2001Prefix >> 105n)) return false; // 2001::/23
   if ((value >> 112n) === 0x2002n) return false; // 2002::/16 (6to4)
-  if ((value >> 108n) === (0x3fffn << 4n)) return false; // 3fff::/20
-  if ((value >> 112n) === 0x5f00n) return false; // 5f00::/16 (SRv6 SIDs)
-  const wellKnownNat64Prefix = 0x0064ff9b000000000000000000000000n;
-  if ((value >> 32n) === (wellKnownNat64Prefix >> 32n)) return false; // 64:ff9b::/96
-  const localNat64Prefix = 0x0064ff9b000100000000000000000000n;
-  if ((value >> 80n) === (localNat64Prefix >> 80n)) return false; // 64:ff9b:1::/48
+
+  // IANA reserves these unallocated portions of 2000::/3 for future use.
+  const reservedGlobalUnicastRanges: ReadonlyArray<readonly [bigint, number]> = [
+    [0x2d000000000000000000000000000000n, 8], // 2d00::/8
+    [0x2e000000000000000000000000000000n, 7], // 2e00::/7
+    [0x30000000000000000000000000000000n, 5], // 3000::/5
+    [0x38000000000000000000000000000000n, 6], // 3800::/6
+    [0x3c000000000000000000000000000000n, 7], // 3c00::/7
+    [0x3e000000000000000000000000000000n, 8], // 3e00::/8
+    [0x3f000000000000000000000000000000n, 8], // 3f00::/8 (includes 3fff::/20 documentation)
+  ];
+  for (const [network, prefix] of reservedGlobalUnicastRanges) {
+    const shift = 128n - BigInt(prefix);
+    if ((value >> shift) === (network >> shift)) return false;
+  }
 
   return true;
 }
