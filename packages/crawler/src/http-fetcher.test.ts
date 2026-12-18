@@ -304,6 +304,48 @@ describe('fetchHttpPage', () => {
     expect(result.body).toHaveLength(1024);
   });
 
+  it('accepts a response whose chunks collectively match the byte limit', async () => {
+    const first = Buffer.alloc(400, 'a');
+    const second = Buffer.alloc(624, 'b');
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1024' },
+        chunks: [first, second],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    });
+
+    expect(result.body).toEqual(Buffer.concat([first, second]));
+    expect(result.body).toHaveLength(1024);
+  });
+
+  it('rejects a response when a later chunk pushes the total over the byte limit', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1024' },
+        chunks: [Buffer.alloc(1024), Buffer.from('x')],
+      });
+      responseDestroy = created.response.destroy;
+      requestDestroy = created.request.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    })).rejects.toMatchObject({ code: 'response_too_large' });
+
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(requestDestroy).toHaveBeenCalledOnce();
+  });
+
   it('rejects a response that exceeds the byte limit while streaming even when content length is understated', async () => {
     let responseDestroy: ReturnType<typeof vi.fn> | undefined;
     let requestDestroy: ReturnType<typeof vi.fn> | undefined;
