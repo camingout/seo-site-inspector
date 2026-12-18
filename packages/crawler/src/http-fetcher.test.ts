@@ -54,7 +54,7 @@ function createFakeRequest(
 
 describe('fetchHttpPage', () => {
   beforeEach(() => {
-    vi.mocked(lookup).mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    vi.mocked(lookup).mockImplementation((async () => [{ address: '93.184.216.34', family: 4 }]) as never);
     vi.mocked(httpRequest).mockReset();
   });
 
@@ -62,7 +62,8 @@ describe('fetchHttpPage', () => {
     const destroy = vi.fn();
     const resume = vi.fn();
 
-    discardRedirectResponseBody({ destroy, resume });
+    const response = { destroy, resume };
+    discardRedirectResponseBody(response);
 
     expect(destroy).toHaveBeenCalledOnce();
     expect(resume).not.toHaveBeenCalled();
@@ -95,7 +96,7 @@ describe('fetchHttpPage', () => {
 
   it('rejects a response that exceeds the byte limit while streaming', async () => {
     let responseDestroy: ReturnType<typeof vi.fn> | undefined;
-    vi.mocked(httpRequest).mockImplementation(((_options, callback) => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
       const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
         chunks: [Buffer.alloc(1025)],
       });
@@ -114,7 +115,7 @@ describe('fetchHttpPage', () => {
   it('times out when the response body stops streaming', async () => {
     vi.useFakeTimers();
     try {
-      vi.mocked(httpRequest).mockImplementation(((_options, callback) => {
+      vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
         const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
         return created.request as never;
       }) as never);
@@ -123,9 +124,9 @@ describe('fetchHttpPage', () => {
         startUrl: 'http://example.com/',
         timeoutMs: 1000,
       });
+      const rejection = expect(result).rejects.toMatchObject({ code: 'request_timeout' });
       await vi.advanceTimersByTimeAsync(1000);
-
-      await expect(result).rejects.toMatchObject({ code: 'request_timeout' });
+      await rejection;
     } finally {
       vi.useRealTimers();
     }
@@ -137,7 +138,7 @@ describe('fetchHttpPage', () => {
       { status: 200, headers: { 'content-type': 'text/html' }, chunks: ['final page'] },
     ];
     const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
-    vi.mocked(httpRequest).mockImplementation(((_options, callback) => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
       const responseOptions = options.shift();
       if (!responseOptions) throw new Error('Unexpected HTTP request');
       const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
