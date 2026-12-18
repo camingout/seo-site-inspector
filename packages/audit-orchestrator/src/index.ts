@@ -1,4 +1,21 @@
 export { AuditOrchestrator } from './orchestrator.js';
+export { AuditJobRunner } from './job-runner.js';
+export { InMemoryAuditJobRepository } from './in-memory-audit-job-repository.js';
+export type {
+  AuditBatchContext,
+  AuditBatchHandler,
+  AuditBatchResult,
+  AuditJob,
+  AuditJobRepository,
+  AuditJobRunOutcome,
+  AuditJobRunnerOptions,
+  AuditJobStatus,
+  ClaimAuditJobInput,
+  CompleteAuditJobInput,
+  EnqueueAuditJobInput,
+  FailAuditJobInput,
+  RenewAuditJobLeaseInput,
+} from './job-types.js';
 export type { AuditOrchestratorOptions } from './orchestrator.js';
 export { InMemoryAuditRepository } from './in-memory-audit-repository.js';
 export type { AuditAnalysisResult } from '@seo-inspector/analysis-engine';
