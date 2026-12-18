@@ -48,6 +48,8 @@ describe('validateCrawlTargetUrl', () => {
     'http://[2002::1]/',
     'http://[5f00::1]/',
     'http://[5f00:ffff::1]/',
+    'http://[64:ff9b::1]/',
+    'http://[64:ff9b::c0a8:0101]/',
     'http://[64:ff9b:1::1]/',
     'http://[64:ff9b:1:ffff::1]/',
     'http://[3fff::1]/',
