@@ -91,6 +91,14 @@ function boundedInteger(value: number | undefined, fallback: number, min: number
   return Math.max(min, Math.min(Math.floor(value), max));
 }
 
+function decodeSitemapUtf8(body: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(body);
+  } catch {
+    throw Object.assign(new Error('Sitemap content is not valid UTF-8'), { code: 'invalid_xml' });
+  }
+}
+
 function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number): string {
   const contentEncodings = (result.headers['content-encoding'] ?? '')
     .split(',')
@@ -105,14 +113,14 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
     || contentEncodings.includes('gzip')
     || /application\/(?:x-)?gzip/i.test(result.headers['content-type'] ?? '');
 
-  if (!isGzip) return result.text;
+  if (!isGzip) return decodeSitemapUtf8(result.body);
 
+  let decompressed: Buffer;
   try {
-    const decompressed = gunzipSync(result.body, { maxOutputLength: maxDecompressedBytes });
+    decompressed = gunzipSync(result.body, { maxOutputLength: maxDecompressedBytes });
     if (decompressed.length > maxDecompressedBytes) {
       throw new Error('Decompressed sitemap exceeds configured byte limit');
     }
-    return decompressed.toString('utf8');
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown gzip error';
     if (/larger than|output length|buffer too large/i.test(message)) {
@@ -120,6 +128,8 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
     }
     throw Object.assign(new Error(message), { code: 'decompression_failed' });
   }
+
+  return decodeSitemapUtf8(decompressed);
 }
 
 /**
@@ -247,7 +257,7 @@ export async function fetchSitemapTree(
       result.failures.push({
         url: requestedUrl,
         reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
-        code: code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
+        code: code === 'invalid_xml' ? 'invalid_xml' : code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
       });
       continue;
     }

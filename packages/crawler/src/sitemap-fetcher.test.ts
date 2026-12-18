@@ -121,6 +121,26 @@ describe('fetchSitemapTree', () => {
     expect(result.failures[0]?.code).toBe('unsupported_content');
   });
 
+  it('rejects invalid UTF-8 in both plain and gzip sitemap bodies', async () => {
+    const prefix = Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/');
+    const suffix = Buffer.from('</loc></url></urlset>');
+    const invalidXmlBytes = Buffer.concat([prefix, Buffer.from([0xff]), suffix]);
+
+    const plainResult = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, invalidXmlBytes),
+    );
+    const gzipResult = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, gzipSync(invalidXmlBytes), { 'content-type': 'application/gzip' }),
+    );
+
+    expect(plainResult.failures[0]).toMatchObject({ code: 'invalid_xml' });
+    expect(gzipResult.failures[0]).toMatchObject({ code: 'invalid_xml' });
+    expect(plainResult.documents).toHaveLength(0);
+    expect(gzipResult.documents).toHaveLength(0);
+  });
+
   it('reports malformed gzip payloads as decompression failures', async () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
