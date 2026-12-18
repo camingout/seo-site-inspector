@@ -38,8 +38,11 @@ describe('UrlQueue', () => {
     queue.fail('https://example.com/a', 'temporary');
     queue.enqueue('https://example.com/b');
     expect(queue.retry('https://example.com/a')).toMatchObject({
-      status: 'queued',
+      status: 'skipped', skipReason: 'Maximum page count reached',
     });
+    queue.claim();
+    queue.complete('https://example.com/b');
+    expect(queue.enqueue('https://example.com/a').status).toBe('queued');
     expect(queue.claim()?.url).toBe('https://example.com/a');
   });
 
