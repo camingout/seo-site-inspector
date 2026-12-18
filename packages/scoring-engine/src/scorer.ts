@@ -46,7 +46,8 @@ function scoreModule(
   if (notApplicable) {
     return {
       module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
-      testedChecks: 0, failedChecks: 0, affectedPages: 0,
+      totalChecks: results.length, testedChecks: 0, insufficientDataChecks: results.filter((result) => result.status === 'insufficient_data').length,
+      failedChecks: 0, affectedPages: 0,
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
   }
@@ -57,7 +58,8 @@ function scoreModule(
     return {
       module: moduleId, weight, score: null, penalty: 0,
       status: hasInsufficientData ? 'insufficient_data' : 'not_tested',
-      testedChecks: 0, failedChecks: 0, affectedPages: 0,
+      totalChecks: results.length, testedChecks: 0, insufficientDataChecks: results.filter((result) => result.status === 'insufficient_data').length,
+      failedChecks: 0, affectedPages: 0,
       explanation: hasInsufficientData
         ? 'Недостатньо даних для оцінювання модуля.'
         : 'У цьому аудиті модуль не перевірявся.',
@@ -98,19 +100,24 @@ function scoreModule(
 
   const cappedPenalty = clamp(penalty, 0, weight);
   const failedChecks = failedByRule.size;
+  const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
 
   return {
     module: moduleId,
     weight,
     score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
-    status: failedChecks > 0 ? 'issues_found' : 'passed',
+    status: failedChecks > 0 ? 'issues_found' : insufficientDataChecks > 0 ? 'partially_tested' : 'passed',
+    totalChecks: results.length,
     testedChecks: tested.length,
+    insufficientDataChecks,
     failedChecks,
     affectedPages: siteWideFailure ? totalPages : affectedUrls.size,
     explanation: failedChecks > 0
-      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.`
-      : 'Усі виконані перевірки модуля пройдено.',
+      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${insufficientDataChecks > 0 ? ` Ще ${insufficientDataChecks} перевірок не виконано.` : ''}`
+      : insufficientDataChecks > 0
+        ? `Виконано ${tested.length} із ${results.length} перевірок; ${insufficientDataChecks} перевірок потребують додаткових даних.`
+        : 'Усі виконані перевірки модуля пройдено.',
   };
 }
 

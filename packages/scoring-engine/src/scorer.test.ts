@@ -52,6 +52,25 @@ describe('calculateHealthScore', () => {
     expect(score.modules.find((item) => item.module === 'sitemap')?.penalty).toBe(0);
   });
 
+  it('marks a module as partially tested when some checks lack data', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({ status: 'passed', category: 'sitemap' }),
+        result({ check: 'sitemap_url_fetchability', category: 'sitemap', status: 'insufficient_data' }),
+      ],
+    });
+    const sitemap = score.modules.find((item) => item.module === 'sitemap');
+
+    expect(sitemap).toMatchObject({
+      status: 'partially_tested',
+      totalChecks: 2,
+      testedChecks: 1,
+      insufficientDataChecks: 1,
+      score: 8,
+    });
+  });
+
   it('does not score not-applicable modules and reports full coverage for remaining tested modules', () => {
     const score = calculateHealthScore({
       totalPages: 1,

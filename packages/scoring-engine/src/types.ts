@@ -5,6 +5,7 @@ export type ScoringResultStatus = 'passed' | 'failed' | 'skipped' | 'insufficien
 export type ScoreModuleStatus =
   | 'passed'
   | 'issues_found'
+  | 'partially_tested'
   | 'not_applicable'
   | 'not_tested'
   | 'insufficient_data';
@@ -45,7 +46,9 @@ export interface ScoreModuleResult {
   score: number | null;
   penalty: number;
   status: ScoreModuleStatus;
+  totalChecks: number;
   testedChecks: number;
+  insufficientDataChecks: number;
   failedChecks: number;
   affectedPages: number;
   explanation: string;
