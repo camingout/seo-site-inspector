@@ -129,6 +129,7 @@ export const crawlJobs = pgTable(
     retryCount: integer('retry_count').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull().default(3),
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    output: jsonb('output').$type<unknown[]>().notNull().default([]),
     availableAt: timestamp('available_at', { withTimezone: true }).notNull().defaultNow(),
     leaseToken: uuid('lease_token'),
     leaseOwner: text('lease_owner'),

@@ -113,6 +113,8 @@ jobs:
           done
       - name: Assert audit isolation at the database layer
         run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file packages/database/test/audit-isolation.sql
+      - name: Test transactional PostgreSQL job repository
+        run: pnpm --filter @seo-inspector/audit-orchestrator test
 
   database-migration:
     name: Generate database migration

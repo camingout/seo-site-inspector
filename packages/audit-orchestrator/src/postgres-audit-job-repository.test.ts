@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createPostgresClient } from '@seo-inspector/database';
+import { PostgresAuditJobRepository } from './postgres-audit-job-repository.js';
+
+const databaseUrl = process.env.DATABASE_URL;
+const sql = databaseUrl ? createPostgresClient(databaseUrl, { max: 4 }) : null;
+const repository = sql ? new PostgresAuditJobRepository<Record<string, unknown>, unknown>(sql) : null;
+const projectId = '10000000-0000-4000-8000-000000000001';
+const auditId = '20000000-0000-4000-8000-000000000001';
+const baseTime = '2026-12-19T00:00:00.000Z';
+
+describe('PostgresAuditJobRepository', () => {
+  beforeAll(async () => {
+    if (!sql) return;
+    await sql.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    await sql.unsafe('INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2,$3)', [projectId, 'Repository integration', 'repo-test.example']);
+    await sql.unsafe('INSERT INTO audits (id,project_id,start_url) VALUES ($1::uuid,$2::uuid,$3)', [auditId, projectId, 'https://repo-test.example/']);
+  });
+  beforeEach(async () => {
+    if (sql) await sql.unsafe('DELETE FROM crawl_jobs WHERE audit_id=$1::uuid', [auditId]);
+  });
+  afterAll(async () => {
+    if (!sql) return;
+    await sql.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    await sql.end();
+  });
+
+  it.skipIf(!repository)('persists output history and atomically creates the next batch', async () => {
+    const firstId = '30000000-0000-4000-8000-000000000001';
+    const secondId = '30000000-0000-4000-8000-000000000002';
+    const first = await repository!.enqueue({
+      id: firstId, auditId, payload: { cursor: 0 }, createdAt: baseTime,
+      initialOutput: { kind: 'initialization', state: { version: 1 } },
+    });
+    expect(first).toMatchObject({ id: firstId, batchNumber: 1, status: 'queued', payload: { cursor: 0 } });
+    const claimed = await repository!.claimNext({
+      workerId: 'integration-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(claimed).toMatchObject({ id: firstId, status: 'processing', attempts: 1 });
+    const continued = await repository!.completeBatch({
+      jobId: firstId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
+      done: false, output: { kind: 'batch', processed: 5 },
+      nextPayload: { cursor: 5 }, nextJobId: secondId,
+    });
+    expect(continued).toMatchObject({ id: secondId, batchNumber: 2, status: 'queued', payload: { cursor: 5 } });
+    expect(await repository!.get(firstId)).toMatchObject({ status: 'completed', batchNumber: 1 });
+    const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [firstId]);
+    expect(rows[0]?.output).toEqual([
+      { kind: 'initialization', state: { version: 1 } },
+      { kind: 'batch', processed: 5 },
+    ]);
+  });
+
+  it.skipIf(!repository)('fences stale workers after an expired lease is reclaimed', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000003';
+    await repository!.enqueue({ id: jobId, auditId, payload: { cursor: 0 }, createdAt: baseTime });
+    const first = await repository!.claimNext({
+      workerId: 'worker-a', now: '2026-12-19T00:00:01.000Z', leaseMs: 1_000,
+    });
+    expect(first?.id).toBe(jobId);
+    const second = await repository!.claimNext({
+      workerId: 'worker-b', now: '2026-12-19T00:00:03.000Z', leaseMs: 1_000,
+    });
+    expect(second).toMatchObject({ id: jobId, status: 'processing', attempts: 2, leaseOwner: 'worker-b' });
+    await expect(repository!.completeBatch({
+      jobId, leaseToken: first!.leaseToken!, now: '2026-12-19T00:00:04.000Z',
+      done: true, output: { stale: true },
+    })).rejects.toThrow('lease is no longer valid');
+    expect(await repository!.get(jobId)).toMatchObject({
+      leaseToken: second!.leaseToken, leaseOwner: 'worker-b',
+    });
+    const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [jobId]);
+    expect(rows[0]?.output).toEqual([]);
+  });
+
+  it.skipIf(!repository)('rolls back completion and output if continuation insertion fails', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000004';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
+    const claimed = await repository!.claimNext({
+      workerId: 'rollback-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(claimed?.id).toBe(jobId);
+    await expect(repository!.completeBatch({
+      jobId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
+      done: false, output: { mustRollback: true }, nextPayload: {}, nextJobId: jobId,
+    })).rejects.toThrow();
+    expect(await repository!.get(jobId)).toMatchObject({ status: 'processing', leaseToken: claimed!.leaseToken });
+    const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [jobId]);
+    expect(rows[0]?.output).toEqual([]);
+  });
+});

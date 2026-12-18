@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@seo-inspector/analysis-engine": "workspace:*",
-    "@seo-inspector/crawler": "workspace:*"
+    "@seo-inspector/crawler": "workspace:*",
+    "@seo-inspector/database": "workspace:*",
+    "postgres": "^3.4.7"
   },
   "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
 }
