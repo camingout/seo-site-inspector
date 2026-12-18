@@ -34,6 +34,26 @@ describe('parseHtmlPage', () => {
     expect(result.links[0]?.text).toBe('Go there');
   });
 
+  it('uses the first base[href] even when its URL is disallowed', () => {
+    const result = parseHtmlPage(
+      '<html><head><base href="javascript:alert(1)"><base href="https://cdn.example.com/"></head><body><a href="/page">Page</a></body></html>',
+      'https://example.com/start',
+    );
+
+    expect(result.baseUrl).toBe('https://example.com/start');
+    expect(result.links[0]?.resolvedUrl).toBe('https://example.com/page');
+  });
+
+  it('resolves an empty base href to the source document URL', () => {
+    const result = parseHtmlPage(
+      '<html><head><base href=""></head><body><a href="next">Next</a></body></html>',
+      'https://example.com/catalog/page?sort=asc',
+    );
+
+    expect(result.baseUrl).toBe('https://example.com/catalog/page?sort=asc');
+    expect(result.links[0]?.resolvedUrl).toBe('https://example.com/catalog/next');
+  });
+
   it('normalizes whitespace in extracted titles, headings and link text', () => {
     const result = parseHtmlPage(
       '<title>  A&#10;   title  </title><h1>  Main&#10;   heading </h1><a href="/next">  Read&#10;   more </a>',

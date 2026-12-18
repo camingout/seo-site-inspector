@@ -158,7 +158,7 @@ function textContent(node: HtmlNode, onTruncated?: () => void): string {
 }
 
 function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
-  if (!raw) return null;
+  if (raw === null || raw === undefined) return null;
   try {
     const resolved = new URL(raw, baseUrl);
     if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null;
@@ -215,14 +215,19 @@ export function parseHtmlPage(
 
   const baseStack = [document];
   let baseHref: string | null = null;
+  let baseElementFound = false;
   let baseVisited = 0;
   let baseTraversalTruncated = false;
-  while (baseStack.length > 0 && baseVisited < maxNodes && baseHref === null) {
+  while (baseStack.length > 0 && baseVisited < maxNodes && !baseElementFound) {
     const node = baseStack.pop()!;
     baseVisited += 1;
     if (node.tagName === 'base') {
-      const candidate = resolveWebUrl(attributes(node).get('href'), source.toString());
-      if (candidate) baseHref = candidate;
+      const baseAttributes = attributes(node);
+      if (baseAttributes.has('href')) {
+        baseElementFound = true;
+        // The first base[href] wins even when its URL is invalid or disallowed.
+        baseHref = resolveWebUrl(baseAttributes.get('href')!, source.toString()) ?? source.toString();
+      }
     }
     const children = node.childNodes ?? [];
     const availableSlots = Math.max(0, maxNodes - baseVisited - baseStack.length);
@@ -233,7 +238,7 @@ export function parseHtmlPage(
       if (child) baseStack.push(child);
     }
   }
-  if (baseStack.length > 0 && baseHref === null) baseTraversalTruncated = true;
+  if (!baseElementFound && baseStack.length > 0) baseTraversalTruncated = true;
 
   const baseUrl = baseHref ?? source.toString();
   const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[] }> = [{ node: document, depth: 0, ancestors: [] }];
