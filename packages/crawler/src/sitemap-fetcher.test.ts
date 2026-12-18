@@ -16,6 +16,44 @@ function response(url: string, body: Buffer, headers: HttpFetchResult['headers']
 }
 
 describe('fetchSitemapTree', () => {
+  it('reports invalid initial sitemap declarations without suppressing valid ones', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      {
+        startUrl: 'https://example.com/',
+        sitemapUrl: 'not a URL',
+        sitemapUrls: ['javascript:alert(1)', 'https://example.com/valid.xml'],
+      },
+      async (url) => {
+        fetched.push(url);
+        return response(url, Buffer.from(
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
+        ));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/valid.xml']);
+    expect(result.failures).toEqual([
+      {
+        url: 'not a URL',
+        reason: expect.stringContaining('Invalid sitemap URL:'),
+        code: 'invalid_url',
+      },
+      {
+        url: 'javascript:alert(1)',
+        reason: expect.stringContaining('Invalid sitemap URL:'),
+        code: 'invalid_url',
+      },
+    ]);
+    expect(result.references.map((reference) => reference.normalizedUrl)).toEqual([
+      'https://example.com/valid.xml',
+    ]);
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/page',
+      sourceSitemap: 'https://example.com/valid.xml',
+    }]);
+  });
+
   it('reports invalid sitemap records separately and keeps invalid lastmod as a warning', async () => {
     const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <url><loc>not a URL</loc></url>

@@ -28,7 +28,7 @@ export interface SitemapDocumentResult {
 export interface SitemapFetchFailure {
   url: string;
   reason: string;
-  code: 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
+  code: 'invalid_url' | 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
 }
 
 export interface SitemapDuplicateEntry {
@@ -136,14 +136,20 @@ export async function fetchSitemapTree(
     { value: options.sitemapUrl ?? defaultSitemapUrl, source: options.sitemapUrl ? 'configured' as const : 'default' as const },
     ...(options.sitemapUrls ?? []).map((value) => ({ value, source: 'robots_txt' as const })),
   ];
-  const initialReferences: SitemapReference[] = initialDeclarations.flatMap(({ value, source }) => {
+  const initialReferences: SitemapReference[] = [];
+  const initialFailures: SitemapFetchFailure[] = [];
+  for (const { value, source } of initialDeclarations) {
     try {
       const normalizedUrl = normalizeUrl(value);
-      return [{ url: value, normalizedUrl, source, sourceSitemap: null, finalUrl: null }];
-    } catch {
-      return [];
+      initialReferences.push({ url: value, normalizedUrl, source, sourceSitemap: null, finalUrl: null });
+    } catch (error) {
+      initialFailures.push({
+        url: value,
+        reason: error instanceof Error ? `Invalid sitemap URL: ${error.message}` : 'Invalid sitemap URL',
+        code: 'invalid_url',
+      });
     }
-  });
+  }
   const initialUrls = [...new Set(initialReferences.map((reference) => reference.normalizedUrl))];
   const maxDocuments = boundedInteger(options.maxDocuments, 100, 1, 500);
   const maxCompressedBytes = boundedInteger(options.maxCompressedBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
@@ -157,7 +163,7 @@ export async function fetchSitemapTree(
   };
 
   const result: SitemapTreeResult = {
-    documents: [], failures: [], warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
+    documents: [], failures: initialFailures, warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
     references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
   };
   const pending = [...initialUrls];
