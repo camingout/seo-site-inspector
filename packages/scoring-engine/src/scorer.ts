@@ -29,6 +29,12 @@ function resolveConfig(input?: CalculateHealthScoreInput['config']): ScoringConf
   };
 }
 
+function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | undefined {
+  return result.scoringOwner === undefined
+    ? resolveScoreModule(result.category)
+    : result.scoringOwner;
+}
+
 function scoreModule(
   moduleId: ScoreModuleId,
   weight: number,
@@ -130,9 +136,7 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
 
   const byModule = new Map<ScoreModuleId, ScoringCheckResult[]>();
   for (const result of input.results) {
-    const ownerModule = result.scoringOwner === undefined
-      ? resolveScoreModule(result.category)
-      : result.scoringOwner;
+    const ownerModule = resolveOwnerModule(result);
     if (!ownerModule) continue;
     const group = byModule.get(ownerModule) ?? [];
     group.push(result);
@@ -166,7 +170,9 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     ? round((testedWeight / applicableWeight) * 100)
     : 100;
   const criticalIssues = input.results.filter(
-    (result) => result.status === 'failed' && result.severity === 'critical',
+    (result) => resolveOwnerModule(result) != null
+      && result.status === 'failed'
+      && result.severity === 'critical',
   ).length;
 
   return {

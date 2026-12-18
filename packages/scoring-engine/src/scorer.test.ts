@@ -75,6 +75,16 @@ describe('calculateHealthScore', () => {
     expect(score.applicableWeight).toBe(10);
   });
 
+  it('excludes explicitly unscored diagnostics from the critical issue count', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [result({ check: 'audit_diagnostic', severity: 'critical', scoringOwner: null })],
+    });
+
+    expect(score.criticalIssues).toBe(0);
+    expect(score.overallScore).toBeNull();
+  });
+
   it('counts critical issues separately from the overall score', () => {
     const score = calculateHealthScore({
       totalPages: 1,
