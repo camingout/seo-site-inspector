@@ -84,9 +84,9 @@ describe('runSitemapChecks URL normalization', () => {
       recommendation: expect.stringContaining('Перевірте правило robots.txt'),
     });
     expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url.endsWith('/limit-skipped'))).toMatchObject({
-      status: 'failed',
-      message: 'URL із sitemap пропущено через обмеження обходу',
-      recommendation: expect.stringContaining('збільште ліміти'),
+      status: 'insufficient_data',
+      message: 'URL із sitemap не перевірено через обмеження аудиту',
+      recommendation: expect.stringContaining('Збільште ліміти'),
       evidence: { skipReason: 'Maximum page count reached' },
     });
   });

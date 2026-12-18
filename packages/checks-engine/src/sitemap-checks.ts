@@ -147,16 +147,16 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     if (!page) {
       add(makeResult(
         'sitemap_url_fetchability', 'page', entry.loc, 'warning',
-        skipped ? 'failed' : 'insufficient_data',
+        skipped?.reason.startsWith('Blocked by robots.txt rule:') ? 'failed' : 'insufficient_data',
         skipped?.reason.startsWith('Blocked by robots.txt rule:')
           ? 'URL із sitemap не проскановано через правило robots.txt'
           : skipped
-            ? 'URL із sitemap пропущено через обмеження обходу'
+            ? 'URL із sitemap не перевірено через обмеження аудиту'
             : 'Немає результату обходу для URL із sitemap',
         skipped?.reason.startsWith('Blocked by robots.txt rule:')
           ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.'
           : skipped
-            ? 'Перевірте причину пропуску та за потреби збільште ліміти глибини або кількості сторінок.'
+            ? 'Збільште ліміти аудиту або звузьте область обходу, щоб перевірити цей URL.'
             : null,
         { sourceSitemap: entry.sourceSitemap, skipReason: skipped?.reason ?? null },
       ));
