@@ -271,6 +271,47 @@ describe('resumable crawl batches', () => {
     expect(secondRedirect.state.pages.filter((page) => page.finalUrl === 'https://example.com/folder/landing' && page.parsed)).toHaveLength(1);
   });
 
+  it('does not fetch a URL that was already processed as a redirect destination in a prior batch', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const calls: string[] = [];
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><body><a href="/old">Old</a><a href="/landing">Landing</a></body></html>');
+      }
+      if (url === 'https://example.com/old') {
+        return {
+          ...response(url, 200, '<html><body><h1>Landing</h1></body></html>'),
+          finalUrl: 'https://example.com/landing',
+          redirectChain: [{ from: url, to: 'https://example.com/landing', status: 301 }],
+        };
+      }
+      if (url === 'https://example.com/landing') {
+        return response(url, 200, '<html><body><h1>Duplicate fetch</h1></body></html>');
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    let state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      fetcher,
+    );
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    const landingBatch = await processCrawlBatch(state, 1, fetcher);
+
+    expect(landingBatch.processedPages[0]).toMatchObject({
+      requestedUrl: 'https://example.com/landing',
+      finalUrl: 'https://example.com/landing',
+      status: null,
+      parsed: null,
+      skipReason: 'URL was already processed as the final destination of another request.',
+    });
+    expect(calls.filter((url) => url === 'https://example.com/landing')).toHaveLength(0);
+    expect(landingBatch.state.pages.filter((page) => page.parsed !== null)).toHaveLength(2);
+  });
+
   it('does not refetch completed URLs after restoring a session snapshot', async () => {
     const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
     const calls: string[] = [];

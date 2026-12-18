@@ -225,6 +225,27 @@ export async function processCrawlBatch(
 
   const processItem = async (item: UrlQueueItem): Promise<void> => {
     try {
+      // A previously parsed redirect destination is already represented by its
+      // original requested URL. Avoid fetching that destination again in a later batch.
+      if (processedFinalUrls.has(item.url)) {
+        const pageResult: CrawledPageResult = {
+          requestedUrl: item.url,
+          finalUrl: item.url,
+          depth: item.depth,
+          status: null,
+          contentType: null,
+          xRobotsTag: null,
+          redirectChain: [],
+          parsed: null,
+          error: null,
+          skipReason: 'URL was already processed as the final destination of another request.',
+        };
+        pages.push(pageResult);
+        processedPages.push(pageResult);
+        queue.complete(item.url);
+        return;
+      }
+
       const response = await fetchDocument(item.url, {
         startUrl,
         includeSubdomains,
