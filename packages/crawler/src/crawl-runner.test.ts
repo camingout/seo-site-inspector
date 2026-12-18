@@ -167,7 +167,7 @@ describe('runCrawl', () => {
   it('checks redirect destinations against the parsed robots policy', async () => {
     let redirectReason: string | null | undefined;
     const fetcher = async (url: string, options: import('./http-fetcher.js').HttpFetcherOptions) => {
-      if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+      if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
       redirectReason = options.validateRedirect?.('https://example.com/private') ?? null;
       throw new Error('Simulated redirect blocked by robots policy');
     };
