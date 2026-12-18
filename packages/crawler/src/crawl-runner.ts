@@ -142,7 +142,7 @@ export async function runCrawl(
 
         if (response.status >= 200 && response.status < 300 && isHtml) {
           parsed = parseHtmlPage(response.text, response.finalUrl);
-          for (const link of parsed.links) {
+          if (mode !== 'sitemap') for (const link of parsed.links) {
             if (!link.resolvedUrl || !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
             const discovered = queue.enqueue(link.resolvedUrl, item.depth + 1, 'internal_link');
             if (discovered.status !== 'queued') continue;
