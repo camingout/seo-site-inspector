@@ -235,7 +235,7 @@ describe('resumable crawl batches', () => {
       if (url === 'https://example.com/') {
         return response(url, 200, '<html><body><a href="/old-a">A</a><a href="/old-b">B</a></body></html>');
       }
-      if (url === 'https://example.com/old-a' || url === 'https://example.com/old-b') {
+      if (url === 'https://example.com/a-old-a' || url === 'https://example.com/a-old-b') {
         return {
           ...response(url, 200, '<html><body><a href="next">Next</a></body></html>'),
           finalUrl: 'https://example.com/folder/landing',
@@ -256,12 +256,12 @@ describe('resumable crawl batches', () => {
     const secondRedirect = await processCrawlBatch(state, 1, fetcher);
 
     expect(firstRedirect.processedPages[0]).toMatchObject({
-      requestedUrl: 'https://example.com/old-a',
+      requestedUrl: 'https://example.com/a-old-a',
       finalUrl: 'https://example.com/folder/landing',
       parsed: { links: [expect.objectContaining({ resolvedUrl: 'https://example.com/folder/next' })] },
     });
     expect(secondRedirect.processedPages[0]).toMatchObject({
-      requestedUrl: 'https://example.com/old-b',
+      requestedUrl: 'https://example.com/a-old-b',
       finalUrl: 'https://example.com/folder/landing',
       parsed: null,
       skipReason: 'Final URL was already processed from another requested URL.',
@@ -280,14 +280,14 @@ describe('resumable crawl batches', () => {
       if (url === 'https://example.com/') {
         return response(url, 200, '<html><body><a href="/old">Old</a><a href="/landing">Landing</a></body></html>');
       }
-      if (url === 'https://example.com/old') {
+      if (url === 'https://example.com/a-old') {
         return {
           ...response(url, 200, '<html><body><h1>Landing</h1></body></html>'),
-          finalUrl: 'https://example.com/landing',
-          redirectChain: [{ from: url, to: 'https://example.com/landing', status: 301 }],
+          finalUrl: 'https://example.com/z-landing',
+          redirectChain: [{ from: url, to: 'https://example.com/z-landing', status: 301 }],
         };
       }
-      if (url === 'https://example.com/landing') {
+      if (url === 'https://example.com/z-landing') {
         return response(url, 200, '<html><body><h1>Duplicate fetch</h1></body></html>');
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -302,13 +302,13 @@ describe('resumable crawl batches', () => {
     const landingBatch = await processCrawlBatch(state, 1, fetcher);
 
     expect(landingBatch.processedPages[0]).toMatchObject({
-      requestedUrl: 'https://example.com/landing',
-      finalUrl: 'https://example.com/landing',
+      requestedUrl: 'https://example.com/z-landing',
+      finalUrl: 'https://example.com/z-landing',
       status: null,
       parsed: null,
       skipReason: 'URL was already processed as the final destination of another request.',
     });
-    expect(calls.filter((url) => url === 'https://example.com/landing')).toHaveLength(0);
+    expect(calls.filter((url) => url === 'https://example.com/z-landing')).toHaveLength(0);
     expect(landingBatch.state.pages.filter((page) => page.parsed !== null)).toHaveLength(2);
   });
 
