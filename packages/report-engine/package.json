@@ -10,6 +10,9 @@
     "test": "vitest run --passWithNoTests",
     "clean": "rimraf dist"
   },
-  "dependencies": { "@seo-inspector/shared": "workspace:*" },
+  "dependencies": {
+    "@seo-inspector/checks-engine": "workspace:*",
+    "@seo-inspector/scoring-engine": "workspace:*"
+  },
   "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
 }
