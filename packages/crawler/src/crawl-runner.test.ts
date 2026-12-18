@@ -86,6 +86,46 @@ describe('runCrawl', () => {
     expect(result.counts.completed).toBe(1);
   });
 
+  it('reports when robots.txt disallows every initial crawl URL', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 200, 'User-agent: *\\nDisallow: /', 'text/plain')
+        : response(url, 200, '<html><body></body></html>'),
+    );
+
+    expect(result.pages).toHaveLength(0);
+    expect(result.counts.skipped).toBe(1);
+    expect(result.crawlBlockedReason).toBe(
+      'robots.txt disallows every discovered URL; page crawling is blocked.',
+    );
+  });
+
+  it('does not report a site-wide robots block when at least one seed URL is allowed', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) {
+          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+        }
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset><url><loc>https://example.com/private</loc></url></urlset>',
+            'application/xml',
+          );
+        }
+        return response(url, 200, '<html><body></body></html>');
+      },
+    );
+
+    expect(result.pages.map((page) => page.requestedUrl)).toEqual(['https://example.com/']);
+    expect(result.queue.find((item) => item.url.endsWith('/private'))).toMatchObject({
+      status: 'skipped',
+      skipReason: expect.stringContaining('Blocked by robots.txt'),
+    });
+    expect(result.crawlBlockedReason).toBeNull();
+  });
+
   it('respects robots disallow rules for discovered internal links', async () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },

@@ -153,18 +153,37 @@ export async function initializeCrawl(
     crawlBlockedReason = 'robots.txt returned HTTP 401/403; page crawling is blocked.';
   }
 
+  let robotsAllowedSeedCount = 0;
+  let robotsBlockedSeedCount = 0;
   for (const [url, seed] of seedUrls) {
     const firstSource = seed.sources[0];
     if (!firstSource) continue;
     const item = queue.enqueue(url, seed.depth, firstSource);
     for (const source of seed.sources.slice(1)) queue.discover(url, seed.depth, source);
+
+    const robotsDecision = robots.status === 'available' && robots.parsed
+      ? evaluateRobotsAccess(robots.parsed, url, userAgent)
+      : null;
+    if (robotsDecision) {
+      if (robotsDecision.allowed) robotsAllowedSeedCount += 1;
+      else robotsBlockedSeedCount += 1;
+    }
+
     if (item.status !== 'queued') continue;
     if (robots.status === 'unreachable' || robots.status === 'forbidden') {
       queue.skip(url, crawlBlockedReason!);
-    } else if (robots.status === 'available' && robots.parsed) {
-      const decision = evaluateRobotsAccess(robots.parsed, url, userAgent);
-      if (!decision.allowed) queue.skip(url, `Blocked by robots.txt rule: ${decision.matchedRule ?? 'disallow'}`);
+    } else if (robotsDecision && !robotsDecision.allowed) {
+      queue.skip(url, `Blocked by robots.txt rule: ${robotsDecision.matchedRule ?? 'disallow'}`);
     }
+  }
+
+  if (
+    robots.status === 'available' &&
+    seedUrls.size > 0 &&
+    robotsAllowedSeedCount === 0 &&
+    robotsBlockedSeedCount === seedUrls.size
+  ) {
+    crawlBlockedReason = 'robots.txt disallows every discovered URL; page crawling is blocked.';
   }
 
   return {
