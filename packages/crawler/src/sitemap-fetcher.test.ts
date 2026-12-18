@@ -572,4 +572,38 @@ describe('fetchSitemapTree', () => {
     ]);
   });
 
+
+  it('accepts gzip output at the exact decompressed byte limit and rejects one byte over', async () => {
+    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/${"a".repeat(1_200)}</loc></url></urlset>`;
+    const compressed = gzipSync(Buffer.from(xml));
+    const exactLimit = Buffer.byteLength(xml);
+
+    const accepted = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDecompressedBytes: exactLimit },
+      async (url) => response(url, compressed),
+    );
+    expect(accepted.documents).toHaveLength(1);
+    expect(accepted.failures).toEqual([]);
+
+    const rejected = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDecompressedBytes: exactLimit - 1 },
+      async (url) => response(url, compressed),
+    );
+    expect(rejected.documents).toHaveLength(0);
+    expect(rejected.failures[0]?.code).toBe('decompressed_too_large');
+  });
+
+  it('reports truncated gzip streams as decompression failures', async () => {
+    const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>';
+    const compressed = gzipSync(Buffer.from(xml)).subarray(0, -5);
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, compressed),
+    );
+
+    expect(result.documents).toHaveLength(0);
+    expect(result.entries).toHaveLength(0);
+    expect(result.failures[0]?.code).toBe('decompression_failed');
+  });
+
 });
