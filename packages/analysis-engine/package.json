@@ -1,0 +1,19 @@
+{
+  "name": "@seo-inspector/analysis-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@seo-inspector/checks-engine": "workspace:*",
+    "@seo-inspector/report-engine": "workspace:*",
+    "@seo-inspector/scoring-engine": "workspace:*"
+  },
+  "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
+}
