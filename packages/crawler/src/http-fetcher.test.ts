@@ -2,10 +2,12 @@ import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { discardRedirectResponseBody, fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
 
 vi.mock('node:dns/promises', () => ({ lookup: vi.fn() }));
 vi.mock('node:http', () => ({ request: vi.fn() }));
+vi.mock('node:https', () => ({ request: vi.fn() }));
 
 interface FakeResponse extends EventEmitter {
   statusCode: number;
@@ -56,6 +58,7 @@ describe('fetchHttpPage', () => {
   beforeEach(() => {
     vi.mocked(lookup).mockImplementation((async () => [{ address: '93.184.216.34', family: 4 }]) as never);
     vi.mocked(httpRequest).mockReset();
+    vi.mocked(httpsRequest).mockReset();
   });
 
   it('destroys redirect responses instead of draining an unbounded body', () => {
@@ -178,17 +181,18 @@ describe('fetchHttpPage', () => {
 
   it('follows cross-authority redirects when explicitly enabled for robots retrieval', async () => {
     const options: FakeResponseOptions[] = [
-      { status: 302, headers: { location: 'http://cdn.example.net/robots.txt' } },
+      { status: 302, headers: { location: 'https://cdn.example.net/robots.txt' } },
       { status: 200, headers: { 'content-type': 'text/plain' }, chunks: ['User-agent: *'] },
     ];
-    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+    const mockRequest = (_options: unknown, callback: (response: FakeResponse) => void) => {
       const responseOptions = options.shift();
-      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      if (!responseOptions) throw new Error('Unexpected HTTPS request');
       const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
       return created.request as never;
-    }) as never);
+    };
+    vi.mocked(httpsRequest).mockImplementation(mockRequest as never);
 
-    const result = await fetchHttpPage('http://example.com/robots.txt', {
+    const result = await fetchHttpPage('https://example.com/robots.txt', {
       startUrl: 'https://example.com/',
       maxRedirects: 5,
       allowCrossOriginRedirects: true,
@@ -197,6 +201,8 @@ describe('fetchHttpPage', () => {
     expect(result.finalUrl).toBe('https://cdn.example.net/robots.txt');
     expect(result.redirectChain).toHaveLength(1);
     expect(options).toHaveLength(0);
+    expect(httpsRequest).toHaveBeenCalledTimes(2);
+    expect(httpRequest).not.toHaveBeenCalled();
   });
 
   it('follows a redirect chain and returns the final response', async () => {
