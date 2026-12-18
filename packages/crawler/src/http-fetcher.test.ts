@@ -285,10 +285,30 @@ describe('fetchHttpPage', () => {
     expect(requestDestroy).toHaveBeenCalledOnce();
   });
 
-  it('rejects a response that exceeds the byte limit while streaming', async () => {
+  it('accepts a response whose declared content length exactly matches the byte limit', async () => {
+    const body = Buffer.alloc(1024, 'a');
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1024' },
+        chunks: [body],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    });
+
+    expect(result.body).toEqual(body);
+    expect(result.body).toHaveLength(1024);
+  });
+
+  it('rejects a response that exceeds the byte limit while streaming even when content length is understated', async () => {
     let responseDestroy: ReturnType<typeof vi.fn> | undefined;
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
       const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1' },
         chunks: [Buffer.alloc(1025)],
       });
       responseDestroy = created.response.destroy;
