@@ -20,7 +20,7 @@ describe('runSitemapChecks URL normalization', () => {
         canonical: 'https://example.com/products?b=2&a=1',
         metaRobots: null,
       }],
-      blockedUrls: [],
+      skippedUrls: [],
     };
 
     const results = runSitemapChecks(context);
@@ -48,7 +48,7 @@ describe('runSitemapChecks URL normalization', () => {
         canonical: null,
         metaRobots: null,
       }],
-      blockedUrls: [],
+      skippedUrls: [],
     };
 
     const results = runSitemapChecks(context);
@@ -56,6 +56,39 @@ describe('runSitemapChecks URL normalization', () => {
       status: 'insufficient_data',
     });
     expect(results.find((result) => result.check === 'sitemap_url_http_status')).toBeUndefined();
+  });
+
+  it('distinguishes robots blocks from other crawl-limit skips for sitemap URLs', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [
+          { loc: 'https://example.com/robots-blocked', sourceSitemap: 'https://example.com/sitemap.xml' },
+          { loc: 'https://example.com/limit-skipped', sourceSitemap: 'https://example.com/sitemap.xml' },
+        ],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+      },
+      pages: [],
+      skippedUrls: [
+        { url: 'https://example.com/robots-blocked', reason: 'Blocked by robots.txt rule: Disallow: /robots-blocked' },
+        { url: 'https://example.com/limit-skipped', reason: 'Maximum page count reached' },
+      ],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url.endsWith('/robots-blocked'))).toMatchObject({
+      status: 'failed',
+      message: 'URL із sitemap не проскановано через правило robots.txt',
+      recommendation: expect.stringContaining('Перевірте правило robots.txt'),
+    });
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url.endsWith('/limit-skipped'))).toMatchObject({
+      status: 'failed',
+      message: 'URL із sitemap пропущено через обмеження обходу',
+      recommendation: expect.stringContaining('збільште ліміти'),
+      evidence: { skipReason: 'Maximum page count reached' },
+    });
   });
 
   it('reports sitemap documents that redirect and accepts direct final URLs', () => {
@@ -72,7 +105,7 @@ describe('runSitemapChecks URL normalization', () => {
         ],
       },
       pages: [],
-      blockedUrls: [],
+      skippedUrls: [],
     };
 
     const results = runSitemapChecks(context);
@@ -102,7 +135,7 @@ describe('runSitemapChecks URL normalization', () => {
         failures: [],
       },
       pages: [],
-      blockedUrls: [],
+      skippedUrls: [],
     };
 
     const results = runSitemapChecks(context);
@@ -150,7 +183,7 @@ describe('runSitemapChecks URL normalization', () => {
           xRobotsTag: 'googlebot: none nofollow',
         },
       ],
-      blockedUrls: [],
+      skippedUrls: [],
     };
 
     const results = runSitemapChecks(context).filter((result) =>

@@ -140,7 +140,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           xRobotsTag: page.xRobotsTag ?? null,
         };
       }),
-      blockedUrls: input.crawl.queue
+      skippedUrls: input.crawl.queue
         .filter((item) => item.status === 'skipped' && item.sources.includes('sitemap'))
         .map((item) => ({ url: item.url, reason: item.skipReason ?? 'Skipped during crawl' })),
     }, input.checkOptions)

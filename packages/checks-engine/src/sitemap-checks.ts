@@ -21,7 +21,7 @@ export interface SitemapCheckContext {
     metaRobots: string | null;
     xRobotsTag?: string | null;
   }>;
-  blockedUrls: Array<{ url: string; reason: string }>;
+  skippedUrls: Array<{ url: string; reason: string }>;
 }
 
 function normalized(value: string): string | null {
@@ -124,7 +124,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   }
 
   const pageByUrl = new Map(context.pages.map((page) => [normalized(page.requestedUrl), page]));
-  const blockedByUrl = new Map(context.blockedUrls.map((item) => [normalized(item.url), item]));
+  const skippedByUrl = new Map(context.skippedUrls.map((item) => [normalized(item.url), item]));
   const uniqueEntries = new Map<string, { loc: string; sourceSitemap: string }>();
   for (const entry of sitemap.entries) {
     const url = normalized(entry.loc);
@@ -133,14 +133,22 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
 
   for (const [url, entry] of uniqueEntries) {
     const page = pageByUrl.get(url);
-    const blocked = blockedByUrl.get(url);
+    const skipped = skippedByUrl.get(url);
     if (!page) {
       add(makeResult(
         'sitemap_url_fetchability', 'page', entry.loc, 'warning',
-        blocked ? 'failed' : 'insufficient_data',
-        blocked ? 'URL із sitemap не проскановано через обмеження robots.txt' : 'Немає результату обходу для URL із sitemap',
-        blocked ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.' : null,
-        { sourceSitemap: entry.sourceSitemap, skipReason: blocked?.reason ?? null },
+        skipped ? 'failed' : 'insufficient_data',
+        skipped?.reason.startsWith('Blocked by robots.txt rule:')
+          ? 'URL із sitemap не проскановано через правило robots.txt'
+          : skipped
+            ? 'URL із sitemap пропущено через обмеження обходу'
+            : 'Немає результату обходу для URL із sitemap',
+        skipped?.reason.startsWith('Blocked by robots.txt rule:')
+          ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.'
+          : skipped
+            ? 'Перевірте причину пропуску та за потреби збільште ліміти глибини або кількості сторінок.'
+            : null,
+        { sourceSitemap: entry.sourceSitemap, skipReason: skipped?.reason ?? null },
       ));
       continue;
     }
