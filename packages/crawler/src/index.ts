@@ -37,3 +37,6 @@ export type {
 } from './html-parser.js';
 export { UrlQueue } from './url-queue.js';
 export type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueStatus } from './url-queue.js';
+
+export { runCrawl } from './crawl-runner.js';
+export type { CrawlMode, CrawlRunnerOptions, CrawlRunnerResult, CrawledPageResult } from './crawl-runner.js';
