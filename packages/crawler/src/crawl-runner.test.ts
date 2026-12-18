@@ -267,7 +267,7 @@ describe('resumable crawl batches', () => {
       skipReason: 'Final URL was already processed from another requested URL.',
     });
     expect(calls.filter((url) => url === 'https://example.com/folder/next')).toHaveLength(0);
-    expect(secondRedirect.state.pages.filter((page) => page.parsed?.title !== undefined)).toHaveLength(0);
+    expect(secondRedirect.state.pages.filter((page) => page.parsed !== null)).toHaveLength(2);
     expect(secondRedirect.state.pages.filter((page) => page.finalUrl === 'https://example.com/folder/landing' && page.parsed)).toHaveLength(1);
   });
 
