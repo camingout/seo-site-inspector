@@ -92,4 +92,65 @@ describe('PostgresAuditJobRepository', () => {
     const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [jobId]);
     expect(rows[0]?.output).toEqual([]);
   });
+  it.skipIf(!repository)('allows only one worker to claim a job under concurrent claims', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000005';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
+    const claims = await Promise.all([
+      repository!.claimNext({ workerId: 'concurrent-worker-a', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000 }),
+      repository!.claimNext({ workerId: 'concurrent-worker-b', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000 }),
+    ]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(claims.filter(Boolean)[0]).toMatchObject({ id: jobId, status: 'processing', attempts: 1 });
+    expect(await repository!.get(jobId)).toMatchObject({ status: 'processing', attempts: 1 });
+  });
+
+  it.skipIf(!repository)('renews a lease only for its current owner and valid token', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000006';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
+    const claimed = await repository!.claimNext({ workerId: 'lease-owner', now: '2026-12-19T00:00:01.000Z', leaseMs: 2_000 });
+    expect(claimed?.id).toBe(jobId);
+    await expect(repository!.renewLease({
+      jobId, leaseToken: claimed!.leaseToken!, workerId: 'different-worker',
+      now: '2026-12-19T00:00:02.000Z', leaseMs: 10_000,
+    })).rejects.toThrow('lease is no longer valid');
+    const renewed = await repository!.renewLease({
+      jobId, leaseToken: claimed!.leaseToken!, workerId: 'lease-owner',
+      now: '2026-12-19T00:00:02.000Z', leaseMs: 10_000,
+    });
+    expect(Date.parse(renewed.leaseExpiresAt!)).toBe(Date.parse('2026-12-19T00:00:12.000Z'));
+    await expect(repository!.renewLease({
+      jobId, leaseToken: claimed!.leaseToken!, workerId: 'lease-owner',
+      now: '2026-12-19T00:00:13.000Z', leaseMs: 10_000,
+    })).rejects.toThrow('lease is no longer valid');
+  });
+
+  it.skipIf(!repository)('retries failed work and stops after the configured maximum attempts', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000007';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime, maxAttempts: 2 });
+    const first = await repository!.claimNext({
+      workerId: 'retry-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(first).toMatchObject({ id: jobId, attempts: 1, status: 'processing' });
+    const queued = await repository!.fail({
+      jobId, leaseToken: first!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
+      retryAt: '2026-12-19T00:00:05.000Z', error: 'Temporary upstream failure',
+    });
+    expect(queued).toMatchObject({ status: 'queued', attempts: 1, lastError: 'Temporary upstream failure' });
+    expect(await repository!.claimNext({
+      workerId: 'retry-worker', now: '2026-12-19T00:00:04.000Z', leaseMs: 10_000,
+    })).toBeNull();
+    const second = await repository!.claimNext({
+      workerId: 'retry-worker', now: '2026-12-19T00:00:05.000Z', leaseMs: 10_000,
+    });
+    expect(second).toMatchObject({ id: jobId, attempts: 2, status: 'processing' });
+    const failed = await repository!.fail({
+      jobId, leaseToken: second!.leaseToken!, now: '2026-12-19T00:00:06.000Z',
+      error: 'Retry limit reached',
+    });
+    expect(failed).toMatchObject({ status: 'failed', attempts: 2, lastError: 'Retry limit reached' });
+    expect(await repository!.claimNext({
+      workerId: 'retry-worker', now: '2026-12-19T00:00:07.000Z', leaseMs: 10_000,
+    })).toBeNull();
+  });
+
 });
