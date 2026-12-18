@@ -37,6 +37,9 @@ export async function fetchRobotsTxt(
     timeoutMs: options.timeoutMs ?? 15_000,
     maxBytes: options.maxBytes ?? 512 * 1024,
     userAgent: options.userAgent ?? 'SEO-Site-Inspector',
+    // RFC 9309 requires following at least five consecutive redirects, including across authorities.
+    maxRedirects: 5,
+    allowCrossOriginRedirects: true,
   };
 
   let response: HttpFetchResult;

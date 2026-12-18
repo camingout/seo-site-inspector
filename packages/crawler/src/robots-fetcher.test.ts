@@ -15,6 +15,8 @@ describe('fetchRobotsTxt', () => {
       async (url, options) => {
         requested = url;
         expect(options.userAgent).toBe('SEO-Site-Inspector');
+        expect(options.maxRedirects).toBe(5);
+        expect(options.allowCrossOriginRedirects).toBe(true);
         return response(url, 200, 'User-agent: *\nDisallow: /private\nSitemap: https://example.com/sitemap.xml');
       },
     );

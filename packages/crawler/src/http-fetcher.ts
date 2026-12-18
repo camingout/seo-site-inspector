@@ -16,6 +16,8 @@ export interface HttpFetcherOptions {
   userAgent?: string;
   /** Returns a rejection reason when a redirect destination must not be fetched. */
   validateRedirect?: (targetUrl: string) => string | null;
+  /** Allows cross-authority redirects for RFC 9309 robots.txt retrieval only. */
+  allowCrossOriginRedirects?: boolean;
 }
 
 export interface HttpRedirectHop {
@@ -293,7 +295,13 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', currentUrl);
     }
 
-    const next = validateRedirectTarget(location, currentUrl, options.startUrl, options.includeSubdomains ?? false);
+    const next = validateRedirectTarget(
+      location,
+      currentUrl,
+      options.startUrl,
+      options.includeSubdomains ?? false,
+      options.allowCrossOriginRedirects ?? false,
+    );
     if (!next.ok) {
       throw new HttpFetcherError(`Redirect rejected: ${next.reason}`, 'redirect_rejected', currentUrl);
     }

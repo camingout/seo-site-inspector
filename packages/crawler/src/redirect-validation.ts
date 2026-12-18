@@ -14,6 +14,7 @@ export function validateRedirectTarget(
   currentUrl: string,
   startUrl: string,
   includeSubdomains = false,
+  allowOutOfScope = false,
 ): RedirectTargetValidation {
   let resolved: URL;
   let current: URL;
@@ -32,7 +33,7 @@ export function validateRedirectTarget(
     return { ok: false, reason: 'https_downgrade' };
   }
 
-  if (!isWithinCrawlScope(target.url, startUrl, includeSubdomains, true)) {
+  if (!allowOutOfScope && !isWithinCrawlScope(target.url, startUrl, includeSubdomains, true)) {
     return { ok: false, reason: 'redirect_outside_crawl_scope' };
   }
 

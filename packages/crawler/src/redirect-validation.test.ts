@@ -42,6 +42,24 @@ describe('validateRedirectTarget', () => {
     });
   });
 
+  it('allows cross-authority redirects only when explicitly enabled', () => {
+    expect(validateRedirectTarget('https://cdn.example.net/robots.txt', start, start, false, true)).toMatchObject({
+      ok: true,
+      url: 'https://cdn.example.net/robots.txt',
+    });
+    expect(validateRedirectTarget('https://cdn.example.net/robots.txt', start, start)).toMatchObject({
+      ok: false,
+      reason: 'redirect_outside_crawl_scope',
+    });
+  });
+
+  it('still rejects private IPs when cross-authority redirects are enabled', () => {
+    expect(validateRedirectTarget('http://127.0.0.1/admin', start, start, false, true)).toMatchObject({
+      ok: false,
+      reason: 'non_public_ip',
+    });
+  });
+
   it('rejects a redirect to a private IP even if supplied as a location', () => {
     expect(validateRedirectTarget('http://127.0.0.1/admin', start, start)).toMatchObject({
       ok: false,

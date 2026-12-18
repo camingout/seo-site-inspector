@@ -176,6 +176,29 @@ describe('fetchHttpPage', () => {
     expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
   });
 
+  it('follows cross-authority redirects when explicitly enabled for robots retrieval', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: 'https://cdn.example.net/robots.txt' } },
+      { status: 200, headers: { 'content-type': 'text/plain' }, chunks: ['User-agent: *'] },
+    ];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('https://example.com/robots.txt', {
+      startUrl: 'https://example.com/',
+      maxRedirects: 5,
+      allowCrossOriginRedirects: true,
+    });
+
+    expect(result.finalUrl).toBe('https://cdn.example.net/robots.txt');
+    expect(result.redirectChain).toHaveLength(1);
+    expect(options).toHaveLength(0);
+  });
+
   it('follows a redirect chain and returns the final response', async () => {
     const options: FakeResponseOptions[] = [
       { status: 302, headers: { location: '/next' } },
