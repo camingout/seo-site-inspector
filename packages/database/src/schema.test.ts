@@ -8,6 +8,7 @@ import {
   healthScores,
   links,
   moduleScores,
+  moduleScoreStatusEnum,
   pageSnapshots,
   projects,
   sitemapEntries,
