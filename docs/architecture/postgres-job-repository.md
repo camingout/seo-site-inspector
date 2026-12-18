@@ -150,3 +150,9 @@ The initial enqueue operation also needs an atomic persistence envelope for robo
 - The in-memory adapter should retain enough persisted-output state in tests to verify that a failed lease or injected transaction failure produces no partial writes.
 
 This contract is a prerequisite for the durable adapter, not a reason to widen the current repository interface with an untyped callback or unrestricted database handle.
+
+### Link evidence identity and audit isolation
+
+The parsed link array preserves DOM traversal order and can contain repeated, byte-for-byte identical links on one page. A uniqueness key based on target URL or anchor text would incorrectly collapse legitimate occurrences. The persistence adapter must write the zero-based array position as `occurrenceIndex`; the database key is therefore `(audit_id, source_url_id, occurrence_index)`. The row also retains parsed `href`, link kind, target, hreflang, resource type, rel values, and nullable internal/external classification so persistence does not discard parser evidence.
+
+The `links.target_url_id` and `sitemap_entries.url_id` relationships are composite audit-scoped foreign keys to `urls(audit_id, id)`. This prevents a persistence bug from associating a URL belonging to another audit. Cascading deletion is safe because both child records are evidence owned by the same audit.
