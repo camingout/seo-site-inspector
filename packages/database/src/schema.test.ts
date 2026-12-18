@@ -116,7 +116,22 @@ describe('database schema', () => {
     expect(healthScoreColumns.map((column) => column.name)).toEqual(
       expect.arrayContaining(['applicable_weight', 'tested_weight']),
     );
+    const moduleConfig = getTableConfig(moduleScores);
+    expect(moduleConfig.columns.map((column) => column.name)).toEqual(
+      expect.arrayContaining([
+        'total_checks', 'tested_checks', 'insufficient_data_checks', 'skipped_checks',
+      ]),
+    );
     expect(moduleScoreStatusEnum.enumValues).toContain('partially_tested');
+    expect(getTableConfig(healthScores).checks.map((entry) => entry.name)).toContain(
+      'health_scores_weights_range',
+    );
+    expect(moduleConfig.checks.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining([
+        'module_scores_check_counts_nonnegative',
+        'module_scores_tested_within_total',
+      ]),
+    );
   });
 
   it('keeps link evidence even when an optional target URL is unavailable', () => {

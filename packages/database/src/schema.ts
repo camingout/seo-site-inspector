@@ -423,7 +423,12 @@ export const healthScores = pgTable(
     index('health_scores_audit_calculated_idx').on(table.auditId, table.calculatedAt),
     check(
       'health_scores_score_range',
-      sql`${table.overallScore} >= 0 AND ${table.overallScore} <= 100`,
+      sql`${table.overallScore} IS NULL OR (${table.overallScore} >= 0 AND ${table.overallScore} <= 100)`,
+    ),
+    check(
+      'health_scores_weights_range',
+      sql`${table.applicableWeight} >= 0 AND ${table.applicableWeight} <= 100
+        AND ${table.testedWeight} >= 0 AND ${table.testedWeight} <= ${table.applicableWeight}`,
     ),
     check('health_scores_coverage_range', sql`${table.coverage} >= 0 AND ${table.coverage} <= 100`),
     check('health_scores_critical_nonnegative', sql`${table.criticalIssues} >= 0`),
@@ -440,6 +445,10 @@ export const moduleScores = pgTable(
     moduleId: text('module_id').notNull(),
     weight: doublePrecision('weight').notNull(),
     score: doublePrecision('score'),
+    totalChecks: integer('total_checks').notNull().default(0),
+    testedChecks: integer('tested_checks').notNull().default(0),
+    insufficientDataChecks: integer('insufficient_data_checks').notNull().default(0),
+    skippedChecks: integer('skipped_checks').notNull().default(0),
     issuesCount: integer('issues_count').notNull().default(0),
     affectedPages: integer('affected_pages').notNull().default(0),
     status: moduleScoreStatusEnum('status').notNull(),
@@ -447,8 +456,22 @@ export const moduleScores = pgTable(
   },
   (table) => [
     uniqueIndex('module_scores_health_module_uidx').on(table.healthScoreId, table.moduleId),
-    check('module_scores_weight_nonnegative', sql`${table.weight} >= 0`),
-    check('module_scores_score_range', sql`${table.score} >= 0 AND ${table.score} <= 100`),
+    check('module_scores_weight_range', sql`${table.weight} >= 0 AND ${table.weight} <= 100`),
+    check(
+      'module_scores_score_range',
+      sql`${table.score} IS NULL OR (${table.score} >= 0 AND ${table.score} <= 100)`,
+    ),
+    check(
+      'module_scores_check_counts_nonnegative',
+      sql`${table.totalChecks} >= 0 AND ${table.testedChecks} >= 0
+        AND ${table.insufficientDataChecks} >= 0 AND ${table.skippedChecks} >= 0`,
+    ),
+    check(
+      'module_scores_tested_within_total',
+      sql`${table.testedChecks} <= ${table.totalChecks}
+        AND ${table.insufficientDataChecks} <= ${table.totalChecks}
+        AND ${table.skippedChecks} <= ${table.totalChecks}`,
+    ),
     check(
       'module_scores_counters_nonnegative',
       sql`${table.issuesCount} >= 0 AND ${table.affectedPages} >= 0`,

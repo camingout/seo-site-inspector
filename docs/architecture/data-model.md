@@ -15,7 +15,7 @@ PostgreSQL is the persistence layer. Drizzle ORM owns the typed schema and versi
 - `check_runs`: independently repeatable execution of the checks engine.
 - `check_results`: normalized findings, evidence, severity, confidence, counts, and a stable fingerprint; each result belongs to a check run in the same audit.
 - `health_scores`: versioned overall score, coverage, applicable weight, and tested weight for a check run in the same audit. The overall score is nullable when no checks produced a score.
-- `module_scores`: transparent score, test status, and issue breakdown for each scoring module. A module score is nullable when the module was not tested or is not applicable.
+- `module_scores`: transparent score, test status, and issue breakdown for each scoring module, including total, tested, skipped, and insufficient-data check counts. A module score is nullable when the module was not tested or is not applicable.
 
 ## Sitemap comparison
 
@@ -47,7 +47,7 @@ A URL may have several discovery sources. `url_discoveries` stores those indepen
 
 - Composite foreign keys ensure page snapshots, URL discoveries, link sources, check results, and health scores do not cross audit boundaries where their relationship is mandatory.
 - Database checks constrain non-null score and coverage values to 0–100, confidence to 0–1, and counters/depth to nonnegative values.
-- Scoring persistence supports `partially_tested` modules and nullable scores; coverage stores both applicable and tested weight so the reported ratio remains auditable.
+- Scoring persistence supports `partially_tested` modules and nullable scores; coverage stores both applicable and tested weight so the reported ratio remains auditable. Module-level check counters are stored as typed columns, with database constraints preventing negative or out-of-range counts and weights.
 - Check-run and module-score statuses use enums to prevent inconsistent status strings.
 - Optional target references (`links.target_url_id`, `check_results.url_id`, and `sitemap_entries.url_id`) use simple nullable references so deletion can preserve the evidence row. Application write paths must verify that any non-null target URL belongs to the same audit.
 
