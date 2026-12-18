@@ -33,6 +33,10 @@ describe('analyzeCrawlResult', () => {
 
     expect(result.report.audit.crawledPages).toBe(1);
     expect(result.report.audit.discoveredUrls).toBe(1);
+    expect(result.report.audit).toMatchObject({
+      totalPages: 1, attemptedUrls: 1, completedUrls: 1,
+      failedUrls: 0, skippedUrls: 0, httpErrorUrls: 0,
+    });
     expect(result.report.findings.map((finding) => finding.check)).toEqual(
       expect.arrayContaining(['missing_title', 'missing_meta_description', 'missing_h1']),
     );
@@ -171,6 +175,9 @@ describe('analyzeCrawlResult', () => {
       expect.objectContaining({ requestedUrl: 'https://example.com/offline', error: 'Connection reset' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_page_errors');
+    expect(result.report.audit).toMatchObject({
+      attemptedUrls: 3, completedUrls: 2, failedUrls: 1, skippedUrls: 0, httpErrorUrls: 1,
+    });
   });
 
   it('reports URLs skipped by robots rules and crawl limits', async () => {
@@ -223,6 +230,9 @@ describe('analyzeCrawlResult', () => {
       expect.objectContaining({ url: 'https://example.com/deeper', reason: 'Maximum crawl depth reached' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_skipped_urls');
+    expect(result.report.audit).toMatchObject({
+      attemptedUrls: 2, completedUrls: 2, failedUrls: 0, skippedUrls: 2, httpErrorUrls: 0,
+    });
   });
 
   it('reports a crawl blocked by unavailable robots policy', async () => {

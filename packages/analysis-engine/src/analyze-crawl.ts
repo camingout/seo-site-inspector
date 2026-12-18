@@ -28,6 +28,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     totalPages: input.crawl.queue.length,
     discoveredUrls: input.crawl.queue.length,
     crawledPages: pages.length,
+    attemptedUrls: input.crawl.counts.completed + input.crawl.counts.failed,
+    completedUrls: input.crawl.counts.completed,
+    failedUrls: input.crawl.counts.failed,
+    skippedUrls: input.crawl.counts.skipped,
+    httpErrorUrls: input.crawl.pages.filter((page) => page.status !== null && page.status >= 400).length,
   };
   const base = analyzeCrawledPages({
     audit,

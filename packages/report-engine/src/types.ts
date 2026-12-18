@@ -6,9 +6,22 @@ export interface ReportAuditMetadata {
   siteUrl: string;
   startedAt: string;
   completedAt: string;
+  /** Legacy alias for the unique URL inventory; currently equal to discoveredUrls. */
   totalPages: number;
+  /** Number of unique URLs discovered from all crawl sources, including skipped URLs. */
   discoveredUrls: number;
+  /** Number of HTML documents successfully parsed and passed to page checks. */
   crawledPages: number;
+  /** Number of discovered URLs for which processing was attempted (completed + failed). */
+  attemptedUrls?: number;
+  /** Number of URLs whose queue processing completed, including HTTP errors and non-HTML responses. */
+  completedUrls?: number;
+  /** Number of URLs that failed during fetching or processing at the crawler level. */
+  failedUrls?: number;
+  /** Number of URLs intentionally not fetched, for example by robots.txt or crawl limits. */
+  skippedUrls?: number;
+  /** Number of fetched URLs that returned an HTTP status of 400 or higher. */
+  httpErrorUrls?: number;
 }
 
 export interface GenerateReportInput {

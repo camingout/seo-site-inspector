@@ -6,7 +6,8 @@ import { AuditOrchestrator } from './orchestrator.js';
 
 const crawlResult = {
   queue: [{ url: 'https://example.com/', depth: 0, status: 'completed', sources: ['start_url'], discoveredAt: 1, updatedAt: 1, attempts: 1 }],
-  pages: [{ parsed: { url: 'https://example.com/' } }],
+  pages: [{ parsed: { url: 'https://example.com/' }, status: 200 }],
+  counts: { discovered: 0, queued: 0, processing: 0, completed: 1, skipped: 0, failed: 0 },
 } as unknown as CrawlRunnerResult;
 
 const analysisResult = {
@@ -39,7 +40,10 @@ describe('AuditOrchestrator', () => {
     expect(stages).toEqual(['crawl', 'analyze']);
     expect(crawl).toHaveBeenCalledWith({ startUrl: 'https://example.com/' });
     expect(analyze).toHaveBeenCalledWith(expect.objectContaining({
-      audit: expect.objectContaining({ id: 'audit-1', crawledPages: 1 }),
+      audit: expect.objectContaining({
+        id: 'audit-1', crawledPages: 1, attemptedUrls: 1, completedUrls: 1,
+        failedUrls: 0, skippedUrls: 0, httpErrorUrls: 0,
+      }),
     }));
     expect(result.status).toBe('completed');
     expect(result.crawlResult).toEqual(crawlResult);
