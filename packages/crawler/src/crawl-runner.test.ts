@@ -164,6 +164,19 @@ describe('runCrawl', () => {
     expect(result.crawlBlockedReason).toBeNull();
   });
 
+  it('checks redirect destinations against the parsed robots policy', async () => {
+    let redirectReason: string | null | undefined;
+    const fetcher = async (url: string, options: import('./http-fetcher.js').HttpFetcherOptions) => {
+      if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+      redirectReason = options.validateRedirect?.('https://example.com/private') ?? null;
+      throw new Error('Simulated redirect blocked by robots policy');
+    };
+
+    const result = await runCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    expect(redirectReason).toContain('Blocked by robots.txt rule: Disallow: /private');
+    expect(result.pages[0]?.error).toContain('Simulated redirect blocked');
+  });
+
   it('respects robots disallow rules for discovered internal links', async () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },

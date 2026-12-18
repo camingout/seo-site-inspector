@@ -254,6 +254,12 @@ export async function processCrawlBatch(
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxHtmlBytes,
         userAgent,
+        ...(state.robots.status === 'available' && state.robots.parsed
+          ? { validateRedirect: (targetUrl: string) => {
+              const decision = evaluateRobotsAccess(state.robots.parsed!, targetUrl, userAgent);
+              return decision.allowed ? null : `Blocked by robots.txt rule: ${decision.matchedRule ?? 'disallow'}`;
+            } }
+          : {}),
       });
       const isDuplicateFinalUrl = processedFinalUrls.has(response.finalUrl);
       processedFinalUrls.add(response.finalUrl);

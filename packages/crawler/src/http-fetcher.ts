@@ -14,6 +14,8 @@ export interface HttpFetcherOptions {
   timeoutMs?: number;
   maxBytes?: number;
   userAgent?: string;
+  /** Returns a rejection reason when a redirect destination must not be fetched. */
+  validateRedirect?: (targetUrl: string) => string | null;
 }
 
 export interface HttpRedirectHop {
@@ -294,6 +296,10 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     const next = validateRedirectTarget(location, currentUrl, options.startUrl, options.includeSubdomains ?? false);
     if (!next.ok) {
       throw new HttpFetcherError(`Redirect rejected: ${next.reason}`, 'redirect_rejected', currentUrl);
+    }
+    const policyRejection = options.validateRedirect?.(next.url);
+    if (policyRejection) {
+      throw new HttpFetcherError(`Redirect target rejected: ${policyRejection}`, 'redirect_rejected', next.url);
     }
 
     redirectChain.push({ from: currentUrl, to: next.url, status: response.status });

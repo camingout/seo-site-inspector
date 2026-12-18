@@ -150,6 +150,32 @@ describe('fetchHttpPage', () => {
     }
   });
 
+  it('rejects redirect destinations disallowed by the robots policy before requesting them', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: '/private' } },
+    ];
+    const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('A disallowed redirect target must not be requested');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      responses.push(created);
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      validateRedirect: (targetUrl) => targetUrl.endsWith('/private') ? 'Blocked by robots.txt' : null,
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'redirect_rejected',
+      url: 'http://example.com/private',
+    });
+
+    expect(responses).toHaveLength(1);
+    expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
+  });
+
   it('follows a redirect chain and returns the final response', async () => {
     const options: FakeResponseOptions[] = [
       { status: 302, headers: { location: '/next' } },
