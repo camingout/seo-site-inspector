@@ -489,4 +489,29 @@ describe('fetchHttpPage', () => {
     expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
     expect(responses).toHaveLength(2);
   });
+
+  it('does not request a redirect destination when maxRedirects is zero', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: '/next' },
+      });
+      responseDestroy = created.response.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      maxRedirects: 0,
+    })).rejects.toMatchObject({
+      code: 'too_many_redirects',
+      url: 'http://example.com/start',
+    });
+
+    expect(httpRequest).toHaveBeenCalledOnce();
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
 });
