@@ -17,6 +17,13 @@ describe('isWithinCrawlScope', () => {
     expect(isWithinCrawlScope('https://shop.example.com/', 'https://example.com/', true)).toBe(true);
   });
 
+  it('treats implicit HTTP and HTTPS ports as different ports', () => {
+    expect(isWithinCrawlScope('http://example.com/', 'https://example.com/')).toBe(false);
+    expect(isWithinCrawlScope('https://example.com/', 'http://example.com/')).toBe(false);
+    expect(isWithinCrawlScope('https://example.com:443/', 'https://example.com/')).toBe(true);
+    expect(isWithinCrawlScope('http://example.com:80/', 'http://example.com/')).toBe(true);
+  });
+
   it('rejects different ports and non-http protocols', () => {
     expect(isWithinCrawlScope('https://example.com:8443/', 'https://example.com/')).toBe(false);
     expect(isWithinCrawlScope('file:///etc/passwd', 'https://example.com/')).toBe(false);

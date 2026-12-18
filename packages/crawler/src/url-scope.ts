@@ -24,5 +24,8 @@ export function isWithinCrawlScope(
   const hostMatches = candidateHost === startHost
     || (includeSubdomains && candidateHost.endsWith(`.${startHost}`));
 
-  return hostMatches && candidateUrl.port === start.port;
+  const effectivePort = (url: URL): string =>
+    url.port || (url.protocol === 'https:' ? '443' : '80');
+
+  return hostMatches && effectivePort(candidateUrl) === effectivePort(start);
 }
