@@ -163,6 +163,18 @@ describe('parseHtmlPage', () => {
     expect(result.diagnostics.duplicateCanonicals).toBe(1);
   });
 
+  it('counts canonical and meta description declarations with missing or empty values', () => {
+    const result = parseHtmlPage(
+      '<link rel="canonical"><link rel="canonical" href="/valid"><meta name="description" content=""><meta name="description" content="Useful description">',
+      'https://example.com/page',
+    );
+
+    expect(result.canonical).toBe('https://example.com/valid');
+    expect(result.diagnostics.duplicateCanonicals).toBe(1);
+    expect(result.metaDescription).toBe('Useful description');
+    expect(result.diagnostics.duplicateMetaDescriptions).toBe(1);
+  });
+
   it('reports DOM depth and nested main landmarks', () => {
     const result = parseHtmlPage(
       '<main><section><main><a href="/outer"><a href="/inner">Nested</a></a><button><button>Nested button</button></button><form><form>Nested form</form></form></main></section></main>',
