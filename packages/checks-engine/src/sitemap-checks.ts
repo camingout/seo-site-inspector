@@ -101,7 +101,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     { aliasGroups: duplicateDocumentAliases.length, aliases: duplicateDocumentAliases },
   ));
 
-  const seriousFailures = sitemap.failures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed'].includes(failure.code));
+  const seriousFailures = sitemap.failures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed', 'unsupported_content', 'decompression_failed', 'decompressed_too_large'].includes(failure.code));
   add(makeResult(
     'sitemap_fetch_errors', 'site', context.siteUrl, seriousFailures ? 'error' : 'warning',
     sitemap.failures.length > 0 ? 'failed' : 'passed',

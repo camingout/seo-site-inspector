@@ -91,6 +91,26 @@ describe('runSitemapChecks URL normalization', () => {
     });
   });
 
+  it('classifies sitemap decoding and content failures as errors', () => {
+    const seriousCodes = ['unsupported_content', 'decompression_failed', 'decompressed_too_large'];
+    for (const code of seriousCodes) {
+      const results = runSitemapChecks({
+        siteUrl: 'https://example.com/',
+        sitemap: {
+          entries: [],
+          duplicateEntries: [],
+          failures: [{ url: 'https://example.com/sitemap.xml', reason: 'Sitemap could not be decoded', code }],
+        },
+        pages: [],
+        skippedUrls: [],
+      });
+      expect(results.find((result) => result.check === 'sitemap_fetch_errors')).toMatchObject({
+        severity: 'error',
+        status: 'failed',
+      });
+    }
+  });
+
   it('reports sitemap documents that redirect and accepts direct final URLs', () => {
     const context: SitemapCheckContext = {
       siteUrl: 'https://example.com/',
