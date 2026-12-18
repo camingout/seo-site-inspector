@@ -178,7 +178,7 @@ describe('fetchHttpPage', () => {
 
   it('follows cross-authority redirects when explicitly enabled for robots retrieval', async () => {
     const options: FakeResponseOptions[] = [
-      { status: 302, headers: { location: 'https://cdn.example.net/robots.txt' } },
+      { status: 302, headers: { location: 'http://cdn.example.net/robots.txt' } },
       { status: 200, headers: { 'content-type': 'text/plain' }, chunks: ['User-agent: *'] },
     ];
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
@@ -188,7 +188,7 @@ describe('fetchHttpPage', () => {
       return created.request as never;
     }) as never);
 
-    const result = await fetchHttpPage('https://example.com/robots.txt', {
+    const result = await fetchHttpPage('http://example.com/robots.txt', {
       startUrl: 'https://example.com/',
       maxRedirects: 5,
       allowCrossOriginRedirects: true,
