@@ -130,7 +130,9 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
 
   const byModule = new Map<ScoreModuleId, ScoringCheckResult[]>();
   for (const result of input.results) {
-    const ownerModule = result.scoringOwner ?? resolveScoreModule(result.category);
+    const ownerModule = result.scoringOwner === undefined
+      ? resolveScoreModule(result.category)
+      : result.scoringOwner;
     if (!ownerModule) continue;
     const group = byModule.get(ownerModule) ?? [];
     group.push(result);

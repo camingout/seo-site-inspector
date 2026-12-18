@@ -29,8 +29,8 @@ export interface ScoringCheckResult {
   severity: ScoringSeverity;
   status: ScoringResultStatus;
   url?: string | null;
-  /** Optional explicit owner; when absent, category mapping is used. */
-  scoringOwner?: ScoreModuleId;
+  /** Explicit null excludes audit-quality diagnostics from SEO scoring. */
+  scoringOwner?: ScoreModuleId | null;
 }
 
 export interface ScoringConfig {

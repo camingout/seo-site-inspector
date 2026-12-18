@@ -159,6 +159,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: result.severity,
       status: result.status,
       url: result.url,
+      ...(result.check === 'sitemap_truncated' ? { scoringOwner: null } : {}),
     })),
   });
   const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore });

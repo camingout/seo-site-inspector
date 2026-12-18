@@ -42,6 +42,16 @@ describe('calculateHealthScore', () => {
     expect(metadata?.affectedPages).toBe(12);
   });
 
+  it('excludes audit completeness warnings from SEO module scoring', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [result({ check: 'sitemap_truncated', category: 'sitemap', scope: 'site', severity: 'warning', scoringOwner: null })],
+    });
+
+    expect(score.modules.find((item) => item.module === 'sitemap')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'sitemap')?.penalty).toBe(0);
+  });
+
   it('does not score not-applicable modules and reports full coverage for remaining tested modules', () => {
     const score = calculateHealthScore({
       totalPages: 1,
