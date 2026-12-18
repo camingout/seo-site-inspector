@@ -1,0 +1,131 @@
+import type { CheckResult, CheckRunOptions } from './types.js';
+
+export interface SitemapCheckContext {
+  siteUrl: string;
+  sitemap: {
+    entries: Array<{ loc: string; sourceSitemap: string }>;
+    duplicateEntries: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
+    failures: Array<{ url: string; reason: string; code: string }>;
+  } | null;
+  pages: Array<{
+    requestedUrl: string;
+    finalUrl: string | null;
+    status: number | null;
+    redirectCount: number;
+    error: string | null;
+    canonical: string | null;
+    metaRobots: string | null;
+  }>;
+  blockedUrls: Array<{ url: string; reason: string }>;
+}
+
+function normalized(value: string): string | null {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function makeResult(
+  check: string,
+  scope: CheckResult['scope'],
+  url: string,
+  severity: CheckResult['severity'],
+  status: CheckResult['status'],
+  message: string,
+  recommendation: string | null,
+  evidence: Record<string, unknown>,
+): CheckResult {
+  return { check, category: 'sitemap', scope, severity, status, url, message, recommendation, evidence, ruleVersion: '1.0' };
+}
+
+/** Evaluates sitemap facts already collected by the crawler; it performs no network requests. */
+export function runSitemapChecks(context: SitemapCheckContext, options: CheckRunOptions = {}): CheckResult[] {
+  const checks: CheckResult[] = [];
+  const enabled = options.enabledChecks ? new Set(options.enabledChecks) : null;
+  const disabled = new Set(options.disabledChecks ?? []);
+  const add = (result: CheckResult) => {
+    if (enabled !== null && !enabled.has(result.check)) return;
+    if (!disabled.has(result.check)) checks.push(result);
+  };
+  const sitemap = context.sitemap;
+  if (!sitemap) return checks;
+
+  add(makeResult(
+    'sitemap_duplicate_urls', 'site', context.siteUrl, 'warning',
+    sitemap.duplicateEntries.length > 0 ? 'failed' : 'passed',
+    sitemap.duplicateEntries.length > 0 ? 'У sitemap знайдено дублікати URL після нормалізації' : 'Дублікатів URL у sitemap не знайдено',
+    sitemap.duplicateEntries.length > 0 ? 'Залиште в sitemap по одному запису для кожної URL-адреси.' : null,
+    { duplicateGroups: sitemap.duplicateEntries.length, duplicates: sitemap.duplicateEntries },
+  ));
+
+  const seriousFailures = sitemap.failures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed'].includes(failure.code));
+  add(makeResult(
+    'sitemap_fetch_errors', 'site', context.siteUrl, seriousFailures ? 'error' : 'warning',
+    sitemap.failures.length > 0 ? 'failed' : 'passed',
+    sitemap.failures.length > 0 ? 'Під час читання sitemap виявлено помилки' : 'Усі перевірені sitemap-документи прочитані без помилок',
+    sitemap.failures.length > 0 ? 'Виправте недоступні або некоректні sitemap-документи та перевірте URL у деталях.' : null,
+    { failureCount: sitemap.failures.length, failures: sitemap.failures },
+  ));
+
+  const pageByUrl = new Map(context.pages.map((page) => [normalized(page.requestedUrl), page]));
+  const blockedByUrl = new Map(context.blockedUrls.map((item) => [normalized(item.url), item]));
+  const uniqueEntries = new Map<string, { loc: string; sourceSitemap: string }>();
+  for (const entry of sitemap.entries) {
+    const url = normalized(entry.loc);
+    if (url && !uniqueEntries.has(url)) uniqueEntries.set(url, entry);
+  }
+
+  for (const [url, entry] of uniqueEntries) {
+    const page = pageByUrl.get(url);
+    const blocked = blockedByUrl.get(url);
+    if (!page) {
+      add(makeResult(
+        'sitemap_url_fetchability', 'page', entry.loc, 'warning',
+        blocked ? 'failed' : 'insufficient_data',
+        blocked ? 'URL із sitemap не проскановано через обмеження robots.txt' : 'Немає результату обходу для URL із sitemap',
+        blocked ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.' : null,
+        { sourceSitemap: entry.sourceSitemap, skipReason: blocked?.reason ?? null },
+      ));
+      continue;
+    }
+
+    const validStatus = page.status !== null && page.status >= 200 && page.status < 300;
+    add(makeResult(
+      'sitemap_url_http_status', 'page', entry.loc, 'error', validStatus ? 'passed' : 'failed',
+      validStatus ? 'URL із sitemap повертає успішний HTTP-статус' : 'URL із sitemap не повертає успішний HTTP-статус',
+      validStatus ? null : 'Вилучіть із sitemap недоступний URL або відновіть сторінку з відповіддю HTTP 200.',
+      { status: page.status, error: page.error, sourceSitemap: entry.sourceSitemap },
+    ));
+
+    const redirected = page.redirectCount > 0 || (page.finalUrl !== null && normalized(page.finalUrl) !== url);
+    add(makeResult(
+      'sitemap_url_redirect', 'page', entry.loc, 'warning', redirected ? 'failed' : 'passed',
+      redirected ? 'URL із sitemap перенаправляє на іншу адресу' : 'URL із sitemap не перенаправляє',
+      redirected ? 'Замініть URL у sitemap на кінцеву адресу, яка повертає HTTP 200.' : null,
+      { finalUrl: page.finalUrl, redirectCount: page.redirectCount, sourceSitemap: entry.sourceSitemap },
+    ));
+
+    const canonicalUrl = page.canonical ? normalized(page.canonical) : null;
+    const canonicalMismatch = canonicalUrl !== null && canonicalUrl !== url;
+    add(makeResult(
+      'sitemap_url_canonical_mismatch', 'page', entry.loc, 'warning', canonicalMismatch ? 'failed' : 'passed',
+      canonicalMismatch ? 'URL із sitemap відрізняється від canonical сторінки' : 'Canonical сторінки узгоджується із sitemap або не заданий',
+      canonicalMismatch ? 'Додайте до sitemap canonical URL або перегляньте canonical, якщо поточна адреса має індексуватися.' : null,
+      { sitemapUrl: url, canonical: page.canonical, sourceSitemap: entry.sourceSitemap },
+    ));
+
+    const noindex = /(?:^|[,\s])noindex(?:$|[,\s])/i.test(page.metaRobots ?? '');
+    add(makeResult(
+      'sitemap_url_noindex', 'page', entry.loc, 'error', noindex ? 'failed' : 'passed',
+      noindex ? 'URL із sitemap має директиву noindex' : 'Директиву noindex у meta robots не знайдено',
+      noindex ? 'Вилучіть URL із sitemap або приберіть noindex, якщо сторінка має індексуватися.' : null,
+      { metaRobots: page.metaRobots, sourceSitemap: entry.sourceSitemap },
+    ));
+  }
+
+  return checks;
+}

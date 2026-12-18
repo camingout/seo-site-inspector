@@ -38,4 +38,47 @@ describe('analyzeCrawlResult', () => {
     );
     expect(result.report.healthScore.overallScore).not.toBeNull();
   });
+  it('reports sitemap duplicates, canonical and noindex issues without refetching URLs', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset><url><loc>https://example.com/page</loc></url><url><loc>https://example.com/page#part</loc></url></urlset>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/page') {
+          return response(url, 200,
+            '<html><head><link rel="canonical" href="https://example.com/other"><meta name="robots" content="noindex"></head><body><h1>Page</h1></body></html>');
+        }
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(requested.filter((url) => url === 'https://example.com/page')).toHaveLength(1);
+    expect(result.checkResults.map((item) => item.check)).toEqual(expect.arrayContaining([
+      'sitemap_duplicate_urls', 'sitemap_url_http_status',
+      'sitemap_url_canonical_mismatch', 'sitemap_url_noindex',
+    ]));
+    expect(result.report.findings.map((item) => item.check)).toEqual(expect.arrayContaining([
+      'sitemap_duplicate_urls', 'sitemap_url_canonical_mismatch', 'sitemap_url_noindex',
+    ]));
+    expect(result.checkResults.find((item) => item.check === 'sitemap_duplicate_urls')).toMatchObject({
+      status: 'failed', scope: 'site', evidence: { duplicateGroups: 1 },
+    });
+  });
+
 });
