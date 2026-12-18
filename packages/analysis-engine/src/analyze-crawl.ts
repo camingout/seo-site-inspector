@@ -38,7 +38,14 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const sitemapChecks = input.crawl.sitemap
     ? runSitemapChecks({
       siteUrl: input.crawl.startUrl,
-      sitemap: input.crawl.sitemap,
+      sitemap: {
+        ...input.crawl.sitemap,
+        documents: input.crawl.sitemap.documents.map((document) => ({
+          url: document.url,
+          finalUrl: document.finalUrl,
+          redirectCount: document.redirectChain.length,
+        })),
+      },
       pages: input.crawl.pages.map((page) => ({
         requestedUrl: page.requestedUrl,
         finalUrl: page.finalUrl,

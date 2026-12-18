@@ -28,4 +28,28 @@ describe('runSitemapChecks URL normalization', () => {
     expect(results.find((result) => result.check === 'sitemap_url_http_status')?.status).toBe('passed');
     expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('passed');
   });
+
+  it('reports sitemap documents that redirect and accepts direct final URLs', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+        documents: [
+          { url: 'https://example.com/sitemap.xml', finalUrl: 'https://example.com/sitemaps/main.xml', redirectCount: 1 },
+          { url: 'https://example.com/sitemaps/child.xml', finalUrl: 'https://example.com/sitemaps/child.xml', redirectCount: 0 },
+        ],
+      },
+      pages: [],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.filter((result) => result.check === 'sitemap_document_redirect')).toMatchObject([
+      { url: 'https://example.com/sitemap.xml', status: 'failed', severity: 'warning' },
+      { url: 'https://example.com/sitemaps/child.xml', status: 'passed', severity: 'warning' },
+    ]);
+  });
 });

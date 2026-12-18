@@ -7,6 +7,7 @@ export interface SitemapCheckContext {
     duplicateEntries: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
     duplicateSitemaps?: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
     failures: Array<{ url: string; reason: string; code: string }>;
+    documents?: Array<{ url: string; finalUrl: string; redirectCount: number }>;
   } | null;
   pages: Array<{
     requestedUrl: string;
@@ -82,6 +83,19 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     sitemap.failures.length > 0 ? 'Виправте недоступні або некоректні sitemap-документи та перевірте URL у деталях.' : null,
     { failureCount: sitemap.failures.length, failures: sitemap.failures },
   ));
+
+  for (const document of sitemap.documents ?? []) {
+    const requestedUrl = normalized(document.url);
+    const finalUrl = normalized(document.finalUrl);
+    const redirected = document.redirectCount > 0 || (finalUrl !== null && requestedUrl !== finalUrl);
+    add(makeResult(
+      'sitemap_document_redirect', 'site', document.url, 'warning',
+      redirected ? 'failed' : 'passed',
+      redirected ? 'Sitemap-документ перенаправляє на іншу адресу' : 'Sitemap-документ не перенаправляє',
+      redirected ? 'Оновіть посилання на sitemap у robots.txt або sitemap index, щоб воно одразу вказувало на кінцеву адресу.' : null,
+      { finalUrl: document.finalUrl, redirectCount: document.redirectCount },
+    ));
+  }
 
   const pageByUrl = new Map(context.pages.map((page) => [normalized(page.requestedUrl), page]));
   const blockedByUrl = new Map(context.blockedUrls.map((item) => [normalized(item.url), item]));
