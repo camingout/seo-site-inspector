@@ -1,7 +1,7 @@
 import type { LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
+import { request as httpRequest, type ClientRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isWithinCrawlScope } from './url-scope.js';
 import { validateRedirectTarget } from './redirect-validation.js';
@@ -143,8 +143,9 @@ function requestOnce(
     const path = `${url.pathname || '/'}${url.search}`;
     const hostHeader = url.host;
     let settled = false;
+    let request: ClientRequest | undefined;
     const deadline = setTimeout(() => {
-      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+      request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
     }, timeoutMs);
 
     const fail = (error: Error) => {
@@ -172,7 +173,13 @@ function requestOnce(
       },
     };
 
-    const request = requestFn(requestOptions, (response) => {
+    const normalizeRequestError = (error: unknown): HttpFetcherError =>
+      error instanceof HttpFetcherError
+        ? error
+        : new HttpFetcherError(error instanceof Error ? error.message : 'HTTP request failed', 'request_failed', url.toString());
+
+    try {
+      request = requestFn(requestOptions, (response) => {
       const status = response.statusCode ?? 0;
       const headers = response.headers;
 
@@ -223,16 +230,26 @@ function requestOnce(
         }
       });
       response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
-    });
+      });
+    } catch (error) {
+      fail(normalizeRequestError(error));
+      return;
+    }
 
-    request.setTimeout(timeoutMs, () => {
-      request.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
-    });
-    request.on('error', (error: Error) => {
-      if (error instanceof HttpFetcherError) fail(error);
-      else fail(new HttpFetcherError(error.message, 'request_failed', url.toString()));
-    });
-    request.end();
+    try {
+      request.setTimeout(timeoutMs, () => {
+        request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+      });
+      request.on('error', (error: Error) => fail(normalizeRequestError(error)));
+      request.end();
+    } catch (error) {
+      try {
+        request.destroy();
+      } catch {
+        // Preserve the original synchronous request error.
+      }
+      fail(normalizeRequestError(error));
+    }
   });
 }
 

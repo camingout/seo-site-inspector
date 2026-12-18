@@ -235,6 +235,60 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).toHaveBeenCalledOnce();
   });
 
+
+  it('normalizes a synchronous request creation error and clears its deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(httpRequest).mockImplementation(() => {
+        throw new Error('request construction failed');
+      });
+
+      await expect(fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      })).rejects.toMatchObject({
+        name: 'HttpFetcherError',
+        code: 'request_failed',
+        message: 'request construction failed',
+      });
+
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('destroys the request and clears its deadline when request.end throws synchronously', async () => {
+    vi.useFakeTimers();
+    try {
+      let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+      vi.mocked(httpRequest).mockImplementation((() => {
+        const request = new EventEmitter() as FakeRequest;
+        request.setTimeout = vi.fn();
+        request.destroy = vi.fn();
+        request.end = vi.fn(() => {
+          throw new Error('request end failed');
+        });
+        requestDestroy = request.destroy;
+        return request as never;
+      }) as never);
+
+      await expect(fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      })).rejects.toMatchObject({
+        name: 'HttpFetcherError',
+        code: 'request_failed',
+        message: 'request end failed',
+      });
+
+      expect(requestDestroy).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects request-level socket errors', async () => {
     vi.mocked(httpRequest).mockImplementation((() => {
       const request = new EventEmitter() as FakeRequest;
