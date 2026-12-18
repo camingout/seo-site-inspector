@@ -117,6 +117,58 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).not.toHaveBeenCalled();
   });
 
+  it('reports DNS resolution failures without opening a connection', async () => {
+    vi.mocked(lookup).mockRejectedValueOnce(new Error('DNS unavailable'));
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_resolution_failed',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty DNS response without opening a connection', async () => {
+    vi.mocked(lookup).mockResolvedValueOnce([] as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_no_addresses',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('times out DNS resolution within the overall fetch deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(lookup).mockImplementationOnce(() => new Promise(() => {}) as never);
+
+      const result = fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      });
+      const rejection = expect(result).rejects.toMatchObject({
+        name: 'HttpFetcherError',
+        code: 'request_timeout',
+      });
+
+      await vi.advanceTimersByTimeAsync(1000);
+      await rejection;
+
+      expect(httpRequest).not.toHaveBeenCalled();
+      expect(httpsRequest).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('connects to the validated pinned IP while preserving the original Host header and TLS server name', async () => {
     let requestOptions: Record<string, unknown> | undefined;
     vi.mocked(httpsRequest).mockImplementation(((options: Record<string, unknown>, callback: (response: FakeResponse) => void) => {
