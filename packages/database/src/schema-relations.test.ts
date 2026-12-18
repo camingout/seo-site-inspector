@@ -26,12 +26,25 @@ function foreignKeyContracts(table: SchemaTable) {
     const reference = foreignKey.reference();
 
     return {
-      name: reference.name,
+      name: foreignKey.getName(),
       columns: reference.columns.map((column) => column.name),
       referencedTable: getTableConfig(reference.foreignTable).name,
       referencedColumns: reference.foreignColumns.map((column) => column.name),
-      onDelete: reference.onDelete,
+      onDelete: foreignKey.onDelete,
     };
+  });
+}
+
+function hasUniqueIndexOn(table: SchemaTable, expectedColumns: string[]) {
+  return getTableConfig(table).indexes.some((entry) => {
+    if (!entry.config.unique) return false;
+
+    const columns = entry.config.columns.map((column) =>
+      'name' in column ? column.name : undefined,
+    );
+
+    return columns.every((name): name is string => typeof name === 'string') &&
+      columns.join(',') === expectedColumns.join(',');
   });
 }
 
@@ -112,21 +125,7 @@ describe('audit-scoped foreign keys', () => {
   });
 
   it('provides unique composite keys required by audit-scoped references', () => {
-    const urlsIndexes = getTableConfig(urls).indexes;
-    const checkRunIndexes = getTableConfig(checkRuns).indexes;
-
-    expect(
-      urlsIndexes.some((entry) =>
-        entry.config.unique &&
-        entry.config.columns.map((column) => column.name).join(',') === 'audit_id,id',
-      ),
-    ).toBe(true);
-
-    expect(
-      checkRunIndexes.some((entry) =>
-        entry.config.unique &&
-        entry.config.columns.map((column) => column.name).join(',') === 'audit_id,id',
-      ),
-    ).toBe(true);
+    expect(hasUniqueIndexOn(urls, ['audit_id', 'id'])).toBe(true);
+    expect(hasUniqueIndexOn(checkRuns, ['audit_id', 'id'])).toBe(true);
   });
 });
