@@ -200,11 +200,10 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    // Treat the final URL as an alias of the requested URL. This also lets
-    // later references to the canonical URL reuse the already parsed document.
-    visited.add(finalUrl);
+    // Record the redirect destination for diagnostics, but do not mark it
+    // visited until a valid sitemap document has actually been parsed. A failed
+    // alias must not suppress a later direct reference to the same destination.
     finalUrlByAlias.set(requestedUrl, finalUrl);
-    finalUrlByAlias.set(finalUrl, finalUrl);
     for (const reference of result.references) {
       if (reference.normalizedUrl === requestedUrl) reference.finalUrl = finalUrl;
     }
@@ -212,6 +211,8 @@ export async function fetchSitemapTree(
     // A second requested URL may redirect to a document already parsed through
     // another alias. Keep its provenance, but do not parse or emit that document twice.
     if (finalUrl !== requestedUrl && result.documents.some((document) => normalizeUrl(document.finalUrl) === finalUrl)) {
+      visited.add(finalUrl);
+      finalUrlByAlias.set(finalUrl, finalUrl);
       continue;
     }
 
@@ -253,6 +254,9 @@ export async function fetchSitemapTree(
       });
     }
 
+    // Only successfully parsed documents reserve their final URL as visited.
+    visited.add(finalUrl);
+    finalUrlByAlias.set(finalUrl, finalUrl);
     result.documents.push({
       url: requestedUrl,
       finalUrl: response.finalUrl,

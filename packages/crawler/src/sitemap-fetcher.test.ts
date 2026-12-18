@@ -169,6 +169,49 @@ describe('fetchSitemapTree', () => {
   });
 
 
+  it('retries a redirect destination when an earlier alias fails to load', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex><sitemap><loc>https://example.com/old.xml</loc></sitemap><sitemap><loc>https://example.com/current.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        if (url.endsWith('/old.xml')) {
+          return {
+            ...response(url, Buffer.alloc(0)),
+            status: 404,
+            finalUrl: 'https://example.com/current.xml',
+            redirectChain: [{ from: url, to: 'https://example.com/current.xml', status: 301 }],
+          };
+        }
+        if (url.endsWith('/current.xml')) {
+          return response(url, Buffer.from(
+            '<urlset><url><loc>https://example.com/recovered-page</loc></url></urlset>',
+          ));
+        }
+        throw new Error(`Unexpected sitemap request: ${url}`);
+      },
+    );
+
+    expect(fetched).toEqual([
+      'https://example.com/sitemap.xml',
+      'https://example.com/old.xml',
+      'https://example.com/current.xml',
+    ]);
+    expect(result.documents).toHaveLength(2);
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/recovered-page',
+      sourceSitemap: 'https://example.com/current.xml',
+    }]);
+    expect(result.failures).toMatchObject([
+      { url: 'https://example.com/old.xml', code: 'http_error' },
+    ]);
+  });
+
   it('reports duplicate normalized page URLs across sitemap entries and documents', async () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
