@@ -105,7 +105,10 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
     .map((value) => value.trim().toLowerCase())
     .filter((value) => value && value !== 'identity');
 
-  if (contentEncodings.some((encoding) => encoding !== 'gzip')) {
+  // Multiple content codings are applied as a stack and must be decoded in
+  // reverse order. Until stacked encodings are supported, reject them explicitly
+  // rather than parsing still-compressed bytes as XML.
+  if (contentEncodings.length > 1 || contentEncodings.some((encoding) => encoding !== 'gzip')) {
     throw Object.assign(new Error('Unsupported sitemap content encoding'), { code: 'unsupported_content' });
   }
 
