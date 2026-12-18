@@ -48,6 +48,14 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         }]
       : [],
   );
+  const skippedUrls = input.crawl.queue
+    .filter((item) => item.status === 'skipped')
+    .map((item) => ({
+      url: item.url,
+      depth: item.depth,
+      sources: item.sources,
+      reason: item.skipReason ?? 'Skipped during crawl',
+    }));
   const crawlChecks: CheckResult[] = [];
   const enabledChecks = input.checkOptions?.enabledChecks
     ? new Set(input.checkOptions.enabledChecks)
@@ -84,6 +92,21 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       message: 'Обхід сайту повністю або частково заблоковано',
       recommendation: 'Перевірте доступність robots.txt і правила обходу; переконайтеся, що аудит має дозвіл сканувати потрібні сторінки.',
       evidence: { reason: input.crawl.crawlBlockedReason },
+      ruleVersion: '1.0',
+    });
+  }
+
+  if (skippedUrls.length > 0) {
+    addCrawlCheck({
+      check: 'crawl_skipped_urls',
+      category: 'crawl',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: input.crawl.startUrl,
+      message: 'Частину знайдених URL не включено до обходу',
+      recommendation: 'Перегляньте причини пропуску. За потреби змініть правила robots.txt або збільште ліміти глибини й кількості сторінок.',
+      evidence: { skippedCount: skippedUrls.length, skippedUrls },
       ruleVersion: '1.0',
     });
   }

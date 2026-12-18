@@ -173,6 +173,55 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_page_errors');
   });
 
+  it('reports URLs skipped by robots rules and crawl limits', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 0, concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) {
+          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+        }
+        return response(url, 200,
+          '<html><body><a href="/private">Private</a><a href="/deeper">Deeper</a></body></html>');
+      },
+    );
+
+    expect(crawl.queue.filter((item) => item.status === 'skipped')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          url: 'https://example.com/private',
+          skipReason: expect.stringContaining('Blocked by robots.txt rule'),
+        }),
+        expect.objectContaining({
+          url: 'https://example.com/deeper',
+          skipReason: 'Maximum crawl depth reached',
+        }),
+      ]),
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-crawl-skipped', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    const finding = result.checkResults.find((item) => item.check === 'crawl_skipped_urls');
+    expect(finding).toMatchObject({
+      status: 'failed',
+      scope: 'site',
+      severity: 'warning',
+      evidence: { skippedCount: 2 },
+    });
+    expect(finding?.evidence.skippedUrls).toEqual(expect.arrayContaining([
+      expect.objectContaining({ url: 'https://example.com/private' }),
+      expect.objectContaining({ url: 'https://example.com/deeper', reason: 'Maximum crawl depth reached' }),
+    ]));
+    expect(result.report.findings.map((item) => item.check)).toContain('crawl_skipped_urls');
+  });
+
   it('reports a crawl blocked by unavailable robots policy', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
