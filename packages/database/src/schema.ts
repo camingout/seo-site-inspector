@@ -70,6 +70,7 @@ export const checkRunStatusEnum = pgEnum('check_run_status', [
 export const moduleScoreStatusEnum = pgEnum('module_score_status', [
   'passed',
   'issues_found',
+  'partially_tested',
   'not_applicable',
   'not_tested',
   'insufficient_data',
@@ -401,8 +402,10 @@ export const healthScores = pgTable(
     auditId: uuid('audit_id').notNull(),
     checkRunId: uuid('check_run_id').notNull(),
     scoringVersion: text('scoring_version').notNull(),
-    overallScore: doublePrecision('overall_score').notNull(),
+    overallScore: doublePrecision('overall_score'),
     coverage: doublePrecision('coverage').notNull(),
+    applicableWeight: doublePrecision('applicable_weight').notNull(),
+    testedWeight: doublePrecision('tested_weight').notNull(),
     criticalIssues: integer('critical_issues').notNull().default(0),
     configuration: jsonb('configuration')
       .$type<Record<string, unknown>>()
@@ -436,7 +439,7 @@ export const moduleScores = pgTable(
       .references(() => healthScores.id, { onDelete: 'cascade' }),
     moduleId: text('module_id').notNull(),
     weight: doublePrecision('weight').notNull(),
-    score: doublePrecision('score').notNull(),
+    score: doublePrecision('score'),
     issuesCount: integer('issues_count').notNull().default(0),
     affectedPages: integer('affected_pages').notNull().default(0),
     status: moduleScoreStatusEnum('status').notNull(),

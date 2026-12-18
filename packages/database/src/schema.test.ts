@@ -104,6 +104,20 @@ describe('database schema', () => {
     );
   });
 
+
+  it('stores nullable scores and proportional coverage metadata', () => {
+    const healthScoreColumns = getTableConfig(healthScores).columns;
+    const overallScore = healthScoreColumns.find((column) => column.name === 'overall_score');
+    const moduleScore = getTableConfig(moduleScores).columns.find((column) => column.name === 'score');
+
+    expect(overallScore?.notNull).toBe(false);
+    expect(moduleScore?.notNull).toBe(false);
+    expect(healthScoreColumns.map((column) => column.name)).toEqual(
+      expect.arrayContaining(['applicable_weight', 'tested_weight']),
+    );
+    expect(moduleScoreStatusEnum.enumValues).toContain('partially_tested');
+  });
+
   it('keeps link evidence even when an optional target URL is unavailable', () => {
     const targetUrlId = getTableConfig(links).columns.find(
       (column) => column.name === 'target_url_id',
