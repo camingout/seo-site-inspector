@@ -46,6 +46,10 @@ describe('validateCrawlTargetUrl', () => {
     'http://[2001:0100::1]/',
     'http://[2001:01ff::1]/',
     'http://[2002::1]/',
+    'http://[5f00::1]/',
+    'http://[5f00:ffff::1]/',
+    'http://[64:ff9b:1::1]/',
+    'http://[64:ff9b:1:ffff::1]/',
     'http://[3fff::1]/',
     'http://[::ffff:127.0.0.1]/',
   ])('rejects non-public IPv6 target %s', (url) => {

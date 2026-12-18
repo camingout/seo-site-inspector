@@ -117,6 +117,9 @@ function isPublicIpv6(input: string): boolean {
   if ((value >> 105n) === (special2001Prefix >> 105n)) return false; // 2001::/23
   if ((value >> 112n) === 0x2002n) return false; // 2002::/16 (6to4)
   if ((value >> 108n) === (0x3fffn << 4n)) return false; // 3fff::/20
+  if ((value >> 112n) === 0x5f00n) return false; // 5f00::/16 (SRv6 SIDs)
+  const localNat64Prefix = 0x0064ff9b000100000000000000000000n;
+  if ((value >> 80n) === (localNat64Prefix >> 80n)) return false; // 64:ff9b:1::/48
 
   return true;
 }
