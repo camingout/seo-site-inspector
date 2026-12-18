@@ -233,7 +233,7 @@ describe('resumable crawl batches', () => {
       calls.push(url);
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
       if (url === 'https://example.com/') {
-        return response(url, 200, '<html><body><a href="/old-a">A</a><a href="/old-b">B</a></body></html>');
+        return response(url, 200, '<html><body><a href="/a-old-a">A</a><a href="/a-old-b">B</a></body></html>');
       }
       if (url === 'https://example.com/a-old-a' || url === 'https://example.com/a-old-b') {
         return {
@@ -278,7 +278,7 @@ describe('resumable crawl batches', () => {
       calls.push(url);
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
       if (url === 'https://example.com/') {
-        return response(url, 200, '<html><body><a href="/old">Old</a><a href="/landing">Landing</a></body></html>');
+        return response(url, 200, '<html><body><a href="/a-old">Old</a><a href="/z-landing">Landing</a></body></html>');
       }
       if (url === 'https://example.com/a-old') {
         return {
