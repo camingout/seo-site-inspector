@@ -108,6 +108,15 @@ describe('parseSitemap', () => {
     expect(result.entries).toEqual([{ loc: 'https://example.com/' }]);
   });
 
+  it.each(['urlset', 'sitemapindex'] as const)(
+    'rejects %s documents with more than 50,000 entries',
+    (type) => {
+      const entryTag = type === 'urlset' ? 'url' : 'sitemap';
+      const xml = `<${type}>${`<${entryTag}><loc>https://example.com/a</loc></${entryTag}>`.repeat(50_001)}</${type}>`;
+      expect(() => parseSitemap(xml)).toThrow('50,000-entry limit');
+    },
+  );
+
   it('rejects unknown root elements', () => {
     expect(() => parseSitemap('<html/>')).toThrow(SitemapParseError);
   });

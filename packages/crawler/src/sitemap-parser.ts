@@ -18,6 +18,8 @@ export interface ParsedSitemap {
   invalidEntries: SitemapInvalidEntry[];
 }
 
+const MAX_SITEMAP_ENTRIES = 50_000;
+
 export class SitemapParseError extends Error {
   constructor(message: string) {
     super(message);
@@ -57,6 +59,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
   const parseState: { error?: Error } = {};
   let doctypeFound = false;
   let rootClosed = false;
+  let entryCount = 0;
 
   const parser = new SaxesParser({ xmlns: false });
   parser.on('error', (error) => {
@@ -121,6 +124,13 @@ export function parseSitemap(xml: string): ParsedSitemap {
     }
 
     if (name === entryTag && stack.length === 2 && currentEntry) {
+      entryCount += 1;
+      if (entryCount > MAX_SITEMAP_ENTRIES) {
+        parseState.error ??= new Error(`Sitemap document exceeds the ${MAX_SITEMAP_ENTRIES.toLocaleString()}-entry limit.`);
+        currentEntry = null;
+        stack.pop();
+        return;
+      }
       const rawLoc = currentEntry.loc.trim();
       if (!rawLoc) {
         invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
