@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest';
-import { fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
+import { describe, expect, it, vi } from 'vitest';
+import { discardRedirectResponseBody, fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
 
 describe('fetchHttpPage', () => {
+  it('destroys redirect responses instead of draining an unbounded body', () => {
+    const destroy = vi.fn();
+    const resume = vi.fn();
+
+    discardRedirectResponseBody({ destroy, resume });
+
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(resume).not.toHaveBeenCalled();
+  });
+
   it('rejects private IPv4 targets before opening a connection', async () => {
     await expect(fetchHttpPage('http://127.0.0.1/', { startUrl: 'http://127.0.0.1/' }))
       .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });

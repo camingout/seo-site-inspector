@@ -68,6 +68,11 @@ interface RawResponse {
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+/** Closes a redirect response without downloading its potentially unbounded body. */
+export function discardRedirectResponseBody(response: { destroy(): unknown }): void {
+  response.destroy();
+}
+
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new HttpFetcherError('DNS resolution timed out', 'request_timeout', url)), timeoutMs);
@@ -163,7 +168,7 @@ function requestOnce(
       const headers = response.headers;
 
       if (REDIRECT_STATUSES.has(status) && typeof headers.location === 'string') {
-        response.resume();
+        discardRedirectResponseBody(response);
         if (settled) return;
         settled = true;
         clearTimeout(deadline);
