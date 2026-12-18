@@ -90,7 +90,7 @@ describe('runCrawl', () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
       async (url) => url.endsWith('/robots.txt')
-        ? response(url, 200, 'User-agent: *\\nDisallow: /', 'text/plain')
+        ? response(url, 200, 'User-agent: *\nDisallow: /', 'text/plain')
         : response(url, 200, '<html><body></body></html>'),
     );
 
@@ -106,7 +106,7 @@ describe('runCrawl', () => {
       { startUrl: 'https://example.com/', mode: 'combined' },
       async (url) => {
         if (url.endsWith('/robots.txt')) {
-          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+          return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         }
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
