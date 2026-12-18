@@ -75,6 +75,9 @@ export interface CrawlSessionState {
 
 export interface CrawlBatchResult {
   state: CrawlSessionState;
+  processedPages: CrawledPageResult[];
+  changedQueueItems: UrlQueueItem[];
+  newDiscoverySources: Array<{ url: string; source: string }>;
   processed: number;
   hasMore: boolean;
 }
@@ -123,16 +126,17 @@ export async function initializeCrawl(
   const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, input.snapshot);
   if (input.snapshot) queue.recoverInterrupted();
 
-  const seedUrls = new Map<string, { depth: number; source: string }>();
-  if (mode !== 'sitemap') seedUrls.set(startUrl, { depth: 0, source: 'start_url' });
+  const seedUrls = new Map<string, { depth: number; sources: string[] }>();
+  if (mode !== 'sitemap') seedUrls.set(startUrl, { depth: 0, sources: ['start_url'] });
   if (sitemap) {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);
         if (isWithinCrawlScope(url, startUrl, includeSubdomains) && !seedUrls.has(url)) {
-          seedUrls.set(url, { depth: 0, source: 'sitemap' });
+          seedUrls.set(url, { depth: 0, sources: ['sitemap'] });
         } else if (seedUrls.has(url)) {
-          seedUrls.get(url)!.source = 'start_url+sitemap';
+          const sources = seedUrls.get(url)!.sources;
+          if (!sources.includes('sitemap')) sources.push('sitemap');
         }
       } catch {
         // Invalid sitemap locations are retained by sitemap parsing.
@@ -148,7 +152,9 @@ export async function initializeCrawl(
   }
 
   for (const [url, seed] of seedUrls) {
-    const item = queue.enqueue(url, seed.depth, seed.source);
+    queue.discover(url, seed.depth, seed.sources[0]);
+    for (const source of seed.sources.slice(1)) queue.discover(url, seed.depth, source);
+    const item = queue.enqueue(url, seed.depth, seed.sources[0]);
     if (item.status !== 'queued') continue;
     if (robots.status === 'unreachable' || robots.status === 'forbidden') {
       queue.skip(url, crawlBlockedReason!);
@@ -187,8 +193,10 @@ export async function processCrawlBatch(
   const { startUrl, mode, includeSubdomains, userAgent } = options;
   const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, state.queueSnapshot);
   queue.recoverInterrupted();
+  const beforeQueue = state.queueSnapshot;
   const claimed = queue.claimBatch(batchSize);
   const pages = [...state.pages];
+  const processedPages: CrawledPageResult[] = [];
   let nextIndex = 0;
 
   const processItem = async (item: UrlQueueItem): Promise<void> => {
@@ -220,7 +228,7 @@ export async function processCrawlBatch(
         }
       }
 
-      pages.push({
+      const pageResult: CrawledPageResult = {
         requestedUrl: item.url,
         finalUrl: response.finalUrl,
         depth: item.depth,
@@ -232,11 +240,13 @@ export async function processCrawlBatch(
         skipReason: response.status >= 200 && response.status < 300 && !isHtml
           ? 'Response is not HTML; document was not parsed.'
           : null,
-      });
+      };
+      pages.push(pageResult);
+      processedPages.push(pageResult);
       queue.complete(item.url);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown crawl error';
-      pages.push({
+      const pageResult: CrawledPageResult = {
         requestedUrl: item.url,
         finalUrl: null,
         depth: item.depth,
@@ -246,7 +256,9 @@ export async function processCrawlBatch(
         parsed: null,
         error: message,
         skipReason: null,
-      });
+      };
+      pages.push(pageResult);
+      processedPages.push(pageResult);
       queue.fail(item.url, message);
     }
   };
@@ -261,14 +273,30 @@ export async function processCrawlBatch(
   await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
 
   pages.sort((a, b) => a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl));
+  const nextQueueSnapshot = queue.snapshot();
+  const previousByUrl = new Map(beforeQueue.items.map((item) => [item.url, item]));
+  const changedQueueItems = nextQueueSnapshot.items.filter((item) =>
+    JSON.stringify(previousByUrl.get(item.url)) !== JSON.stringify(item),
+  );
+  const previousSources = new Set(beforeQueue.items.flatMap((item) =>
+    item.sources.map((source) => JSON.stringify([item.url, source])),
+  ));
+  const newDiscoverySources = nextQueueSnapshot.items.flatMap((item) =>
+    item.sources
+      .filter((source) => !previousSources.has(JSON.stringify([item.url, source])))
+      .map((source) => ({ url: item.url, source })),
+  );
   const counts = queue.counts();
   const nextState: CrawlSessionState = {
     ...state,
     pages,
-    queueSnapshot: queue.snapshot(),
+    queueSnapshot: nextQueueSnapshot,
   };
   return {
     state: nextState,
+    processedPages,
+    changedQueueItems,
+    newDiscoverySources,
     processed: claimed.length,
     hasMore: counts.queued > 0 || counts.processing > 0,
   };
