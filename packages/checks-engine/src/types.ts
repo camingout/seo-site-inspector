@@ -16,6 +16,9 @@ export interface CheckContext {
       duplicateMetaDescriptions: number;
       duplicateCanonicals: number;
       duplicateH1: number;
+      htmlParseErrorCount?: number;
+      traversalTruncated?: boolean;
+      textExtractionTruncated?: boolean;
     };
   };
 }

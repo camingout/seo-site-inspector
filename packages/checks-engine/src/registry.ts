@@ -120,6 +120,26 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     },
   },
   {
+    id: 'html_extraction_incomplete',
+    name: 'Incomplete HTML extraction',
+    description: 'Reports parser errors or bounded extraction that may leave page facts incomplete.',
+    category: 'crawl',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const parseErrorCount = context.page.diagnostics.htmlParseErrorCount ?? 0;
+      const traversalTruncated = context.page.diagnostics.traversalTruncated ?? false;
+      const textExtractionTruncated = context.page.diagnostics.textExtractionTruncated ?? false;
+      const incomplete = parseErrorCount > 0 || traversalTruncated || textExtractionTruncated;
+      return result(context, 'html_extraction_incomplete', 'crawl', 'warning', incomplete ? 'failed' : 'passed',
+        incomplete ? 'HTML розібрано не повністю або з помилками' : 'HTML витягнуто без помилок парсингу чи обмежень',
+        incomplete ? 'Перевірте вихідний HTML і результати витягування; частина SEO-даних могла бути пропущена.' : null,
+        { parseErrorCount, traversalTruncated, textExtractionTruncated });
+    },
+  },
+  {
     id: 'duplicate_title',
     name: 'Duplicate title elements',
     description: 'Uses parser diagnostics to detect more than one title element.',

@@ -20,6 +20,9 @@ export function toCheckContext(page: ParsedPage): CheckContext {
         duplicateMetaDescriptions: page.diagnostics.duplicateMetaDescriptions,
         duplicateCanonicals: page.diagnostics.duplicateCanonicals,
         duplicateH1: page.diagnostics.duplicateH1,
+        htmlParseErrorCount: page.semanticStructure.parseErrorCount,
+        traversalTruncated: page.semanticStructure.traversalTruncated,
+        textExtractionTruncated: page.diagnostics.textExtractionTruncated,
       },
     },
   };

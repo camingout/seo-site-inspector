@@ -46,6 +46,27 @@ describe('Checks Engine registry and runner', () => {
     expect(results.find((item) => item.check === 'missing_canonical')?.status).toBe('failed');
   });
 
+  it('reports incomplete HTML extraction when parser diagnostics indicate truncation or parse errors', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: {
+          ...context.page.diagnostics,
+          htmlParseErrorCount: 2,
+          traversalTruncated: true,
+          textExtractionTruncated: false,
+        },
+      },
+    }).find((item) => item.check === 'html_extraction_incomplete');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      severity: 'warning',
+      evidence: { parseErrorCount: 2, traversalTruncated: true, textExtractionTruncated: false },
+    });
+  });
+
   it('treats empty alt as intentional and reports only missing attributes', () => {
     const result = runPageChecks(context).find((item) => item.check === 'images_missing_alt');
     expect(result).toMatchObject({ status: 'failed', evidence: { missingAltCount: 1, totalImages: 2 } });

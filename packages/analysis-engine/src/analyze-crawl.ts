@@ -1,5 +1,5 @@
 import type { CrawlRunnerResult } from '@seo-inspector/crawler';
-import { runSitemapChecks, type CheckRunOptions } from '@seo-inspector/checks-engine';
+import { runSitemapChecks, type CheckResult, type CheckRunOptions } from '@seo-inspector/checks-engine';
 import { generateSeoAuditReport, type ReportAuditMetadata } from '@seo-inspector/report-engine';
 import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleId } from '@seo-inspector/scoring-engine';
 import { analyzeCrawledPages } from './analyze.js';
@@ -38,6 +38,56 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     ...(input.scoringConfig === undefined ? {} : { scoringConfig: input.scoringConfig }),
   });
 
+  const crawlFailures = input.crawl.pages.flatMap((page) =>
+    page.error !== null || (page.status !== null && page.status >= 400)
+      ? [{
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+          status: page.status,
+          error: page.error,
+        }]
+      : [],
+  );
+  const crawlChecks: CheckResult[] = [];
+  const enabledChecks = input.checkOptions?.enabledChecks
+    ? new Set(input.checkOptions.enabledChecks)
+    : null;
+  const disabledChecks = new Set(input.checkOptions?.disabledChecks ?? []);
+  const addCrawlCheck = (check: CheckResult) => {
+    if (enabledChecks !== null && !enabledChecks.has(check.check)) return;
+    if (!disabledChecks.has(check.check)) crawlChecks.push(check);
+  };
+
+  if (crawlFailures.length > 0) {
+    addCrawlCheck({
+      check: 'crawl_page_errors',
+      category: 'crawl',
+      scope: 'site',
+      severity: 'error',
+      status: 'failed',
+      url: input.crawl.startUrl,
+      message: 'Під час обходу не вдалося отримати успішну відповідь для частини сторінок',
+      recommendation: 'Перевірте HTTP-статуси та помилки завантаження в деталях; виправте недоступні сторінки або вилучіть неактуальні URL.',
+      evidence: { failureCount: crawlFailures.length, failures: crawlFailures },
+      ruleVersion: '1.0',
+    });
+  }
+
+  if (input.crawl.crawlBlockedReason) {
+    addCrawlCheck({
+      check: 'crawl_blocked',
+      category: 'crawl',
+      scope: 'site',
+      severity: 'error',
+      status: 'failed',
+      url: input.crawl.startUrl,
+      message: 'Обхід сайту повністю або частково заблоковано',
+      recommendation: 'Перевірте доступність robots.txt і правила обходу; переконайтеся, що аудит має дозвіл сканувати потрібні сторінки.',
+      evidence: { reason: input.crawl.crawlBlockedReason },
+      ruleVersion: '1.0',
+    });
+  }
+
   const sitemapChecks = input.crawl.sitemap
     ? runSitemapChecks({
       siteUrl: input.crawl.startUrl,
@@ -68,8 +118,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     }, input.checkOptions)
     : [];
 
-  if (sitemapChecks.length === 0) return base;
-  const checkResults = [...base.checkResults, ...sitemapChecks];
+  if (sitemapChecks.length === 0 && crawlChecks.length === 0) return base;
+  const checkResults = [...base.checkResults, ...crawlChecks, ...sitemapChecks];
   const healthScore = calculateHealthScore({
     totalPages: input.crawl.queue.length,
     ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),

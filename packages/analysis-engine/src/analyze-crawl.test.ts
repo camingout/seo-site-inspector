@@ -136,6 +136,70 @@ describe('analyzeCrawlResult', () => {
     )).toMatchObject({ status: 'failed', evidence: { metaRobots: 'noindex' } });
   });
 
+  it('includes ordinary crawl HTTP and network failures in the audit report', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, '<html><body><a href="/missing">Missing</a><a href="/offline">Offline</a></body></html>');
+        }
+        if (url.endsWith('/missing')) return response(url, 404, 'Not found', 'text/plain');
+        throw new Error('Connection reset');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-crawl-errors', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    const finding = result.checkResults.find((item) => item.check === 'crawl_page_errors');
+    expect(finding).toMatchObject({
+      status: 'failed',
+      scope: 'site',
+      severity: 'error',
+      evidence: { failureCount: 2 },
+    });
+    expect(finding?.evidence.failures).toEqual(expect.arrayContaining([
+      expect.objectContaining({ requestedUrl: 'https://example.com/missing', status: 404 }),
+      expect.objectContaining({ requestedUrl: 'https://example.com/offline', error: 'Connection reset' }),
+    ]));
+    expect(result.report.findings.map((item) => item.check)).toContain('crawl_page_errors');
+  });
+
+  it('reports a crawl blocked by unavailable robots policy', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) throw new Error('robots unavailable');
+        throw new Error('Page must not be requested');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-crawl-blocked', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'crawl_blocked')).toMatchObject({
+      status: 'failed',
+      severity: 'error',
+      evidence: { reason: expect.stringContaining('robots.txt could not be verified') },
+    });
+    expect(result.report.findings.map((item) => item.check)).toContain('crawl_blocked');
+  });
+
   it('detects X-Robots-Tag noindex on sitemap URLs', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined' },

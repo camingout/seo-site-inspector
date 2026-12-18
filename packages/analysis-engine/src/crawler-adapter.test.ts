@@ -23,9 +23,22 @@ describe('toCheckContext', () => {
           duplicateMetaDescriptions: 0,
           duplicateCanonicals: 0,
           duplicateH1: 0,
+          htmlParseErrorCount: 0,
+          traversalTruncated: false,
+          textExtractionTruncated: false,
         },
       },
     });
+  });
+
+  it('passes parser truncation and malformed HTML diagnostics into page checks', () => {
+    const html = '<body>' + '<h2>Sibling</h2>'.repeat(1_500) + '</body>';
+    const parsed = parseHtmlPage(html, 'https://example.com/large/', { maxNodes: 1_000 });
+    const context = toCheckContext(parsed);
+
+    expect(context.page.diagnostics.traversalTruncated).toBe(true);
+    expect(context.page.diagnostics.htmlParseErrorCount).toBe(parsed.semanticStructure.parseErrorCount);
+    expect(context.page.diagnostics.textExtractionTruncated).toBe(false);
   });
 
   it('preserves missing metadata and image alt state', () => {
