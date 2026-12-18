@@ -90,7 +90,7 @@ jobs:
               statement
               for statement in statements
               if re.match(
-                  r"ALTER\\s+TABLE\\s+.*?ADD\\s+CONSTRAINT\\s+.*?FOREIGN\\s+KEY",
+                  r"ALTER\s+TABLE\s+.*?ADD\s+CONSTRAINT\s+.*?FOREIGN\s+KEY",
                   statement,
                   flags=re.IGNORECASE | re.DOTALL,
               )
@@ -100,8 +100,8 @@ jobs:
           ]
 
           Path("/tmp/ordered-migration.sql").write_text(
-              "\\n--> statement-breakpoint\\n".join(schema_statements + foreign_keys)
-              + "\\n"
+              "\n--> statement-breakpoint\n".join(schema_statements + foreign_keys)
+              + "\n"
           )
           print(
               f"Reordered {len(statements)} statements: "
