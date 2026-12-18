@@ -124,4 +124,53 @@ describe('AuditJobRunner', () => {
     });
     expect((await runner.runNextBatch()).status).toBe('completed');
   });
+
+  it('enforces one initial batch per audit in the in-memory adapter', async () => {
+    const repository = new InMemoryAuditJobRepository<number>();
+    await repository.enqueue({ id: 'job-a', auditId: 'audit-unique', payload: 0 });
+    await expect(repository.enqueue({
+      id: 'job-b',
+      auditId: 'audit-unique',
+      payload: 1,
+    })).rejects.toThrow('Audit batch already exists: audit-unique/1');
+  });
+
+  it('keeps continuation batch numbers sequential and preserves history', async () => {
+    const repository = new InMemoryAuditJobRepository<number>();
+    await repository.enqueue({ id: 'job-base', auditId: 'audit-continuation', payload: 0 });
+    const firstClaim = await repository.claimNext({
+      workerId: 'worker-a',
+      now: '2026-12-18T00:00:00.000Z',
+      leaseMs: 10_000,
+    });
+    if (!firstClaim?.leaseToken) throw new Error('Expected first claimed job');
+    const secondBatch = await repository.completeBatch({
+      jobId: firstClaim.id,
+      leaseToken: firstClaim.leaseToken,
+      now: '2026-12-18T00:00:01.000Z',
+      done: false,
+      nextPayload: 1,
+      nextJobId: 'job-next',
+    });
+    expect(secondBatch).toMatchObject({ auditId: 'audit-continuation', batchNumber: 2, status: 'queued' });
+
+    const secondClaim = await repository.claimNext({
+      workerId: 'worker-a',
+      now: '2026-12-18T00:00:02.000Z',
+      leaseMs: 10_000,
+    });
+    if (!secondClaim?.leaseToken) throw new Error('Expected second claimed job');
+    const thirdBatch = await repository.completeBatch({
+      jobId: secondClaim.id,
+      leaseToken: secondClaim.leaseToken,
+      now: '2026-12-18T00:00:03.000Z',
+      done: false,
+      nextPayload: 2,
+      nextJobId: 'job-third',
+    });
+    expect(thirdBatch).toMatchObject({ auditId: 'audit-continuation', batchNumber: 3, status: 'queued' });
+    expect(await repository.get('job-base')).toMatchObject({ batchNumber: 1, status: 'completed' });
+    expect(await repository.get('job-next')).toMatchObject({ batchNumber: 2, status: 'completed' });
+  });
+
 });
