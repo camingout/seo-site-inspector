@@ -372,3 +372,43 @@ describe('analyzeCrawlResult', () => {
   });
 
 });
+
+  it('scores sitemap page issues against processed HTML pages, not the full URL inventory', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) {
+          return response(url, 200, 'User-agent: *\\nDisallow: /blocked', 'text/plain');
+        }
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/blocked</loc></url></urlset>',
+            'application/xml');
+        }
+        return response(url, 200,
+          '<html><head><title>Home</title></head><body><a href="/blocked">Blocked</a><h1>Home</h1></body></html>');
+      },
+    );
+
+    expect(crawl.queue.length).toBeGreaterThan(crawl.pages.filter((page) => page.parsed !== null).length);
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap-score-denominator', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    const sitemapModule = result.report.healthScore.modules.find((module) => module.module === 'sitemap');
+    expect(result.report.audit.crawledPages).toBe(1);
+    expect(result.checkResults.find((item) => item.check === 'sitemap_url_fetchability')).toMatchObject({
+      status: 'failed',
+      scope: 'page',
+      severity: 'warning',
+      url: 'https://example.com/blocked',
+    });
+    expect(sitemapModule?.penalty).toBe(0.8);
+  });

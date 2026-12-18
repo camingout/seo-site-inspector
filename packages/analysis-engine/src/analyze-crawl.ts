@@ -149,7 +149,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   if (sitemapChecks.length === 0 && crawlChecks.length === 0) return base;
   const checkResults = [...base.checkResults, ...crawlChecks, ...sitemapChecks];
   const healthScore = calculateHealthScore({
-    totalPages: input.crawl.queue.length,
+    totalPages: pages.length,
     ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),
     ...(input.scoringConfig === undefined ? {} : { config: input.scoringConfig }),
     results: checkResults.map((result) => ({
