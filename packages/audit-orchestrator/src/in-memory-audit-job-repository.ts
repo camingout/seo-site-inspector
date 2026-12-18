@@ -1,0 +1,144 @@
+import type {
+  AuditJob,
+  AuditJobRepository,
+  ClaimAuditJobInput,
+  CompleteAuditJobInput,
+  EnqueueAuditJobInput,
+  FailAuditJobInput,
+  RenewAuditJobLeaseInput,
+} from './job-types.js';
+
+/** Test/development adapter only; it is not shared across processes or restarts. */
+export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRepository<Payload> {
+  private readonly jobs = new Map<string, AuditJob<Payload>>();
+
+  async enqueue(input: EnqueueAuditJobInput<Payload>): Promise<AuditJob<Payload>> {
+    if (this.jobs.has(input.id)) throw new Error(`Audit job already exists: ${input.id}`);
+    const createdAt = input.createdAt ?? new Date().toISOString();
+    const availableAt = input.availableAt ?? createdAt;
+    const maxAttempts = input.maxAttempts ?? 3;
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100) {
+      throw new RangeError('maxAttempts must be an integer between 1 and 100');
+    }
+    const job: AuditJob<Payload> = {
+      id: input.id,
+      auditId: input.auditId,
+      batchNumber: 1,
+      status: 'queued',
+      payload: structuredClone(input.payload),
+      attempts: 0,
+      maxAttempts,
+      availableAt,
+      leaseToken: null,
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      lastError: null,
+      createdAt,
+      updatedAt: createdAt,
+      completedAt: null,
+    };
+    this.jobs.set(job.id, job);
+    return structuredClone(job);
+  }
+
+  async claimNext(input: ClaimAuditJobInput): Promise<AuditJob<Payload> | null> {
+    const now = Date.parse(input.now);
+    if (!Number.isFinite(now)) throw new TypeError('now must be a valid timestamp');
+    if (!input.workerId.trim()) throw new TypeError('workerId must be non-empty');
+    if (!Number.isInteger(input.leaseMs) || input.leaseMs < 1_000 || input.leaseMs > 3_600_000) {
+      throw new RangeError('leaseMs must be between 1000 and 3600000');
+    }
+
+    const candidate = [...this.jobs.values()]
+      .filter((job) => {
+        const expired = job.status === 'processing' &&
+          job.leaseExpiresAt !== null && Date.parse(job.leaseExpiresAt) <= now;
+        return job.status === 'queued' && Date.parse(job.availableAt) <= now || expired;
+      })
+      .sort((a, b) => Date.parse(a.availableAt) - Date.parse(b.availableAt) ||
+        a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0];
+    if (!candidate) return null;
+
+    candidate.status = 'processing';
+    candidate.attempts += 1;
+    candidate.leaseToken = globalThis.crypto.randomUUID();
+    candidate.leaseOwner = input.workerId;
+    candidate.leaseExpiresAt = new Date(now + input.leaseMs).toISOString();
+    candidate.updatedAt = input.now;
+    return structuredClone(candidate);
+  }
+
+  async renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>> {
+    const job = this.requireLease(input.jobId, input.leaseToken);
+    if (job.leaseOwner !== input.workerId) throw new Error('Audit job lease owner mismatch');
+    const now = Date.parse(input.now);
+    if (!Number.isFinite(now) || !Number.isInteger(input.leaseMs) ||
+        input.leaseMs < 1_000 || input.leaseMs > 3_600_000) {
+      throw new RangeError('Invalid lease renewal timestamp or duration');
+    }
+    if (job.leaseExpiresAt === null || Date.parse(job.leaseExpiresAt) <= now) {
+      throw new Error('Audit job lease has expired');
+    }
+    job.leaseExpiresAt = new Date(now + input.leaseMs).toISOString();
+    job.updatedAt = input.now;
+    return structuredClone(job);
+  }
+
+  async completeBatch(input: CompleteAuditJobInput<Payload>): Promise<AuditJob<Payload>> {
+    const job = this.requireLease(input.jobId, input.leaseToken);
+    const now = Date.parse(input.now);
+    if (!Number.isFinite(now) || job.leaseExpiresAt === null || Date.parse(job.leaseExpiresAt) <= now) {
+      throw new Error('Audit job lease has expired');
+    }
+    if (!input.done && input.nextPayload === undefined) {
+      throw new TypeError('nextPayload is required when a batch is not complete');
+    }
+    job.updatedAt = input.now;
+    job.leaseToken = null;
+    job.leaseOwner = null;
+    job.leaseExpiresAt = null;
+    job.lastError = null;
+    if (input.done) {
+      job.status = 'completed';
+      job.completedAt = input.now;
+    } else {
+      job.status = 'queued';
+      job.batchNumber += 1;
+      job.payload = structuredClone(input.nextPayload as Payload);
+      job.availableAt = input.now;
+    }
+    return structuredClone(job);
+  }
+
+  async fail(input: FailAuditJobInput): Promise<AuditJob<Payload>> {
+    const job = this.requireLease(input.jobId, input.leaseToken);
+    if (!input.error.trim()) throw new TypeError('error must be non-empty');
+    const now = Date.parse(input.now);
+    if (!Number.isFinite(now)) throw new TypeError('now must be a valid timestamp');
+    job.lastError = input.error;
+    job.updatedAt = input.now;
+    job.leaseToken = null;
+    job.leaseOwner = null;
+    job.leaseExpiresAt = null;
+    if (job.attempts >= job.maxAttempts) {
+      job.status = 'failed';
+    } else {
+      job.status = 'queued';
+      job.availableAt = input.retryAt ?? input.now;
+    }
+    return structuredClone(job);
+  }
+
+  async get(jobId: string): Promise<AuditJob<Payload> | null> {
+    const job = this.jobs.get(jobId);
+    return job ? structuredClone(job) : null;
+  }
+
+  private requireLease(jobId: string, leaseToken: string): AuditJob<Payload> {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== 'processing' || job.leaseToken !== leaseToken) {
+      throw new Error('Audit job lease is no longer valid');
+    }
+    return job;
+  }
+}
