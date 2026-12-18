@@ -149,4 +149,45 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((item) => item.check)).toContain('sitemap_duplicate_documents');
   });
 
-});
+
+  it('reports sitemap document redirects in the integrated audit report', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') {
+          const result = response(url, 200,
+            '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+            'application/xml');
+          result.finalUrl = 'https://example.com/sitemaps/main.xml';
+          result.redirectChain = [{ from: url, to: result.finalUrl, status: 301 }];
+          return result;
+        }
+        return response(url, 200,
+          '<html><head><title>Page</title><link rel="canonical" href="https://example.com/page"></head><body><h1>Page</h1></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap-redirect', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'sitemap_document_redirect')).toMatchObject({
+      url: 'https://example.com/sitemap.xml',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      evidence: {
+        finalUrl: 'https://example.com/sitemaps/main.xml',
+        redirectCount: 1,
+      },
+    });
+    expect(result.report.findings.map((item) => item.check)).toContain('sitemap_document_redirect');
+  });
+\n});
