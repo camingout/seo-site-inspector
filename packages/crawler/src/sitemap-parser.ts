@@ -102,7 +102,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
   });
   parser.on('opentag', (tag) => {
     if (stack.length >= MAX_XML_DEPTH) {
-      parseState.error ??= new Error(`Sitemap XML exceeds the ${MAX_XML_DEPTH}-level nesting limit.`);
+      throw new SitemapParseError(`Sitemap XML exceeds the ${MAX_XML_DEPTH}-level nesting limit.`);
     }
     const local = localName(tag.local);
     const parent = stack.at(-1);
@@ -171,10 +171,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
     if (name === entryTag && stack.length === 2 && currentEntry) {
       entryCount += 1;
       if (entryCount > MAX_SITEMAP_ENTRIES) {
-        parseState.error ??= new Error(`Sitemap document exceeds the ${MAX_SITEMAP_ENTRIES.toLocaleString()}-entry limit.`);
-        currentEntry = null;
-        stack.pop();
-        return;
+        throw new SitemapParseError(`Sitemap document exceeds the ${MAX_SITEMAP_ENTRIES.toLocaleString()}-entry limit.`);
       }
       const rawLoc = currentEntry.loc.trim();
       const lastmod = currentEntry.lastmod.trim();
