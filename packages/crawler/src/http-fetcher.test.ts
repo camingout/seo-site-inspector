@@ -306,12 +306,14 @@ describe('fetchHttpPage', () => {
 
   it('rejects a response that exceeds the byte limit while streaming even when content length is understated', async () => {
     let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
       const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
         headers: { 'content-length': '1' },
         chunks: [Buffer.alloc(1025)],
       });
       responseDestroy = created.response.destroy;
+      requestDestroy = created.request.destroy;
       return created.request as never;
     }) as never);
 
@@ -321,6 +323,7 @@ describe('fetchHttpPage', () => {
     })).rejects.toMatchObject({ code: 'response_too_large' });
 
     expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(requestDestroy).toHaveBeenCalledOnce();
   });
 
   it('rejects a response that closes before the body is complete', async () => {
