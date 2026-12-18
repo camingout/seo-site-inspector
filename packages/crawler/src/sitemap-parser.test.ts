@@ -124,6 +124,13 @@ describe('parseSitemap', () => {
     },
   );
 
+  it('accepts exactly 50,000 sitemap entries', () => {
+    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${'<url><loc>https://example.com/a</loc></url>'.repeat(50_000)}</urlset>`;
+    const result = parseSitemap(xml);
+    expect(result.entries).toHaveLength(50_000);
+    expect(result.invalidEntries).toEqual([]);
+  });
+
   it('requires the Sitemap protocol namespace on core elements', () => {
     expect(() => parseSitemap('<urlset><url><loc>https://example.com/</loc></url></urlset>')).toThrow('Sitemap protocol namespace');
     expect(() => parseSitemap('<urlset xmlns="https://wrong.example/schema"><url><loc>https://example.com/</loc></url></urlset>')).toThrow('Sitemap protocol namespace');

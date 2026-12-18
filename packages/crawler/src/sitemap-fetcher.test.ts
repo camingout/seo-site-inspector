@@ -101,6 +101,34 @@ describe('fetchSitemapTree', () => {
     expect(result.failures).toEqual([]);
   });
 
+  it('continues processing valid children in a partially invalid sitemap index', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>not a URL</loc></sitemap><sitemap><loc>https://example.com/valid.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        return response(url, Buffer.from(
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
+        ));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/valid.xml']);
+    expect(result.documents).toHaveLength(2);
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/page',
+      sourceSitemap: 'https://example.com/valid.xml',
+    }]);
+    expect(result.failures).toMatchObject([
+      { url: 'not a URL', code: 'invalid_entry' },
+    ]);
+  });
+
   it('supports gzip sitemap files', async () => {
     const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>';
     const compressed = gzipSync(Buffer.from(xml));
