@@ -108,7 +108,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
     const parent = stack.at(-1);
     const isCorePosition = (stack.length === 0 && ['urlset', 'sitemapindex'].includes(local))
       || (parent === (documentType ?? '') && local === entryTag)
-      || (parent === entryTag && !tag.name.includes(':') && ['loc', 'lastmod', 'changefreq', 'priority'].includes(local));
+      || (parent === entryTag && tag.uri === SITEMAP_NAMESPACE && ['loc', 'lastmod', 'changefreq', 'priority'].includes(local));
     if (isCorePosition && tag.uri !== SITEMAP_NAMESPACE) {
       parseState.error ??= new Error('Sitemap elements must use the Sitemap protocol namespace.');
     }
