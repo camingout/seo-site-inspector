@@ -4,7 +4,6 @@ import type {
   HealthScoreResult,
   ScoreModuleId,
   ScoreModuleResult,
-  ScoreModuleStatus,
   ScoringCheckResult,
   ScoringConfig,
 } from './types.js';
@@ -27,12 +26,11 @@ function resolveConfig(input?: CalculateHealthScoreInput['config']): ScoringConf
       ...DEFAULT_SCORING_CONFIG.severityPenaltyFactors,
       ...input?.severityPenaltyFactors,
     },
-    minimumConfidence: input?.minimumConfidence ?? DEFAULT_SCORING_CONFIG.minimumConfidence,
   };
 }
 
 function scoreModule(
-  module: ScoreModuleId,
+  moduleId: ScoreModuleId,
   weight: number,
   results: ScoringCheckResult[],
   totalPages: number,
@@ -41,7 +39,7 @@ function scoreModule(
 ): ScoreModuleResult {
   if (notApplicable) {
     return {
-      module,
+      module: moduleId,
       weight,
       score: null,
       penalty: 0,
@@ -57,7 +55,7 @@ function scoreModule(
   if (tested.length === 0) {
     const hasInsufficientData = results.some((result) => result.status === 'insufficient_data');
     return {
-      module,
+      module: moduleId,
       weight,
       score: null,
       penalty: 0,
@@ -81,14 +79,26 @@ function scoreModule(
 
   let penalty = 0;
   const affectedUrls = new Set<string>();
-  for (const [rule, ruleResults] of failedByRule) {
+  let siteWideFailure = false;
+
+  for (const ruleResults of failedByRule.values()) {
     const severity = ruleResults[0]?.severity;
     if (!severity) continue;
-    const urls = new Set(ruleResults.map((result) => result.url).filter((url): url is string => Boolean(url)));
+
+    const urls = new Set(
+      ruleResults.map((result) => result.url).filter((url): url is string => Boolean(url)),
+    );
     urls.forEach((url) => affectedUrls.add(url));
-    const affectedRatio = totalPages > 0
-      ? clamp(urls.size / totalPages, 0, 1)
-      : (urls.size > 0 ? 1 : 0);
+
+    const affectsWholeSite = ruleResults.some((result) => result.scope === 'site');
+    siteWideFailure ||= affectsWholeSite;
+
+    const affectedRatio = affectsWholeSite
+      ? 1
+      : totalPages > 0
+        ? clamp(urls.size / totalPages, 0, 1)
+        : (urls.size > 0 ? 1 : 0);
+
     penalty += weight * config.severityPenaltyFactors[severity] * affectedRatio;
   }
 
@@ -97,14 +107,14 @@ function scoreModule(
   const failedChecks = failedByRule.size;
 
   return {
-    module,
+    module: moduleId,
     weight,
     score,
     penalty: round(cappedPenalty),
     status: failedChecks > 0 ? 'issues_found' : 'passed',
     testedChecks: tested.length,
     failedChecks,
-    affectedPages: affectedUrls.size,
+    affectedPages: siteWideFailure ? totalPages : affectedUrls.size,
     explanation: failedChecks > 0
       ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.`
       : 'Усі виконані перевірки модуля пройдено.',
@@ -133,31 +143,31 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
 
   const byModule = new Map<ScoreModuleId, ScoringCheckResult[]>();
   for (const result of input.results) {
-    const module = result.scoringOwner ?? resolveScoreModule(result.category);
-    if (!module) continue;
-    const group = byModule.get(module) ?? [];
+    const ownerModule = result.scoringOwner ?? resolveScoreModule(result.category);
+    if (!ownerModule) continue;
+    const group = byModule.get(ownerModule) ?? [];
     group.push(result);
-    byModule.set(module, group);
+    byModule.set(ownerModule, group);
   }
 
   const notApplicable = new Set(input.notApplicableModules ?? []);
-  const modules = MODULE_IDS.map((module) =>
+  const modules = MODULE_IDS.map((moduleId) =>
     scoreModule(
-      module,
-      config.moduleWeights[module],
-      byModule.get(module) ?? [],
+      moduleId,
+      config.moduleWeights[moduleId],
+      byModule.get(moduleId) ?? [],
       input.totalPages,
       config,
-      notApplicable.has(module),
+      notApplicable.has(moduleId),
     ),
   );
 
-  const applicable = modules.filter((module) => module.status !== 'not_applicable');
-  const tested = applicable.filter((module) => module.score !== null);
-  const applicableWeight = applicable.reduce((sum, module) => sum + module.weight, 0);
-  const testedWeight = tested.reduce((sum, module) => sum + module.weight, 0);
+  const applicable = modules.filter((item) => item.status !== 'not_applicable');
+  const tested = applicable.filter((item) => item.score !== null);
+  const applicableWeight = applicable.reduce((sum, item) => sum + item.weight, 0);
+  const testedWeight = tested.reduce((sum, item) => sum + item.weight, 0);
   const weightedScore = tested.reduce(
-    (sum, module) => sum + (module.score ?? 0) * module.weight,
+    (sum, item) => sum + (item.score ?? 0) * item.weight,
     0,
   );
   const overallScore = testedWeight > 0

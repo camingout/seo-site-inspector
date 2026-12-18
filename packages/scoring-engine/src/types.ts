@@ -2,7 +2,12 @@ export type ScoringSeverity = 'critical' | 'error' | 'warning' | 'notice' | 'rec
 
 export type ScoringResultStatus = 'passed' | 'failed' | 'skipped' | 'insufficient_data';
 
-export type ScoreModuleStatus = 'passed' | 'issues_found' | 'not_applicable' | 'not_tested' | 'insufficient_data';
+export type ScoreModuleStatus =
+  | 'passed'
+  | 'issues_found'
+  | 'not_applicable'
+  | 'not_tested'
+  | 'insufficient_data';
 
 export type ScoreModuleId =
   | 'crawlability_indexability'
@@ -32,8 +37,6 @@ export interface ScoringConfig {
   version: string;
   moduleWeights: Record<ScoreModuleId, number>;
   severityPenaltyFactors: Record<ScoringSeverity, number>;
-  /** Minimum confidence is reserved for future evidence-aware rules. */
-  minimumConfidence: number;
 }
 
 export interface ScoreModuleResult {

@@ -26,7 +26,6 @@ export const DEFAULT_SCORING_CONFIG: ScoringConfig = {
   version: '1.0',
   moduleWeights: MODULE_WEIGHTS,
   severityPenaltyFactors: SEVERITY_PENALTY_FACTORS,
-  minimumConfidence: 0.5,
 };
 
 export const CATEGORY_MODULE_MAP: Readonly<Record<string, ScoreModuleId>> = {

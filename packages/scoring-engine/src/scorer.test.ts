@@ -27,8 +27,19 @@ describe('calculateHealthScore', () => {
     expect(score.overallScore).not.toBeNull();
     expect(score.overallScore).toBeLessThan(100);
     expect(score.coverage).toBe(10);
-    expect(score.modules.find((module) => module.module === 'metadata')?.status).toBe('issues_found');
-    expect(score.modules.find((module) => module.module === 'sitemap')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'metadata')?.status).toBe('issues_found');
+    expect(score.modules.find((item) => item.module === 'sitemap')?.status).toBe('not_tested');
+  });
+
+  it('applies a site-level failure to the whole site even when it has no URL', () => {
+    const score = calculateHealthScore({
+      totalPages: 12,
+      results: [result({ check: 'site_issue', scope: 'site', url: null })],
+    });
+    const metadata = score.modules.find((item) => item.module === 'metadata');
+
+    expect(metadata?.score).toBeLessThan(10);
+    expect(metadata?.affectedPages).toBe(12);
   });
 
   it('does not score not-applicable modules and reports full coverage for remaining tested modules', () => {
