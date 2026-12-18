@@ -192,6 +192,9 @@ describe('parseSitemap', () => {
     expect(() => parseSitemap(
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc><metadata>value</metadata></url></urlset>',
     )).toThrow('Unexpected unqualified element inside sitemap entry');
+    expect(() => parseSitemap(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc><metadata xmlns="">value</metadata></url></urlset>',
+    )).toThrow('Unexpected unqualified element inside sitemap entry');
   });
 
   it('rejects uppercase sitemap protocol element names because XML names are case-sensitive', () => {
