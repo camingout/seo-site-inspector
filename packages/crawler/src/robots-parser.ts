@@ -49,9 +49,17 @@ function compileRobotsPattern(pattern: string): RegExp | null {
   }
 }
 
+function normalizePercentEncoding(value: string): string {
+  return value.replace(/%([0-9a-f]{2})/gi, (encoded, hex: string) => {
+    const octet = Number.parseInt(hex, 16);
+    const character = String.fromCharCode(octet);
+    return /^[a-z0-9._~-]$/i.test(character) ? character : encoded.toUpperCase();
+  });
+}
+
 function pathForUrl(input: string): string {
   const url = new URL(input);
-  return (url.pathname || '/') + url.search;
+  return normalizePercentEncoding((url.pathname || '/') + url.search);
 }
 
 /** Parses robots.txt directives without performing network requests. */

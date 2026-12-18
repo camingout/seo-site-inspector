@@ -60,6 +60,36 @@ describe('parseRobotsTxt', () => {
     });
   });
 
+  it('decodes percent-encoded unreserved ASCII octets before matching', () => {
+    const parsed = parseRobotsTxt('User-agent: *\\nDisallow: /foo/bar/baz
+    const parsed = parseRobotsTxt('User-agent: *\nDisallow: /*?preview=1$');
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=1').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=0').allowed).toBe(true);
+  });
+});
+);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/foo/%62%61%7A').allowed).toBe(false);
+  });
+
+  it('keeps percent-encoded reserved characters encoded during matching', () => {
+    const parsed = parseRobotsTxt('User-agent: *\\nDisallow: /foo/bar/baz
+    const parsed = parseRobotsTxt('User-agent: *\nDisallow: /*?preview=1$');
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=1').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=0').allowed).toBe(true);
+  });
+});
+);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/foo/bar%2fbaz').allowed).toBe(true);
+    const encodedRule = parseRobotsTxt('User-agent: *\\nDisallow: /foo/bar%2Fbaz
+    const parsed = parseRobotsTxt('User-agent: *\nDisallow: /*?preview=1$');
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=1').allowed).toBe(false);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=0').allowed).toBe(true);
+  });
+});
+);
+    expect(evaluateRobotsAccess(encodedRule, 'https://example.com/foo/bar%2fbaz').allowed).toBe(false);
+  });
+
   it('matches URL query strings as part of the path', () => {
     const parsed = parseRobotsTxt('User-agent: *\nDisallow: /*?preview=1$');
     expect(evaluateRobotsAccess(parsed, 'https://example.com/page?preview=1').allowed).toBe(false);
