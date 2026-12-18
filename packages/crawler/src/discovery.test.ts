@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discoverUrls } from './discovery.js';
+import { discoverUrls, discoverUrlsWithDiagnostics } from './discovery.js';
 
 describe('discoverUrls', () => {
   it('deduplicates URLs and preserves all discovery sources', () => {
@@ -106,4 +106,50 @@ describe('discoverUrls', () => {
   it('ignores invalid discovered URL candidates', () => {
     expect(discoverUrls({ startUrl: 'javascript:alert(1)', internalLinks: ['mailto:test@example.com'] })).toEqual([]);
   });
+
+  it('reports when the unique URL limit truncates sitemap and link discovery', () => {
+    const result = discoverUrlsWithDiagnostics({
+      startUrl: 'https://example.com/',
+      sitemapXml: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/one</loc></url><url><loc>https://example.com/two</loc></url></urlset>',
+      internalLinks: ['https://example.com/three'],
+      maxUrls: 2,
+    });
+
+    expect(result.urls.map((item) => item.normalizedUrl)).toEqual([
+      'https://example.com/',
+      'https://example.com/one',
+    ]);
+    expect(result.truncated).toBe(true);
+    expect(result.processedSitemapDocuments).toBe(1);
+  });
+
+  it('reports when the sitemap document limit leaves child documents unprocessed', () => {
+    const result = discoverUrlsWithDiagnostics({
+      startUrl: 'https://example.com/',
+      sitemapXml: '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+      sitemapDocuments: {
+        'https://example.com/child.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
+      },
+      maxSitemapDocuments: 1,
+    });
+
+    expect(result.truncated).toBe(true);
+    expect(result.processedSitemapDocuments).toBe(1);
+    expect(result.urls).toHaveLength(1);
+  });
+
+  it('bounds the copied sitemap document lookup map', () => {
+    const result = discoverUrlsWithDiagnostics({
+      startUrl: 'https://example.com/',
+      sitemapXml: '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/first.xml</loc></sitemap><sitemap><loc>https://example.com/second.xml</loc></sitemap></sitemapindex>',
+      sitemapDocuments: {
+        'https://example.com/first.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/first-page</loc></url></urlset>',
+        'https://example.com/second.xml': '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/second-page</loc></url></urlset>',
+      },
+      maxSitemapDocuments: 1,
+    });
+
+    expect(result.truncated).toBe(true);
+  });
+
 });
