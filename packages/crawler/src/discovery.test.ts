@@ -72,7 +72,8 @@ describe('discoverUrls', () => {
       maxSitemapDocuments: 1.5,
     });
 
-    expect(result).toContainEqual({
+    // The root sitemap index consumes the single allowed document.
+    expect(result).not.toContainEqual({
       normalizedUrl: 'https://example.com/first-page',
       sources: ['sitemap'],
     });
