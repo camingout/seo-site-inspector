@@ -91,7 +91,6 @@ export interface AuditJobRunnerOptions<Payload = unknown> {
   workerId: string;
   leaseMs?: number;
   now?: () => Date;
-  createLeaseToken?: () => string;
 }
 
 export type AuditJobRunOutcome<Payload = unknown> =
