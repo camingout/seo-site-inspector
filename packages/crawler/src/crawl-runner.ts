@@ -6,6 +6,7 @@ import { parseHtmlPage, type ParsedPage } from './html-parser.js';
 import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
+import type { DiscoverySource } from './discovery.js';
 
 export type CrawlMode = 'combined' | 'sitemap' | 'crawl';
 
@@ -77,7 +78,7 @@ export interface CrawlBatchResult {
   state: CrawlSessionState;
   processedPages: CrawledPageResult[];
   changedQueueItems: UrlQueueItem[];
-  newDiscoverySources: Array<{ url: string; source: string }>;
+  newDiscoverySources: Array<{ url: string; source: DiscoverySource }>;
   processed: number;
   hasMore: boolean;
 }
@@ -126,7 +127,7 @@ export async function initializeCrawl(
   const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, input.snapshot);
   if (input.snapshot) queue.recoverInterrupted();
 
-  const seedUrls = new Map<string, { depth: number; sources: string[] }>();
+  const seedUrls = new Map<string, { depth: number; sources: DiscoverySource[] }>();
   if (mode !== 'sitemap') seedUrls.set(startUrl, { depth: 0, sources: ['start_url'] });
   if (sitemap) {
     for (const entry of sitemap.entries) {
@@ -152,9 +153,10 @@ export async function initializeCrawl(
   }
 
   for (const [url, seed] of seedUrls) {
-    queue.discover(url, seed.depth, seed.sources[0]);
+    const firstSource = seed.sources[0];
+    if (!firstSource) continue;
+    const item = queue.enqueue(url, seed.depth, firstSource);
     for (const source of seed.sources.slice(1)) queue.discover(url, seed.depth, source);
-    const item = queue.enqueue(url, seed.depth, seed.sources[0]);
     if (item.status !== 'queued') continue;
     if (robots.status === 'unreachable' || robots.status === 'forbidden') {
       queue.skip(url, crawlBlockedReason!);

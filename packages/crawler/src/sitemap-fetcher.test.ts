@@ -168,4 +168,33 @@ describe('fetchSitemapTree', () => {
     expect(result.truncated).toBe(false);
   });
 
+
+  it('reports duplicate normalized page URLs across sitemap entries and documents', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        if (url.endsWith('/one.xml')) {
+          return response(url, Buffer.from(
+            '<urlset><url><loc>https://example.com/page</loc></url><url><loc>https://example.com/page#section</loc></url></urlset>',
+          ));
+        }
+        return response(url, Buffer.from(
+          '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+        ));
+      },
+    );
+
+    expect(result.entries).toHaveLength(3);
+    expect(result.duplicateEntries).toEqual([{
+      normalizedUrl: 'https://example.com/page',
+      occurrenceCount: 3,
+      sourceSitemaps: ['https://example.com/one.xml', 'https://example.com/two.xml'],
+    }]);
+  });
+
 });

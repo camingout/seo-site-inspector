@@ -31,10 +31,17 @@ export interface SitemapFetchFailure {
   code: 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
 }
 
+export interface SitemapDuplicateEntry {
+  normalizedUrl: string;
+  occurrenceCount: number;
+  sourceSitemaps: string[];
+}
+
 export interface SitemapTreeResult {
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
   entries: Array<{ loc: string; lastmod?: string; sourceSitemap: string }>;
+  duplicateEntries: SitemapDuplicateEntry[];
   truncated: boolean;
 }
 
@@ -97,7 +104,7 @@ export async function fetchSitemapTree(
     userAgent: options.userAgent ?? 'SEO-Site-Inspector',
   };
 
-  const result: SitemapTreeResult = { documents: [], failures: [], entries: [], truncated: false };
+  const result: SitemapTreeResult = { documents: [], failures: [], entries: [], duplicateEntries: [], truncated: false };
   const pending = [...new Set(initialUrls)];
   const visited = new Set<string>();
   let fetchAttempts = 0;
@@ -208,6 +215,22 @@ export async function fetchSitemapTree(
       if (!visited.has(childUrl)) pending.push(childUrl);
     }
   }
+
+  const occurrences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
+  for (const entry of result.entries) {
+    const normalizedUrl = normalizeUrl(entry.loc);
+    const current = occurrences.get(normalizedUrl) ?? { count: 0, sourceSitemaps: new Set<string>() };
+    current.count += 1;
+    current.sourceSitemaps.add(entry.sourceSitemap);
+    occurrences.set(normalizedUrl, current);
+  }
+  result.duplicateEntries = [...occurrences.entries()]
+    .filter(([, value]) => value.count > 1)
+    .map(([normalizedUrl, value]) => ({
+      normalizedUrl,
+      occurrenceCount: value.count,
+      sourceSitemaps: [...value.sourceSitemaps].sort(),
+    }));
 
   return result;
 }
