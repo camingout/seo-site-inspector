@@ -47,7 +47,7 @@ describe('analyzeCrawlResult', () => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<urlset><url><loc>https://example.com/page</loc></url><url><loc>https://example.com/page#part</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url><url><loc>https://example.com/page#part</loc></url></urlset>',
             'application/xml');
         }
         if (url === 'https://example.com/page') {
@@ -92,7 +92,7 @@ describe('analyzeCrawlResult', () => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<urlset><url><loc>https://example.com/a-old</loc></url><url><loc>https://example.com/z-landing</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a-old</loc></url><url><loc>https://example.com/z-landing</loc></url></urlset>',
             'application/xml');
         }
         if (url === 'https://example.com/a-old') {
@@ -141,7 +141,7 @@ describe('analyzeCrawlResult', () => {
       { startUrl: 'https://example.com/', mode: 'combined' },
       async (url) => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
-        if (url.endsWith('/sitemap.xml')) return response(url, 200, '<urlset><url><loc>https://example.com/header-noindex</loc></url></urlset>', 'application/xml');
+        if (url.endsWith('/sitemap.xml')) return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/header-noindex</loc></url></urlset>', 'application/xml');
         const result = response(url, 200, '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
         if (url.endsWith('/header-noindex')) result.headers['x-robots-tag'] = 'googlebot: noindex, nofollow';
         return result;
@@ -171,12 +171,12 @@ describe('analyzeCrawlResult', () => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap><sitemap><loc>https://example.com/child.xml#again</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap><sitemap><loc>https://example.com/child.xml#again</loc></sitemap></sitemapindex>',
             'application/xml');
         }
         if (url === 'https://example.com/child.xml') {
           return response(url, 200,
-            '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
             'application/xml');
         }
         return response(url, 200,
@@ -211,7 +211,7 @@ describe('analyzeCrawlResult', () => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url === 'https://example.com/sitemap.xml') {
           const result = response(url, 200,
-            '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
             'application/xml');
           result.finalUrl = 'https://example.com/sitemaps/main.xml';
           result.redirectChain = [{ from: url, to: result.finalUrl, status: 301 }];

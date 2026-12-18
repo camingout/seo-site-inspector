@@ -119,7 +119,7 @@ describe('runCrawl', () => {
       async (url) => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) {
-          return response(url, 200, '<urlset><url><loc>https://example.com/from-sitemap</loc></url></urlset>', 'application/xml');
+          return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/from-sitemap</loc></url></urlset>', 'application/xml');
         }
         if (url.endsWith('/from-sitemap')) {
           return response(url, 200, '<html><body><a href="/not-followed">Next</a></body></html>');
@@ -171,7 +171,7 @@ describe('runCrawl', () => {
         }
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<urlset><url><loc>https://example.com/private</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/private</loc></url></urlset>',
             'application/xml',
           );
         }
@@ -415,7 +415,7 @@ describe('resumable crawl batches', () => {
       async (url) => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) {
-          return response(url, 200, '<urlset><url><loc>https://example.com/</loc></url></urlset>', 'application/xml');
+          return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>', 'application/xml');
         }
         throw new Error('Page fetching must not happen during initialization');
       },
