@@ -15,7 +15,7 @@ describe('parseSitemap', () => {
 
   it('decodes decimal and hexadecimal numeric XML character references', () => {
     const result = parseSitemap(
-      '<urlset><url><loc>https://example.com/search?q=one&#38;page=2&#x26;sort=asc</loc></url></urlset>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/search?q=one&#38;page=2&#x26;sort=asc</loc></url></urlset>',
     );
 
     expect(result.entries).toEqual([
@@ -25,7 +25,7 @@ describe('parseSitemap', () => {
 
   it('decodes XML entities only once', () => {
     const result = parseSitemap(
-      '<urlset><url><loc>https://example.com/</loc><lastmod>&amp;#x41;</lastmod></url></urlset>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc><lastmod>&amp;#x41;</lastmod></url></urlset>',
     );
 
     expect(result.entries[0]?.lastmod).toBe('&#x41;');
@@ -33,18 +33,18 @@ describe('parseSitemap', () => {
 
   it('rejects unknown XML entity references', () => {
     expect(() => parseSitemap(
-      '<urlset><url><loc>https://example.com/?a=&unknown;</loc></url></urlset>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/?a=&unknown;</loc></url></urlset>',
     )).toThrow(SitemapParseError);
   });
 
   it('rejects invalid numeric XML character references', () => {
     expect(() => parseSitemap(
-      '<urlset><url><loc>https://example.com/&#0;</loc></url></urlset>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/&#0;</loc></url></urlset>',
     )).toThrow(SitemapParseError);
   });
 
   it('recognizes sitemap indexes', () => {
-    expect(parseSitemap('<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>')).toEqual({
+    expect(parseSitemap('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>')).toEqual({
       type: 'sitemapindex',
       entries: [{ loc: 'https://example.com/child.xml' }],
       invalidEntries: [],
@@ -52,7 +52,7 @@ describe('parseSitemap', () => {
   });
 
   it('ignores invalid and non-http locations', () => {
-    const result = parseSitemap('<urlset><url><loc>not a URL</loc></url><url><loc>ftp://example.com/a</loc></url></urlset>');
+    const result = parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>not a URL</loc></url><url><loc>ftp://example.com/a</loc></url></urlset>');
     expect(result.entries).toEqual([]);
     expect(result.invalidEntries).toEqual([
       { rawLoc: 'not a URL', reason: 'invalid_url' },
@@ -65,18 +65,18 @@ describe('parseSitemap', () => {
   });
 
   it('rejects mismatched and unclosed XML elements', () => {
-    expect(() => parseSitemap('<urlset><url><loc>https://example.com/</url></urlset>')).toThrow(SitemapParseError);
-    expect(() => parseSitemap('<urlset><url><loc>https://example.com/</loc></url>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</url></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url>')).toThrow(SitemapParseError);
   });
 
   it('rejects multiple root elements and trailing non-whitespace content', () => {
-    expect(() => parseSitemap('<urlset></urlset><urlset></urlset>')).toThrow(SitemapParseError);
-    expect(() => parseSitemap('<urlset></urlset>unexpected')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>unexpected')).toThrow(SitemapParseError);
   });
 
   it('rejects empty documents and malformed XML entities', () => {
     expect(() => parseSitemap('  ')).toThrow(SitemapParseError);
-    expect(() => parseSitemap('<urlset><url><loc>https://example.com/?a=&broken</loc></url></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/?a=&broken</loc></url></urlset>')).toThrow(SitemapParseError);
   });
 
   it('supports prefixed sitemap elements and CDATA text', () => {
@@ -88,22 +88,22 @@ describe('parseSitemap', () => {
   });
 
   it('records entries with missing locations as invalid', () => {
-    const result = parseSitemap('<urlset><url><lastmod>2026-12-01</lastmod></url></urlset>');
+    const result = parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><lastmod>2026-12-01</lastmod></url></urlset>');
     expect(result.invalidEntries).toEqual([{ rawLoc: null, reason: 'missing_loc' }]);
   });
 
   it('rejects sitemap entries with an unexpected root child or duplicate location', () => {
-    expect(() => parseSitemap('<urlset><sitemap><loc>https://example.com/</loc></sitemap></urlset>')).toThrow(SitemapParseError);
-    expect(() => parseSitemap('<urlset><url><loc>https://example.com/a</loc><loc>https://example.com/b</loc></url></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/</loc></sitemap></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc><loc>https://example.com/b</loc></url></urlset>')).toThrow(SitemapParseError);
   });
 
   it('rejects markup nested inside location text', () => {
-    expect(() => parseSitemap('<urlset><url><loc><value>https://example.com/</value></loc></url></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc><value>https://example.com/</value></loc></url></urlset>')).toThrow(SitemapParseError);
   });
 
   it('accepts standard optional sitemap fields', () => {
     const result = parseSitemap(
-      '<urlset><url><loc>https://example.com/</loc><changefreq>weekly</changefreq><priority>0.8</priority></url></urlset>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc><changefreq>weekly</changefreq><priority>0.8</priority></url></urlset>',
     );
     expect(result.entries).toEqual([{ loc: 'https://example.com/' }]);
   });
@@ -116,6 +116,42 @@ describe('parseSitemap', () => {
       expect(() => parseSitemap(xml)).toThrow('50,000-entry limit');
     },
   );
+
+  it('requires the Sitemap protocol namespace on core elements', () => {
+    expect(() => parseSitemap('<urlset><url><loc>https://example.com/</loc></url></urlset>')).toThrow('Sitemap protocol namespace');
+    expect(() => parseSitemap('<urlset xmlns="https://wrong.example/schema"><url><loc>https://example.com/</loc></url></urlset>')).toThrow('Sitemap protocol namespace');
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><x:url xmlns:x="https://wrong.example/schema"><x:loc>https://example.com/</x:loc></x:url></urlset>')).toThrow('Sitemap protocol namespace');
+  });
+
+  it('rejects loc values that are 2,048 characters or longer', () => {
+    const prefix = 'https://example.com/';
+    const validLoc = prefix + 'a'.repeat(2047 - prefix.length);
+    const valid = parseSitemap(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${validLoc}</loc></url></urlset>`);
+    expect(valid.entries).toHaveLength(1);
+    const tooLongLoc = prefix + 'a'.repeat(2048 - prefix.length);
+    const invalid = parseSitemap(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${tooLongLoc}</loc></url></urlset>`);
+    expect(invalid.entries).toEqual([]);
+    expect(invalid.invalidEntries).toEqual([{ rawLoc: tooLongLoc, reason: 'loc_too_long' }]);
+  });
+
+  it('keeps URLs when optional lastmod values are invalid and reports them separately', () => {
+    const result = parseSitemap(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://example.com/valid-date</loc><lastmod>2026-12-18</lastmod></url>
+      <url><loc>https://example.com/invalid-date</loc><lastmod>2026-02-30</lastmod></url>
+      <url><loc>https://example.com/no-zone</loc><lastmod>2026-12-18T12:30:00</lastmod></url>
+      <url><loc>https://example.com/valid-time</loc><lastmod>2026-12-18T12:30:00+02:00</lastmod></url>
+    </urlset>`);
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/valid-date', lastmod: '2026-12-18' },
+      { loc: 'https://example.com/invalid-date' },
+      { loc: 'https://example.com/no-zone' },
+      { loc: 'https://example.com/valid-time', lastmod: '2026-12-18T12:30:00+02:00' },
+    ]);
+    expect(result.invalidLastmod).toEqual([
+      { rawLoc: 'https://example.com/invalid-date', value: '2026-02-30' },
+      { rawLoc: 'https://example.com/no-zone', value: '2026-12-18T12:30:00' },
+    ]);
+  });
 
   it('rejects unknown root elements', () => {
     expect(() => parseSitemap('<html/>')).toThrow(SitemapParseError);

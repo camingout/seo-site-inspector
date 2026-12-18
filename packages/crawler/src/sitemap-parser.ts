@@ -9,16 +9,46 @@ export interface SitemapLocation {
 
 export interface SitemapInvalidEntry {
   rawLoc: string | null;
-  reason: 'missing_loc' | 'invalid_url' | 'unsupported_protocol';
+  reason: 'missing_loc' | 'invalid_url' | 'unsupported_protocol' | 'loc_too_long';
+}
+
+export interface SitemapInvalidLastmod {
+  rawLoc: string | null;
+  value: string;
 }
 
 export interface ParsedSitemap {
   type: SitemapDocumentType;
   entries: SitemapLocation[];
   invalidEntries: SitemapInvalidEntry[];
+  invalidLastmod?: SitemapInvalidLastmod[];
 }
 
 const MAX_SITEMAP_ENTRIES = 50_000;
+const SITEMAP_NAMESPACE = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+
+function isValidW3cDateTime(value: string): boolean {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const dateTime = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  const match = dateOnly ?? dateTime;
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (month < 1 || month > 12) return false;
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day < 1 || day > daysInMonth[month - 1]!) return false;
+  if (dateTime) {
+    const hour = Number(dateTime[4]), minute = Number(dateTime[5]), second = Number(dateTime[6]);
+    if (hour > 23 || minute > 59 || second > 59) return false;
+    const timezone = dateTime[7]!;
+    if (timezone !== 'Z') {
+      const offset = /[+-](\d{2}):(\d{2})$/.exec(timezone)!;
+      const offsetHour = Number(offset[1]), offsetMinute = Number(offset[2]);
+      if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) return false;
+    }
+  }
+  return true;
+}
 
 export class SitemapParseError extends Error {
   constructor(message: string) {
@@ -51,6 +81,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
 
   const entries: SitemapLocation[] = [];
   const invalidEntries: SitemapInvalidEntry[] = [];
+  const invalidLastmod: SitemapInvalidLastmod[] = [];
   const stack: string[] = [];
   let documentType: SitemapDocumentType | null = null;
   let entryTag: 'url' | 'sitemap' | null = null;
@@ -61,7 +92,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
   let rootClosed = false;
   let entryCount = 0;
 
-  const parser = new SaxesParser({ xmlns: false });
+  const parser = new SaxesParser({ xmlns: true });
   parser.on('error', (error) => {
     parseState.error ??= error;
   });
@@ -69,8 +100,12 @@ export function parseSitemap(xml: string): ParsedSitemap {
     doctypeFound = true;
   });
   parser.on('opentag', (tag) => {
-    const name = localName(tag.name);
+    const name = localName(tag.local);
     const parent = stack.at(-1);
+    const protocolElements = ['urlset', 'sitemapindex', 'url', 'sitemap', 'loc', 'lastmod', 'changefreq', 'priority'];
+    if (protocolElements.includes(name) && tag.uri !== SITEMAP_NAMESPACE) {
+      parseState.error ??= new Error('Sitemap elements must use the Sitemap protocol namespace.');
+    }
 
     if (stack.length === 0) {
       if (documentType !== null || rootClosed) {
@@ -117,7 +152,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
   parser.on('text', appendText);
   parser.on('cdata', appendText);
   parser.on('closetag', (tag) => {
-    const name = typeof tag === 'string' ? localName(tag) : localName(tag.name);
+    const name = typeof tag === 'string' ? localName(tag) : localName(tag.local);
 
     if ((name === 'loc' || name === 'lastmod') && stack.at(-2) === entryTag) {
       activeField = null;
@@ -132,8 +167,14 @@ export function parseSitemap(xml: string): ParsedSitemap {
         return;
       }
       const rawLoc = currentEntry.loc.trim();
+      const lastmod = currentEntry.lastmod.trim();
+      if (lastmod && !isValidW3cDateTime(lastmod)) {
+        invalidLastmod.push({ rawLoc: rawLoc || null, value: lastmod });
+      }
       if (!rawLoc) {
         invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
+      } else if (Array.from(rawLoc).length >= 2048) {
+        invalidEntries.push({ rawLoc, reason: 'loc_too_long' });
       } else {
         let parsedUrl: URL;
         try {
@@ -148,10 +189,9 @@ export function parseSitemap(xml: string): ParsedSitemap {
         if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
           invalidEntries.push({ rawLoc, reason: 'unsupported_protocol' });
         } else {
-          const lastmod = currentEntry.lastmod.trim();
           entries.push({
             loc: parsedUrl.toString(),
-            ...(lastmod ? { lastmod } : {}),
+            ...(lastmod && isValidW3cDateTime(lastmod) ? { lastmod } : {}),
           });
         }
       }
@@ -178,5 +218,5 @@ export function parseSitemap(xml: string): ParsedSitemap {
     throw new SitemapParseError('Incomplete or malformed sitemap XML document.');
   }
 
-  return { type: documentType, entries, invalidEntries };
+  return { type: documentType, entries, invalidEntries, ...(invalidLastmod.length ? { invalidLastmod } : {}) };
 }

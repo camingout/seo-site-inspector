@@ -28,7 +28,7 @@ export interface SitemapDocumentResult {
 export interface SitemapFetchFailure {
   url: string;
   reason: string;
-  code: 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
+  code: 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
 }
 
 export interface SitemapDuplicateEntry {
@@ -65,9 +65,16 @@ export interface SitemapDocumentAlias {
   requestedUrls: string[];
 }
 
+export interface SitemapFetchWarning {
+  url: string;
+  reason: string;
+  code: 'invalid_lastmod';
+}
+
 export interface SitemapTreeResult {
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
+  warnings: SitemapFetchWarning[];
   entries: Array<{ loc: string; lastmod?: string; sourceSitemap: string }>;
   duplicateEntries: SitemapDuplicateEntry[];
   duplicateSitemaps: SitemapDuplicateDocument[];
@@ -150,7 +157,7 @@ export async function fetchSitemapTree(
   };
 
   const result: SitemapTreeResult = {
-    documents: [], failures: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
+    documents: [], failures: [], warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
     references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
   };
   const pending = [...initialUrls];
@@ -255,7 +262,14 @@ export async function fetchSitemapTree(
       result.failures.push({
         url: invalid.rawLoc ?? requestedUrl,
         reason: `Invalid sitemap location: ${invalid.reason}`,
-        code: 'invalid_xml',
+        code: 'invalid_entry',
+      });
+    }
+    for (const invalid of parsed.invalidLastmod ?? []) {
+      result.warnings.push({
+        url: invalid.rawLoc ?? requestedUrl,
+        reason: `Invalid sitemap lastmod value: ${invalid.value}`,
+        code: 'invalid_lastmod',
       });
     }
 

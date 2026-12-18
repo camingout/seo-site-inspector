@@ -3,7 +3,7 @@ export const PACKAGE_NAME = '@seo-inspector/crawler';
 export { normalizeUrl } from './url-normalizer.js';
 export type { NormalizeUrlOptions } from './url-normalizer.js';
 export { parseSitemap, SitemapParseError } from './sitemap-parser.js';
-export type { ParsedSitemap, SitemapDocumentType, SitemapLocation, SitemapInvalidEntry } from './sitemap-parser.js';
+export type { ParsedSitemap, SitemapDocumentType, SitemapLocation, SitemapInvalidEntry, SitemapInvalidLastmod } from './sitemap-parser.js';
 export { discoverUrls } from './discovery.js';
 export type { DiscoveryInput, DiscoverySource, DiscoveredUrl } from './discovery.js';
 export { isWithinCrawlScope } from './url-scope.js';
@@ -19,6 +19,7 @@ export type {
   SitemapFetchOptions,
   SitemapDocumentResult,
   SitemapFetchFailure,
+  SitemapFetchWarning,
   SitemapDuplicateEntry,
   SitemapDuplicateDocument,
   SitemapReferenceSource,

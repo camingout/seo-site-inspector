@@ -16,10 +16,32 @@ function response(url: string, body: Buffer, headers: HttpFetchResult['headers']
 }
 
 describe('fetchSitemapTree', () => {
+  it('reports invalid sitemap records separately and keeps invalid lastmod as a warning', async () => {
+    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>not a URL</loc></url>
+      <url><loc>https://example.com/too-long/${'a'.repeat(2048)}</loc></url>
+      <url><loc>https://example.com/with-bad-date</loc><lastmod>2026-02-30</lastmod></url>
+    </urlset>`;
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from(xml)),
+    );
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/with-bad-date',
+      sourceSitemap: 'https://example.com/sitemap.xml',
+    }]);
+    expect(result.failures.map((failure) => failure.code)).toEqual(['invalid_entry', 'invalid_entry']);
+    expect(result.warnings).toEqual([{
+      url: 'https://example.com/with-bad-date',
+      reason: 'Invalid sitemap lastmod value: 2026-02-30',
+      code: 'invalid_lastmod',
+    }]);
+  });
+
   it('fetches nested sitemap indexes and aggregates page URLs', async () => {
     const docs = new Map([
-      ['https://example.com/sitemap.xml', '<sitemapindex><sitemap><loc>https://example.com/parts.xml</loc></sitemap></sitemapindex>'],
-      ['https://example.com/parts.xml', '<urlset><url><loc>https://example.com/a</loc></url><url><loc>https://example.com/b</loc><lastmod>2026-12-01</lastmod></url></urlset>'],
+      ['https://example.com/sitemap.xml', '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/parts.xml</loc></sitemap></sitemapindex>'],
+      ['https://example.com/parts.xml', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url><url><loc>https://example.com/b</loc><lastmod>2026-12-01</lastmod></url></urlset>'],
     ]);
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
@@ -42,7 +64,7 @@ describe('fetchSitemapTree', () => {
   });
 
   it('supports gzip sitemap files', async () => {
-    const xml = '<urlset><url><loc>https://example.com/a</loc></url></urlset>';
+    const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>';
     const compressed = gzipSync(Buffer.from(xml));
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
@@ -75,7 +97,7 @@ describe('fetchSitemapTree', () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
       async (url) => response(url, Buffer.from(
-        '<urlset><url><loc>https://example.com/allowed</loc></url><url><loc>https://attacker.test/foreign</loc></url></urlset>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/allowed</loc></url><url><loc>https://attacker.test/foreign</loc></url></urlset>',
       )),
     );
 
@@ -93,7 +115,7 @@ describe('fetchSitemapTree', () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },
       async (url) => response(url, Buffer.from(
-        '<sitemapindex><sitemap><loc>https://example.com.attacker.test/evil.xml</loc></sitemap></sitemapindex>',
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com.attacker.test/evil.xml</loc></sitemap></sitemapindex>',
       )),
     );
     expect(result.documents).toHaveLength(1);
@@ -107,7 +129,7 @@ describe('fetchSitemapTree', () => {
       async (url) => {
         calls += 1;
         return response(url, Buffer.from(
-          '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+          '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
         ));
       },
     );
@@ -120,7 +142,7 @@ describe('fetchSitemapTree', () => {
     const childUrls = Array.from({ length: 100 }, (_, index) =>
       `https://example.com/child-${index + 1}.xml`,
     );
-    const indexXml = `<sitemapindex>${childUrls.map((url) =>
+    const indexXml = `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${childUrls.map((url) =>
       `<sitemap><loc>${url}</loc></sitemap>`,
     ).join('')}</sitemapindex>`;
     const fetched: string[] = [];
@@ -129,7 +151,7 @@ describe('fetchSitemapTree', () => {
       { startUrl: 'https://example.com/', maxDocuments: Number.NaN },
       async (url) => {
         fetched.push(url);
-        return response(url, Buffer.from(url.endsWith('/sitemap.xml') ? indexXml : '<urlset/>'));
+        return response(url, Buffer.from(url.endsWith('/sitemap.xml') ? indexXml : '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>'));
       },
     );
 
@@ -146,7 +168,7 @@ describe('fetchSitemapTree', () => {
       async (url) => {
         calls += 1;
         return response(url, Buffer.from(
-          '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+          '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
         ));
       },
     );
@@ -163,7 +185,7 @@ describe('fetchSitemapTree', () => {
         calls += 1;
         if (calls === 1) {
           return response(url, Buffer.from(
-            '<sitemapindex><sitemap><loc>https://example.com/bad.xml</loc></sitemap><sitemap><loc>https://example.com/missing.xml</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/bad.xml</loc></sitemap><sitemap><loc>https://example.com/missing.xml</loc></sitemap></sitemapindex>',
           ));
         }
         if (url.endsWith('bad.xml')) return response(url, Buffer.from('<html/>'));
@@ -179,7 +201,7 @@ describe('fetchSitemapTree', () => {
       { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
       async (url) => {
         fetched.push(url);
-        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+        return response(url, Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'));
       },
     );
     expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/custom.xml']);
@@ -195,10 +217,10 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         if (url.endsWith('/sitemap.xml')) {
           return response(url, Buffer.from(
-            '<sitemapindex><sitemap><loc>https://attacker.test/out.xml</loc></sitemap><sitemap><loc>https://example.com/valid.xml</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://attacker.test/out.xml</loc></sitemap><sitemap><loc>https://example.com/valid.xml</loc></sitemap></sitemapindex>',
           ));
         }
-        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+        return response(url, Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'));
       },
     );
     expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/valid.xml']);
@@ -216,7 +238,7 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         if (url.endsWith('/sitemap.xml')) {
           return response(url, Buffer.from(
-            '<sitemapindex><sitemap><loc>https://example.com/old.xml</loc></sitemap><sitemap><loc>https://example.com/current.xml</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/old.xml</loc></sitemap><sitemap><loc>https://example.com/current.xml</loc></sitemap></sitemapindex>',
           ));
         }
         if (url.endsWith('/old.xml')) {
@@ -229,7 +251,7 @@ describe('fetchSitemapTree', () => {
         }
         if (url.endsWith('/current.xml')) {
           return response(url, Buffer.from(
-            '<urlset><url><loc>https://example.com/recovered-page</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/recovered-page</loc></url></urlset>',
           ));
         }
         throw new Error(`Unexpected sitemap request: ${url}`);
@@ -257,16 +279,16 @@ describe('fetchSitemapTree', () => {
       async (url) => {
         if (url.endsWith('/sitemap.xml')) {
           return response(url, Buffer.from(
-            '<sitemapindex><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/one.xml</loc></sitemap><sitemap><loc>https://example.com/two.xml</loc></sitemap></sitemapindex>',
           ));
         }
         if (url.endsWith('/one.xml')) {
           return response(url, Buffer.from(
-            '<urlset><url><loc>https://example.com/page</loc></url><url><loc>https://example.com/page#section</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url><url><loc>https://example.com/page#section</loc></url></urlset>',
           ));
         }
         return response(url, Buffer.from(
-          '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
         ));
       },
     );
@@ -290,7 +312,7 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         return {
           ...response(url, Buffer.from(
-            '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
           )),
           finalUrl: 'https://example.com/sitemaps/main.xml',
           redirectChain: [{
@@ -319,7 +341,7 @@ describe('fetchSitemapTree', () => {
       { startUrl: 'https://example.com/' },
       async (url) => ({
         ...response(url, Buffer.from(
-          '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
         )),
         finalUrl: 'https://attacker.test/redirected.xml',
       }),
@@ -342,10 +364,10 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         if (url.endsWith('/sitemap.xml')) {
           return response(url, Buffer.from(
-            '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap><sitemap><loc>https://example.com/child.xml#fragment</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap><sitemap><loc>https://example.com/child.xml#fragment</loc></sitemap></sitemapindex>',
           ));
         }
-        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+        return response(url, Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'));
       },
     );
 
@@ -363,7 +385,7 @@ describe('fetchSitemapTree', () => {
       { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/sitemap.xml'] },
       async (url) => {
         fetched.push(url);
-        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+        return response(url, Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'));
       },
     );
 
@@ -388,11 +410,11 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         if (url.endsWith('/sitemap.xml')) {
           return response(url, Buffer.from(
-            '<sitemapindex><sitemap><loc>https://example.com/old.xml</loc></sitemap><sitemap><loc>https://example.com/alias.xml</loc></sitemap></sitemapindex>',
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/old.xml</loc></sitemap><sitemap><loc>https://example.com/alias.xml</loc></sitemap></sitemapindex>',
           ));
         }
         return {
-          ...response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>')),
+          ...response(url, Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>')),
           finalUrl: 'https://example.com/current.xml',
           redirectChain: [{ from: url, to: 'https://example.com/current.xml', status: 301 }],
         };
@@ -429,11 +451,11 @@ describe('fetchSitemapTree', () => {
         fetched.push(url);
         if (url === 'https://example.com/sitemap.xml') {
           return response(url, Buffer.from(
-            `<sitemapindex><sitemap><loc>${firstXml}</loc></sitemap><sitemap><loc>${secondXml}</loc></sitemap></sitemapindex>`,
+            `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${firstXml}</loc></sitemap><sitemap><loc>${secondXml}</loc></sitemap></sitemapindex>`,
           ));
         }
         return response(url, Buffer.from(
-          `<urlset><url><loc>https://example.com/page-${fetched.length}</loc></url></urlset>`,
+          `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page-${fetched.length}</loc></url></urlset>`,
         ));
       },
     );
