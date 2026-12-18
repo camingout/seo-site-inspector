@@ -399,6 +399,41 @@ describe('fetchHttpPage', () => {
     expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
   });
 
+  it('rejects cross-authority redirects by default before requesting the destination', async () => {
+    vi.mocked(httpsRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: 'https://cdn.example.net/robots.txt' },
+      });
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('https://example.com/robots.txt', {
+      startUrl: 'https://example.com/',
+    })).rejects.toMatchObject({ code: 'redirect_rejected' });
+
+    expect(httpsRequest).toHaveBeenCalledOnce();
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects HTTPS-to-HTTP redirect downgrades before opening an HTTP connection', async () => {
+    vi.mocked(httpsRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: 'http://example.com/plain' },
+      });
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('https://example.com/start', {
+      startUrl: 'https://example.com/',
+      allowCrossOriginRedirects: true,
+    })).rejects.toMatchObject({ code: 'redirect_rejected' });
+
+    expect(httpsRequest).toHaveBeenCalledOnce();
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
   it('follows cross-authority redirects when explicitly enabled for robots retrieval', async () => {
     const options: FakeResponseOptions[] = [
       { status: 302, headers: { location: 'https://cdn.example.net/robots.txt' } },
