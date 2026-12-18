@@ -156,3 +156,7 @@ This contract is a prerequisite for the durable adapter, not a reason to widen t
 The parsed link array preserves DOM traversal order and can contain repeated, byte-for-byte identical links on one page. A uniqueness key based on target URL or anchor text would incorrectly collapse legitimate occurrences. The persistence adapter must write the zero-based array position as `occurrenceIndex`; the database key is therefore `(audit_id, source_url_id, occurrence_index)`. The row also retains parsed `href`, link kind, target, hreflang, resource type, rel values, and nullable internal/external classification so persistence does not discard parser evidence.
 
 The `links.target_url_id` and `sitemap_entries.url_id` relationships are composite audit-scoped foreign keys to `urls(audit_id, id)`. This prevents a persistence bug from associating a URL belonging to another audit. Cascading deletion is safe because both child records are evidence owned by the same audit.
+
+### Check-result URL isolation
+
+Page-scoped check results use the same audit-scoped URL relationship as crawl evidence. Their optional `url_id` must not be able to point to a URL from another audit. The composite foreign key uses the nullable URL column (so site-level results may omit it) and leaves deletion restrictive: individual URL deletion must not silently erase or detach a result, while deleting the owning audit still removes its result set through the check-run/audit ownership chain.
