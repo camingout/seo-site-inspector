@@ -326,7 +326,7 @@ export function parseHtmlPage(
         }
       } else if (tag === 'a' || tag === 'area') {
         const href = attrs.get('href');
-        if (href) {
+        if (href !== undefined) {
           const resolvedUrl = resolveWebUrl(href, baseUrl);
           links.push({
             href,
