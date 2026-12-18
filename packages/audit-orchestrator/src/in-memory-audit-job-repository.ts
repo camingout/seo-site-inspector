@@ -14,6 +14,9 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
 
   async enqueue(input: EnqueueAuditJobInput<Payload>): Promise<AuditJob<Payload>> {
     if (this.jobs.has(input.id)) throw new Error(`Audit job already exists: ${input.id}`);
+    if ([...this.jobs.values()].some((job) => job.auditId === input.auditId && job.batchNumber === 1)) {
+      throw new Error(`Audit batch already exists: ${input.auditId}/1`);
+    }
     const createdAt = input.createdAt ?? new Date().toISOString();
     const availableAt = input.availableAt ?? createdAt;
     const maxAttempts = input.maxAttempts ?? 3;
@@ -108,6 +111,11 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     }
     if (!input.done && (!input.nextJobId?.trim() || this.jobs.has(input.nextJobId))) {
       throw new TypeError('A unique nextJobId is required when a batch is not complete');
+    }
+    if (!input.done && [...this.jobs.values()].some(
+      (existing) => existing.auditId === job.auditId && existing.batchNumber === job.batchNumber + 1,
+    )) {
+      throw new Error(`Audit batch already exists: ${job.auditId}/${job.batchNumber + 1}`);
     }
 
     // Each batch is an immutable history row. Complete this lease-owned batch,
