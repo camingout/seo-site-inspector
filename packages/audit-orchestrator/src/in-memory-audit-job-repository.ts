@@ -49,6 +49,19 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       throw new RangeError('leaseMs must be between 1000 and 3600000');
     }
 
+    for (const job of this.jobs.values()) {
+      const expired = job.status === 'processing' && job.leaseExpiresAt !== null &&
+        Date.parse(job.leaseExpiresAt) <= now;
+      if (expired && job.attempts >= job.maxAttempts) {
+        job.status = 'failed';
+        job.lastError = job.lastError ?? 'Worker lease expired after maximum attempts';
+        job.leaseToken = null;
+        job.leaseOwner = null;
+        job.leaseExpiresAt = null;
+        job.updatedAt = input.now;
+      }
+    }
+
     const candidate = [...this.jobs.values()]
       .filter((job) => {
         const expired = job.status === 'processing' &&
@@ -116,6 +129,9 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     if (!input.error.trim()) throw new TypeError('error must be non-empty');
     const now = Date.parse(input.now);
     if (!Number.isFinite(now)) throw new TypeError('now must be a valid timestamp');
+    if (job.leaseExpiresAt === null || Date.parse(job.leaseExpiresAt) <= now) {
+      throw new Error('Audit job lease has expired');
+    }
     job.lastError = input.error;
     job.updatedAt = input.now;
     job.leaseToken = null;
