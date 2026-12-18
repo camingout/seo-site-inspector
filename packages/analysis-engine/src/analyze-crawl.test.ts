@@ -190,4 +190,5 @@ describe('analyzeCrawlResult', () => {
     });
     expect(result.report.findings.map((item) => item.check)).toContain('sitemap_document_redirect');
   });
-\n});
+
+});
