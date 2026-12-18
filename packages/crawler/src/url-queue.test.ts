@@ -78,6 +78,31 @@ describe('UrlQueue', () => {
     expect(queue.retry('https://example.com/').status).toBe('queued');
   });
 
+  it('claims a bounded batch in deterministic breadth-first order', () => {
+    const queue = new UrlQueue();
+    queue.enqueue('https://example.com/deep', 2, 'sitemap');
+    queue.enqueue('https://example.com/b', 1, 'internal_link');
+    queue.enqueue('https://example.com/a', 1, 'internal_link');
+    queue.enqueue('https://example.com/root', 0, 'start_url');
+
+    const batch = queue.claimBatch(2);
+    expect(batch.map((item) => item.url)).toEqual([
+      'https://example.com/root',
+      'https://example.com/a',
+    ]);
+    expect(batch.every((item) => item.status === 'processing')).toBe(true);
+    expect(queue.counts()).toMatchObject({ processing: 2, queued: 2 });
+    expect(queue.claimBatch(10)).toHaveLength(2);
+    expect(queue.claimBatch(1)).toHaveLength(0);
+  });
+
+  it('rejects invalid batch claim limits', () => {
+    const queue = new UrlQueue();
+    expect(() => queue.claimBatch(0)).toThrow();
+    expect(() => queue.claimBatch(1.5)).toThrow();
+    expect(() => queue.claimBatch(1_001)).toThrow();
+  });
+
   it('recovers processing items from a persisted snapshot', () => {
     const queue = new UrlQueue();
     queue.enqueue('https://example.com/');
