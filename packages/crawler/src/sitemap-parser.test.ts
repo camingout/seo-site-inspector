@@ -109,6 +109,12 @@ describe('parseSitemap', () => {
     expect(result.entries).toEqual([{ loc: 'https://example.com/' }]);
   });
 
+  it('rejects XML nesting deeper than the configured limit', () => {
+    const nestedExtension = '<ext:node>'.repeat(31) + '</ext:node>'.repeat(31);
+    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:ext="https://example.com/ext"><url><loc>https://example.com/</loc>${nestedExtension}</url></urlset>`;
+    expect(() => parseSitemap(xml)).toThrow('32-level nesting limit');
+  });
+
   it.each(['urlset', 'sitemapindex'] as const)(
     'rejects %s documents with more than 50,000 entries',
     (type) => {

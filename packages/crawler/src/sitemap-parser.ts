@@ -25,6 +25,7 @@ export interface ParsedSitemap {
 }
 
 const MAX_SITEMAP_ENTRIES = 50_000;
+const MAX_XML_DEPTH = 32;
 const SITEMAP_NAMESPACE = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 
 function isValidW3cDateTime(value: string): boolean {
@@ -100,6 +101,9 @@ export function parseSitemap(xml: string): ParsedSitemap {
     doctypeFound = true;
   });
   parser.on('opentag', (tag) => {
+    if (stack.length >= MAX_XML_DEPTH) {
+      parseState.error ??= new Error(`Sitemap XML exceeds the ${MAX_XML_DEPTH}-level nesting limit.`);
+    }
     const local = localName(tag.local);
     const parent = stack.at(-1);
     const isCorePosition = (stack.length === 0 && ['urlset', 'sitemapindex'].includes(local))
