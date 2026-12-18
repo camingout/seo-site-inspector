@@ -30,8 +30,8 @@ export class UrlQueue {
   private readonly maxDepth: number;
 
   constructor(options: UrlQueueOptions = {}, snapshot?: UrlQueueSnapshot) {
-    this.maxPages = Math.max(1, Math.min(options.maxPages ?? 500, 100_000));
-    this.maxDepth = Math.max(0, Math.min(options.maxDepth ?? 10, 100));
+    this.maxPages = this.validateLimit(options.maxPages ?? 500, 1, 100_000, 'maxPages');
+    this.maxDepth = this.validateLimit(options.maxDepth ?? 10, 0, 100, 'maxDepth');
     if (snapshot) this.restore(snapshot);
   }
 
@@ -65,7 +65,7 @@ export class UrlQueue {
       updatedAt: now,
       attempts: 0,
     };
-    this.items.set(url, item);
+    this.items.set(key, item);
     return this.copy(item);
   }
 
@@ -106,7 +106,7 @@ export class UrlQueue {
   fail(url: string, reason: string): UrlQueueItem {
     const item = this.require(url, 'processing');
     item.status = 'failed';
-    item.failureReason = reason;
+    item.failureReason = this.validateReason(reason, 'Failure reason');
     item.updatedAt = Date.now();
     return this.copy(item);
   }
@@ -117,7 +117,7 @@ export class UrlQueue {
       throw new Error(`URL cannot be skipped in its current state: ${url}`);
     }
     item.status = 'skipped';
-    item.skipReason = reason;
+    item.skipReason = this.validateReason(reason, 'Skip reason');
     item.updatedAt = Date.now();
     return this.copy(item);
   }
@@ -217,6 +217,16 @@ export class UrlQueue {
       item.status === 'queued' || item.status === 'processing' || item.status === 'completed',
     ).length;
     if (accepted > this.maxPages) throw new Error('URL queue snapshot exceeds maxPages');
+  }
+
+  private validateLimit(value: number, min: number, max: number, name: string): number {
+    if (!Number.isInteger(value)) throw new RangeError(`${name} must be an integer.`);
+    return Math.max(min, Math.min(value, max));
+  }
+
+  private validateReason(reason: string, name: string): string {
+    if (typeof reason !== 'string' || !reason.trim()) throw new TypeError(`${name} must be non-empty.`);
+    return reason.trim();
   }
 
   private copy(item: UrlQueueItem): UrlQueueItem {
