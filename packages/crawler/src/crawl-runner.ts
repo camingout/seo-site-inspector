@@ -283,9 +283,12 @@ export async function processCrawlBatch(
   const previousSources = new Set(beforeQueue.items.flatMap((item) =>
     item.sources.map((source) => JSON.stringify([item.url, source])),
   ));
-  const newDiscoverySources = nextQueueSnapshot.items.flatMap((item) =>
+  const newDiscoverySources: Array<{ url: string; source: DiscoverySource }> = nextQueueSnapshot.items.flatMap((item) =>
     item.sources
-      .filter((source) => !previousSources.has(JSON.stringify([item.url, source])))
+      .filter((source): source is DiscoverySource =>
+        (source === 'start_url' || source === 'sitemap' || source === 'internal_link') &&
+        !previousSources.has(JSON.stringify([item.url, source])),
+      )
       .map((source) => ({ url: item.url, source })),
   );
   const counts = queue.counts();
