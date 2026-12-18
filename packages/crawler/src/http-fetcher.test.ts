@@ -13,6 +13,7 @@ interface FakeResponse extends EventEmitter {
   statusCode: number;
   headers: Record<string, string>;
   destroy: ReturnType<typeof vi.fn>;
+  complete: boolean;
 }
 
 interface FakeRequest extends EventEmitter {
@@ -36,6 +37,7 @@ function createFakeRequest(
   const response = new EventEmitter() as FakeResponse;
   response.statusCode = options.status ?? 200;
   response.headers = options.headers ?? { 'content-type': 'text/html' };
+  response.complete = false;
   response.destroy = vi.fn();
 
   request.setTimeout = vi.fn();
@@ -47,6 +49,7 @@ function createFakeRequest(
       callback(response);
       if (options.hang) return;
       for (const chunk of options.chunks ?? ['<html></html>']) response.emit('data', chunk);
+      response.complete = true;
       response.emit('end');
     });
   });
@@ -122,6 +125,22 @@ describe('fetchHttpPage', () => {
         callback(created.response);
         created.response.emit('data', 'partial body');
         created.response.emit('aborted');
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed' });
+  });
+
+  it('rejects when a response closes without ending or emitting aborted', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('data', 'partial body');
+        created.response.emit('close');
       }));
       return created.request as never;
     }) as never);

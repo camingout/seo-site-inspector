@@ -217,6 +217,11 @@ function requestOnce(
       });
 
       response.on('aborted', () => fail(new HttpFetcherError('HTTP response was aborted', 'request_failed', url.toString())));
+      response.on('close', () => {
+        if (!response.complete) {
+          fail(new HttpFetcherError('HTTP response closed before the body was complete', 'request_failed', url.toString()));
+        }
+      });
       response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
     });
 
