@@ -59,7 +59,7 @@ export class AuditJobRunner<Payload = unknown> {
         done: result.done,
         ...(result.nextPayload !== undefined ? { nextPayload: result.nextPayload } : {}),
       });
-      return { status: job.status, job };
+      return { status: job.status === 'completed' ? 'completed' : job.status === 'failed' ? 'failed' : 'queued', job };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown batch processing error';
       const job = await this.repository.fail({
@@ -68,7 +68,7 @@ export class AuditJobRunner<Payload = unknown> {
         now: this.now().toISOString(),
         error: message,
       });
-      return { status: job.status, job };
+      return { status: job.status === 'failed' ? 'failed' : 'queued', job };
     }
   }
 }
