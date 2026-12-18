@@ -146,6 +146,28 @@ export async function fetchSitemapTree(
       continue;
     }
 
+    let finalUrl: string;
+    try {
+      finalUrl = normalizeUrl(response.finalUrl);
+    } catch {
+      result.failures.push({ url: requestedUrl, reason: 'Sitemap response has an invalid final URL', code: 'fetch_failed' });
+      continue;
+    }
+
+    if (!isWithinCrawlScope(finalUrl, start, options.includeSubdomains ?? false)) {
+      result.failures.push({
+        url: requestedUrl,
+        reason: 'Sitemap redirect ended outside the configured crawl scope',
+        code: 'outside_scope',
+      });
+      continue;
+    }
+
+    // Treat the final URL as an alias of the requested URL. If it is also
+    // listed directly (for example in robots.txt), do not fetch the same
+    // sitemap document a second time.
+    visited.add(finalUrl);
+
     if (response.status < 200 || response.status >= 300) {
       result.failures.push({ url: requestedUrl, reason: `HTTP status ${response.status}`, code: 'http_error' });
       continue;

@@ -197,6 +197,61 @@ describe('fetchSitemapTree', () => {
     }]);
   });
 
+  it('does not fetch a sitemap again when its final redirect URL is also listed in robots.txt', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      {
+        startUrl: 'https://example.com/',
+        sitemapUrls: ['https://example.com/sitemaps/main.xml'],
+      },
+      async (url) => {
+        fetched.push(url);
+        return {
+          ...response(url, Buffer.from(
+            '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+          )),
+          finalUrl: 'https://example.com/sitemaps/main.xml',
+          redirectChain: [{
+            from: 'https://example.com/sitemap.xml',
+            to: 'https://example.com/sitemaps/main.xml',
+            status: 301,
+          }],
+        };
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml']);
+    expect(result.documents).toHaveLength(1);
+    expect(result.documents[0]).toMatchObject({
+      url: 'https://example.com/sitemap.xml',
+      finalUrl: 'https://example.com/sitemaps/main.xml',
+    });
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/page',
+      sourceSitemap: 'https://example.com/sitemap.xml',
+    }]);
+  });
+
+  it('rejects a sitemap response whose final URL leaves the crawl scope', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => ({
+        ...response(url, Buffer.from(
+          '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+        )),
+        finalUrl: 'https://attacker.test/redirected.xml',
+      }),
+    );
+
+    expect(result.documents).toHaveLength(0);
+    expect(result.entries).toHaveLength(0);
+    expect(result.failures).toEqual([{
+      url: 'https://example.com/sitemap.xml',
+      reason: 'Sitemap redirect ended outside the configured crawl scope',
+      code: 'outside_scope',
+    }]);
+  });
+
   it('reports duplicate normalized child sitemap references without fetching a document twice', async () => {
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
