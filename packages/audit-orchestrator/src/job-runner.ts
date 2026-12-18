@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type {
   AuditBatchHandler,
   AuditJobRepository,
@@ -12,7 +11,6 @@ export class AuditJobRunner<Payload = unknown> {
   private readonly workerId: string;
   private readonly leaseMs: number;
   private readonly now: () => Date;
-  private readonly createLeaseToken: () => string;
 
   constructor(options: AuditJobRunnerOptions<Payload>) {
     if (!options.workerId.trim()) throw new TypeError('workerId must be non-empty');
@@ -24,7 +22,6 @@ export class AuditJobRunner<Payload = unknown> {
       throw new RangeError('leaseMs must be between 1000 and 3600000');
     }
     this.now = options.now ?? (() => new Date());
-    this.createLeaseToken = options.createLeaseToken ?? randomUUID;
   }
 
   /** Claims and processes exactly one bounded batch; safe to invoke from a short-lived worker. */
