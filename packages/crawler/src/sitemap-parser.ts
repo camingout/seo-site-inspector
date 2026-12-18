@@ -147,7 +147,7 @@ export function parseSitemap(xml: string): ParsedSitemap {
           parseState.error ??= new Error(`Duplicate sitemap ${name} element.`);
         }
         activeField = name;
-      } else if (!allowedFields.includes(name) && !tag.name.includes(':')) {
+      } else if (!allowedFields.includes(name) && tag.uri === '') {
         parseState.error ??= new Error('Unexpected unqualified element inside sitemap entry.');
       }
     }

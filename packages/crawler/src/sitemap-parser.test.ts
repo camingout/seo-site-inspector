@@ -179,6 +179,21 @@ describe('parseSitemap', () => {
     expect(result.invalidEntries).toEqual([]);
   });
 
+  it('accepts default-namespaced extension elements inside sitemap entries', () => {
+    const result = parseSitemap(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/product</loc><metadata xmlns="https://example.com/extensions">value</metadata><loc xmlns="https://example.com/extensions">https://example.com/image.jpg</loc></url></urlset>',
+    );
+
+    expect(result.entries).toEqual([{ loc: 'https://example.com/product' }]);
+    expect(result.invalidEntries).toEqual([]);
+  });
+
+  it('rejects unknown unqualified elements inside sitemap entries', () => {
+    expect(() => parseSitemap(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc><metadata>value</metadata></url></urlset>',
+    )).toThrow('Unexpected unqualified element inside sitemap entry');
+  });
+
   it('rejects uppercase sitemap protocol element names because XML names are case-sensitive', () => {
     expect(() => parseSitemap('<URLSET xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><URL><LOC>https://example.com/</LOC></URL></URLSET>')).toThrow(SitemapParseError);
     expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><URL><LOC>https://example.com/</LOC></URL></urlset>')).toThrow(SitemapParseError);
