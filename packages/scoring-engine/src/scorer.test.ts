@@ -15,7 +15,7 @@ function result(overrides: Partial<ScoringCheckResult> = {}): ScoringCheckResult
 }
 
 describe('calculateHealthScore', () => {
-  it('returns a weighted score and coverage from tested modules only', () => {
+  it('returns a weighted score and coverage from fully tested modules', () => {
     const score = calculateHealthScore({
       totalPages: 2,
       results: [result(), result({ status: 'passed', url: 'https://example.com/about/' })],
@@ -24,6 +24,7 @@ describe('calculateHealthScore', () => {
     expect(score.overallScore).not.toBeNull();
     expect(score.overallScore).toBeLessThan(100);
     expect(score.coverage).toBe(10);
+    expect(score.testedWeight).toBe(10);
     expect(score.modules.find((item) => item.module === 'metadata')?.status).toBe('issues_found');
     expect(score.modules.find((item) => item.module === 'sitemap')?.status).toBe('not_tested');
   });
@@ -67,6 +68,8 @@ describe('calculateHealthScore', () => {
       skippedChecks: 0,
       score: 8,
     });
+    expect(score.testedWeight).toBe(4);
+    expect(score.coverage).toBe(4);
   });
 
   it('marks a module as partially tested when some checks are skipped', () => {
@@ -88,6 +91,8 @@ describe('calculateHealthScore', () => {
       score: 8,
     });
     expect(sitemap?.explanation).toContain('пропущено: 1');
+    expect(score.testedWeight).toBe(4);
+    expect(score.coverage).toBe(4);
   });
 
   it('keeps issues_found as the primary status while exposing skipped checks', () => {
@@ -107,6 +112,7 @@ describe('calculateHealthScore', () => {
       failedChecks: 1,
     });
     expect(sitemap?.explanation).toContain('пропущено: 1');
+    expect(score.coverage).toBe(4);
   });
 
   it('does not assign a score when all checks were skipped', () => {
@@ -124,6 +130,8 @@ describe('calculateHealthScore', () => {
       skippedChecks: 1,
     });
     expect(sitemap?.explanation).toContain('усі 1 перевірок пропущено');
+    expect(score.testedWeight).toBe(0);
+    expect(score.coverage).toBe(0);
   });
 
   it('does not score not-applicable modules and reports full coverage for remaining tested modules', () => {
@@ -147,6 +155,7 @@ describe('calculateHealthScore', () => {
     expect(score.overallScore).toBe(100);
     expect(score.coverage).toBe(100);
     expect(score.applicableWeight).toBe(10);
+    expect(score.testedWeight).toBe(10);
   });
 
   it('excludes explicitly unscored diagnostics from the critical issue count', () => {
