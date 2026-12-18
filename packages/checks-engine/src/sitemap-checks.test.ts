@@ -2,7 +2,35 @@ import { describe, expect, it } from 'vitest';
 import { runSitemapChecks, type SitemapCheckContext } from './sitemap-checks.js';
 
 describe('runSitemapChecks URL normalization', () => {
-  it('matches sitemap, crawled URL, and canonical when query parameters have different order', () => {
+  it('matches sitemap, crawled URL, and canonical when query parameters have the same order', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/products?b=2&a=1', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/products?b=2&a=1',
+        finalUrl: 'https://example.com/products?b=2&a=1',
+        status: 200,
+        redirectCount: 0,
+        error: null,
+        canonical: 'https://example.com/products?b=2&a=1',
+        metaRobots: null,
+      }],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability')).toBeUndefined();
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('passed');
+  });
+
+
+  it('does not treat different query parameter orders as the same URL', () => {
     const context: SitemapCheckContext = {
       siteUrl: 'https://example.com/',
       sitemap: {
@@ -17,16 +45,17 @@ describe('runSitemapChecks URL normalization', () => {
         status: 200,
         redirectCount: 0,
         error: null,
-        canonical: 'https://example.com/products?b=2&a=1',
+        canonical: null,
         metaRobots: null,
       }],
       blockedUrls: [],
     };
 
     const results = runSitemapChecks(context);
-    expect(results.find((result) => result.check === 'sitemap_url_fetchability')).toBeUndefined();
-    expect(results.find((result) => result.check === 'sitemap_url_http_status')?.status).toBe('passed');
-    expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability')).toMatchObject({
+      status: 'insufficient_data',
+    });
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')).toBeUndefined();
   });
 
   it('reports sitemap documents that redirect and accepts direct final URLs', () => {

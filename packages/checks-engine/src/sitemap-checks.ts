@@ -28,7 +28,6 @@ function normalized(value: string): string | null {
   try {
     const url = new URL(value);
     url.hash = '';
-    url.searchParams.sort();
     return url.toString();
   } catch {
     return null;
