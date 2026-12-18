@@ -5,7 +5,7 @@ import { InMemoryAuditJobRepository } from './in-memory-audit-job-repository.js'
 describe('AuditJobRunner', () => {
   it('processes one bounded batch and requeues the continuation', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
-    await repository.enqueue({ id: 'job-1', auditId: 'audit-1', payload: 0 });
+    await repository.enqueue({ id: 'job-1', auditId: 'audit-1', payload: 0, createdAt: '2026-12-18T00:00:00.000Z' });
     const runner = new AuditJobRunner({
       repository,
       workerId: 'worker-1',
@@ -48,7 +48,7 @@ describe('AuditJobRunner', () => {
 
   it('retries a failed batch and eventually marks it failed', async () => {
     const repository = new InMemoryAuditJobRepository();
-    await repository.enqueue({ id: 'job-2', auditId: 'audit-2', payload: {}, maxAttempts: 2 });
+    await repository.enqueue({ id: 'job-2', auditId: 'audit-2', payload: {}, maxAttempts: 2, createdAt: '2026-12-18T00:00:00.000Z' });
     const runner = new AuditJobRunner({
       repository,
       workerId: 'worker-1',
@@ -64,7 +64,7 @@ describe('AuditJobRunner', () => {
 
   it('does not claim a job already leased by another worker', async () => {
     const repository = new InMemoryAuditJobRepository();
-    await repository.enqueue({ id: 'job-3', auditId: 'audit-3', payload: {} });
+    await repository.enqueue({ id: 'job-3', auditId: 'audit-3', payload: {}, createdAt: '2026-12-18T00:00:00.000Z' });
     const first = await repository.claimNext({
       workerId: 'worker-a', now: '2026-12-18T00:00:00.000Z', leaseMs: 10_000,
     });
@@ -77,7 +77,7 @@ describe('AuditJobRunner', () => {
 
   it('reclaims expired leases with a new fencing token', async () => {
     const repository = new InMemoryAuditJobRepository();
-    await repository.enqueue({ id: 'job-4', auditId: 'audit-4', payload: {} });
+    await repository.enqueue({ id: 'job-4', auditId: 'audit-4', payload: {}, createdAt: '2026-12-18T00:00:00.000Z' });
     const first = await repository.claimNext({
       workerId: 'worker-a', now: '2026-12-18T00:00:00.000Z', leaseMs: 1_000,
     });
