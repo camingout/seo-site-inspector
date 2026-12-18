@@ -122,9 +122,17 @@ describe('database schema', () => {
         'last_error', 'updated_at',
       ]),
     );
-    const jobIndexes = getTableConfig(crawlJobs).indexes.map((entry) => entry.config.name);
+    const jobConfig = getTableConfig(crawlJobs);
+    const jobIndexes = jobConfig.indexes.map((entry) => entry.config.name);
     expect(jobIndexes).toEqual(expect.arrayContaining([
       'crawl_jobs_queued_claim_idx', 'crawl_jobs_expired_lease_idx',
+    ]));
+    const jobChecks = jobConfig.checks.map((entry) => entry.name);
+    expect(jobChecks).toEqual(expect.arrayContaining([
+      'crawl_jobs_max_attempts_positive',
+      'crawl_jobs_retry_count_within_max_attempts',
+      'crawl_jobs_lease_matches_processing_status',
+      'crawl_jobs_counters_nonnegative',
     ]));
     expect(columnNames(urls)).toEqual(
       expect.arrayContaining(['audit_id', 'original_url', 'normalized_url', 'crawl_status']),

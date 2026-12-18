@@ -151,6 +151,24 @@ export const crawlJobs = pgTable(
     check('crawl_jobs_batch_number_positive', sql`${table.batchNumber} > 0`),
     check('crawl_jobs_max_attempts_positive', sql`${table.maxAttempts} > 0`),
     check(
+      'crawl_jobs_retry_count_within_max_attempts',
+      sql`${table.retryCount} <= ${table.maxAttempts}`,
+    ),
+    check(
+      'crawl_jobs_lease_matches_processing_status',
+      sql`(
+        (${table.status} = 'processing'
+          AND ${table.leaseToken} IS NOT NULL
+          AND ${table.leaseOwner} IS NOT NULL
+          AND ${table.leaseExpiresAt} IS NOT NULL)
+        OR
+        (${table.status} <> 'processing'
+          AND ${table.leaseToken} IS NULL
+          AND ${table.leaseOwner} IS NULL
+          AND ${table.leaseExpiresAt} IS NULL)
+      )`,
+    ),
+    check(
       'crawl_jobs_counters_nonnegative',
       sql`${table.urlsProcessed} >= 0 AND ${table.urlsFailed} >= 0 AND ${table.retryCount} >= 0`,
     ),

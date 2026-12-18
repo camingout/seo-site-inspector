@@ -23,7 +23,7 @@ Keep the existing `crawl_jobs` table as an append-only execution history: one ro
 - `lease_token` UUID, `lease_owner` text, `lease_expires_at` timestamptz: fenced worker lease; expired leases have a dedicated partial index.
 - `max_attempts` integer and retain `retry_count` as attempts for this batch.
 - `updated_at` timestamptz and `last_error` text.
-- Enforce positive `max_attempts` and non-negative attempt/counter values with database checks.
+- Enforce positive `max_attempts`, `retry_count <= max_attempts`, non-negative counters, and lease-field consistency with the `processing` status using database checks. A processing row must have a token, owner, and expiry; every other status must have all three lease fields cleared.
 
 The row's `batch_number` is immutable. A successful non-final batch is marked completed and a new queued row is inserted with batch_number + 1 and the returned next payload. A failed attempt retries the same batch row until max_attempts is reached. This preserves an auditable history and keeps the existing unique index meaningful.
 
