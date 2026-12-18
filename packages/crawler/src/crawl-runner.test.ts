@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { runCrawl } from './crawl-runner.js';
+import type { HttpFetchResult } from './http-fetcher.js';
+
+function response(url: string, status: number, text = '', contentType = 'text/html'): HttpFetchResult {
+  const body = Buffer.from(text);
+  return {
+    requestedUrl: url,
+    finalUrl: url,
+    status,
+    headers: { 'content-type': contentType },
+    body,
+    text,
+    redirectChain: [],
+  };
+}
+
+describe('runCrawl', () => {
+  it('crawls start page and in-scope internal links, parsing each URL once', async () => {
+    const calls: string[] = [];
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'application/xml');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><head><title>Home</title></head><body><a href="/about">About</a><a href="/about#team">Team</a><a href="https://outside.test/">External</a></body></html>');
+      }
+      if (url === 'https://example.com/about') {
+        return response(url, 200, '<html><head><title>About</title></head><body></body></html>');
+      }
+      return response(url, 404, '', 'text/plain');
+    };
+
+    const result = await runCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    expect(result.pages.filter((page) => page.parsed)).toHaveLength(2);
+    expect(result.counts.completed).toBe(2);
+    expect(calls.filter((url) => url === 'https://example.com/about')).toHaveLength(1);
+    expect(result.pages.find((page) => page.requestedUrl.endsWith('/'))?.parsed?.title).toBe('Home');
+  });
+
+  it('does not crawl pages when robots policy is unreachable', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) throw new Error('network unavailable');
+        throw new Error('page must not be fetched');
+      },
+    );
+
+    expect(result.pages).toHaveLength(0);
+    expect(result.counts.skipped).toBe(1);
+    expect(result.crawlBlockedReason).toContain('paused');
+  });
+
+  it('does not follow internal links in sitemap-only mode', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'sitemap' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200, '<urlset><url><loc>https://example.com/from-sitemap</loc></url></urlset>', 'application/xml');
+        }
+        if (url.endsWith('/from-sitemap')) {
+          return response(url, 200, '<html><body><a href="/not-followed">Next</a></body></html>');
+        }
+        return response(url, 404, '', 'text/plain');
+      },
+    );
+
+    expect(result.pages.map((page) => page.requestedUrl)).toEqual(['https://example.com/from-sitemap']);
+    expect(result.queue.some((item) => item.url.endsWith('/not-followed'))).toBe(false);
+  });
+
+  it('records non-HTML responses without attempting HTML parsing', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, 'plain text', 'text/plain'),
+    );
+
+    expect(result.pages[0]).toMatchObject({
+      parsed: null,
+      skipReason: 'Response is not HTML; document was not parsed.',
+    });
+    expect(result.counts.completed).toBe(1);
+  });
+
+  it('respects robots disallow rules for discovered internal links', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'application/xml');
+        return response(url, 200, '<html><body><a href="/private">Private</a></body></html>');
+      },
+    );
+
+    expect(result.pages).toHaveLength(1);
+    expect(result.queue.find((item) => item.url.endsWith('/private'))).toMatchObject({
+      status: 'skipped',
+      skipReason: expect.stringContaining('Blocked by robots.txt'),
+    });
+  });
+});
