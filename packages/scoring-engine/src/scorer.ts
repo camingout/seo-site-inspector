@@ -169,13 +169,20 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   );
 
   const applicable = modules.filter((item) => item.status !== 'not_applicable');
-  const tested = applicable.filter((item) => item.score !== null);
   const applicableWeight = applicable.reduce((sum, item) => sum + item.weight, 0);
-  const testedWeight = tested.reduce((sum, item) => sum + item.weight, 0);
+  // Partial modules contribute only the proportion of their weight covered by executed checks.
+  const testedWeight = applicable.reduce((sum, item) => {
+    if (item.score === null || item.totalChecks === 0) return sum;
+    const checkCoverage = item.testedChecks / item.totalChecks;
+    return sum + item.weight * checkCoverage;
+  }, 0);
 
-  // Module scores are already expressed in weighted points (0..module weight).
-  // Sum them first, then normalize against the tested weight to a 0..100 scale.
-  const earnedPoints = tested.reduce((sum, item) => sum + (item.score ?? 0), 0);
+  // Normalize module scores against the same effective weight used for coverage.
+  const earnedPoints = applicable.reduce((sum, item) => {
+    if (item.score === null || item.totalChecks === 0) return sum;
+    const checkCoverage = item.testedChecks / item.totalChecks;
+    return sum + item.score * checkCoverage;
+  }, 0);
   const overallScore = testedWeight > 0
     ? round(clamp((earnedPoints / testedWeight) * 100, 0, 100))
     : null;
@@ -198,6 +205,6 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     modules,
     explanation: overallScore === null
       ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
-      : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття. Критичні проблеми: ${criticalIssues}.`,
+      : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
   };
 }
