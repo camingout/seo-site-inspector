@@ -141,16 +141,19 @@ describe('parseSitemap', () => {
       <url><loc>https://example.com/invalid-date</loc><lastmod>2026-02-30</lastmod></url>
       <url><loc>https://example.com/no-zone</loc><lastmod>2026-12-18T12:30:00</lastmod></url>
       <url><loc>https://example.com/valid-time</loc><lastmod>2026-12-18T12:30:00+02:00</lastmod></url>
+      <url><loc>https://example.com/zero-year</loc><lastmod>0000-01-01</lastmod></url>
     </urlset>`);
     expect(result.entries).toEqual([
       { loc: 'https://example.com/valid-date', lastmod: '2026-12-18' },
       { loc: 'https://example.com/invalid-date' },
       { loc: 'https://example.com/no-zone' },
       { loc: 'https://example.com/valid-time', lastmod: '2026-12-18T12:30:00+02:00' },
+      { loc: 'https://example.com/zero-year' },
     ]);
     expect(result.invalidLastmod).toEqual([
       { rawLoc: 'https://example.com/invalid-date', value: '2026-02-30' },
       { rawLoc: 'https://example.com/no-zone', value: '2026-12-18T12:30:00' },
+      { rawLoc: 'https://example.com/zero-year', value: '0000-01-01' },
     ]);
   });
 
