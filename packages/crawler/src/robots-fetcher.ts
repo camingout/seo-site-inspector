@@ -1,7 +1,7 @@
 import { fetchHttpPage, HttpFetcherError, type HttpFetchResult, type HttpFetcherOptions } from './http-fetcher.js';
 import { parseRobotsTxt, type ParsedRobotsTxt } from './robots-parser.js';
 
-export type RobotsFetchStatus = 'available' | 'not_found' | 'forbidden' | 'unreachable';
+export type RobotsFetchStatus = 'available' | 'not_found' | 'unavailable' | 'forbidden' | 'unreachable';
 
 export interface RobotsFetchOptions {
   startUrl: string;
@@ -22,9 +22,9 @@ export interface RobotsFetchResult {
 
 /**
  * Fetches /robots.txt from the crawl origin.
- * 404 means no published policy; 401/403 conservatively disallow crawling.
- * Network errors and 5xx responses are reported as unreachable and must not
- * be interpreted as permission to crawl.
+ * 4xx responses mean the policy is unavailable; 401/403 remain conservatively
+ * blocked, and 429 pauses crawling to respect rate limiting. Network errors and
+ * 5xx responses are unreachable and must not be interpreted as permission to crawl.
  */
 export async function fetchRobotsTxt(
   options: RobotsFetchOptions,
@@ -53,12 +53,12 @@ export async function fetchRobotsTxt(
     };
   }
 
-  if (response.status === 404) {
-    return { url, finalUrl: response.finalUrl, httpStatus: response.status, status: 'not_found', parsed: null, sitemapUrls: [], failureReason: null };
-  }
-
   if (response.status === 401 || response.status === 403) {
     return { url, finalUrl: response.finalUrl, httpStatus: response.status, status: 'forbidden', parsed: null, sitemapUrls: [], failureReason: null };
+  }
+
+  if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+    return { url, finalUrl: response.finalUrl, httpStatus: response.status, status: response.status === 404 ? 'not_found' : 'unavailable', parsed: null, sitemapUrls: [], failureReason: null };
   }
 
   if (response.status < 200 || response.status >= 300) {

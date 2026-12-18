@@ -76,6 +76,29 @@ describe('runCrawl', () => {
     expect(result.queue.some((item) => item.url.includes('/assets/'))).toBe(false);
   });
 
+  it('continues crawling when robots.txt returns an unavailable 4xx status', async () => {
+    const calls: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 410, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, '<html><body><a href="/about">About</a></body></html>');
+        }
+        return response(url, 200, '<html><body><h1>About</h1></body></html>');
+      },
+    );
+
+    expect(result.robots.status).toBe('unavailable');
+    expect(result.crawlBlockedReason).toBeNull();
+    expect(result.pages.map((page) => page.requestedUrl)).toEqual([
+      'https://example.com/',
+      'https://example.com/about',
+    ]);
+    expect(calls).toContain('https://example.com/about');
+  });
+
   it('does not crawl pages when robots policy is unreachable', async () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },

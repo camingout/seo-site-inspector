@@ -277,7 +277,7 @@ export async function processCrawlBatch(
           if (state.robots.status === 'available' && state.robots.parsed) {
             const decision = evaluateRobotsAccess(state.robots.parsed, discovered.url, userAgent);
             if (!decision.allowed) queue.skip(discovered.url, `Blocked by robots.txt rule: ${decision.matchedRule ?? 'disallow'}`);
-          } else if (state.robots.status !== 'not_found') {
+          } else if (state.robots.status !== 'not_found' && state.robots.status !== 'unavailable') {
             queue.skip(discovered.url, 'Robots policy is unavailable; crawling is paused.');
           }
         }

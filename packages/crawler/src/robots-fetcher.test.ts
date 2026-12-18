@@ -26,10 +26,22 @@ describe('fetchRobotsTxt', () => {
     expect(result.sitemapUrls).toEqual(['https://example.com/sitemap.xml']);
   });
 
-  it('treats 404 as no published robots policy', async () => {
+  it.each([400, 410])('treats HTTP %s as an unavailable robots policy', async (status) => {
+    const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async (url) => response(url, status));
+    expect(result.status).toBe('unavailable');
+    expect(result.parsed).toBeNull();
+    expect(result.failureReason).toBeNull();
+  });
+
+  it('keeps 404 as the explicit no-file result', async () => {
     const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async (url) => response(url, 404));
     expect(result.status).toBe('not_found');
-    expect(result.parsed).toBeNull();
+  });
+
+  it('pauses crawling when robots.txt is rate limited', async () => {
+    const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async (url) => response(url, 429));
+    expect(result.status).toBe('unreachable');
+    expect(result.failureReason).toBe('HTTP status 429');
   });
 
   it.each([401, 403])('treats HTTP %s as forbidden', async (status) => {
