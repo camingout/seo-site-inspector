@@ -139,6 +139,22 @@ describe('fetchSitemapTree', () => {
     expect(result.entries).toHaveLength(1);
   });
 
+  it('supports concatenated gzip members in sitemap files', async () => {
+    const first = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+    const second = '<url><loc>https://example.com/concatenated</loc></url></urlset>';
+    const compressed = Buffer.concat([gzipSync(Buffer.from(first)), gzipSync(Buffer.from(second))]);
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, compressed),
+    );
+
+    expect(result.entries).toEqual([{
+      loc: 'https://example.com/concatenated',
+      sourceSitemap: 'https://example.com/sitemap.xml',
+    }]);
+    expect(result.failures).toEqual([]);
+  });
+
   it('parses valid XML despite misleading or non-XML content types', async () => {
     const xml = Buffer.from(
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
