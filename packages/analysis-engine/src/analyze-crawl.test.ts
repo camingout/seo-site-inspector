@@ -84,7 +84,7 @@ describe('analyzeCrawlResult', () => {
 
   it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
     const requested: string[] = [];
-    const landingUrl = 'https://example.com/landing';
+    const landingUrl = 'https://example.com/z-landing';
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
       async (url) => {
@@ -92,10 +92,10 @@ describe('analyzeCrawlResult', () => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<urlset><url><loc>https://example.com/old</loc></url><url><loc>https://example.com/landing</loc></url></urlset>',
+            '<urlset><url><loc>https://example.com/a-old</loc></url><url><loc>https://example.com/z-landing</loc></url></urlset>',
             'application/xml');
         }
-        if (url === 'https://example.com/old') {
+        if (url === 'https://example.com/a-old') {
           const result = response(url, 200,
             '<html><head><link rel="canonical" href="https://example.com/canonical"><meta name="robots" content="noindex"></head><body><h1>Landing</h1></body></html>');
           result.finalUrl = landingUrl;
