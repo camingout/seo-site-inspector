@@ -59,4 +59,96 @@ describe('crawl persistence envelopes', () => {
     });
     expect(toCrawlBatchPersistenceOutput(batch)).not.toHaveProperty('state');
   });
+  it('restores the latest session by replaying initialization and idempotent batch deltas', () => {
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: { startUrl: 'https://example.com/' },
+        robots: { status: 'available' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: {
+          version: 1,
+          items: [{
+            url: 'https://example.com/',
+            depth: 0,
+            status: 'queued',
+            sources: ['start_url'],
+            discoveredAt: 1,
+            updatedAt: 1,
+            attempts: 0,
+          }],
+        },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+    const firstBatch = {
+      kind: 'batch',
+      processedPages: [{
+        requestedUrl: 'https://example.com/',
+        depth: 0,
+        finalUrl: 'https://example.com/',
+        status: 200,
+      }],
+      changedQueueItems: [
+        {
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'completed',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 2,
+          attempts: 1,
+        },
+        {
+          url: 'https://example.com/about',
+          depth: 1,
+          status: 'queued',
+          sources: ['internal_link'],
+          discoveredAt: 2,
+          updatedAt: 2,
+          attempts: 0,
+        },
+      ],
+      newDiscoverySources: [{ url: 'https://example.com/about', source: 'internal_link' }],
+    } as unknown as CrawlPersistenceOutput;
+    const secondBatch = {
+      kind: 'batch',
+      processedPages: [{
+        requestedUrl: 'https://example.com/about',
+        depth: 1,
+        finalUrl: 'https://example.com/about',
+        status: 200,
+      }],
+      changedQueueItems: [{
+        url: 'https://example.com/about',
+        depth: 1,
+        status: 'completed',
+        sources: ['internal_link'],
+        discoveredAt: 2,
+        updatedAt: 3,
+        attempts: 1,
+      }],
+      newDiscoverySources: [],
+    } as unknown as CrawlPersistenceOutput;
+
+    const restored = restoreCrawlSessionState([initial, firstBatch, secondBatch, secondBatch]);
+    expect(restored.pages.map((page) => page.requestedUrl)).toEqual([
+      'https://example.com/',
+      'https://example.com/about',
+    ]);
+    expect(restored.queueSnapshot.items).toMatchObject([
+      { url: 'https://example.com/', status: 'completed', sources: ['start_url'] },
+      { url: 'https://example.com/about', status: 'completed', sources: ['internal_link'] },
+    ]);
+  });
+
+  it('rejects a persistence history without exactly one initialization envelope at its start', () => {
+    expect(() => restoreCrawlSessionState([])).toThrow('must begin with initialization');
+    expect(() => restoreCrawlSessionState([
+      { kind: 'batch' } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('must begin with initialization');
+  });
+
 });

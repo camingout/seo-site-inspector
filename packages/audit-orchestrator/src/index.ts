@@ -1,4 +1,5 @@
 export {
+  restoreCrawlSessionState,
   toCrawlBatchPersistenceOutput,
   toCrawlInitializationPersistenceOutput,
 } from './crawl-persistence.js';

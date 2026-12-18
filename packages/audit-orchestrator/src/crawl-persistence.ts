@@ -40,3 +40,72 @@ export function toCrawlBatchPersistenceOutput(
     newDiscoverySources: batch.newDiscoverySources,
   };
 }
+
+/**
+ * Replays the append-only persistence envelopes into the canonical resumable
+ * crawler state. The initial envelope is mandatory; batch deltas are idempotent
+ * by requested URL and normalized queue URL, so recovery can safely replay a
+ * batch whose transaction outcome was uncertain to the caller.
+ */
+export function restoreCrawlSessionState(
+  outputs: readonly CrawlPersistenceOutput[],
+): CrawlSessionState {
+  const initial = outputs[0];
+  if (!initial || initial.kind !== 'initialization') {
+    throw new Error('Crawl persistence history must begin with initialization');
+  }
+  if (initial.state.version !== 1 || initial.state.queueSnapshot.version !== 1) {
+    throw new Error('Unsupported crawl persistence state version');
+  }
+
+  let state: CrawlSessionState = {
+    ...initial.state,
+    pages: initial.state.pages.map((page) => ({ ...page })),
+    queueSnapshot: {
+      version: 1,
+      items: initial.state.queueSnapshot.items.map((item) => ({
+        ...item,
+        sources: [...item.sources],
+      })),
+    },
+  };
+
+  for (const output of outputs.slice(1)) {
+    if (output.kind !== 'batch') {
+      throw new Error('Crawl persistence initialization may appear only once');
+    }
+
+    const pages = new Map(state.pages.map((page) => [page.requestedUrl, page]));
+    for (const page of output.processedPages) {
+      pages.set(page.requestedUrl, { ...page });
+    }
+
+    const queueItems = new Map(state.queueSnapshot.items.map((item) => [
+      item.url,
+      { ...item, sources: [...item.sources] },
+    ]));
+    for (const item of output.changedQueueItems) {
+      queueItems.set(item.url, { ...item, sources: [...item.sources] });
+    }
+    for (const discovery of output.newDiscoverySources) {
+      const item = queueItems.get(discovery.url);
+      if (!item) {
+        throw new Error('Discovery source references a URL missing from the persisted queue delta');
+      }
+      if (!item.sources.includes(discovery.source)) item.sources.push(discovery.source);
+    }
+
+    state = {
+      ...state,
+      pages: [...pages.values()].sort((a, b) =>
+        a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl),
+      ),
+      queueSnapshot: {
+        version: 1,
+        items: [...queueItems.values()],
+      },
+    };
+  }
+
+  return state;
+}
