@@ -115,6 +115,22 @@ describe('fetchHttpPage', () => {
     expect(responseDestroy).toHaveBeenCalledOnce();
   });
 
+  it('rejects a response that closes before the body is complete', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('data', 'partial body');
+        created.response.emit('aborted');
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed' });
+  });
+
   it('uses the default byte limit when maxBytes is not finite', async () => {
     const body = Buffer.alloc(1_025, 'a');
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {

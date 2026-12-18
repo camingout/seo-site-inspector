@@ -193,7 +193,7 @@ function requestOnce(
         return;
       }
 
-      const body = Buffer.allocUnsafe(maxBytes);
+      const chunks: Buffer[] = [];
       let totalBytes = 0;
 
       response.on('data', (chunk: Buffer | string) => {
@@ -206,14 +206,14 @@ function requestOnce(
           fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
           return;
         }
-        buffer.copy(body, totalBytes - buffer.length);
+        chunks.push(buffer);
       });
 
       response.on('end', () => {
         if (settled) return;
         settled = true;
         clearTimeout(deadline);
-        resolve({ status, headers, body: body.subarray(0, totalBytes) });
+        resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
       });
 
       response.on('aborted', () => fail(new HttpFetcherError('HTTP response was aborted', 'request_failed', url.toString())));
