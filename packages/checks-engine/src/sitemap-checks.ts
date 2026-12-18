@@ -36,7 +36,7 @@ function normalized(value: string): string | null {
 }
 
 function hasNoIndexDirective(value: string | null | undefined): boolean {
-  return (value ?? '').split(/[,\\s:;]+/).some((directive) => {
+  return (value ?? '').split(/[,\s:;]+/).some((directive) => {
     const normalizedDirective = directive.toLowerCase();
     return normalizedDirective === 'noindex' || normalizedDirective === 'none';
   });

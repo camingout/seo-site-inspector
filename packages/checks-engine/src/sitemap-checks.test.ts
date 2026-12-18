@@ -118,7 +118,7 @@ describe('runSitemapChecks URL normalization', () => {
           error: null,
           canonical: null,
           metaRobots: null,
-          xRobotsTag: 'googlebot: none',
+          xRobotsTag: 'googlebot: none nofollow',
         },
       ],
       blockedUrls: [],
