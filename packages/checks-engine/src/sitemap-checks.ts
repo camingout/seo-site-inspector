@@ -119,8 +119,8 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
       { sitemapUrl: url, canonical: page.canonical, sourceSitemap: entry.sourceSitemap },
     ));
 
-    const metaNoindex = /(?:^|[,\\s])noindex(?:$|[,\\s])/i.test(page.metaRobots ?? '');
-    const headerNoindex = /(?:^|[,\\s:])noindex(?:$|[,\\s])/i.test(page.xRobotsTag ?? '');
+    const metaNoindex = /(?:^|[,\s])noindex(?:$|[,\s])/i.test(page.metaRobots ?? '');
+    const headerNoindex = /(?:^|[,\s:])noindex(?:$|[,\s])/i.test(page.xRobotsTag ?? '');
     const noindex = metaNoindex || headerNoindex;
     add(makeResult(
       'sitemap_url_noindex', 'page', entry.loc, 'error', noindex ? 'failed' : 'passed',
