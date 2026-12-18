@@ -104,6 +104,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     } else {
       job.status = 'queued';
       job.batchNumber += 1;
+      job.attempts = 0;
       job.payload = structuredClone(input.nextPayload as Payload);
       job.availableAt = input.now;
     }
