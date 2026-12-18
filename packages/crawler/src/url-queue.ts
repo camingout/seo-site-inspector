@@ -1,3 +1,5 @@
+import { normalizeUrl } from './url-normalizer.js';
+
 export type UrlQueueStatus = 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
 
 export interface UrlQueueItem {
@@ -34,12 +36,20 @@ export class UrlQueue {
   }
 
   discover(url: string, depth = 0, source = 'unknown'): UrlQueueItem {
-    const normalizedDepth = Math.max(0, Math.floor(depth));
-    const existing = this.items.get(url);
+    const key = normalizeUrl(url);
+    if (!Number.isInteger(depth) || depth < 0 || depth > 100_000) throw new RangeError('Depth must be a non-negative integer.');
+    if (typeof source !== 'string' || !source.trim()) throw new TypeError('Source must be non-empty.');
+    const normalizedDepth = depth;
+    const normalizedSource = source.trim();
+    const existing = this.items.get(key);
     if (existing) {
-      if (!existing.sources.includes(source)) existing.sources.push(source);
+      if (!existing.sources.includes(normalizedSource)) existing.sources.push(normalizedSource);
       if (normalizedDepth < existing.depth && existing.status !== 'processing' && existing.status !== 'completed') {
         existing.depth = normalizedDepth;
+        if (existing.status === 'skipped' && existing.skipReason === 'Maximum crawl depth reached') {
+          existing.status = 'discovered';
+          delete existing.skipReason;
+        }
       }
       existing.updatedAt = Date.now();
       return this.copy(existing);
@@ -47,10 +57,10 @@ export class UrlQueue {
 
     const now = Date.now();
     const item: UrlQueueItem = {
-      url,
+      url: key,
       depth: normalizedDepth,
       status: 'discovered',
-      sources: [source],
+      sources: [normalizedSource],
       discoveredAt: now,
       updatedAt: now,
       attempts: 0,
@@ -61,8 +71,9 @@ export class UrlQueue {
 
   enqueue(url: string, depth = 0, source = 'unknown'): UrlQueueItem {
     const item = this.discover(url, depth, source);
-    const stored = this.items.get(url)!;
-    if (stored.status !== 'discovered') return this.copy(stored);
+    const stored = this.items.get(item.url)!;
+    if (['queued', 'processing', 'completed', 'failed'].includes(stored.status)) return this.copy(stored);
+    if (stored.status === 'skipped' && !['Maximum crawl depth reached', 'Maximum page count reached'].includes(stored.skipReason ?? '')) return this.copy(stored);
 
     const reason = this.skipReason(stored);
     if (reason) {
@@ -71,6 +82,7 @@ export class UrlQueue {
       stored.updatedAt = Date.now();
     } else {
       stored.status = 'queued';
+      delete stored.skipReason;
       stored.updatedAt = Date.now();
     }
     return this.copy(stored);
@@ -100,7 +112,7 @@ export class UrlQueue {
   }
 
   skip(url: string, reason: string): UrlQueueItem {
-    const item = this.items.get(url);
+    const item = this.items.get(normalizeUrl(url));
     if (!item || item.status === 'completed' || item.status === 'processing') {
       throw new Error(`URL cannot be skipped in its current state: ${url}`);
     }
@@ -112,14 +124,17 @@ export class UrlQueue {
 
   retry(url: string): UrlQueueItem {
     const item = this.require(url, 'failed');
-    item.status = 'queued';
+    const reason = this.skipReason(item);
+    item.status = reason ? 'skipped' : 'queued';
+    if (reason) item.skipReason = reason;
+    else delete item.skipReason;
     delete item.failureReason;
     item.updatedAt = Date.now();
     return this.copy(item);
   }
 
   get(url: string): UrlQueueItem | null {
-    const item = this.items.get(url);
+    const item = this.items.get(normalizeUrl(url));
     return item ? this.copy(item) : null;
   }
 
@@ -169,7 +184,7 @@ export class UrlQueue {
   }
 
   private require(url: string, status: UrlQueueStatus): UrlQueueItem {
-    const item = this.items.get(url);
+    const item = this.items.get(normalizeUrl(url));
     if (!item || item.status !== status) {
       throw new Error(`URL must be in state ${status}: ${url}`);
     }
@@ -181,15 +196,27 @@ export class UrlQueue {
       throw new Error('Unsupported URL queue snapshot');
     }
     for (const candidate of snapshot.items) {
-      if (!candidate || typeof candidate.url !== 'string' || !candidate.url ||
+      if (!candidate || typeof candidate.url !== 'string') throw new Error('Invalid URL queue snapshot item');
+      let key: string;
+      try { key = normalizeUrl(candidate.url); } catch { throw new Error('Invalid URL queue snapshot URL'); }
+      if (key !== candidate.url || this.items.has(key) ||
           !Number.isInteger(candidate.depth) || candidate.depth < 0 ||
           !['discovered', 'queued', 'processing', 'completed', 'skipped', 'failed'].includes(candidate.status) ||
-          !Array.isArray(candidate.sources) || !Number.isInteger(candidate.attempts) || candidate.attempts < 0) {
+          !Array.isArray(candidate.sources) || candidate.sources.length === 0 ||
+          candidate.sources.some((source) => typeof source !== 'string' || !source.trim()) ||
+          !Number.isFinite(candidate.discoveredAt) || candidate.discoveredAt < 0 ||
+          !Number.isFinite(candidate.updatedAt) || candidate.updatedAt < candidate.discoveredAt ||
+          !Number.isInteger(candidate.attempts) || candidate.attempts < 0 ||
+          (candidate.skipReason !== undefined && (typeof candidate.skipReason !== 'string' || !candidate.skipReason.trim())) ||
+          (candidate.failureReason !== undefined && (typeof candidate.failureReason !== 'string' || !candidate.failureReason.trim()))) {
         throw new Error('Invalid URL queue snapshot item');
       }
-      if (this.items.has(candidate.url)) throw new Error('Duplicate URL in URL queue snapshot');
-      this.items.set(candidate.url, this.copy(candidate));
+      this.items.set(key, this.copy(candidate));
     }
+    const accepted = [...this.items.values()].filter((item) =>
+      item.status === 'queued' || item.status === 'processing' || item.status === 'completed',
+    ).length;
+    if (accepted > this.maxPages) throw new Error('URL queue snapshot exceeds maxPages');
   }
 
   private copy(item: UrlQueueItem): UrlQueueItem {
