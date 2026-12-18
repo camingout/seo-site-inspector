@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UrlQueue } from './url-queue.js';
 
 describe('UrlQueue', () => {
@@ -86,6 +86,8 @@ describe('UrlQueue', () => {
   });
 
   it('claims a bounded batch in deterministic breadth-first order', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     const queue = new UrlQueue();
     queue.enqueue('https://example.com/deep', 2, 'sitemap');
     queue.enqueue('https://example.com/b', 1, 'internal_link');
@@ -101,6 +103,7 @@ describe('UrlQueue', () => {
     expect(queue.counts()).toMatchObject({ processing: 2, queued: 2 });
     expect(queue.claimBatch(10)).toHaveLength(2);
     expect(queue.claimBatch(1)).toHaveLength(0);
+    vi.useRealTimers();
   });
 
   it('rejects invalid batch claim limits', () => {

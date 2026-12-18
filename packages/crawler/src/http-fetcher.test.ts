@@ -6,7 +6,8 @@ describe('fetchHttpPage', () => {
     const destroy = vi.fn();
     const resume = vi.fn();
 
-    discardRedirectResponseBody({ destroy, resume });
+    const response = { destroy, resume };
+    discardRedirectResponseBody(response);
 
     expect(destroy).toHaveBeenCalledOnce();
     expect(resume).not.toHaveBeenCalled();
