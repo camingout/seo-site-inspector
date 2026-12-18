@@ -97,6 +97,28 @@ describe('AuditJobRunner', () => {
     })).rejects.toThrow('lease is no longer valid');
   });
 
+  it('does not expire a max-attempt lease when a new lease expiry overflows', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await repository.enqueue({
+      id: 'job-expired-overflow', auditId: 'audit-expired-overflow', payload: {},
+      maxAttempts: 1, createdAt: '2026-12-18T00:00:00.000Z',
+    });
+    const claimed = await repository.claimNext({
+      workerId: 'worker-a', now: '2026-12-18T00:00:00.000Z', leaseMs: 1_000,
+    });
+    if (!claimed?.leaseToken) throw new Error('Expected claimed job');
+
+    const maxDate = new Date(8_640_000_000_000_000).toISOString();
+    await expect(repository.claimNext({
+      workerId: 'worker-b', now: maxDate, leaseMs: 1_000,
+    })).rejects.toThrow('Lease expiry is outside the supported timestamp range');
+
+    expect(await repository.get(claimed.id)).toMatchObject({
+      status: 'processing', attempts: 1, leaseToken: claimed.leaseToken,
+      leaseOwner: 'worker-a', leaseExpiresAt: '2026-12-18T00:00:01.000Z',
+    });
+  });
+
   it('does not partially claim a job when lease expiry overflows the Date range', async () => {
     const repository = new InMemoryAuditJobRepository();
     await repository.enqueue({

@@ -55,6 +55,13 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       throw new RangeError('leaseMs must be between 1000 and 3600000');
     }
 
+    // Compute the expiry before mutating any job. A valid Date can still
+    // overflow when the lease duration is added near the Date range boundary.
+    const leaseExpiresAt = new Date(now + input.leaseMs);
+    if (!Number.isFinite(leaseExpiresAt.getTime())) {
+      throw new RangeError('Lease expiry is outside the supported timestamp range');
+    }
+
     for (const job of this.jobs.values()) {
       const expired = job.status === 'processing' && job.leaseExpiresAt !== null &&
         Date.parse(job.leaseExpiresAt) <= now;
@@ -66,13 +73,6 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
         job.leaseExpiresAt = null;
         job.updatedAt = input.now;
       }
-    }
-
-    // Compute the expiry before mutating any job. A valid Date can still
-    // overflow when the lease duration is added near the Date range boundary.
-    const leaseExpiresAt = new Date(now + input.leaseMs);
-    if (!Number.isFinite(leaseExpiresAt.getTime())) {
-      throw new RangeError('Lease expiry is outside the supported timestamp range');
     }
 
     const candidate = [...this.jobs.values()]
