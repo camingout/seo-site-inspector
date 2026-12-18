@@ -20,6 +20,11 @@ export interface DiscoveryInput {
   maxSitemapDocuments?: number;
 }
 
+function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(Math.floor(value), max));
+}
+
 export function discoverUrls(input: DiscoveryInput): DiscoveredUrl[] {
   const discovered = new Map<string, DiscoveredUrl>();
   let startUrl: string;
@@ -67,7 +72,7 @@ export function discoverUrls(input: DiscoveryInput): DiscoveredUrl[] {
 
     const visited = new Set<string>();
     const pending = [input.sitemapXml];
-    const maxDocuments = Math.max(1, Math.min(input.maxSitemapDocuments ?? 100, 500));
+    const maxDocuments = boundedInteger(input.maxSitemapDocuments, 100, 1, 500);
     let processed = 0;
 
     while (pending.length > 0 && processed < maxDocuments) {
