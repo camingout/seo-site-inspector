@@ -107,4 +107,46 @@ describe('analyzeCrawlResult', () => {
       evidence: { xRobotsTag: 'googlebot: noindex, nofollow', detectedIn: ['x_robots_tag'] },
     });
   });
+
+  it('includes duplicate child sitemap references in analysis and report findings', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap><sitemap><loc>https://example.com/child.xml#again</loc></sitemap></sitemapindex>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/child.xml') {
+          return response(url, 200,
+            '<urlset><url><loc>https://example.com/page</loc></url></urlset>',
+            'application/xml');
+        }
+        return response(url, 200,
+          '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-duplicate-sitemaps', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(requested.filter((url) => url === 'https://example.com/child.xml')).toHaveLength(1);
+    expect(result.checkResults.find((item) => item.check === 'sitemap_duplicate_documents')).toMatchObject({
+      status: 'failed',
+      scope: 'site',
+      evidence: { duplicateGroups: 1 },
+    });
+    expect(result.report.findings.map((item) => item.check)).toContain('sitemap_duplicate_documents');
+  });
+
 });
