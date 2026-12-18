@@ -68,6 +68,13 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
       }
     }
 
+    // Compute the expiry before mutating any job. A valid Date can still
+    // overflow when the lease duration is added near the Date range boundary.
+    const leaseExpiresAt = new Date(now + input.leaseMs);
+    if (!Number.isFinite(leaseExpiresAt.getTime())) {
+      throw new RangeError('Lease expiry is outside the supported timestamp range');
+    }
+
     const candidate = [...this.jobs.values()]
       .filter((job) => {
         const expired = job.status === 'processing' &&
@@ -82,7 +89,7 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     candidate.attempts += 1;
     candidate.leaseToken = globalThis.crypto.randomUUID();
     candidate.leaseOwner = input.workerId;
-    candidate.leaseExpiresAt = new Date(now + input.leaseMs).toISOString();
+    candidate.leaseExpiresAt = leaseExpiresAt.toISOString();
     candidate.updatedAt = input.now;
     return structuredClone(candidate);
   }
