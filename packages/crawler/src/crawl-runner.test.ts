@@ -38,6 +38,44 @@ describe('runCrawl', () => {
     expect(result.pages.find((page) => page.requestedUrl.endsWith('/'))?.parsed?.title).toBe('Home');
   });
 
+  it('does not enqueue link elements used for resources or SEO metadata', async () => {
+    const calls: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, `
+            <html><head>
+              <link rel="stylesheet" href="/assets/site.css">
+              <link rel="canonical" href="/canonical">
+              <link rel="alternate" hreflang="uk" href="/uk/">
+              <link rel="preload" as="script" href="/assets/app.js">
+            </head><body><a href="/about">About</a></body></html>
+          `);
+        }
+        if (url === 'https://example.com/about') {
+          return response(url, 200, '<html><body>About</body></html>');
+        }
+        return response(url, 404, '', 'text/plain');
+      },
+    );
+
+    const home = result.pages.find((page) => page.requestedUrl === 'https://example.com/');
+    expect(home?.parsed?.links.filter((link) => link.linkKind === 'link')).toHaveLength(4);
+    expect(home?.parsed?.canonical).toBe('https://example.com/canonical');
+    expect(home?.parsed?.hreflang).toEqual([
+      { lang: 'uk', href: '/uk/', resolvedUrl: 'https://example.com/uk/' },
+    ]);
+    expect(calls).toContain('https://example.com/about');
+    expect(calls).not.toContain('https://example.com/assets/site.css');
+    expect(calls).not.toContain('https://example.com/canonical');
+    expect(calls).not.toContain('https://example.com/uk/');
+    expect(calls).not.toContain('https://example.com/assets/app.js');
+    expect(result.queue.some((item) => item.url.includes('/assets/'))).toBe(false);
+  });
+
   it('does not crawl pages when robots policy is unreachable', async () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
