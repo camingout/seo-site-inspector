@@ -137,7 +137,7 @@ describe('AuditJobRunner', () => {
 
   it('does not partially complete a batch when continuation payload cloning fails', async () => {
     const repository = new InMemoryAuditJobRepository<unknown>();
-    await repository.enqueue({ id: 'job-clone', auditId: 'audit-clone', payload: { step: 1 } });
+    await repository.enqueue({ id: 'job-clone', auditId: 'audit-clone', payload: { step: 1 }, createdAt: '2026-12-18T00:00:00.000Z' });
     const claimed = await repository.claimNext({
       workerId: 'worker-a',
       now: '2026-12-18T00:00:00.000Z',
