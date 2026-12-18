@@ -139,6 +139,24 @@ describe('fetchSitemapTree', () => {
     expect(result.entries).toHaveLength(1);
   });
 
+  it('parses valid XML despite misleading or non-XML content types', async () => {
+    const xml = Buffer.from(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
+    );
+
+    for (const contentType of ['text/plain', 'text/html', 'application/octet-stream', 'application/gzip']) {
+      const result = await fetchSitemapTree(
+        { startUrl: 'https://example.com/' },
+        async (url) => response(url, xml, { 'content-type': contentType }),
+      );
+      expect(result.entries, contentType).toEqual([{
+        loc: 'https://example.com/page',
+        sourceSitemap: 'https://example.com/sitemap.xml',
+      }]);
+      expect(result.failures, contentType).toEqual([]);
+    }
+  });
+
   it('reports unsupported HTTP content encodings explicitly', async () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/' },

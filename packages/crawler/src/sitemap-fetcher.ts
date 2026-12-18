@@ -109,9 +109,12 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
     throw Object.assign(new Error('Unsupported sitemap content encoding'), { code: 'unsupported_content' });
   }
 
-  const isGzip = result.body.subarray(0, 2).equals(GZIP_MAGIC)
-    || contentEncodings.includes('gzip')
-    || /application\/(?:x-)?gzip/i.test(result.headers['content-type'] ?? '');
+  // The payload signature is authoritative for file-level gzip. A server may
+  // mislabel plain XML as application/gzip; do not reject valid XML on MIME alone.
+  // Content-Encoding is different: it describes HTTP transport encoding and must
+  // be honored even when the body is malformed.
+  const hasGzipSignature = result.body.subarray(0, 2).equals(GZIP_MAGIC);
+  const isGzip = hasGzipSignature || contentEncodings.includes('gzip');
 
   if (!isGzip) return decodeSitemapUtf8(result.body);
 
