@@ -47,6 +47,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         error: page.error,
         canonical: page.parsed?.canonical ?? null,
         metaRobots: page.parsed?.metaRobots ?? null,
+        xRobotsTag: page.xRobotsTag ?? null,
       })),
       blockedUrls: input.crawl.queue
         .filter((item) => item.status === 'skipped' && item.sources.includes('sitemap'))

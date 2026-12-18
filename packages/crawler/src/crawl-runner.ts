@@ -30,6 +30,7 @@ export interface CrawledPageResult {
   depth: number;
   status: number | null;
   contentType: string | null;
+  xRobotsTag?: string | null;
   redirectChain: HttpFetchResult['redirectChain'];
   parsed: ParsedPage | null;
   error: string | null;
@@ -236,6 +237,7 @@ export async function processCrawlBatch(
         depth: item.depth,
         status: response.status,
         contentType: contentType || null,
+        xRobotsTag: typeof response.headers['x-robots-tag'] === 'string' ? response.headers['x-robots-tag'] : Array.isArray(response.headers['x-robots-tag']) ? response.headers['x-robots-tag'].join(', ') : null,
         redirectChain: response.redirectChain,
         parsed,
         error: null,
@@ -254,6 +256,7 @@ export async function processCrawlBatch(
         depth: item.depth,
         status: null,
         contentType: null,
+        xRobotsTag: null,
         redirectChain: [],
         parsed: null,
         error: message,

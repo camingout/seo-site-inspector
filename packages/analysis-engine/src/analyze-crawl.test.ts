@@ -81,4 +81,30 @@ describe('analyzeCrawlResult', () => {
     });
   });
 
+
+  it('detects X-Robots-Tag noindex on sitemap URLs', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) return response(url, 200, '<urlset><url><loc>https://example.com/header-noindex</loc></url></urlset>', 'application/xml');
+        const result = response(url, 200, '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
+        if (url.endsWith('/header-noindex')) result.headers['x-robots-tag'] = 'googlebot: noindex, nofollow';
+        return result;
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-x-robots', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'sitemap_url_noindex' && item.url?.endsWith('/header-noindex'))).toMatchObject({
+      status: 'failed',
+      evidence: { xRobotsTag: 'googlebot: noindex, nofollow', detectedIn: ['x_robots_tag'] },
+    });
+  });
 });

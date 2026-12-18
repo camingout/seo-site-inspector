@@ -15,6 +15,7 @@ export interface SitemapCheckContext {
     error: string | null;
     canonical: string | null;
     metaRobots: string | null;
+    xRobotsTag?: string | null;
   }>;
   blockedUrls: Array<{ url: string; reason: string }>;
 }
@@ -118,12 +119,14 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
       { sitemapUrl: url, canonical: page.canonical, sourceSitemap: entry.sourceSitemap },
     ));
 
-    const noindex = /(?:^|[,\s])noindex(?:$|[,\s])/i.test(page.metaRobots ?? '');
+    const metaNoindex = /(?:^|[,\\s])noindex(?:$|[,\\s])/i.test(page.metaRobots ?? '');
+    const headerNoindex = /(?:^|[,\\s:])noindex(?:$|[,\\s])/i.test(page.xRobotsTag ?? '');
+    const noindex = metaNoindex || headerNoindex;
     add(makeResult(
       'sitemap_url_noindex', 'page', entry.loc, 'error', noindex ? 'failed' : 'passed',
       noindex ? 'URL із sitemap має директиву noindex' : 'Директиву noindex у meta robots не знайдено',
       noindex ? 'Вилучіть URL із sitemap або приберіть noindex, якщо сторінка має індексуватися.' : null,
-      { metaRobots: page.metaRobots, sourceSitemap: entry.sourceSitemap },
+      { metaRobots: page.metaRobots, xRobotsTag: page.xRobotsTag ?? null, detectedIn: [...(metaNoindex ? ['meta_robots'] : []), ...(headerNoindex ? ['x_robots_tag'] : [])], sourceSitemap: entry.sourceSitemap },
     ));
   }
 
