@@ -52,6 +52,7 @@ describe('runSitemapChecks URL normalization', () => {
       { url: 'https://example.com/sitemaps/child.xml', status: 'passed', severity: 'warning' },
     ]);
   });
+
   it('reports repeated sitemap references across discovery sources separately from index duplicates', () => {
     const context: SitemapCheckContext = {
       siteUrl: 'https://example.com/',
@@ -87,4 +88,51 @@ describe('runSitemapChecks URL normalization', () => {
     expect(results.find((result) => result.check === 'sitemap_duplicate_documents')?.status).toBe('passed');
   });
 
+  it('treats the none directive as noindex in meta robots and X-Robots-Tag', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [
+          { loc: 'https://example.com/meta-none', sourceSitemap: 'https://example.com/sitemap.xml' },
+          { loc: 'https://example.com/header-none', sourceSitemap: 'https://example.com/sitemap.xml' },
+        ],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        failures: [],
+      },
+      pages: [
+        {
+          requestedUrl: 'https://example.com/meta-none',
+          finalUrl: 'https://example.com/meta-none',
+          status: 200,
+          redirectCount: 0,
+          error: null,
+          canonical: null,
+          metaRobots: 'none',
+        },
+        {
+          requestedUrl: 'https://example.com/header-none',
+          finalUrl: 'https://example.com/header-none',
+          status: 200,
+          redirectCount: 0,
+          error: null,
+          canonical: null,
+          metaRobots: null,
+          xRobotsTag: 'googlebot: none',
+        },
+      ],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context).filter((result) =>
+      result.check === 'sitemap_url_noindex' && result.status === 'failed',
+    );
+    expect(results).toHaveLength(2);
+    expect(results.find((result) => result.url.endsWith('/meta-none'))?.evidence).toMatchObject({
+      detectedIn: ['meta_robots'],
+    });
+    expect(results.find((result) => result.url.endsWith('/header-none'))?.evidence).toMatchObject({
+      detectedIn: ['x_robots_tag'],
+    });
+  });
 });

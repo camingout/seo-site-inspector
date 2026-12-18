@@ -35,6 +35,13 @@ function normalized(value: string): string | null {
   }
 }
 
+function hasNoIndexDirective(value: string | null | undefined): boolean {
+  return (value ?? '').split(/[,\\s:;]+/).some((directive) => {
+    const normalizedDirective = directive.toLowerCase();
+    return normalizedDirective === 'noindex' || normalizedDirective === 'none';
+  });
+}
+
 function makeResult(
   check: string,
   scope: CheckResult['scope'],
@@ -164,13 +171,13 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
       { sitemapUrl: url, canonical: page.canonical, sourceSitemap: entry.sourceSitemap },
     ));
 
-    const metaNoindex = /(?:^|[,\s])noindex(?:$|[,\s])/i.test(page.metaRobots ?? '');
-    const headerNoindex = /(?:^|[,\s:])noindex(?:$|[,\s])/i.test(page.xRobotsTag ?? '');
+    const metaNoindex = hasNoIndexDirective(page.metaRobots);
+    const headerNoindex = hasNoIndexDirective(page.xRobotsTag);
     const noindex = metaNoindex || headerNoindex;
     add(makeResult(
       'sitemap_url_noindex', 'page', entry.loc, 'error', noindex ? 'failed' : 'passed',
-      noindex ? 'URL із sitemap має директиву noindex' : 'Директиву noindex у meta robots не знайдено',
-      noindex ? 'Вилучіть URL із sitemap або приберіть noindex, якщо сторінка має індексуватися.' : null,
+      noindex ? 'URL із sitemap має директиву noindex або none' : 'Директив noindex або none у meta robots та X-Robots-Tag не знайдено',
+      noindex ? 'Вилучіть URL із sitemap або приберіть noindex/none, якщо сторінка має індексуватися.' : null,
       { metaRobots: page.metaRobots, xRobotsTag: page.xRobotsTag ?? null, detectedIn: [...(metaNoindex ? ['meta_robots'] : []), ...(headerNoindex ? ['x_robots_tag'] : [])], sourceSitemap: entry.sourceSitemap },
     ));
   }
