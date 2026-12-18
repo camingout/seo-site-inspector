@@ -19,6 +19,9 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     }
     const createdAt = input.createdAt ?? new Date().toISOString();
     const availableAt = input.availableAt ?? createdAt;
+    if (!Number.isFinite(Date.parse(createdAt)) || !Number.isFinite(Date.parse(availableAt))) {
+      throw new TypeError('createdAt and availableAt must be valid timestamps');
+    }
     const maxAttempts = input.maxAttempts ?? 3;
     if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100) {
       throw new RangeError('maxAttempts must be an integer between 1 and 100');
@@ -159,6 +162,9 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     if (!input.error.trim()) throw new TypeError('error must be non-empty');
     const now = Date.parse(input.now);
     if (!Number.isFinite(now)) throw new TypeError('now must be a valid timestamp');
+    if (input.retryAt !== undefined && !Number.isFinite(Date.parse(input.retryAt))) {
+      throw new TypeError('retryAt must be a valid timestamp');
+    }
     if (job.leaseExpiresAt === null || Date.parse(job.leaseExpiresAt) <= now) {
       throw new Error('Audit job lease has expired');
     }

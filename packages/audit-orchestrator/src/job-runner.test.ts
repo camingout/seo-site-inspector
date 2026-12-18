@@ -135,6 +135,33 @@ describe('AuditJobRunner', () => {
     })).rejects.toThrow('Audit batch already exists: audit-unique/1');
   });
 
+  it('rejects invalid enqueue timestamps without creating a job', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await expect(repository.enqueue({
+      id: 'job-invalid-time', auditId: 'audit-invalid-time', payload: {}, createdAt: 'not-a-date',
+    })).rejects.toThrow('createdAt and availableAt');
+    expect(await repository.get('job-invalid-time')).toBeNull();
+  });
+
+  it('rejects an invalid retry timestamp without releasing the active lease', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await repository.enqueue({
+      id: 'job-invalid-retry', auditId: 'audit-invalid-retry', payload: {},
+      createdAt: '2026-12-18T00:00:00.000Z',
+    });
+    const claimed = await repository.claimNext({
+      workerId: 'worker-a', now: '2026-12-18T00:00:00.000Z', leaseMs: 10_000,
+    });
+    if (!claimed?.leaseToken) throw new Error('Expected claimed job');
+    await expect(repository.fail({
+      jobId: claimed.id, leaseToken: claimed.leaseToken,
+      now: '2026-12-18T00:00:01.000Z', error: 'temporary', retryAt: 'not-a-date',
+    })).rejects.toThrow('retryAt must be a valid timestamp');
+    expect(await repository.get(claimed.id)).toMatchObject({
+      status: 'processing', leaseToken: claimed.leaseToken,
+    });
+  });
+
   it('does not partially complete a batch when continuation payload cloning fails', async () => {
     const repository = new InMemoryAuditJobRepository<unknown>();
     await repository.enqueue({ id: 'job-clone', auditId: 'audit-clone', payload: { step: 1 }, createdAt: '2026-12-18T00:00:00.000Z' });
