@@ -219,6 +219,8 @@ export async function processCrawlBatch(
   const claimed = queue.claimBatch(batchSize);
   const pages = [...state.pages];
   const processedPages: CrawledPageResult[] = [];
+  // Persisted page results make redirect-target deduplication work across batches.
+  const processedFinalUrls = new Set(pages.flatMap((page) => page.finalUrl ? [page.finalUrl] : []));
   let nextIndex = 0;
 
   const processItem = async (item: UrlQueueItem): Promise<void> => {
@@ -231,11 +233,13 @@ export async function processCrawlBatch(
         maxBytes: options.maxHtmlBytes,
         userAgent,
       });
+      const isDuplicateFinalUrl = processedFinalUrls.has(response.finalUrl);
+      processedFinalUrls.add(response.finalUrl);
       const contentType = String(response.headers['content-type'] ?? '').toLowerCase();
       const isHtml = /(?:text\/html|application\/xhtml\+xml)/i.test(contentType);
       let parsed: ParsedPage | null = null;
 
-      if (response.status >= 200 && response.status < 300 && isHtml) {
+      if (!isDuplicateFinalUrl && response.status >= 200 && response.status < 300 && isHtml) {
         parsed = parseHtmlPage(response.text, response.finalUrl);
         if (mode !== 'sitemap') for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
@@ -261,9 +265,11 @@ export async function processCrawlBatch(
         redirectChain: response.redirectChain,
         parsed,
         error: null,
-        skipReason: response.status >= 200 && response.status < 300 && !isHtml
-          ? 'Response is not HTML; document was not parsed.'
-          : null,
+        skipReason: isDuplicateFinalUrl
+          ? 'Final URL was already processed from another requested URL.'
+          : response.status >= 200 && response.status < 300 && !isHtml
+            ? 'Response is not HTML; document was not parsed.'
+            : null,
       };
       pages.push(pageResult);
       processedPages.push(pageResult);

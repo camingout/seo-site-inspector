@@ -226,6 +226,51 @@ describe('resumable crawl batches', () => {
     expect(calls.filter((url) => url === 'https://example.com/')).toHaveLength(1);
   });
 
+  it('parses a redirected final URL only once, including across persisted batches', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const calls: string[] = [];
+    const fetcher = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><body><a href="/old-a">A</a><a href="/old-b">B</a></body></html>');
+      }
+      if (url === 'https://example.com/old-a' || url === 'https://example.com/old-b') {
+        return {
+          ...response(url, 200, '<html><body><a href="next">Next</a></body></html>'),
+          finalUrl: 'https://example.com/folder/landing',
+          redirectChain: [{ from: url, to: 'https://example.com/folder/landing', status: 301 }],
+        };
+      }
+      if (url === 'https://example.com/folder/next') return response(url, 200, '<html><body>Next</body></html>');
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    let state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      fetcher,
+    );
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    const firstRedirect = await processCrawlBatch(state, 1, fetcher);
+    state = JSON.parse(JSON.stringify(firstRedirect.state)) as typeof firstRedirect.state;
+    const secondRedirect = await processCrawlBatch(state, 1, fetcher);
+
+    expect(firstRedirect.processedPages[0]).toMatchObject({
+      requestedUrl: 'https://example.com/old-a',
+      finalUrl: 'https://example.com/folder/landing',
+      parsed: { links: [expect.objectContaining({ resolvedUrl: 'https://example.com/folder/next' })] },
+    });
+    expect(secondRedirect.processedPages[0]).toMatchObject({
+      requestedUrl: 'https://example.com/old-b',
+      finalUrl: 'https://example.com/folder/landing',
+      parsed: null,
+      skipReason: 'Final URL was already processed from another requested URL.',
+    });
+    expect(calls.filter((url) => url === 'https://example.com/folder/next')).toHaveLength(0);
+    expect(secondRedirect.state.pages.filter((page) => page.parsed?.title !== undefined)).toHaveLength(0);
+    expect(secondRedirect.state.pages.filter((page) => page.finalUrl === 'https://example.com/folder/landing' && page.parsed)).toHaveLength(1);
+  });
+
   it('does not refetch completed URLs after restoring a session snapshot', async () => {
     const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
     const calls: string[] = [];
