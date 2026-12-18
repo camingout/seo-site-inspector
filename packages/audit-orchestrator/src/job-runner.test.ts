@@ -97,6 +97,75 @@ describe('AuditJobRunner', () => {
     })).rejects.toThrow('lease is no longer valid');
   });
 
+  it('marks an expired lease failed after the maximum number of attempts', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await repository.enqueue({
+      id: 'job-max-attempt-expired', auditId: 'audit-max-attempt-expired', payload: {},
+      maxAttempts: 1, createdAt: '2026-12-18T00:00:00.000Z',
+    });
+    const claimed = await repository.claimNext({
+      workerId: 'worker-a', now: '2026-12-18T00:00:00.000Z', leaseMs: 1_000,
+    });
+    if (!claimed?.leaseToken) throw new Error('Expected claimed job');
+
+    const next = await repository.claimNext({
+      workerId: 'worker-b', now: '2026-12-18T00:00:02.000Z', leaseMs: 1_000,
+    });
+
+    expect(next).toBeNull();
+    expect(await repository.get(claimed.id)).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+      leaseToken: null,
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      lastError: 'Worker lease expired after maximum attempts',
+    });
+  });
+
+  it('does not let a worker complete or fail a job after its lease is reclaimed', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await repository.enqueue({
+      id: 'job-stale-worker', auditId: 'audit-stale-worker', payload: {},
+      createdAt: '2026-12-18T00:00:00.000Z',
+    });
+    let now = Date.parse('2026-12-18T00:00:00.000Z');
+    let markStarted!: () => void;
+    let releaseBatch!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const gate = new Promise<void>((resolve) => { releaseBatch = resolve; });
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-a',
+      leaseMs: 1_000,
+      now: () => new Date(now),
+      processBatch: async () => {
+        markStarted();
+        await gate;
+        return { done: true };
+      },
+    });
+
+    const staleRun = runner.runNextBatch();
+    await started;
+    now = Date.parse('2026-12-18T00:00:02.000Z');
+    const reclaimed = await repository.claimNext({
+      workerId: 'worker-b',
+      now: new Date(now).toISOString(),
+      leaseMs: 1_000,
+    });
+    if (!reclaimed?.leaseToken) throw new Error('Expected the second worker to reclaim the job');
+
+    releaseBatch();
+    await expect(staleRun).rejects.toThrow('Audit job lease is no longer valid');
+    expect(await repository.get('job-stale-worker')).toMatchObject({
+      status: 'processing',
+      attempts: 2,
+      leaseToken: reclaimed.leaseToken,
+      leaseOwner: 'worker-b',
+    });
+  });
+
   it('does not expire a max-attempt lease when a new lease expiry overflows', async () => {
     const repository = new InMemoryAuditJobRepository();
     await repository.enqueue({
