@@ -12,6 +12,45 @@ describe('UrlQueue', () => {
     expect(queue.list()).toHaveLength(1);
   });
 
+  it('deduplicates normalized URL identities', () => {
+    const queue = new UrlQueue();
+    queue.enqueue('HTTPS://Example.com:443/a#section', 1, 'sitemap');
+    queue.enqueue('https://example.com/a', 0, 'internal_link');
+    expect(queue.list()).toHaveLength(1);
+    expect(queue.get('https://EXAMPLE.com/a#other')).toMatchObject({
+      url: 'https://example.com/a', depth: 0, status: 'queued',
+      sources: ['sitemap', 'internal_link'],
+    });
+  });
+
+  it('reactivates a depth-skipped URL when a shallower discovery arrives', () => {
+    const queue = new UrlQueue({ maxDepth: 1 });
+    expect(queue.enqueue('https://example.com/deep', 3).status).toBe('skipped');
+    expect(queue.enqueue('https://example.com/deep', 1, 'internal_link')).toMatchObject({
+      status: 'queued', depth: 1,
+    });
+  });
+
+  it('rechecks the page cap when retrying a failed URL', () => {
+    const queue = new UrlQueue({ maxPages: 1 });
+    queue.enqueue('https://example.com/a');
+    queue.claim();
+    queue.fail('https://example.com/a', 'temporary');
+    queue.enqueue('https://example.com/b');
+    expect(queue.retry('https://example.com/a')).toMatchObject({
+      status: 'queued',
+    });
+    expect(queue.claim()?.url).toBe('https://example.com/a');
+  });
+
+  it('rejects invalid queue limits and empty reasons', () => {
+    expect(() => new UrlQueue({ maxPages: Number.NaN })).toThrow();
+    const queue = new UrlQueue();
+    queue.enqueue('https://example.com/');
+    queue.claim();
+    expect(() => queue.fail('https://example.com/', '  ')).toThrow();
+  });
+
   it('enforces depth and page limits with explicit skip reasons', () => {
     const queue = new UrlQueue({ maxPages: 1, maxDepth: 2 });
     expect(queue.enqueue('https://example.com/deep', 3).skipReason).toBe('Maximum crawl depth reached');
