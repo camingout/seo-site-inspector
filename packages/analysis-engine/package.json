@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@seo-inspector/checks-engine": "workspace:*",
+    "@seo-inspector/crawler": "workspace:*",
     "@seo-inspector/report-engine": "workspace:*",
     "@seo-inspector/scoring-engine": "workspace:*"
   },
