@@ -158,7 +158,7 @@ function textContent(node: HtmlNode, onTruncated?: () => void): string {
 }
 
 function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
-  if (!raw) return null;
+  if (raw === null || raw === undefined) return null;
   try {
     const resolved = new URL(raw, baseUrl);
     if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null;
@@ -215,15 +215,22 @@ export function parseHtmlPage(
 
   const baseStack = [document];
   let baseHref: string | null = null;
+  let baseElementSelected = false;
   let baseVisited = 0;
   let baseTraversalTruncated = false;
-  while (baseStack.length > 0 && baseVisited < maxNodes && baseHref === null) {
+  while (baseStack.length > 0 && baseVisited < maxNodes && !baseElementSelected) {
     const node = baseStack.pop()!;
     baseVisited += 1;
     if (node.tagName === 'base') {
-      const candidate = resolveWebUrl(attributes(node).get('href'), source.toString());
-      if (candidate) baseHref = candidate;
+      const attrs = attributes(node);
+      if (attrs.has('href')) {
+        // HTML uses the first base element with an href attribute. If its value
+        // is empty or invalid, later base elements must not override it.
+        baseElementSelected = true;
+        baseHref = resolveWebUrl(attrs.get('href'), source.toString());
+      }
     }
+    if (baseElementSelected) break;
     const children = node.childNodes ?? [];
     const availableSlots = Math.max(0, maxNodes - baseVisited - baseStack.length);
     if (children.length > availableSlots) baseTraversalTruncated = true;
@@ -233,7 +240,7 @@ export function parseHtmlPage(
       if (child) baseStack.push(child);
     }
   }
-  if (baseStack.length > 0 && baseHref === null) baseTraversalTruncated = true;
+  if (baseStack.length > 0 && !baseElementSelected) baseTraversalTruncated = true;
 
   const baseUrl = baseHref ?? source.toString();
   const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[] }> = [{ node: document, depth: 0, ancestors: [] }];
