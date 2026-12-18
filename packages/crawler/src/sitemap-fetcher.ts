@@ -37,11 +37,18 @@ export interface SitemapDuplicateEntry {
   sourceSitemaps: string[];
 }
 
+export interface SitemapDuplicateDocument {
+  normalizedUrl: string;
+  occurrenceCount: number;
+  sourceSitemaps: string[];
+}
+
 export interface SitemapTreeResult {
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
   entries: Array<{ loc: string; lastmod?: string; sourceSitemap: string }>;
   duplicateEntries: SitemapDuplicateEntry[];
+  duplicateSitemaps: SitemapDuplicateDocument[];
   truncated: boolean;
 }
 
@@ -104,9 +111,10 @@ export async function fetchSitemapTree(
     userAgent: options.userAgent ?? 'SEO-Site-Inspector',
   };
 
-  const result: SitemapTreeResult = { documents: [], failures: [], entries: [], duplicateEntries: [], truncated: false };
+  const result: SitemapTreeResult = { documents: [], failures: [], entries: [], duplicateEntries: [], duplicateSitemaps: [], truncated: false };
   const pending = [...new Set(initialUrls)];
   const visited = new Set<string>();
+  const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   let fetchAttempts = 0;
 
   while (pending.length > 0) {
@@ -212,7 +220,11 @@ export async function fetchSitemapTree(
         result.failures.push({ url: childUrl, reason: 'Nested sitemap is outside the configured crawl scope', code: 'outside_scope' });
         continue;
       }
-      if (!visited.has(childUrl)) pending.push(childUrl);
+      const reference = sitemapReferences.get(childUrl) ?? { count: 0, sourceSitemaps: new Set<string>() };
+      reference.count += 1;
+      reference.sourceSitemaps.add(requestedUrl);
+      sitemapReferences.set(childUrl, reference);
+      if (!visited.has(childUrl) && !pending.includes(childUrl)) pending.push(childUrl);
     }
   }
 
@@ -225,6 +237,14 @@ export async function fetchSitemapTree(
     occurrences.set(normalizedUrl, current);
   }
   result.duplicateEntries = [...occurrences.entries()]
+    .filter(([, value]) => value.count > 1)
+    .map(([normalizedUrl, value]) => ({
+      normalizedUrl,
+      occurrenceCount: value.count,
+      sourceSitemaps: [...value.sourceSitemaps].sort(),
+    }));
+
+  result.duplicateSitemaps = [...sitemapReferences.entries()]
     .filter(([, value]) => value.count > 1)
     .map(([normalizedUrl, value]) => ({
       normalizedUrl,

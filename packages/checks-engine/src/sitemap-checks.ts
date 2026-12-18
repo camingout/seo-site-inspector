@@ -5,6 +5,7 @@ export interface SitemapCheckContext {
   sitemap: {
     entries: Array<{ loc: string; sourceSitemap: string }>;
     duplicateEntries: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
+    duplicateSitemaps?: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
     failures: Array<{ url: string; reason: string; code: string }>;
   } | null;
   pages: Array<{
@@ -61,6 +62,15 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     sitemap.duplicateEntries.length > 0 ? 'У sitemap знайдено дублікати URL після нормалізації' : 'Дублікатів URL у sitemap не знайдено',
     sitemap.duplicateEntries.length > 0 ? 'Залиште в sitemap по одному запису для кожної URL-адреси.' : null,
     { duplicateGroups: sitemap.duplicateEntries.length, duplicates: sitemap.duplicateEntries },
+  ));
+
+  const duplicateSitemaps = sitemap.duplicateSitemaps ?? [];
+  add(makeResult(
+    'sitemap_duplicate_documents', 'site', context.siteUrl, 'warning',
+    duplicateSitemaps.length > 0 ? 'failed' : 'passed',
+    duplicateSitemaps.length > 0 ? 'У sitemap index знайдено повторні посилання на дочірні sitemap' : 'Повторних посилань на дочірні sitemap не знайдено',
+    duplicateSitemaps.length > 0 ? 'Залиште в sitemap index лише одне посилання на кожен дочірній sitemap.' : null,
+    { duplicateGroups: duplicateSitemaps.length, duplicates: duplicateSitemaps },
   ));
 
   const seriousFailures = sitemap.failures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed'].includes(failure.code));

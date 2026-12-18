@@ -197,4 +197,27 @@ describe('fetchSitemapTree', () => {
     }]);
   });
 
+  it('reports duplicate normalized child sitemap references without fetching a document twice', async () => {
+    const fetched: string[] = [];
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, Buffer.from(
+            '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap><sitemap><loc>https://example.com/child.xml#fragment</loc></sitemap></sitemapindex>',
+          ));
+        }
+        return response(url, Buffer.from('<urlset><url><loc>https://example.com/page</loc></url></urlset>'));
+      },
+    );
+
+    expect(fetched).toEqual(['https://example.com/sitemap.xml', 'https://example.com/child.xml']);
+    expect(result.duplicateSitemaps).toEqual([{
+      normalizedUrl: 'https://example.com/child.xml',
+      occurrenceCount: 2,
+      sourceSitemaps: ['https://example.com/sitemap.xml'],
+    }]);
+  });
+
 });
