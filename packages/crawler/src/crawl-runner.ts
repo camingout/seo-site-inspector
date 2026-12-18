@@ -49,7 +49,7 @@ export interface CrawlRunnerResult {
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
 
-interface ResolvedCrawlOptions {
+export interface ResolvedCrawlOptions {
   startUrl: string;
   mode: CrawlMode;
   includeSubdomains: boolean;
