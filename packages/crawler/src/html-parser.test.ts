@@ -152,6 +152,28 @@ describe('parseHtmlPage', () => {
     expect(result.diagnostics.textExtractionTruncated).toBe(true);
   });
 
+  it('falls back to safe traversal defaults for non-finite limits', () => {
+    const html = '<body>' + '<h2>Sibling</h2>'.repeat(1_500) + '</body>';
+    const result = parseHtmlPage(html, 'https://example.com/', {
+      maxNodes: Number.NaN,
+      maxDepth: Number.POSITIVE_INFINITY,
+    });
+
+    expect(result.semanticStructure.traversalTruncated).toBe(false);
+    expect(result.headings).toHaveLength(1_500);
+  });
+
+  it('floors fractional traversal limits to whole nodes and levels', () => {
+    const html = '<body>' + '<h2>Sibling</h2>'.repeat(1_500) + '</body>';
+    const result = parseHtmlPage(html, 'https://example.com/', {
+      maxNodes: 1_000.9,
+      maxDepth: 16.9,
+    });
+
+    expect(result.semanticStructure.traversalTruncated).toBe(true);
+    expect(result.headings.length).toBeLessThan(1_500);
+  });
+
   it('bounds DOM traversal and marks truncated extraction', () => {
     const html = '<main>' + '<section>'.repeat(30) + '<h1>Deep</h1>' + '</section>'.repeat(30) + '</main>';
     const result = parseHtmlPage(html, 'https://example.com/', { maxDepth: 16 });

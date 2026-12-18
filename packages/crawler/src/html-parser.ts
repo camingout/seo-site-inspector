@@ -119,6 +119,11 @@ const NESTING_RULES = [
   { element: 'main', ancestor: 'main', code: 'nested-main' },
 ] as const;
 
+function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(Math.floor(value), max));
+}
+
 function attributes(node: HtmlNode): Map<string, string> {
   return new Map((node.attrs ?? []).map((attribute) => [attribute.name.toLowerCase(), attribute.value]));
 }
@@ -193,8 +198,8 @@ export function parseHtmlPage(
     throw new TypeError('sourceUrl must use HTTP or HTTPS');
   }
 
-  const maxNodes = Math.max(1_000, Math.min(options.maxNodes ?? 100_000, 500_000));
-  const maxDepth = Math.max(16, Math.min(options.maxDepth ?? 256, 1_024));
+  const maxNodes = boundedInteger(options.maxNodes, 100_000, 1_000, 500_000);
+  const maxDepth = boundedInteger(options.maxDepth, 256, 16, 1_024);
   const parseErrors: HtmlParseDiagnostic[] = [];
   const document = parse(html, {
     onParseError(error) {
