@@ -38,18 +38,25 @@ describe('UrlQueue', () => {
     });
   });
 
-  it('rechecks the page cap when retrying a failed URL', () => {
+  it('keeps failed attempts within the page cap while allowing a retry of the same URL', () => {
     const queue = new UrlQueue({ maxPages: 1 });
     queue.enqueue('https://example.com/a');
     queue.claim();
     queue.fail('https://example.com/a', 'temporary');
-    queue.enqueue('https://example.com/b');
-    expect(queue.retry('https://example.com/a')).toMatchObject({
+
+    expect(queue.enqueue('https://example.com/b')).toMatchObject({
       status: 'skipped', skipReason: 'Maximum page count reached',
     });
+    expect(queue.retry('https://example.com/a')).toMatchObject({
+      status: 'queued',
+    });
     queue.claim();
-    queue.complete('https://example.com/b');
-    expect(queue.enqueue('https://example.com/a').status).toBe('skipped');
+    queue.fail('https://example.com/a', 'still unavailable');
+
+    expect(queue.enqueue('https://example.com/c')).toMatchObject({
+      status: 'skipped', skipReason: 'Maximum page count reached',
+    });
+    expect(queue.counts()).toMatchObject({ failed: 1, queued: 0, skipped: 2 });
   });
 
   it('rejects invalid queue limits and empty reasons', () => {

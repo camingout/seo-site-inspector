@@ -186,8 +186,12 @@ export class UrlQueue {
 
   private skipReason(item: UrlQueueItem): string | null {
     if (item.depth > this.maxDepth) return 'Maximum crawl depth reached';
+    // Failed URLs still consumed a crawl attempt and must not free capacity
+    // for an unlimited stream of new failing URLs. Exclude the current item so
+    // retrying that same URL can reuse its already-reserved slot.
     const accepted = [...this.items.values()].filter((candidate) =>
-      candidate.status === 'queued' || candidate.status === 'processing' || candidate.status === 'completed',
+      candidate !== item &&
+      ['queued', 'processing', 'completed', 'failed'].includes(candidate.status),
     ).length;
     if (accepted >= this.maxPages) return 'Maximum page count reached';
     return null;
@@ -239,7 +243,7 @@ export class UrlQueue {
       this.items.set(key, this.copy(candidate));
     }
     const accepted = [...this.items.values()].filter((item) =>
-      item.status === 'queued' || item.status === 'processing' || item.status === 'completed',
+      ['queued', 'processing', 'completed', 'failed'].includes(item.status),
     ).length;
     if (accepted > this.maxPages) throw new Error('URL queue snapshot exceeds maxPages');
   }
