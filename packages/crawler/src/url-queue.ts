@@ -217,7 +217,8 @@ export class UrlQueue {
       let key: string;
       try { key = normalizeUrl(candidate.url); } catch { throw new Error('Invalid URL queue snapshot URL'); }
       if (key !== candidate.url || this.items.has(key) ||
-          !Number.isInteger(candidate.depth) || candidate.depth < 0 ||
+          !Number.isInteger(candidate.depth) || candidate.depth < 0 || candidate.depth > 100_000 ||
+          (['queued', 'processing'].includes(candidate.status) && candidate.depth > this.maxDepth) ||
           !['discovered', 'queued', 'processing', 'completed', 'skipped', 'failed'].includes(candidate.status) ||
           !Array.isArray(candidate.sources) || candidate.sources.length === 0 ||
           candidate.sources.some((source) => typeof source !== 'string' || !source.trim()) ||

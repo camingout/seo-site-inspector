@@ -186,6 +186,27 @@ describe('UrlQueue', () => {
     })).toThrow('Invalid URL queue snapshot item');
   });
 
+  it('rejects snapshots whose pending work exceeds the configured crawl depth', () => {
+    const base = {
+      url: 'https://example.com/deep',
+      depth: 2,
+      sources: ['sitemap'],
+      discoveredAt: 1,
+      updatedAt: 1,
+      attempts: 0,
+    };
+
+    expect(() => new UrlQueue({ maxDepth: 1 }, {
+      version: 1,
+      items: [{ ...base, status: 'queued' }],
+    })).toThrow('Invalid URL queue snapshot item');
+
+    expect(() => new UrlQueue({ maxDepth: 1 }, {
+      version: 1,
+      items: [{ ...base, status: 'processing', attempts: 1 }],
+    })).toThrow('Invalid URL queue snapshot item');
+  });
+
   it('rejects malformed snapshots', () => {
     expect(() => new UrlQueue({}, { version: 1, items: [{ url: '', depth: -1 } as never] })).toThrow();
   });
