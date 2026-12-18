@@ -75,7 +75,7 @@ implements AuditJobRepository<Payload, Output> {
     const output = input.initialOutput === undefined ? '[]' : json([input.initialOutput], 'initialOutput');
     return this.client.begin(async (tx) => {
       const rows = await tx.unsafe<CrawlJobRow[]>(
-        'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,output,retry_count,max_attempts,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,1,\'queued\',$3::jsonb,$4::jsonb,0,$5,$6::timestamptz,$7::timestamptz,$7::timestamptz) RETURNING *',
+        'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,output,retry_count,max_attempts,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,1,\'queued\',$3::text::jsonb,$4::text::jsonb,0,$5,$6::timestamptz,$7::timestamptz,$7::timestamptz) RETURNING *',
         [input.id, input.auditId, payload, output, maxAttempts, availableAt, createdAt],
       );
       if (!rows[0]) throw new Error('PostgreSQL did not return the inserted audit job');
@@ -132,14 +132,14 @@ implements AuditJobRepository<Payload, Output> {
       const current = currentRows[0];
       if (!current) throw new Error('Audit job lease is no longer valid');
       const completedRows = await tx.unsafe<CrawlJobRow[]>(
-        'UPDATE crawl_jobs SET status=\'completed\',output=CASE WHEN $1::jsonb IS NULL THEN output ELSE output || jsonb_build_array($1::jsonb) END,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,last_error=NULL,completed_at=$2::timestamptz,updated_at=$2::timestamptz WHERE id=$3::uuid RETURNING *',
+        'UPDATE crawl_jobs SET status=\'completed\',output=CASE WHEN $1::text::jsonb IS NULL THEN output ELSE output || jsonb_build_array($1::text::jsonb) END,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,last_error=NULL,completed_at=$2::timestamptz,updated_at=$2::timestamptz WHERE id=$3::uuid RETURNING *',
         [output, input.now, input.jobId],
       );
       const completed = completedRows[0];
       if (!completed) throw new Error('Audit job disappeared while completing its batch');
       if (input.done) return mapJob<Payload>(completed);
       const nextRows = await tx.unsafe<CrawlJobRow[]>(
-        'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,retry_count,max_attempts,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,$3,\'queued\',$4::jsonb,0,$5,$6::timestamptz,$6::timestamptz,$6::timestamptz) RETURNING *',
+        'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,retry_count,max_attempts,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,$3,\'queued\',$4::text::jsonb,0,$5,$6::timestamptz,$6::timestamptz,$6::timestamptz) RETURNING *',
         [input.nextJobId!, current.audit_id, current.batch_number + 1, nextPayload, current.max_attempts, input.now],
       );
       if (!nextRows[0]) throw new Error('PostgreSQL did not return the continuation batch');
