@@ -66,7 +66,7 @@ interface MutableSitemapEntry {
 
 function localName(qualifiedName: string): string {
   const separator = qualifiedName.lastIndexOf(':');
-  return qualifiedName.slice(separator + 1).toLowerCase();
+  return qualifiedName.slice(separator + 1);
 }
 
 /**

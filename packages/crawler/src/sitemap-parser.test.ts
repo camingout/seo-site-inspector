@@ -166,6 +166,12 @@ describe('parseSitemap', () => {
     expect(result.invalidEntries).toEqual([]);
   });
 
+  it('rejects uppercase sitemap protocol element names because XML names are case-sensitive', () => {
+    expect(() => parseSitemap('<URLSET xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><URL><LOC>https://example.com/</LOC></URL></URLSET>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><URL><LOC>https://example.com/</LOC></URL></urlset>')).toThrow(SitemapParseError);
+    expect(() => parseSitemap('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><LOC>https://example.com/</LOC></url></urlset>')).toThrow(SitemapParseError);
+  });
+
   it('rejects unknown root elements', () => {
     expect(() => parseSitemap('<html/>')).toThrow(SitemapParseError);
   });
