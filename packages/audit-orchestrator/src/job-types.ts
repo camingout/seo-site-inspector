@@ -39,6 +39,7 @@ export interface CompleteAuditJobInput<Payload = unknown> {
   now: string;
   done: boolean;
   nextPayload?: Payload;
+  nextJobId?: string;
 }
 
 export interface FailAuditJobInput {
@@ -91,6 +92,7 @@ export interface AuditJobRunnerOptions<Payload = unknown> {
   workerId: string;
   leaseMs?: number;
   now?: () => Date;
+  createJobId?: () => string;
 }
 
 export type AuditJobRunOutcome<Payload = unknown> =

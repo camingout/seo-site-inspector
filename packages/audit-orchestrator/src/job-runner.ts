@@ -11,6 +11,7 @@ export class AuditJobRunner<Payload = unknown> {
   private readonly workerId: string;
   private readonly leaseMs: number;
   private readonly now: () => Date;
+  private readonly createJobId: () => string;
 
   constructor(options: AuditJobRunnerOptions<Payload>) {
     if (!options.workerId.trim()) throw new TypeError('workerId must be non-empty');
@@ -22,6 +23,7 @@ export class AuditJobRunner<Payload = unknown> {
       throw new RangeError('leaseMs must be between 1000 and 3600000');
     }
     this.now = options.now ?? (() => new Date());
+    this.createJobId = options.createJobId ?? (() => globalThis.crypto.randomUUID());
   }
 
   /** Claims and processes exactly one bounded batch; safe to invoke from a short-lived worker. */
@@ -58,6 +60,7 @@ export class AuditJobRunner<Payload = unknown> {
         now: this.now().toISOString(),
         done: result.done,
         ...(result.nextPayload !== undefined ? { nextPayload: result.nextPayload } : {}),
+        ...(!result.done ? { nextJobId: this.createJobId() } : {}),
       });
       return { status: job.status === 'completed' ? 'completed' : job.status === 'failed' ? 'failed' : 'queued', job };
     } catch (error) {

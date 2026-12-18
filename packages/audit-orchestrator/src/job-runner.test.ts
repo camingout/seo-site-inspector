@@ -6,10 +6,12 @@ describe('AuditJobRunner', () => {
   it('processes one bounded batch and requeues the continuation', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({ id: 'job-1', auditId: 'audit-1', payload: 0, createdAt: '2026-12-18T00:00:00.000Z' });
+    let nextId = 0;
     const runner = new AuditJobRunner({
       repository,
       workerId: 'worker-1',
       now: () => new Date('2026-12-18T00:00:00.000Z'),
+      createJobId: () => `job-next-${++nextId}`,
       processBatch: async ({ job }) => ({
         done: job.payload >= 1,
         ...(job.payload < 1 ? { nextPayload: job.payload + 1 } : {}),
@@ -20,11 +22,13 @@ describe('AuditJobRunner', () => {
     expect(first.status).toBe('queued');
     if (first.status === 'idle') throw new Error('Expected a claimed job');
     expect(first.job).toMatchObject({ batchNumber: 2, payload: 1, status: 'queued' });
+    expect(await repository.get('job-1')).toMatchObject({ batchNumber: 1, status: 'completed', payload: 0 });
 
     const second = await runner.runNextBatch();
     expect(second.status).toBe('completed');
     if (second.status === 'idle') throw new Error('Expected a claimed job');
     expect(second.job).toMatchObject({ batchNumber: 2, status: 'completed' });
+    expect(await repository.get(first.job.id)).toMatchObject({ batchNumber: 2, status: 'completed' });
   });
 
   it('tracks retry attempts per batch rather than across the entire job', async () => {

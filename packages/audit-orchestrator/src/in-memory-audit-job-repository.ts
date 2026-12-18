@@ -106,22 +106,40 @@ export class InMemoryAuditJobRepository<Payload = unknown> implements AuditJobRe
     if (!input.done && input.nextPayload === undefined) {
       throw new TypeError('nextPayload is required when a batch is not complete');
     }
+    if (!input.done && (!input.nextJobId?.trim() || this.jobs.has(input.nextJobId))) {
+      throw new TypeError('A unique nextJobId is required when a batch is not complete');
+    }
+
+    // Each batch is an immutable history row. Complete this lease-owned batch,
+    // then create a distinct queued row for its continuation.
+    job.status = 'completed';
+    job.completedAt = input.now;
     job.updatedAt = input.now;
     job.leaseToken = null;
     job.leaseOwner = null;
     job.leaseExpiresAt = null;
     job.lastError = null;
-    if (input.done) {
-      job.status = 'completed';
-      job.completedAt = input.now;
-    } else {
-      job.status = 'queued';
-      job.batchNumber += 1;
-      job.attempts = 0;
-      job.payload = structuredClone(input.nextPayload as Payload);
-      job.availableAt = input.now;
-    }
-    return structuredClone(job);
+
+    if (input.done) return structuredClone(job);
+
+    const nextJob: AuditJob<Payload> = {
+      ...job,
+      id: input.nextJobId!,
+      batchNumber: job.batchNumber + 1,
+      status: 'queued',
+      payload: structuredClone(input.nextPayload as Payload),
+      attempts: 0,
+      availableAt: input.now,
+      leaseToken: null,
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      lastError: null,
+      createdAt: input.now,
+      updatedAt: input.now,
+      completedAt: null,
+    };
+    this.jobs.set(nextJob.id, nextJob);
+    return structuredClone(nextJob);
   }
 
   async fail(input: FailAuditJobInput): Promise<AuditJob<Payload>> {
