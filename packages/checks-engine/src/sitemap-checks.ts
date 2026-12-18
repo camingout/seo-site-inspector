@@ -6,6 +6,8 @@ export interface SitemapCheckContext {
     entries: Array<{ loc: string; sourceSitemap: string }>;
     duplicateEntries: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
     duplicateSitemaps?: Array<{ normalizedUrl: string; occurrenceCount: number; sourceSitemaps: string[] }>;
+    duplicateReferences?: Array<{ normalizedUrl: string; occurrenceCount: number; sources: string[]; sourceSitemaps: string[] }>;
+    duplicateDocumentAliases?: Array<{ normalizedFinalUrl: string; requestedUrls: string[] }>;
     failures: Array<{ url: string; reason: string; code: string }>;
     documents?: Array<{ url: string; finalUrl: string; redirectCount: number }>;
   } | null;
@@ -73,6 +75,24 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     duplicateSitemaps.length > 0 ? 'У sitemap index знайдено повторні посилання на дочірні sitemap' : 'Повторних посилань на дочірні sitemap не знайдено',
     duplicateSitemaps.length > 0 ? 'Залиште в sitemap index лише одне посилання на кожен дочірній sitemap.' : null,
     { duplicateGroups: duplicateSitemaps.length, duplicates: duplicateSitemaps },
+  ));
+
+  const duplicateReferences = sitemap.duplicateReferences ?? [];
+  add(makeResult(
+    'sitemap_duplicate_references', 'site', context.siteUrl, 'warning',
+    duplicateReferences.length > 0 ? 'failed' : 'passed',
+    duplicateReferences.length > 0 ? 'Однакова sitemap-адреса виявлена в кількох джерелах' : 'Повторних sitemap-посилань між джерелами не виявлено',
+    duplicateReferences.length > 0 ? 'Перевірте джерела повторних посилань і залиште одну узгоджену декларацію sitemap.' : null,
+    { duplicateGroups: duplicateReferences.length, duplicates: duplicateReferences },
+  ));
+
+  const duplicateDocumentAliases = sitemap.duplicateDocumentAliases ?? [];
+  add(makeResult(
+    'sitemap_document_aliases', 'site', context.siteUrl, 'warning',
+    duplicateDocumentAliases.length > 0 ? 'failed' : 'passed',
+    duplicateDocumentAliases.length > 0 ? 'Різні sitemap-адреси ведуть до одного кінцевого документа' : 'Альтернативних адрес одного sitemap-документа не виявлено',
+    duplicateDocumentAliases.length > 0 ? 'Оновіть посилання на sitemap, щоб усі джерела використовували кінцеву адресу без перенаправлення.' : null,
+    { aliasGroups: duplicateDocumentAliases.length, aliases: duplicateDocumentAliases },
   ));
 
   const seriousFailures = sitemap.failures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed'].includes(failure.code));

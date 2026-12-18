@@ -339,7 +339,7 @@ export async function fetchSitemapTree(
     referenceGroups.set(reference.normalizedUrl, group);
   }
   result.duplicateReferences = [...referenceGroups.entries()]
-    .filter(([, references]) => references.length > 1)
+    .filter(([, references]) => references.length > 1 && references.some((reference) => reference.source !== 'sitemap_index'))
     .map(([normalizedUrl, references]) => ({
       normalizedUrl,
       occurrenceCount: references.length,

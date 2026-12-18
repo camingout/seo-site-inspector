@@ -15,7 +15,18 @@ export { fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
 export type { HttpFetcherOptions, HttpFetchResult, HttpRedirectHop, HttpFetcherErrorCode } from './http-fetcher.js';
 
 export { fetchSitemapTree } from './sitemap-fetcher.js';
-export type { SitemapFetchOptions, SitemapDocumentResult, SitemapFetchFailure, SitemapTreeResult } from './sitemap-fetcher.js';
+export type {
+  SitemapFetchOptions,
+  SitemapDocumentResult,
+  SitemapFetchFailure,
+  SitemapDuplicateEntry,
+  SitemapDuplicateDocument,
+  SitemapReferenceSource,
+  SitemapReference,
+  SitemapDuplicateReference,
+  SitemapDocumentAlias,
+  SitemapTreeResult,
+} from './sitemap-fetcher.js';
 
 export { parseRobotsTxt, evaluateRobotsAccess } from './robots-parser.js';
 export { fetchRobotsTxt } from './robots-fetcher.js';

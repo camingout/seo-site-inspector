@@ -52,4 +52,39 @@ describe('runSitemapChecks URL normalization', () => {
       { url: 'https://example.com/sitemaps/child.xml', status: 'passed', severity: 'warning' },
     ]);
   });
+  it('reports repeated sitemap references across discovery sources separately from index duplicates', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        duplicateReferences: [{
+          normalizedUrl: 'https://example.com/sitemap.xml',
+          occurrenceCount: 2,
+          sources: ['default', 'robots_txt'],
+          sourceSitemaps: [],
+        }],
+        duplicateDocumentAliases: [{
+          normalizedFinalUrl: 'https://example.com/current.xml',
+          requestedUrls: ['https://example.com/old.xml', 'https://example.com/alias.xml'],
+        }],
+        failures: [],
+      },
+      pages: [],
+      blockedUrls: [],
+    };
+
+    const results = runSitemapChecks(context);
+    expect(results.find((result) => result.check === 'sitemap_duplicate_references')).toMatchObject({
+      status: 'failed',
+      evidence: { duplicateGroups: 1 },
+    });
+    expect(results.find((result) => result.check === 'sitemap_document_aliases')).toMatchObject({
+      status: 'failed',
+      evidence: { aliasGroups: 1 },
+    });
+    expect(results.find((result) => result.check === 'sitemap_duplicate_documents')?.status).toBe('passed');
+  });
+
 });
