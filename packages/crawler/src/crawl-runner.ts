@@ -254,6 +254,7 @@ export async function processCrawlBatch(
   const worker = async (): Promise<void> => {
     while (nextIndex < claimed.length) {
       const item = claimed[nextIndex++];
+      if (!item) return;
       await processItem(item);
     }
   };
