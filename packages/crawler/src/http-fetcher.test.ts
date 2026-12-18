@@ -112,6 +112,24 @@ describe('fetchHttpPage', () => {
     expect(responseDestroy).toHaveBeenCalledOnce();
   });
 
+  it('uses the default byte limit when maxBytes is not finite', async () => {
+    const body = Buffer.alloc(1_025, 'a');
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        chunks: [body],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: Number.NaN,
+    });
+
+    expect(result.body).toEqual(body);
+    expect(result.text).toBe(body.toString('utf8'));
+  });
+
   it('times out when the response body stops streaming', async () => {
     vi.useFakeTimers();
     try {

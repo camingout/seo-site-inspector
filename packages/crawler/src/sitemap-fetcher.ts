@@ -79,6 +79,11 @@ export interface SitemapTreeResult {
 
 const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 
+function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(Math.floor(value), max));
+}
+
 function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number): string {
   const contentEncodings = (result.headers['content-encoding'] ?? '')
     .split(',')
@@ -133,9 +138,9 @@ export async function fetchSitemapTree(
     }
   });
   const initialUrls = [...new Set(initialReferences.map((reference) => reference.normalizedUrl))];
-  const maxDocuments = Math.max(1, Math.min(options.maxDocuments ?? 100, 500));
-  const maxCompressedBytes = Math.max(1024, Math.min(options.maxCompressedBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
-  const maxDecompressedBytes = Math.max(1024, Math.min(options.maxDecompressedBytes ?? 10 * 1024 * 1024, 30 * 1024 * 1024));
+  const maxDocuments = boundedInteger(options.maxDocuments, 100, 1, 500);
+  const maxCompressedBytes = boundedInteger(options.maxCompressedBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
+  const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
   const fetchOptions: HttpFetcherOptions = {
     startUrl: start,
     includeSubdomains: options.includeSubdomains ?? false,

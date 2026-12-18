@@ -68,6 +68,11 @@ interface RawResponse {
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(Math.floor(value), max));
+}
+
 /** Closes a redirect response without downloading its potentially unbounded body. */
 export function discardRedirectResponseBody(response: { destroy(): unknown }): void {
   response.destroy();
@@ -227,9 +232,9 @@ function requestOnce(
  * Redirects are followed manually and revalidated on every hop.
  */
 export async function fetchHttpPage(input: string, options: HttpFetcherOptions): Promise<HttpFetchResult> {
-  const maxRedirects = Math.max(0, Math.min(options.maxRedirects ?? 5, 10));
-  const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 15_000, 60_000));
-  const maxBytes = Math.max(1024, Math.min(options.maxBytes ?? 5 * 1024 * 1024, 20 * 1024 * 1024));
+  const maxRedirects = boundedInteger(options.maxRedirects, 5, 0, 10);
+  const timeoutMs = boundedInteger(options.timeoutMs, 15_000, 1_000, 60_000);
+  const maxBytes = boundedInteger(options.maxBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
   const userAgent = options.userAgent ?? 'SEO-Site-Inspector';
 
   const startValidation = validateCrawlTargetUrl(options.startUrl);

@@ -116,6 +116,45 @@ describe('fetchSitemapTree', () => {
     expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
   });
 
+  it('falls back to the default document cap when maxDocuments is not finite', async () => {
+    const childUrls = Array.from({ length: 100 }, (_, index) =>
+      `https://example.com/child-${index + 1}.xml`,
+    );
+    const indexXml = `<sitemapindex>${childUrls.map((url) =>
+      `<sitemap><loc>${url}</loc></sitemap>`,
+    ).join('')}</sitemapindex>`;
+    const fetched: string[] = [];
+
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDocuments: Number.NaN },
+      async (url) => {
+        fetched.push(url);
+        return response(url, Buffer.from(url.endsWith('/sitemap.xml') ? indexXml : '<urlset/>'));
+      },
+    );
+
+    expect(fetched).toHaveLength(100);
+    expect(result.documents).toHaveLength(100);
+    expect(result.truncated).toBe(true);
+    expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
+  });
+
+  it('floors fractional document limits instead of exceeding them', async () => {
+    let calls = 0;
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDocuments: 1.9 },
+      async (url) => {
+        calls += 1;
+        return response(url, Buffer.from(
+          '<sitemapindex><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+        ));
+      },
+    );
+
+    expect(calls).toBe(1);
+    expect(result.truncated).toBe(true);
+  });
+
   it('reports malformed XML and HTTP errors without aborting the tree', async () => {
     let calls = 0;
     const result = await fetchSitemapTree(
