@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
@@ -14,7 +16,11 @@
     "@seo-inspector/analysis-engine": "workspace:*",
     "@seo-inspector/crawler": "workspace:*",
     "@seo-inspector/database": "workspace:*",
-    "postgres": "^3.4.7"
+    "postgres": "^3.4.7",
+    "@seo-inspector/report-engine": "workspace:*"
   },
-  "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.8"
+  }
 }
