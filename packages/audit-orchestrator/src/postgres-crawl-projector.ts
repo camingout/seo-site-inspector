@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import type { TransactionSql } from 'postgres';
 import type { CrawlPersistenceOutput } from './crawl-persistence.js';
 import { normalizeUrl } from '@seo-inspector/crawler';
 
@@ -21,7 +21,7 @@ type Page = {
 };
 type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' };
 
-async function upsertUrl(tx: Sql, auditId: string, item: QueueItem, now: string): Promise<string> {
+async function upsertUrl(tx: TransactionSql, auditId: string, item: QueueItem, now: string): Promise<string> {
   const rows = await tx.unsafe<Array<{ id: string }>>(
     `INSERT INTO urls (audit_id,original_url,normalized_url,depth,crawl_status,skip_reason,failure_reason,discovered_at)
      VALUES ($1::uuid,$2,$2,$3,$4::crawl_status,$5,$6,$7::timestamptz)
@@ -37,7 +37,7 @@ async function upsertUrl(tx: Sql, auditId: string, item: QueueItem, now: string)
   return rows[0].id;
 }
 
-async function projectPage(tx: Sql, auditId: string, page: Page, now: string): Promise<void> {
+async function projectPage(tx: TransactionSql, auditId: string, page: Page, now: string): Promise<void> {
   const normalized = normalizeUrl(page.requestedUrl);
   const queueItem: QueueItem = {
     url: normalized, depth: page.depth,
@@ -103,7 +103,7 @@ async function projectPage(tx: Sql, auditId: string, page: Page, now: string): P
 
 /** Projects crawler deltas into normalized audit tables inside the job transaction. */
 export async function projectCrawlOutput(
-  tx: Sql,
+  tx: TransactionSql,
   auditId: string,
   output: CrawlPersistenceOutput,
   now: string,
