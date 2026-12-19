@@ -402,4 +402,31 @@ describe('runSitemapChecks URL normalization', () => {
     expect(confirmed.find((result) => result.check === 'sitemap_duplicate_urls')?.status).toBe('failed');
   });
 
+  it('does not pass redirect checks when the URL request failed before receiving a response', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/offline', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/offline',
+        finalUrl: null,
+        status: null,
+        redirectCount: 0,
+        error: 'DNS lookup failed',
+        canonical: null,
+        metaRobots: null,
+        metadataAvailable: false,
+      }],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_url_redirect')).toMatchObject({
+      status: 'insufficient_data',
+      evidence: { error: 'DNS lookup failed', finalUrl: null },
+    });
+  });
+
 });
