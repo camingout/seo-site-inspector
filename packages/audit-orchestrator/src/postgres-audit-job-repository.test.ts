@@ -32,9 +32,18 @@ describe('PostgresAuditJobRepository', () => {
   it.skipIf(!repository)('persists output history and atomically creates the next batch', async () => {
     const firstId = '30000000-0000-4000-8000-000000000001';
     const secondId = '30000000-0000-4000-8000-000000000002';
+    const initialState = {
+      version: 1,
+      options: { startUrl: 'https://repo-test.example/' },
+      robots: {},
+      sitemap: null,
+      pages: [],
+      queueSnapshot: { version: 1, items: [] },
+      crawlBlockedReason: null,
+    };
     const first = await repository!.enqueue({
       id: firstId, auditId, payload: { cursor: 0 }, createdAt: baseTime,
-      initialOutput: { kind: 'initialization', state: { version: 1 } },
+      initialOutput: { kind: 'initialization', state: initialState },
     });
     expect(first).toMatchObject({ id: firstId, batchNumber: 1, status: 'queued', payload: { cursor: 0 } });
     const claimed = await repository!.claimNext({
@@ -43,7 +52,7 @@ describe('PostgresAuditJobRepository', () => {
     expect(claimed).toMatchObject({ id: firstId, status: 'processing', attempts: 1 });
     const continued = await repository!.completeBatch({
       jobId: firstId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
-      done: false, output: { kind: 'batch', processed: 5 },
+      done: false, output: { kind: 'batch', processedPages: [], changedQueueItems: [], newDiscoverySources: [] },
       nextPayload: { cursor: 5 }, nextJobId: secondId,
     });
     expect(continued).toMatchObject({ id: secondId, batchNumber: 2, status: 'queued', payload: { cursor: 5 } });
@@ -59,13 +68,19 @@ describe('PostgresAuditJobRepository', () => {
     expect(finalClaim).toMatchObject({ id: secondId, batchNumber: 2, status: 'processing' });
     await repository!.completeBatch({
       jobId: secondId, leaseToken: finalClaim!.leaseToken!, now: '2026-12-19T00:00:04.000Z',
-      done: true, output: { kind: 'batch', processed: 3 },
+      done: true, output: { kind: 'batch', processedPages: [], changedQueueItems: [], newDiscoverySources: [] },
     });
     expect(await repository!.getOutputHistory(auditId)).toEqual([
       { kind: 'initialization', state: { version: 1 } },
       { kind: 'batch', processed: 5 },
       { kind: 'batch', processed: 3 },
     ]);
+    expect(await repository!.getCrawlSessionState(auditId)).toMatchObject({
+      version: 1,
+      options: { startUrl: 'https://repo-test.example/' },
+      pages: [],
+      queueSnapshot: { version: 1, items: [] },
+    });
     expect(await repository!.getOutputHistory('20000000-0000-4000-8000-000000000099')).toEqual([]);
   });
 
@@ -165,6 +180,22 @@ describe('PostgresAuditJobRepository', () => {
     expect(await repository!.claimNext({
       workerId: 'retry-worker', now: '2026-12-19T00:00:07.000Z', leaseMs: 10_000,
     })).toBeNull();
+  });
+
+  it.skipIf(!repository)('rejects gaps in persisted batch history', async () => {
+    await repository!.enqueue({
+      id: '30000000-0000-4000-8000-000000000008',
+      auditId,
+      payload: {},
+      createdAt: baseTime,
+    });
+    await sql!.unsafe(
+      'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,3,\'queued\',$3::text::jsonb,$4::timestamptz,$4::timestamptz,$4::timestamptz)',
+      ['30000000-0000-4000-8000-000000000009', auditId, '{}', baseTime],
+    );
+    await expect(repository!.getOutputHistory(auditId)).rejects.toThrow(
+      'contiguous batch numbers starting at 1',
+    );
   });
 
 });

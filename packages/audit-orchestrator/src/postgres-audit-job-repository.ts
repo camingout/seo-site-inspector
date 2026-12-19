@@ -1,4 +1,6 @@
 import type { Sql } from 'postgres';
+import type { CrawlSessionState } from '@seo-inspector/crawler';
+import { restoreCrawlSessionState, type CrawlPersistenceOutput } from './crawl-persistence.js';
 import type {
   AuditJob, AuditJobRepository, ClaimAuditJobInput, CompleteAuditJobInput,
   EnqueueAuditJobInput, FailAuditJobInput, RenewAuditJobLeaseInput,
@@ -159,17 +161,26 @@ implements AuditJobRepository<Payload, Output> {
     return mapJob<Payload>(rows[0]);
   }
 
-  /** Returns append-only crawl output history in batch order for crash recovery. */
+  /** Returns append-only crawl output history in contiguous batch order for crash recovery. */
   async getOutputHistory(auditId: string): Promise<Output[]> {
-    const rows = await this.client.unsafe<Array<{ output: unknown[] | string }>>(
-      'SELECT output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number ASC',
+    const rows = await this.client.unsafe<Array<{ batch_number: number; output: unknown[] | string }>>(
+      'SELECT batch_number,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number ASC',
       [auditId],
     );
-    return rows.flatMap((row) => {
+    return rows.flatMap((row, index) => {
+      if (row.batch_number !== index + 1) {
+        throw new Error('Persisted crawl job history must contain contiguous batch numbers starting at 1');
+      }
       const output = parseJsonColumn<unknown>(row.output);
       if (!Array.isArray(output)) throw new Error('Persisted crawl job output must be a JSON array');
       return output as Output[];
     });
+  }
+
+  /** Rebuilds the canonical crawler session from the database-backed output log. */
+  async getCrawlSessionState(auditId: string): Promise<CrawlSessionState> {
+    const history = await this.getOutputHistory(auditId);
+    return restoreCrawlSessionState(history as CrawlPersistenceOutput[]);
   }
 
   async get(jobId: string): Promise<AuditJob<Payload> | null> {
