@@ -91,8 +91,8 @@ describe('PostgresAuditJobRepository', () => {
       [auditId],
     );
     expect(diagnostics).toEqual([
-      { sitemap_url: 'https://repo-test.example/sitemap-broken.xml', affected_url: '', code: 'invalid_xml', severity: 'error' },
       { sitemap_url: 'https://repo-test.example/sitemap.xml', affected_url: 'https://repo-test.example/page', code: 'invalid_lastmod', severity: 'warning' },
+      { sitemap_url: 'https://repo-test.example/sitemap-broken.xml', affected_url: '', code: 'invalid_xml', severity: 'error' },
     ]);
     const claimed = await repository!.claimNext({
       workerId: 'integration-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,

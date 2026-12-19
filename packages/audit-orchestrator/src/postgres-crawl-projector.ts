@@ -120,7 +120,7 @@ async function projectPage(tx: TransactionSql, auditId: string, page: Page, now:
        meta_robots=EXCLUDED.meta_robots,html_lang=EXCLUDED.html_lang,headings=EXCLUDED.headings,
        hreflang=EXCLUDED.hreflang,open_graph=EXCLUDED.open_graph,twitter_metadata=EXCLUDED.twitter_metadata,
        json_ld=EXCLUDED.json_ld,semantic_structure=EXCLUDED.semantic_structure,images=EXCLUDED.images,
-       response_headers=EXCLUDED.response_headers,extracted_at=EXCLUDED.extracted_at`,
+       response_headers=EXCLUDED.response_headers,created_at=EXCLUDED.created_at`,
     [auditId,urlId,parsed.title,parsed.metaDescription,parsed.canonical,parsed.metaRobots,parsed.htmlLang,
       JSON.stringify(parsed.headings),JSON.stringify(parsed.hreflang),JSON.stringify(parsed.openGraph),
       JSON.stringify(parsed.twitterMetadata),JSON.stringify(parsed.jsonLd),JSON.stringify(parsed.semanticStructure),
