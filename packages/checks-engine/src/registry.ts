@@ -133,7 +133,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const value = context.page.canonical?.trim() ?? '';
-      const status = value ? 'passed' : statusForAbsence(context, true);
+      const status = value ? 'passed' : statusForAbsence(context, true, false, true);
       return result(context, 'missing_canonical', 'canonical', 'warning', status,
         value ? 'Canonical is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки canonical' : 'Відсутній canonical',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте canonical URL або перевірте, чи його відсутність є навмисною.',
@@ -207,7 +207,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateMetaDescriptions;
-      const status = statusForDetectedIssue(context, count > 0);
+      const status = statusForDetectedIssue(context, count > 0, false, true);
       return result(context, 'duplicate_meta_description', 'metadata', 'warning', status,
         count ? 'На сторінці декілька meta description' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості meta description' : 'Знайдено не більше одного meta description',
         count ? 'Залиште один meta description та переконайтеся, що він містить релевантний опис сторінки.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
@@ -225,7 +225,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateCanonicals;
-      const status = statusForDetectedIssue(context, count > 0);
+      const status = statusForDetectedIssue(context, count > 0, false, true);
       return result(context, 'duplicate_canonical', 'canonical', 'warning', status,
         count ? 'На сторінці декілька canonical-посилань' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості canonical' : 'Знайдено не більше одного canonical-посилання',
         count ? 'Залиште одне canonical-посилання з правильним абсолютним URL.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
