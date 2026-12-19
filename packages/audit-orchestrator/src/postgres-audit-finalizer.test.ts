@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPostgresClient } from '@seo-inspector/database';
+import type { Sql } from 'postgres';
 import { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -116,9 +117,8 @@ describe('PostgresAuditFinalizer recovery isolation', () => {
   it('continues finalizing later audits when an earlier audit fails', async () => {
     const firstAuditId = '41000000-0000-4000-8000-000000000001';
     const secondAuditId = '41000000-0000-4000-8000-000000000002';
-    const client = {
-      unsafe: vi.fn(async () => [{ id: firstAuditId }, { id: secondAuditId }]),
-    } as never;
+    const unsafe = vi.fn(async () => [{ id: firstAuditId }, { id: secondAuditId }]);
+    const client = { unsafe } as unknown as Sql;
     const instance = new PostgresAuditFinalizer(client);
     const secondReport = { schemaVersion: 1 } as unknown as Awaited<ReturnType<PostgresAuditFinalizer['finalize']>>;
     const finalize = vi.spyOn(instance, 'finalize')
@@ -130,8 +130,8 @@ describe('PostgresAuditFinalizer recovery isolation', () => {
       await expect(instance.finalizeReadyAudits(generatedAt)).resolves.toEqual([secondReport]);
       expect(finalize).toHaveBeenNthCalledWith(1, firstAuditId, generatedAt);
       expect(finalize).toHaveBeenNthCalledWith(2, secondAuditId, generatedAt);
-      expect(client.unsafe).toHaveBeenCalledTimes(2);
-      expect(client.unsafe).toHaveBeenNthCalledWith(
+      expect(unsafe).toHaveBeenCalledTimes(2);
+      expect(unsafe).toHaveBeenNthCalledWith(
         2,
         expect.stringContaining('UPDATE audits SET finalization_attempted_at=now()'),
         [firstAuditId],
