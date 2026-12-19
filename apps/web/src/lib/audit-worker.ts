@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { createPostgresClient } from '@seo-inspector/database';
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import { normalizeUrl, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
+import { normalizeUrl, processCrawlBatch, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
 import { enqueueCrawlSession } from '@seo-inspector/audit-orchestrator';
 import { parseCreateAuditRequest } from './audit-request.js';
 
@@ -11,6 +11,26 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maximum) return fallback;
   return parsed;
+}
+
+/**
+ * Keep the worst-case page-fetch portion of one invocation below three minutes.
+ * This reserves at least two minutes of the Vercel 300-second function budget for
+ * parsing, persistence, finalization, and connection cleanup.
+ */
+export function resolveSafeCrawlBatchSize(
+  configuredBatchSize: number,
+  concurrency: number,
+  timeoutMs: number,
+): number {
+  const safeConcurrency = Number.isSafeInteger(concurrency)
+    ? Math.max(1, Math.min(concurrency, 10))
+    : 1;
+  const safeTimeoutMs = Number.isSafeInteger(timeoutMs)
+    ? Math.max(1_000, Math.min(timeoutMs, 60_000))
+    : 15_000;
+  const maximumPagesPerWorker = Math.max(1, Math.floor(180_000 / safeTimeoutMs));
+  return Math.max(1, Math.min(configuredBatchSize, safeConcurrency * maximumPagesPerWorker));
 }
 
 interface UninitializedAuditRow {
@@ -116,6 +136,14 @@ export async function executeAuditWorkerOnce(
     repository,
     processBatch: createCrawlBatchHandler({
       batchSize: positiveInteger(process.env.CRAWL_BATCH_SIZE, 25, 250),
+      processBatch: (state, configuredBatchSize) => processCrawlBatch(
+        state,
+        resolveSafeCrawlBatchSize(
+          configuredBatchSize,
+          state.options.concurrency,
+          state.options.timeoutMs,
+        ),
+      ),
     }),
     workerId: `vercel-${randomUUID()}`,
     leaseMs: 120_000,
