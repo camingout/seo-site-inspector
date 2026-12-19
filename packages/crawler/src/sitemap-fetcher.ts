@@ -187,7 +187,7 @@ export async function fetchSitemapTree(
     documents: [], failures: initialFailures, warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
     references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: initialDeclarations.length > maxEntries,
   };
-  const pending = [...initialUrls];
+  const pending: Array<{ url: string; sourceSitemap: string | null }> = initialUrls.map((url) => ({ url, sourceSitemap: null }));
   const visited = new Set<string>();
   const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
@@ -209,18 +209,20 @@ export async function fetchSitemapTree(
       result.truncated = true;
       break;
     }
-    const requestedUrl = pending.shift();
+    const pendingDocument = pending.shift();
+    const requestedUrl = pendingDocument?.url;
+    const sourceSitemap = pendingDocument?.sourceSitemap ?? undefined;
     if (!requestedUrl || visited.has(requestedUrl)) continue;
     visited.add(requestedUrl);
 
     if (!isWithinCrawlScope(requestedUrl, start, options.includeSubdomains ?? false)) {
-      recordFailure({ url: requestedUrl, reason: 'Sitemap URL is outside the configured crawl scope', code: 'outside_scope' });
+      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Sitemap URL is outside the configured crawl scope', code: 'outside_scope' });
       continue;
     }
 
     if (fetchAttempts >= maxDocuments) {
       result.truncated = true;
-      recordFailure({ url: requestedUrl, reason: 'Maximum sitemap document count reached', code: 'document_limit' });
+      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Maximum sitemap document count reached', code: 'document_limit' });
       break;
     }
 
@@ -231,6 +233,7 @@ export async function fetchSitemapTree(
     } catch (error) {
       recordFailure({
         url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unknown fetch error',
         code: 'fetch_failed',
       });
@@ -241,13 +244,14 @@ export async function fetchSitemapTree(
     try {
       finalUrl = normalizeUrl(response.finalUrl);
     } catch {
-      recordFailure({ url: requestedUrl, reason: 'Sitemap response has an invalid final URL', code: 'fetch_failed' });
+      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Sitemap response has an invalid final URL', code: 'fetch_failed' });
       continue;
     }
 
     if (!isWithinCrawlScope(finalUrl, start, options.includeSubdomains ?? false)) {
       recordFailure({
         url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: 'Sitemap redirect ended outside the configured crawl scope',
         code: 'outside_scope',
       });
@@ -271,7 +275,7 @@ export async function fetchSitemapTree(
     }
 
     if (response.status < 200 || response.status >= 300) {
-      recordFailure({ url: requestedUrl, reason: `HTTP status ${response.status}`, code: 'http_error' });
+      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: `HTTP status ${response.status}`, code: 'http_error' });
       continue;
     }
 
@@ -282,6 +286,7 @@ export async function fetchSitemapTree(
       const code = (error as { code?: string }).code;
       recordFailure({
         url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
         code: code === 'invalid_xml' ? 'invalid_xml' : code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
       });
@@ -294,6 +299,7 @@ export async function fetchSitemapTree(
     } catch (error) {
       recordFailure({
         url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof SitemapParseError ? error.message : 'Invalid sitemap XML',
         code: 'invalid_xml',
       });
@@ -361,7 +367,7 @@ export async function fetchSitemapTree(
       reference.sourceSitemaps.add(requestedUrl);
       sitemapReferences.set(childUrl, reference);
       result.references.push({ url: entry.loc, normalizedUrl: childUrl, source: 'sitemap_index', sourceSitemap: requestedUrl, finalUrl: finalUrlByAlias.get(childUrl) ?? null });
-      if (!visited.has(childUrl) && !pending.includes(childUrl)) pending.push(childUrl);
+      if (!visited.has(childUrl) && !pending.some((item) => item.url === childUrl)) pending.push({ url: childUrl, sourceSitemap: requestedUrl });
     }
   }
 
