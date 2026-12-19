@@ -42,7 +42,7 @@ describe('crawl job handler', () => {
 
   it('maps a non-final crawler batch to a continuation payload and delta output', async () => {
     const repository = new InMemoryAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>();
-    await repository.enqueue({ id: 'crawl-job-2', auditId: 'audit-crawl-2', payload: state });
+    await repository.enqueue({ id: 'crawl-job-2', auditId: 'audit-crawl-2', payload: state, createdAt: '2026-12-19T00:00:00.000Z' });
     const nextState = { ...state, pages: [{ requestedUrl: 'https://example.com/', finalUrl: 'https://example.com/', depth: 0, status: 200, contentType: 'text/html', redirectChain: [], parsed: null, error: null, skipReason: null }] } as CrawlSessionState;
     const processedPage = nextState.pages[0]!;
     const batch: CrawlBatchResult = {
