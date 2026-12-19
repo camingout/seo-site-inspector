@@ -224,24 +224,16 @@ export class PostgresAuditFinalizer {
         status: module.status,
         details: { penalty: module.penalty, explanation: module.explanation },
       }));
-      for (let offset = 0; offset < modules.length; offset += 500) {
-        const chunk = modules.slice(offset, offset + 500);
-        const parameters: Array<string | number | null> = [healthScoreId];
-        const values = chunk.map((module) => {
-          const start = parameters.length + 1;
-          parameters.push(
-            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
-            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
-            module.affected_pages, module.status, JSON.stringify(module.details),
-          );
-          return '(' + [
-            '$1::uuid', '
-        });
+      for (const module of modules) {
         await tx.unsafe(
           `INSERT INTO module_scores
            (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
-           VALUES ${values.join(',')}`,
-          parameters,
+           VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::module_score_status,$12::jsonb)`,
+          [
+            healthScoreId, module.module_id, module.weight, module.score, module.total_checks,
+            module.tested_checks, module.insufficient_data_checks, module.skipped_checks,
+            module.issues_count, module.affected_pages, module.status, JSON.stringify(module.details),
+          ],
         );
       }
 
