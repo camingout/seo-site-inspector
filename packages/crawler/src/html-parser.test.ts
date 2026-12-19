@@ -153,6 +153,20 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('ignores empty H1 elements when counting duplicate H1 diagnostics', () => {
+    const result = parseHtmlPage(
+      '<h1></h1><h1> Main heading </h1><h1>   </h1>',
+      'https://example.com/',
+    );
+
+    expect(result.headings).toEqual([
+      { level: 1, text: '' },
+      { level: 1, text: 'Main heading' },
+      { level: 1, text: '' },
+    ]);
+    expect(result.diagnostics.duplicateH1).toBe(0);
+  });
+
   it('counts declared canonical links even when their href is not a valid web URL', () => {
     const result = parseHtmlPage(
       '<link rel="canonical" href="javascript:alert(1)"><link rel="canonical" href="/valid">',
