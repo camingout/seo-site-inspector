@@ -21,6 +21,7 @@ export interface SitemapCheckContext {
     canonical: string | null;
     metaRobots: string | null;
     xRobotsTag?: string | null;
+    metadataAvailable?: boolean;
   }>;
   skippedUrls: Array<{ url: string; reason: string }>;
 }
@@ -193,23 +194,38 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
       { finalUrl: page.finalUrl, redirectCount: page.redirectCount, sourceSitemap: entry.sourceSitemap },
     ));
 
+    const metadataAvailable = page.metadataAvailable !== false;
     const canonicalUrl = page.canonical ? normalized(page.canonical) : null;
     const canonicalMismatch = canonicalUrl !== null && canonicalUrl !== url;
+    const canonicalStatus: CheckResult['status'] = !metadataAvailable
+      ? 'insufficient_data'
+      : canonicalMismatch ? 'failed' : 'passed';
     add(makeResult(
-      'sitemap_url_canonical_mismatch', 'page', entry.loc, 'warning', canonicalMismatch ? 'failed' : 'passed',
-      canonicalMismatch ? 'URL із sitemap відрізняється від canonical сторінки' : 'Canonical сторінки узгоджується із sitemap або не заданий',
+      'sitemap_url_canonical_mismatch', 'page', entry.loc, 'warning', canonicalStatus,
+      !metadataAvailable
+        ? 'Не вдалося перевірити canonical: HTML сторінки недоступний для аналізу'
+        : canonicalMismatch
+          ? 'URL із sitemap відрізняється від canonical сторінки'
+          : 'Canonical сторінки узгоджується із sitemap або не заданий',
       canonicalMismatch ? 'Додайте до sitemap canonical URL або перегляньте canonical, якщо поточна адреса має індексуватися.' : null,
-      { sitemapUrl: url, canonical: page.canonical, sourceSitemap: entry.sourceSitemap },
+      { sitemapUrl: url, canonical: page.canonical, metadataAvailable, sourceSitemap: entry.sourceSitemap },
     ));
 
     const metaNoindex = hasNoIndexDirective(page.metaRobots);
     const headerNoindex = hasNoIndexDirective(page.xRobotsTag);
     const noindex = metaNoindex || headerNoindex;
+    const noindexStatus: CheckResult['status'] = noindex
+      ? 'failed'
+      : !metadataAvailable ? 'insufficient_data' : 'passed';
     add(makeResult(
-      'sitemap_url_noindex', 'page', entry.loc, 'error', noindex ? 'failed' : 'passed',
-      noindex ? 'URL із sitemap має директиву noindex або none' : 'Директив noindex або none у meta robots та X-Robots-Tag не знайдено',
+      'sitemap_url_noindex', 'page', entry.loc, 'error', noindexStatus,
+      noindex
+        ? 'URL із sitemap має директиву noindex або none'
+        : !metadataAvailable
+          ? 'Не вдалося перевірити meta robots: HTML сторінки недоступний для аналізу'
+          : 'Директив noindex або none у meta robots та X-Robots-Tag не знайдено',
       noindex ? 'Вилучіть URL із sitemap або приберіть noindex/none, якщо сторінка має індексуватися.' : null,
-      { metaRobots: page.metaRobots, xRobotsTag: page.xRobotsTag ?? null, detectedIn: [...(metaNoindex ? ['meta_robots'] : []), ...(headerNoindex ? ['x_robots_tag'] : [])], sourceSitemap: entry.sourceSitemap },
+      { metaRobots: page.metaRobots, xRobotsTag: page.xRobotsTag ?? null, metadataAvailable, detectedIn: [...(metaNoindex ? ['meta_robots'] : []), ...(headerNoindex ? ['x_robots_tag'] : [])], sourceSitemap: entry.sourceSitemap },
     ));
   }
 
