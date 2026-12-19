@@ -90,7 +90,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const h1 = context.page.headings.filter((heading) => heading.level === 1 && heading.text.trim());
-      const status = h1.length ? 'passed' : statusForDetectedIssue(context, true, true);
+      const status = h1.length ? 'passed' : statusForAbsence(context, true, true);
       return result(context, 'missing_h1', 'headings', 'warning', status,
         h1.length ? 'H1 is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки H1' : 'Відсутній H1',
         h1.length ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте на сторінку основний заголовок H1.',
@@ -127,7 +127,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const value = context.page.canonical?.trim() ?? '';
-      const status = value ? 'passed' : statusForDetectedIssue(context, true);
+      const status = value ? 'passed' : statusForAbsence(context, true);
       return result(context, 'missing_canonical', 'canonical', 'warning', status,
         value ? 'Canonical is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки canonical' : 'Відсутній canonical',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте canonical URL або перевірте, чи його відсутність є навмисною.',
