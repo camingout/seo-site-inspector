@@ -60,6 +60,26 @@ describe('calculateHealthScore', () => {
     expect(metadata?.affectedPages).toBe(12);
   });
 
+  it('assigns crawl failures to relevant SEO modules and excludes crawl diagnostics', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null }),
+        result({ check: 'crawl_blocked', category: 'crawl', scope: 'site', severity: 'error', url: null }),
+        result({ check: 'crawl_skipped_urls', category: 'crawl', scope: 'site', severity: 'warning', url: null }),
+        result({ check: 'html_extraction_incomplete', category: 'crawl', scope: 'page', severity: 'warning' }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
+      status: 'issues_found', failedChecks: 1, affectedPages: 2,
+    });
+    expect(score.modules.find((item) => item.module === 'crawlability_indexability')).toMatchObject({
+      status: 'issues_found', failedChecks: 1, affectedPages: 2,
+    });
+    expect(score.criticalIssues).toBe(0);
+  });
+
   it('excludes audit completeness warnings from SEO module scoring', () => {
     const score = calculateHealthScore({
       totalPages: 1,

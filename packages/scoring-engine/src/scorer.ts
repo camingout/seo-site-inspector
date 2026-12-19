@@ -38,9 +38,20 @@ function resolveConfig(input?: CalculateHealthScoreInput['config']): ScoringConf
 }
 
 function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | undefined {
-  return result.scoringOwner === undefined
-    ? resolveScoreModule(result.category)
-    : result.scoringOwner;
+  if (result.scoringOwner !== undefined) return result.scoringOwner;
+
+  // Crawl diagnostics need explicit ownership: generic `crawl` is not an SEO score module.
+  switch (result.check) {
+    case 'crawl_page_errors':
+      return 'http_status_availability';
+    case 'crawl_blocked':
+      return 'crawlability_indexability';
+    case 'crawl_skipped_urls':
+    case 'html_extraction_incomplete':
+      return null;
+    default:
+      return resolveScoreModule(result.category);
+  }
 }
 
 function scoreModule(
