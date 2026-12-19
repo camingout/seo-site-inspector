@@ -129,7 +129,16 @@ describe('PostgresAuditJobRepository', () => {
       version: 1,
       options: { startUrl: 'https://repo-test.example/' },
       pages: [],
-      queueSnapshot: { version: 1, items: [] },
+      queueSnapshot: { version: 1, items: [{
+        url: 'https://repo-test.example/blocked',
+        depth: 0,
+        status: 'skipped',
+        skipReason: 'Blocked by robots.txt rule: Disallow: /blocked',
+        sources: ['start_url'],
+        discoveredAt: 1,
+        updatedAt: 1,
+        attempts: 0,
+      }] },
     });
     expect(await repository!.getOutputHistory('20000000-0000-4000-8000-000000000099')).toEqual([]);
   });
