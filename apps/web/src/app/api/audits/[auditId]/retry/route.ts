@@ -69,9 +69,9 @@ export async function POST(
         [sourceAuditId],
       );
       const source = sourceRows[0];
-      if (!source) return { error: 'Audit not found', status: 404 as const };
+      if (!source) return { error: 'Audit not found', httpStatus: 404 as const };
       if (source.status !== 'failed') {
-        return { error: 'Only failed audits can be retried', status: 409 as const };
+        return { error: 'Only failed audits can be retried', httpStatus: 409 as const };
       }
 
       const existingRows = await tx.unsafe<Array<{ id: string; status: string }>>(
@@ -87,16 +87,16 @@ export async function POST(
         try {
           configuration = JSON.parse(configuration);
         } catch {
-          return { error: 'Stored audit configuration is invalid', status: 409 as const };
+          return { error: 'Stored audit configuration is invalid', httpStatus: 409 as const };
         }
       }
       if (typeof configuration !== 'object' || configuration === null || Array.isArray(configuration)) {
-        return { error: 'Stored audit configuration is invalid', status: 409 as const };
+        return { error: 'Stored audit configuration is invalid', httpStatus: 409 as const };
       }
 
       const stored = configuration as Record<string, unknown>;
       const mode = requestedMode(source.mode);
-      if (!mode) return { error: 'Stored audit mode is unsupported', status: 409 as const };
+      if (!mode) return { error: 'Stored audit mode is unsupported', httpStatus: 409 as const };
 
       const parsed = parseCreateAuditRequest({
         siteUrl: source.start_url,
@@ -110,14 +110,14 @@ export async function POST(
         maxRedirects: stored.maxRedirects,
       });
       if (!parsed.ok) {
-        return { error: 'Stored audit configuration cannot be retried: ' + parsed.error, status: 409 as const };
+        return { error: 'Stored audit configuration cannot be retried: ' + parsed.error, httpStatus: 409 as const };
       }
 
       let siteUrl: string;
       try {
         siteUrl = normalizeUrl(parsed.value.siteUrl);
       } catch {
-        return { error: 'Stored audit URL is invalid', status: 409 as const };
+        return { error: 'Stored audit URL is invalid', httpStatus: 409 as const };
       }
 
       const crawlOptions = {
@@ -141,11 +141,11 @@ export async function POST(
           JSON.stringify(crawlOptions), sourceAuditId, createdAt,
         ],
       );
-      return { auditId: newAuditId, status: 'queued', reused: false, crawlOptions, createdAt };
+      return { auditId: newAuditId, status: 'queued', reused: false as const, crawlOptions, createdAt };
     });
 
-    if ('error' in retry) return Response.json({ error: retry.error }, { status: retry.status });
-    if (retry.reused) {
+    if ('error' in retry) return Response.json({ error: retry.error }, { status: retry.httpStatus });
+    if (retry.reused === true) {
       return Response.json({ auditId: retry.auditId, status: retry.status, reused: true }, { status: 200 });
     }
 
