@@ -136,7 +136,9 @@ export default function AuditWorkspace() {
         }
         if (controller.signal.aborted) return;
         setHistoryError(null);
-        setHistory(payload as AuditHistoryResponse);
+        const historyPayload = payload as AuditHistoryResponse;
+        setHistory(historyPayload);
+        setAuditId((current) => current ?? findActiveAuditId(historyPayload.audits));
       } catch (cause) {
         if (controller.signal.aborted) return;
         setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
