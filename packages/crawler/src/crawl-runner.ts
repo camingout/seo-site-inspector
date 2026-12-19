@@ -98,7 +98,7 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
     includeSubdomains: input.includeSubdomains ?? false,
     timeoutMs: boundedInteger(input.timeoutMs, 15_000, 1_000, 60_000),
     maxHtmlBytes: boundedInteger(input.maxHtmlBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024),
-    maxPages: MAX_AUDIT_PAGES,
+    maxPages: boundedInteger(input.maxPages, MAX_AUDIT_PAGES, 1, MAX_AUDIT_PAGES),
     maxDepth: boundedInteger(input.maxDepth, 10, 0, 100),
     concurrency: boundedInteger(input.concurrency, 3, 1, 10),
     maxRedirects: boundedInteger(input.maxRedirects, 5, 0, 10),
@@ -136,7 +136,9 @@ export async function initializeCrawl(
   const sitemap = mode === 'crawl' ? null : await fetchSitemapTree({
     startUrl,
     includeSubdomains,
-    maxEntries: options.maxPages,
+    // Sitemap inventory must be independent from the crawl queue cap: inspect enough
+    // entries to detect sites that exceed the product-wide 500-URL limit.
+    maxEntries: 50_000,
     timeoutMs,
     userAgent,
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0
