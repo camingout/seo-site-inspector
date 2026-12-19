@@ -53,9 +53,18 @@ describe('PostgresAuditJobRepository', () => {
       { kind: 'initialization', state: { version: 1 } },
       { kind: 'batch', processed: 5 },
     ]);
+    const finalClaim = await repository!.claimNext({
+      workerId: 'integration-worker', now: '2026-12-19T00:00:03.000Z', leaseMs: 10_000,
+    });
+    expect(finalClaim).toMatchObject({ id: secondId, batchNumber: 2, status: 'processing' });
+    await repository!.completeBatch({
+      jobId: secondId, leaseToken: finalClaim!.leaseToken!, now: '2026-12-19T00:00:04.000Z',
+      done: true, output: { kind: 'batch', processed: 3 },
+    });
     expect(await repository!.getOutputHistory(auditId)).toEqual([
       { kind: 'initialization', state: { version: 1 } },
       { kind: 'batch', processed: 5 },
+      { kind: 'batch', processed: 3 },
     ]);
     expect(await repository!.getOutputHistory('20000000-0000-4000-8000-000000000099')).toEqual([]);
   });
