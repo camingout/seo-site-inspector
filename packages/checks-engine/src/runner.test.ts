@@ -140,13 +140,13 @@ describe('Checks Engine registry and runner', () => {
       'missing_h1',
       'multiple_h1',
       'missing_canonical',
-      'images_missing_alt',
       'duplicate_title',
       'duplicate_meta_description',
       'duplicate_canonical',
     ]) {
       expect(results.find((item) => item.check === check)?.status).toBe('insufficient_data');
     }
+    expect(results.find((item) => item.check === 'images_missing_alt')?.status).toBe('failed');
     expect(results.find((item) => item.check === 'html_extraction_incomplete')?.status).toBe('failed');
   });
 
