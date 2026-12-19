@@ -25,3 +25,26 @@ export function parseAuditIssueQuery(params: URLSearchParams): AuditIssueQuery |
 
   return { page, pageSize, offset, severity: severity as AuditIssueSeverity | null };
 }
+
+/** Stable SQL for URL issue pagination; parameter positions are covered by unit tests. */
+export const auditIssueListSql = `
+  SELECT id, check_id, category, scope::text AS scope, severity::text AS severity,
+         message, recommendation, evidence, created_at
+  FROM check_results
+  WHERE audit_id = $1::uuid
+    AND url_id = $2::uuid
+    AND check_run_id = $3::uuid
+    AND status = 'failed'
+    AND ($4::text IS NULL OR severity::text = $4)
+  ORDER BY
+    CASE severity
+      WHEN 'critical' THEN 1
+      WHEN 'error' THEN 2
+      WHEN 'warning' THEN 3
+      WHEN 'notice' THEN 4
+      WHEN 'recommendation' THEN 5
+      ELSE 6
+    END,
+    check_id ASC
+  LIMIT $5 OFFSET $6
+`;

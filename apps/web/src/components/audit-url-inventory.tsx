@@ -85,7 +85,6 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
   const [issueLoading, setIssueLoading] = useState<Record<string, boolean>>({});
   const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
   const [issueSeverity, setIssueSeverity] = useState<IssueSeverityFilter>('all');
-  const [issuePage, setIssuePage] = useState(1);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -129,7 +128,6 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
       const payload = await response.json() as UrlIssuesResponse | { error?: string };
       if (!response.ok) throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити проблеми');
       setIssuePayloads((current) => ({ ...current, [urlId]: payload as UrlIssuesResponse }));
-      setIssuePage(requestedPage);
     } catch (cause) {
       setIssueErrors((current) => ({ ...current, [urlId]: cause instanceof Error ? cause.message : 'Не вдалося завантажити проблеми' }));
     } finally {
@@ -143,7 +141,6 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
       return;
     }
     setExpandedUrlId(urlId);
-    setIssuePage(1);
     void loadIssues(urlId, 1, issueSeverity);
   }
 
@@ -259,7 +256,7 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                         <p role="alert" className="text-xs text-rose-300">{issueErrors[item.id]}</p>
                         <button type="button" onClick={() => {
                           setIssuePayloads((current) => { const next = { ...current }; delete next[item.id]; return next; });
-                          void loadIssues(item.id, issuePage, issueSeverity);
+                          void loadIssues(item.id, issuePayloads[item.id]?.pagination.page ?? 1, issueSeverity);
                         }} className="text-xs text-sky-300 underline">Повторити</button>
                       </div>
                     ) : null}
@@ -272,7 +269,6 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                             onChange={(event) => {
                               const nextSeverity = event.target.value as IssueSeverityFilter;
                               setIssueSeverity(nextSeverity);
-                              setIssuePage(1);
                               void loadIssues(item.id, 1, nextSeverity);
                             }}
                             className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
@@ -321,8 +317,8 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                           Сторінка {issuePayloads[item.id]!.pagination.page} із {issuePayloads[item.id]!.pagination.totalPages}
                         </p>
                         <div className="flex gap-2">
-                          <button type="button" disabled={issuePage <= 1 || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePage - 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Назад</button>
-                          <button type="button" disabled={issuePage >= issuePayloads[item.id]!.pagination.totalPages || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePage + 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Далі</button>
+                          <button type="button" disabled={issuePayloads[item.id]!.pagination.page <= 1 || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePayloads[item.id]!.pagination.page - 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Назад</button>
+                          <button type="button" disabled={issuePage >= issuePayloads[item.id]!.pagination.totalPages || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePayloads[item.id]!.pagination.page + 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Далі</button>
                         </div>
                       </div>
                     ) : null}

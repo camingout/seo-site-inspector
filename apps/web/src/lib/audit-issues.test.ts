@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseAuditIssueQuery } from './audit-issues.js';
+import { auditIssueListSql, parseAuditIssueQuery } from './audit-issues.js';
+
+describe('auditIssueListSql', () => {
+  it('keeps severity, limit, and offset parameter positions distinct', () => {
+    expect(auditIssueListSql).toContain('severity::text = $4');
+    expect(auditIssueListSql).toContain('LIMIT $5 OFFSET $6');
+  });
+});
 
 describe('parseAuditIssueQuery', () => {
   it('uses the first page and a bounded default page size', () => {

@@ -1,7 +1,7 @@
 import { createPostgresClient } from '@seo-inspector/database';
 
 import { isAuditId } from '@/lib/audit-progress';
-import { parseAuditIssueQuery } from '@/lib/audit-issues';
+import { auditIssueListSql, parseAuditIssueQuery } from '@/lib/audit-issues';
 
 export const runtime = 'nodejs';
 
@@ -100,25 +100,7 @@ export async function GET(request: Request, context: {
     const total = countRows[0]?.total ?? 0;
 
     const rows = await client.unsafe<IssueRow[]>(
-      `SELECT id, check_id, category, scope::text AS scope, severity::text AS severity,
-              message, recommendation, evidence, created_at
-       FROM check_results
-       WHERE audit_id = $1::uuid
-         AND url_id = $2::uuid
-         AND check_run_id = $3::uuid
-         AND status = 'failed'
-         AND ($4::text IS NULL OR severity::text = $4)
-       ORDER BY
-         CASE severity
-           WHEN 'critical' THEN 1
-           WHEN 'error' THEN 2
-           WHEN 'warning' THEN 3
-           WHEN 'notice' THEN 4
-           WHEN 'recommendation' THEN 5
-           ELSE 6
-         END,
-         check_id ASC
-       LIMIT $4 OFFSET $5`,
+      auditIssueListSql,
       [auditId, urlId, latestRun.id, query.severity, query.pageSize, query.offset],
     );
 
