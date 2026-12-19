@@ -101,8 +101,6 @@ export default function AuditWorkspace() {
   const [error, setError] = useState<string | null>(null);
 
   const refreshHistory = useCallback(async (page: number) => {
-    setHistoryLoading(true);
-    setHistoryError(null);
     try {
       const response = await fetch('/api/audits/history?page=' + page + '&pageSize=10', {
         cache: 'no-store',
@@ -111,6 +109,7 @@ export default function AuditWorkspace() {
       if (!response.ok) {
         throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
       }
+      setHistoryError(null);
       setHistory(payload as AuditHistoryResponse);
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
@@ -397,7 +396,11 @@ export default function AuditWorkspace() {
           </div>
           <button
             type="button"
-            onClick={() => void refreshHistory(historyPage)}
+            onClick={() => {
+              setHistoryLoading(true);
+              setHistoryError(null);
+              void refreshHistory(historyPage);
+            }}
             disabled={historyLoading}
             className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 disabled:opacity-50"
           >
@@ -459,6 +462,7 @@ export default function AuditWorkspace() {
                 disabled={historyPage <= 1 || historyLoading}
                 onClick={() => {
                   const next = historyPage - 1;
+                  setHistoryLoading(true);
                   setHistoryPage(next);
                 }}
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
@@ -468,6 +472,7 @@ export default function AuditWorkspace() {
                 disabled={historyPage >= history.pagination.totalPages || historyLoading}
                 onClick={() => {
                   const next = historyPage + 1;
+                  setHistoryLoading(true);
                   setHistoryPage(next);
                 }}
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
