@@ -3,6 +3,7 @@ import { evaluateRobotsAccess, type RobotsDecision } from './robots-parser.js';
 import { fetchSitemapTree, type SitemapFetchOptions, type SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult, HttpFetcherOptions } from './http-fetcher.js';
 import { normalizeUrl } from './url-normalizer.js';
+import { isWithinCrawlScope } from './url-scope.js';
 
 export type RobotsAccessStatus = 'allowed' | 'blocked' | 'unknown';
 
@@ -68,6 +69,9 @@ export async function discoverSiteUrls(
     } catch {
       continue;
     }
+    // Match initializeCrawl: sitemap entries outside the configured host/port
+    // boundary must not be presented as crawl candidates.
+    if (!isWithinCrawlScope(url, startUrl, options.includeSubdomains ?? false)) continue;
     const current = candidates.get(url);
     if (current) {
       if (!current.sources.includes('sitemap')) current.sources.push('sitemap');
