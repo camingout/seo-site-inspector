@@ -16,6 +16,20 @@ function result(
   };
 }
 
+
+function statusForDetectedIssue(
+  context: CheckContext,
+  issueDetected: boolean,
+  textSensitive = false,
+): CheckResult['status'] {
+  if (issueDetected) return 'failed';
+  if (context.page.diagnostics.traversalTruncated
+    || (textSensitive && context.page.diagnostics.textExtractionTruncated)) {
+    return 'insufficient_data';
+  }
+  return 'passed';
+}
+
 export const CHECK_REGISTRY: readonly CheckDefinition[] = [
   {
     id: 'missing_title',
@@ -28,9 +42,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'error',
     run: (context) => {
       const value = context.page.title?.trim() ?? '';
-      return result(context, 'missing_title', 'metadata', 'error', value ? 'passed' : 'failed',
-        value ? 'Title is present' : 'Відсутній Title',
-        value ? null : 'Додайте унікальний і змістовний заголовок сторінки.',
+      const status = value ? 'passed' : statusForDetectedIssue(context, true, true);
+      return result(context, 'missing_title', 'metadata', 'error', status,
+        value ? 'Title is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки Title' : 'Відсутній Title',
+        value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний і змістовний заголовок сторінки.',
         { title: context.page.title });
     },
   },
@@ -45,9 +60,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const value = context.page.metaDescription?.trim() ?? '';
-      return result(context, 'missing_meta_description', 'metadata', 'warning', value ? 'passed' : 'failed',
-        value ? 'Meta description is present' : 'Відсутній meta description',
-        value ? null : 'Додайте унікальний опис сторінки.',
+      const status = value ? 'passed' : statusForDetectedIssue(context, true);
+      return result(context, 'missing_meta_description', 'metadata', 'warning', status,
+        value ? 'Meta description is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки meta description' : 'Відсутній meta description',
+        value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний опис сторінки.',
         { metaDescription: context.page.metaDescription });
     },
   },
@@ -62,9 +78,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const h1 = context.page.headings.filter((heading) => heading.level === 1 && heading.text.trim());
-      return result(context, 'missing_h1', 'headings', 'warning', h1.length ? 'passed' : 'failed',
-        h1.length ? 'H1 is present' : 'Відсутній H1',
-        h1.length ? null : 'Додайте на сторінку основний заголовок H1.',
+      const status = h1.length ? 'passed' : statusForDetectedIssue(context, true, true);
+      return result(context, 'missing_h1', 'headings', 'warning', status,
+        h1.length ? 'H1 is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки H1' : 'Відсутній H1',
+        h1.length ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте на сторінку основний заголовок H1.',
         { h1Count: h1.length });
     },
   },
@@ -80,9 +97,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     run: (context) => {
       const h1 = context.page.headings.filter((heading) => heading.level === 1 && heading.text.trim());
       const duplicateCount = context.page.diagnostics.duplicateH1;
-      return result(context, 'multiple_h1', 'headings', 'notice', duplicateCount > 0 ? 'failed' : 'passed',
-        duplicateCount > 0 ? 'На сторінці декілька заголовків H1' : 'One or zero H1 headings found',
-        duplicateCount > 0 ? 'Перевірте ієрархію заголовків та залиште один основний H1.' : null,
+      const status = statusForDetectedIssue(context, duplicateCount > 0, true);
+      return result(context, 'multiple_h1', 'headings', 'notice', status,
+        duplicateCount > 0 ? 'На сторінці декілька заголовків H1' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості H1' : 'One or zero H1 headings found',
+        duplicateCount > 0 ? 'Перевірте ієрархію заголовків та залиште один основний H1.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
         { h1Count: h1.length, duplicateCount, headings: h1.map((heading) => heading.text) });
     },
   },
@@ -97,9 +115,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const value = context.page.canonical?.trim() ?? '';
-      return result(context, 'missing_canonical', 'canonical', 'warning', value ? 'passed' : 'failed',
-        value ? 'Canonical is present' : 'Відсутній canonical',
-        value ? null : 'Додайте canonical URL або перевірте, чи його відсутність є навмисною.',
+      const status = value ? 'passed' : statusForDetectedIssue(context, true);
+      return result(context, 'missing_canonical', 'canonical', 'warning', status,
+        value ? 'Canonical is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки canonical' : 'Відсутній canonical',
+        value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте canonical URL або перевірте, чи його відсутність є навмисною.',
         { canonical: context.page.canonical });
     },
   },
@@ -114,9 +133,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const missing = context.page.images.filter((image) => !image.hasAlt);
-      return result(context, 'images_missing_alt', 'images', 'warning', missing.length ? 'failed' : 'passed',
-        missing.length ? 'Зображення без атрибута alt' : 'Усі зображення мають атрибут alt',
-        missing.length ? 'Додайте змістовний alt для інформативних зображень; декоративним зображенням задайте порожній alt="".' : null,
+      const status = statusForDetectedIssue(context, missing.length > 0);
+      return result(context, 'images_missing_alt', 'images', 'warning', status,
+        missing.length ? 'Зображення без атрибута alt' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки alt зображень' : 'Усі зображення мають атрибут alt',
+        missing.length ? 'Додайте змістовний alt для інформативних зображень; декоративним зображенням задайте порожній alt="".' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
         { missingAltCount: missing.length, totalImages: context.page.images.length });
     },
   },
@@ -151,9 +171,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateTitleElements;
-      return result(context, 'duplicate_title', 'metadata', 'warning', count ? 'failed' : 'passed',
-        count ? 'На сторінці декілька елементів title' : 'Знайдено один або жодного елемента title',
-        count ? 'Залиште один елемент title у документі.' : null,
+      const status = statusForDetectedIssue(context, count > 0);
+      return result(context, 'duplicate_title', 'metadata', 'warning', status,
+        count ? 'На сторінці декілька елементів title' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості title' : 'Знайдено один або жодного елемента title',
+        count ? 'Залиште один елемент title у документі.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
         { duplicateCount: count });
     },
   },
@@ -168,9 +189,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateMetaDescriptions;
-      return result(context, 'duplicate_meta_description', 'metadata', 'warning', count ? 'failed' : 'passed',
-        count ? 'На сторінці декілька meta description' : 'Знайдено не більше одного meta description',
-        count ? 'Залиште один meta description та переконайтеся, що він містить релевантний опис сторінки.' : null,
+      const status = statusForDetectedIssue(context, count > 0);
+      return result(context, 'duplicate_meta_description', 'metadata', 'warning', status,
+        count ? 'На сторінці декілька meta description' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості meta description' : 'Знайдено не більше одного meta description',
+        count ? 'Залиште один meta description та переконайтеся, що він містить релевантний опис сторінки.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
         { duplicateCount: count });
     },
   },
@@ -185,9 +207,10 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateCanonicals;
-      return result(context, 'duplicate_canonical', 'canonical', 'warning', count ? 'failed' : 'passed',
-        count ? 'На сторінці декілька canonical-посилань' : 'Знайдено не більше одного canonical-посилання',
-        count ? 'Залиште одне canonical-посилання з правильним абсолютним URL.' : null,
+      const status = statusForDetectedIssue(context, count > 0);
+      return result(context, 'duplicate_canonical', 'canonical', 'warning', status,
+        count ? 'На сторінці декілька canonical-посилань' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості canonical' : 'Знайдено не більше одного canonical-посилання',
+        count ? 'Залиште одне canonical-посилання з правильним абсолютним URL.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
         { duplicateCount: count });
     },
   },
