@@ -102,6 +102,29 @@ describe('fetchSitemapTree', () => {
     expect(result.failures).toEqual([]);
   });
 
+  it('retains the parent sitemap when a nested sitemap fetch fails', async () => {
+    const indexUrl = 'https://example.com/sitemap.xml';
+    const childUrl = 'https://example.com/child.xml';
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        if (url === indexUrl) {
+          return response(url, Buffer.from(
+            '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/child.xml</loc></sitemap></sitemapindex>',
+          ));
+        }
+        return { ...response(url, Buffer.alloc(0)), status: 404 };
+      },
+    );
+
+    expect(result.failures).toEqual([{
+      url: childUrl,
+      sourceSitemap: indexUrl,
+      reason: 'HTTP status 404',
+      code: 'http_error',
+    }]);
+  });
+
   it('continues processing valid children in a partially invalid sitemap index', async () => {
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
