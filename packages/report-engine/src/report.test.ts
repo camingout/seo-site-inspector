@@ -120,6 +120,24 @@ describe('generateSeoAuditReport', () => {
     expect(report.recommendations).toEqual([]);
   });
 
+
+  it('counts only page-scoped URLs as affected pages', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ scope: 'site', url: 'https://example.com/' }),
+        check({ scope: 'page', url: 'https://example.com/a/' }),
+        check({ scope: 'page', url: 'https://example.com/b/' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.summary.affectedPages).toBe(2);
+    expect(report.summary.failedChecks).toBe(3);
+    expect(report.summary.findingGroups).toBe(2);
+  });
+
   it('rejects invalid audit page counts', () => {
     expect(() => generateSeoAuditReport({
       audit: { ...audit, totalPages: -1 },
