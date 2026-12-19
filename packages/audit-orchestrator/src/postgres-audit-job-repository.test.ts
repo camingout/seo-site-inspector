@@ -282,4 +282,78 @@ describe('PostgresAuditJobRepository', () => {
     );
   });
 
+
+  it.skipIf(!repository)('projects parsed pages and links idempotently into audit-scoped rows', async () => {
+    const projectionAuditId = '20000000-0000-4000-8000-000000000002';
+    await sql!.unsafe(
+      'INSERT INTO audits (id,project_id,start_url) VALUES ($1::uuid,$2::uuid,$3)',
+      [projectionAuditId, projectId, 'https://projection.example/'],
+    );
+    const batch = {
+      kind: 'batch',
+      robots: { status: 'not_found', parsed: null },
+      userAgent: 'SEO-Site-Inspector',
+      changedQueueItems: [{
+        url: 'https://projection.example/target', depth: 1, status: 'queued',
+        sources: ['internal_link'], discoveredAt: 1, updatedAt: 1, attempts: 0,
+      }],
+      newDiscoverySources: [],
+      processedPages: [{
+        requestedUrl: 'https://projection.example/', finalUrl: 'https://projection.example/',
+        depth: 0, status: 200, contentType: 'text/html', xRobotsTag: null,
+        error: null, skipReason: null,
+        parsed: {
+          title: 'Projection replay', metaDescription: 'Stable page snapshot',
+          canonical: null, metaRobots: null, htmlLang: 'uk',
+          headings: [], hreflang: [], openGraph: {}, twitterMetadata: {},
+          jsonLd: [], semanticStructure: {}, images: [],
+          links: [
+            { href: '/target', resolvedUrl: 'https://projection.example/target', text: 'Target', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+            { href: '/target', resolvedUrl: 'https://projection.example/target', text: 'Target again', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+          ],
+        },
+      }],
+    };
+    try {
+      for (let replay = 0; replay < 2; replay += 1) {
+        await sql!.begin(async (tx) => {
+          await projectCrawlOutput(
+            tx, projectionAuditId,
+            batch as unknown as import('./crawl-persistence.js').CrawlPersistenceOutput,
+            '2026-12-19T00:01:00.000Z',
+          );
+        });
+      }
+      const counts = await sql!.unsafe(
+        `SELECT
+          (SELECT count(*)::int FROM urls WHERE audit_id=$1::uuid) AS urls,
+          (SELECT count(*)::int FROM page_snapshots WHERE audit_id=$1::uuid) AS snapshots,
+          (SELECT count(*)::int FROM links WHERE audit_id=$1::uuid) AS links`,
+        [projectionAuditId],
+      );
+      expect(counts[0]).toEqual({ urls: 2, snapshots: 1, links: 2 });
+      const snapshot = await sql!.unsafe(
+        'SELECT title,html_lang,extracted_at FROM page_snapshots WHERE audit_id=$1::uuid',
+        [projectionAuditId],
+      );
+      expect(snapshot[0]).toMatchObject({ title: 'Projection replay', html_lang: 'uk' });
+      expect(snapshot[0]?.extracted_at).not.toBeNull();
+      const links = await sql!.unsafe(
+        'SELECT occurrence_index,target_url_id,target_url,anchor_text FROM links WHERE audit_id=$1::uuid ORDER BY occurrence_index',
+        [projectionAuditId],
+      );
+      expect(links).toHaveLength(2);
+      expect(links[0]?.target_url_id).not.toBeNull();
+      expect(links.map((link) => link.occurrence_index)).toEqual([0, 1]);
+      expect(links.map((link) => link.anchor_text)).toEqual(['Target', 'Target again']);
+      const otherAudit = await sql!.unsafe(
+        'SELECT id FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2',
+        [auditId, 'https://projection.example/'],
+      );
+      expect(otherAudit).toHaveLength(0);
+    } finally {
+      await sql!.unsafe('DELETE FROM audits WHERE id=$1::uuid', [projectionAuditId]);
+    }
+  });
+
 });
