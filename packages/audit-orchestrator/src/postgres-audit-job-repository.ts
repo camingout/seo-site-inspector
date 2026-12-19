@@ -159,6 +159,19 @@ implements AuditJobRepository<Payload, Output> {
     return mapJob<Payload>(rows[0]);
   }
 
+  /** Returns append-only crawl output history in batch order for crash recovery. */
+  async getOutputHistory(auditId: string): Promise<Output[]> {
+    const rows = await this.client.unsafe<Array<{ output: unknown[] | string }>>(
+      'SELECT output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number ASC',
+      [auditId],
+    );
+    return rows.flatMap((row) => {
+      const output = parseJsonColumn<unknown>(row.output);
+      if (!Array.isArray(output)) throw new Error('Persisted crawl job output must be a JSON array');
+      return output as Output[];
+    });
+  }
+
   async get(jobId: string): Promise<AuditJob<Payload> | null> {
     const rows = await this.client.unsafe<CrawlJobRow[]>(
       'SELECT * FROM crawl_jobs WHERE id=$1::uuid LIMIT 1', [jobId],

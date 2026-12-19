@@ -53,6 +53,11 @@ describe('PostgresAuditJobRepository', () => {
       { kind: 'initialization', state: { version: 1 } },
       { kind: 'batch', processed: 5 },
     ]);
+    expect(await repository!.getOutputHistory(auditId)).toEqual([
+      { kind: 'initialization', state: { version: 1 } },
+      { kind: 'batch', processed: 5 },
+    ]);
+    expect(await repository!.getOutputHistory('20000000-0000-4000-8000-000000000099')).toEqual([]);
   });
 
   it.skipIf(!repository)('fences stale workers after an expired lease is reclaimed', async () => {
