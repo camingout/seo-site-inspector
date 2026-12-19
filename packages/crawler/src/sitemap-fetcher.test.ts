@@ -102,6 +102,30 @@ describe('fetchSitemapTree', () => {
     expect(result.failures).toEqual([]);
   });
 
+  it('processes 500 page URLs split across 500 child sitemaps', async () => {
+    const indexUrl = 'https://example.com/sitemap.xml';
+    const childUrls = Array.from({ length: 500 }, (_, index) => `https://example.com/sitemap-${index}.xml`);
+    const indexXml = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      childUrls.map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('') +
+      '</sitemapindex>';
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        if (url === indexUrl) return response(url, Buffer.from(indexXml));
+        const index = childUrls.indexOf(url);
+        if (index < 0) throw new Error('unexpected sitemap URL');
+        return response(url, Buffer.from(
+          `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page-${index}</loc></url></urlset>`,
+        ));
+      },
+    );
+
+    expect(result.truncated).toBe(false);
+    expect(result.failures).toEqual([]);
+    expect(result.documents).toHaveLength(501);
+    expect(result.entries).toHaveLength(500);
+  });
+
   it('retains the parent sitemap when a nested sitemap fetch fails', async () => {
     const indexUrl = 'https://example.com/sitemap.xml';
     const childUrl = 'https://example.com/child.xml';
