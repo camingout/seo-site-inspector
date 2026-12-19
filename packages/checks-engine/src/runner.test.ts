@@ -105,6 +105,22 @@ describe('Checks Engine registry and runner', () => {
     expect(result).toMatchObject({ status: 'failed', evidence: { missingAltCount: 1, totalImages: 2 } });
   });
 
+  it('uses the parser H1 duplicate diagnostic as the authoritative signal', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        headings: [{ level: 1, text: 'Main heading' }],
+        diagnostics: { ...context.page.diagnostics, duplicateH1: 1 },
+      },
+    }).find((item) => item.check === 'multiple_h1');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      evidence: { h1Count: 1, duplicateCount: 1, headings: ['Main heading'] },
+    });
+  });
+
   it('supports explicit enable and disable filters', () => {
     expect(runPageChecks(context, { enabledChecks: ['missing_title', 'missing_h1'] })).toHaveLength(2);
     expect(runPageChecks(context, { disabledChecks: ['missing_title'] }).some((item) => item.check === 'missing_title')).toBe(false);
