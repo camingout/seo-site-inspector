@@ -47,33 +47,80 @@ export function toCrawlBatchPersistenceOutput(
  * by requested URL and normalized queue URL, so recovery can safely replay a
  * batch whose transaction outcome was uncertain to the caller.
  */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isQueueItem(value: unknown): value is CrawlSessionState['queueSnapshot']['items'][number] {
+  return isRecord(value) &&
+    typeof value.url === 'string' &&
+    Array.isArray(value.sources) &&
+    value.sources.every((source) => typeof source === 'string');
+}
+
+function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][number] {
+  return isRecord(value) && typeof value.requestedUrl === 'string';
+}
+
+/**
+ * Replays append-only persistence envelopes into the canonical resumable state.
+ * JSONB is runtime data, so validate its envelope before applying any deltas.
+ */
 export function restoreCrawlSessionState(
   outputs: readonly CrawlPersistenceOutput[],
 ): CrawlSessionState {
-  const initial = outputs[0];
-  if (!initial || initial.kind !== 'initialization') {
+  const initial: unknown = outputs[0];
+  if (!isRecord(initial) || initial.kind !== 'initialization' || !isRecord(initial.state)) {
     throw new Error('Crawl persistence history must begin with initialization');
   }
-  if (initial.state.version !== 1 || initial.state.queueSnapshot.version !== 1) {
-    throw new Error('Unsupported crawl persistence state version');
+
+  const initialState = initial.state;
+  if (
+    initialState.version !== 1 ||
+    !isRecord(initialState.options) ||
+    !isRecord(initialState.queueSnapshot) ||
+    initialState.queueSnapshot.version !== 1 ||
+    !Array.isArray(initialState.pages) ||
+    !initialState.pages.every(isCrawledPage) ||
+    !Array.isArray(initialState.queueSnapshot.items) ||
+    !initialState.queueSnapshot.items.every(isQueueItem)
+  ) {
+    throw new Error('Invalid or unsupported crawl initialization state');
   }
 
   let state: CrawlSessionState = {
-    ...initial.state,
-    pages: initial.state.pages.map((page) => ({ ...page })),
+    ...(initialState as unknown as CrawlSessionState),
+    pages: initialState.pages.map((page) => ({ ...page })),
     queueSnapshot: {
       version: 1,
-      items: initial.state.queueSnapshot.items.map((item) => ({
+      items: initialState.queueSnapshot.items.map((item) => ({
         ...item,
         sources: [...item.sources],
       })),
     },
   };
 
-  for (const output of outputs.slice(1)) {
-    if (output.kind !== 'batch') {
+  for (const rawOutput of outputs.slice(1) as readonly unknown[]) {
+    if (!isRecord(rawOutput) || rawOutput.kind !== 'batch') {
       throw new Error('Crawl persistence initialization may appear only once');
     }
+    if (
+      !Array.isArray(rawOutput.processedPages) ||
+      !rawOutput.processedPages.every(isCrawledPage) ||
+      !Array.isArray(rawOutput.changedQueueItems) ||
+      !rawOutput.changedQueueItems.every(isQueueItem) ||
+      !Array.isArray(rawOutput.newDiscoverySources) ||
+      !rawOutput.newDiscoverySources.every((discovery) =>
+        isRecord(discovery) &&
+        typeof discovery.url === 'string' &&
+        (discovery.source === 'start_url' ||
+          discovery.source === 'sitemap' ||
+          discovery.source === 'internal_link'),
+      )
+    ) {
+      throw new Error('Invalid crawl batch persistence envelope');
+    }
+    const output = rawOutput as unknown as CrawlBatchPersistenceOutput;
 
     const pages = new Map(state.pages.map((page) => [page.requestedUrl, page]));
     for (const page of output.processedPages) {

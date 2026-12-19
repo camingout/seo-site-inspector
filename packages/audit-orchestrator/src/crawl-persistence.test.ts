@@ -146,7 +146,31 @@ describe('crawl persistence envelopes', () => {
     ]);
   });
 
-  it('rejects a persistence history without exactly one initialization envelope at its start', () => {
+  it('rejects malformed initialization and batch envelopes before replay', () => {
+    expect(() => restoreCrawlSessionState([
+      { kind: 'initialization', state: { version: 1 } } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid or unsupported crawl initialization state');
+
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: {},
+        pages: [],
+        queueSnapshot: { version: 1, items: [] },
+      },
+    } as unknown as CrawlPersistenceOutput;
+    expect(() => restoreCrawlSessionState([
+      initial,
+      { kind: 'batch', processedPages: [], changedQueueItems: [] } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid crawl batch persistence envelope');
+    expect(() => restoreCrawlSessionState([
+      initial,
+      initial,
+    ])).toThrow('initialization may appear only once');
+  });
+
+  it('rejects a persistence history without an initialization envelope at its start', () => {
     expect(() => restoreCrawlSessionState([])).toThrow('must begin with initialization');
     expect(() => restoreCrawlSessionState([
       { kind: 'batch' } as unknown as CrawlPersistenceOutput,
