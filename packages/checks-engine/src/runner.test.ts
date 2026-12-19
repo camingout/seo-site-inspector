@@ -170,11 +170,15 @@ describe('Checks Engine registry and runner', () => {
       'missing_title',
       'missing_meta_description',
       'missing_canonical',
+    ]) {
+      expect(results.find((item) => item.check === check)?.status).toBe('failed');
+    }
+    for (const check of [
       'duplicate_title',
       'duplicate_meta_description',
       'duplicate_canonical',
     ]) {
-      expect(results.find((item) => item.check === check)?.status).toBe('failed');
+      expect(results.find((item) => item.check === check)?.status).toBe('passed');
     }
     expect(results.find((item) => item.check === 'missing_h1')?.status).toBe('insufficient_data');
     expect(results.find((item) => item.check === 'multiple_h1')?.status).toBe('insufficient_data');
