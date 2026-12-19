@@ -346,7 +346,7 @@ export default function AuditWorkspace() {
 
           <button
             type="submit"
-            disabled={submitting || isActive}
+            disabled={submitting || retrying || isActive}
             className="flex w-full items-center justify-center rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : 'Почати аудит'}
