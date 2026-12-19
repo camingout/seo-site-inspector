@@ -185,7 +185,12 @@ export class PostgresAuditFinalizer {
             row.affected_count, row.checked_count, row.fingerprint,
           );
           return '(' + [
-            '$1::uuid', '$2::uuid', '
+            '$1::uuid', '$2::uuid', '$' + start, '$' + (start + 1),
+            '$' + (start + 2) + '::check_scope', '$' + (start + 3) + '::check_severity',
+            '$' + (start + 4) + '::check_result_status', '$' + (start + 5) + '::uuid',
+            '$' + (start + 6), '$' + (start + 7), '$' + (start + 8) + '::jsonb',
+            '$' + (start + 9), '$' + (start + 10), '$' + (start + 11),
+          ].join(',') + ')';
         });
         await tx.unsafe(
           `INSERT INTO check_results
@@ -313,9 +318,12 @@ export class PostgresAuditFinalizer {
             module.insufficient_data_checks, module.skipped_checks, module.issues_count,
             module.affected_pages, module.status, JSON.stringify(module.details),
           );
-          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
-            ${start + 5},${start + 6},${start + 7},${start + 8},
-            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+          return '(' + [
+            '$1::uuid', '$' + start, '$' + (start + 1), '$' + (start + 2),
+            '$' + (start + 3), '$' + (start + 4), '$' + (start + 5), '$' + (start + 6),
+            '$' + (start + 7), '$' + (start + 8),
+            '$' + (start + 9) + '::module_score_status', '$' + (start + 10) + '::jsonb',
+          ].join(',') + ')';
         });
         await tx.unsafe(
           `INSERT INTO module_scores
