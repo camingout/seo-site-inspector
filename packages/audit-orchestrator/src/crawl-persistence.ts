@@ -1,4 +1,4 @@
-import { UrlQueue, type CrawlBatchResult, type CrawlSessionState, type UrlQueueItem } from '@seo-inspector/crawler';
+import { UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type UrlQueueItem } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -197,4 +197,32 @@ export function restoreCrawlSessionState(
   }
 
   return state;
+}
+
+
+/**
+ * Converts a recovered session into the completed crawler result consumed by
+ * analysis. Finalization is rejected while any URL remains undiscovered,
+ * queued, or processing, so a partial crawl cannot be reported as complete.
+ */
+export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult {
+  const queue = new UrlQueue(
+    { maxPages: state.options.maxPages, maxDepth: state.options.maxDepth },
+    state.queueSnapshot,
+  );
+  const counts = queue.counts();
+  if (counts.discovered > 0 || counts.queued > 0 || counts.processing > 0) {
+    throw new Error('Cannot finalize a crawl session while URLs remain unprocessed');
+  }
+  return {
+    startUrl: state.options.startUrl,
+    mode: state.options.mode,
+    robots: state.robots,
+    sitemap: state.sitemap,
+    pages: state.pages.map((page) => ({ ...page })),
+    queue: queue.list(),
+    queueSnapshot: queue.snapshot(),
+    counts,
+    crawlBlockedReason: state.crawlBlockedReason,
+  };
 }

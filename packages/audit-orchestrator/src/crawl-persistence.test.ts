@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CrawlBatchResult, CrawlSessionState } from '@seo-inspector/crawler';
 import {
   restoreCrawlSessionState,
+  toCrawlRunnerResult,
   toCrawlBatchPersistenceOutput,
   toCrawlInitializationPersistenceOutput,
 } from './crawl-persistence.js';
@@ -216,6 +217,77 @@ describe('crawl persistence envelopes', () => {
     expect(() => restoreCrawlSessionState([
       { kind: 'batch' } as unknown as CrawlPersistenceOutput,
     ])).toThrow('must begin with initialization');
+  });
+
+
+  it('converts a fully processed restored session into a CrawlRunnerResult', () => {
+    const state = {
+      version: 1,
+      options: validOptions,
+      robots: { status: 'not_found' },
+      sitemap: null,
+      pages: [{
+        requestedUrl: 'https://example.com/',
+        finalUrl: 'https://example.com/',
+        depth: 0,
+        status: 200,
+        contentType: 'text/html',
+        redirectChain: [],
+        parsed: null,
+        error: null,
+        skipReason: null,
+      }],
+      queueSnapshot: {
+        version: 1,
+        items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'completed',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 2,
+          attempts: 1,
+        }],
+      },
+      crawlBlockedReason: null,
+    } as unknown as CrawlSessionState;
+
+    const result = toCrawlRunnerResult(state);
+    expect(result).toMatchObject({
+      startUrl: 'https://example.com/',
+      mode: 'combined',
+      pages: state.pages,
+      counts: { completed: 1, queued: 0, processing: 0, failed: 0, skipped: 0, discovered: 0 },
+      queue: [{ url: 'https://example.com/', status: 'completed' }],
+    });
+    expect(result.queueSnapshot).toEqual(state.queueSnapshot);
+  });
+
+  it('refuses to create a completed crawl result while work remains', () => {
+    const state = {
+      version: 1,
+      options: validOptions,
+      robots: { status: 'not_found' },
+      sitemap: null,
+      pages: [],
+      queueSnapshot: {
+        version: 1,
+        items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'queued',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 1,
+          attempts: 0,
+        }],
+      },
+      crawlBlockedReason: null,
+    } as unknown as CrawlSessionState;
+
+    expect(() => toCrawlRunnerResult(state)).toThrow(
+      'Cannot finalize a crawl session while URLs remain unprocessed',
+    );
   });
 
 });

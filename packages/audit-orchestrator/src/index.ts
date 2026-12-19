@@ -2,6 +2,7 @@ export { createCrawlBatchHandler, enqueueCrawlSession } from './crawl-job-handle
 export type { CrawlBatchHandlerOptions, EnqueueCrawlSessionInput, EnqueuedCrawlSession } from './crawl-job-handler.js';
 export {
   restoreCrawlSessionState,
+  toCrawlRunnerResult,
   toCrawlBatchPersistenceOutput,
   toCrawlInitializationPersistenceOutput,
 } from './crawl-persistence.js';
