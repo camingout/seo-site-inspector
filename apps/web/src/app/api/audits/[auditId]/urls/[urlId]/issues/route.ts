@@ -93,8 +93,9 @@ export async function GET(request: Request, context: {
        WHERE audit_id = $1::uuid
          AND url_id = $2::uuid
          AND check_run_id = $3::uuid
-         AND status = 'failed'`,
-      [auditId, urlId, latestRun.id],
+         AND status = 'failed'
+         AND ($4::text IS NULL OR severity::text = $4)`,
+      [auditId, urlId, latestRun.id, query.severity],
     );
     const total = countRows[0]?.total ?? 0;
 
@@ -106,6 +107,7 @@ export async function GET(request: Request, context: {
          AND url_id = $2::uuid
          AND check_run_id = $3::uuid
          AND status = 'failed'
+         AND ($4::text IS NULL OR severity::text = $4)
        ORDER BY
          CASE severity
            WHEN 'critical' THEN 1
@@ -117,7 +119,7 @@ export async function GET(request: Request, context: {
          END,
          check_id ASC
        LIMIT $4 OFFSET $5`,
-      [auditId, urlId, latestRun.id, query.pageSize, query.offset],
+      [auditId, urlId, latestRun.id, query.severity, query.pageSize, query.offset],
     );
 
     return Response.json({

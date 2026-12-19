@@ -8,6 +8,7 @@ describe('parseAuditIssueQuery', () => {
       page: 1,
       pageSize: 50,
       offset: 0,
+      severity: null,
     });
   });
 
@@ -16,6 +17,7 @@ describe('parseAuditIssueQuery', () => {
       page: 3,
       pageSize: 25,
       offset: 50,
+      severity: null,
     });
   });
 
@@ -25,6 +27,14 @@ describe('parseAuditIssueQuery', () => {
 
   it.each(['0', '-1', '101', '1.5'])('rejects invalid page size %s', (pageSize) => {
     expect(parseAuditIssueQuery(new URLSearchParams({ pageSize }))).toBeNull();
+  });
+
+  it.each(['critical', 'error', 'warning', 'notice', 'recommendation'])('accepts severity %s', (severity) => {
+    expect(parseAuditIssueQuery(new URLSearchParams({ severity }))).toMatchObject({ severity });
+  });
+
+  it.each(['', 'info', 'CRITICAL', 'all'])('rejects invalid severity %s', (severity) => {
+    expect(parseAuditIssueQuery(new URLSearchParams({ severity }))).toBeNull();
   });
 
   it('rejects an unsafe calculated offset', () => {

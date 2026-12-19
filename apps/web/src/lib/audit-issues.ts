@@ -1,20 +1,27 @@
+export const auditIssueSeverities = ['critical', 'error', 'warning', 'notice', 'recommendation'] as const;
+export type AuditIssueSeverity = (typeof auditIssueSeverities)[number];
+
 export interface AuditIssueQuery {
   page: number;
   pageSize: number;
   offset: number;
+  severity: AuditIssueSeverity | null;
 }
 
 export function parseAuditIssueQuery(params: URLSearchParams): AuditIssueQuery | null {
   const rawPage = params.get('page');
   const rawPageSize = params.get('pageSize');
+  const rawSeverity = params.get('severity');
   const page = rawPage === null ? 1 : Number(rawPage);
   const pageSize = rawPageSize === null ? 50 : Number(rawPageSize);
+  const severity = rawSeverity === null ? null : rawSeverity;
 
   if (!Number.isSafeInteger(page) || page < 1) return null;
   if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return null;
+  if (severity !== null && !auditIssueSeverities.includes(severity as AuditIssueSeverity)) return null;
 
   const offset = (page - 1) * pageSize;
   if (!Number.isSafeInteger(offset)) return null;
 
-  return { page, pageSize, offset };
+  return { page, pageSize, offset, severity: severity as AuditIssueSeverity | null };
 }

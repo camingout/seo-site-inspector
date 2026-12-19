@@ -68,6 +68,8 @@ A change is ready when workspace installation, type checking, linting, tests, da
 - `GET /api/audits/{auditId}/urls/{urlId}/issues` returns failed check results linked to the requested URL, using only the latest completed check run for that audit.
 - The URL must belong to the requested audit; cross-audit or unknown URL IDs return 404. Invalid audit/URL IDs and pagination parameters return 400.
 - Results are ordered by severity and check ID, with `page` (default 1) and `pageSize` (default 50, maximum 100).
+- An optional `severity` filter accepts `critical`, `error`, `warning`, `notice`, or `recommendation`; invalid values return 400.
 - The response includes check ID, category, scope, severity, message, recommendation, and bounded evidence. Evidence larger than 8 KiB is represented by a truncated preview.
 - When no completed check run exists, the endpoint returns an empty issue list and `checkRun: null`.
 - The URL inventory loads issue details on demand when an operator expands a URL row; evidence is collapsed by default.
+- Operators can filter URL-level issues by severity and navigate paginated result sets without loading the full issue list at once.

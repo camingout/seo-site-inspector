@@ -44,6 +44,9 @@ interface UrlIssue {
   evidence: Record<string, unknown>;
 }
 
+type IssueSeverity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
+type IssueSeverityFilter = IssueSeverity | 'all';
+
 interface UrlIssuesResponse {
   checkRun: { id: string; checksVersion: string; completedAt: string | null } | null;
   issues: UrlIssue[];
@@ -81,6 +84,8 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
   const [issuePayloads, setIssuePayloads] = useState<Record<string, UrlIssuesResponse>>({});
   const [issueLoading, setIssueLoading] = useState<Record<string, boolean>>({});
   const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
+  const [issueSeverity, setIssueSeverity] = useState<IssueSeverityFilter>('all');
+  const [issuePage, setIssuePage] = useState(1);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,17 +116,20 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
     return () => controller.abort();
   }, [auditId, page, search, status]);
 
-  async function loadIssues(urlId: string) {
+  async function loadIssues(urlId: string, requestedPage = 1, severity: IssueSeverityFilter = issueSeverity) {
     setIssueLoading((current) => ({ ...current, [urlId]: true }));
     setIssueErrors((current) => ({ ...current, [urlId]: '' }));
     try {
+      const params = new URLSearchParams({ page: String(requestedPage), pageSize: '50' });
+      if (severity !== 'all') params.set('severity', severity);
       const response = await fetch(
-        '/api/audits/' + encodeURIComponent(auditId) + '/urls/' + encodeURIComponent(urlId) + '/issues',
+        '/api/audits/' + encodeURIComponent(auditId) + '/urls/' + encodeURIComponent(urlId) + '/issues?' + params.toString(),
         { cache: 'no-store' },
       );
       const payload = await response.json() as UrlIssuesResponse | { error?: string };
       if (!response.ok) throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити проблеми');
       setIssuePayloads((current) => ({ ...current, [urlId]: payload as UrlIssuesResponse }));
+      setIssuePage(requestedPage);
     } catch (cause) {
       setIssueErrors((current) => ({ ...current, [urlId]: cause instanceof Error ? cause.message : 'Не вдалося завантажити проблеми' }));
     } finally {
@@ -135,7 +143,8 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
       return;
     }
     setExpandedUrlId(urlId);
-    if (!issuePayloads[urlId] && !issueLoading[urlId]) void loadIssues(urlId);
+    setIssuePage(1);
+    void loadIssues(urlId, 1, issueSeverity);
   }
 
   function applySearch(event: React.FormEvent<HTMLFormElement>) {
@@ -250,8 +259,35 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                         <p role="alert" className="text-xs text-rose-300">{issueErrors[item.id]}</p>
                         <button type="button" onClick={() => {
                           setIssuePayloads((current) => { const next = { ...current }; delete next[item.id]; return next; });
-                          void loadIssues(item.id);
+                          void loadIssues(item.id, issuePage, issueSeverity);
                         }} className="text-xs text-sky-300 underline">Повторити</button>
+                      </div>
+                    ) : null}
+                    {issuePayloads[item.id]?.checkRun ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <label className="flex items-center gap-2 text-xs text-slate-400">
+                          Критичність
+                          <select
+                            value={issueSeverity}
+                            onChange={(event) => {
+                              const nextSeverity = event.target.value as IssueSeverityFilter;
+                              setIssueSeverity(nextSeverity);
+                              setIssuePage(1);
+                              void loadIssues(item.id, 1, nextSeverity);
+                            }}
+                            className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-200"
+                          >
+                            <option value="all">Усі рівні</option>
+                            <option value="critical">Критично</option>
+                            <option value="error">Помилки</option>
+                            <option value="warning">Попередження</option>
+                            <option value="notice">Зауваження</option>
+                            <option value="recommendation">Рекомендації</option>
+                          </select>
+                        </label>
+                        <span className="text-xs text-slate-500">
+                          {issuePayloads[item.id]!.pagination.total.toLocaleString('uk-UA')} проблем
+                        </span>
                       </div>
                     ) : null}
                     {issuePayloads[item.id] && issuePayloads[item.id]!.issues.length === 0 ? (
@@ -279,6 +315,17 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                         ) : null}
                       </div>
                     ))}
+                    {issuePayloads[item.id]?.pagination.totalPages && issuePayloads[item.id]!.pagination.totalPages > 1 ? (
+                      <div className="flex items-center justify-between border-t border-slate-800 pt-3">
+                        <p className="text-xs text-slate-500">
+                          Сторінка {issuePayloads[item.id]!.pagination.page} із {issuePayloads[item.id]!.pagination.totalPages}
+                        </p>
+                        <div className="flex gap-2">
+                          <button type="button" disabled={issuePage <= 1 || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePage - 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Назад</button>
+                          <button type="button" disabled={issuePage >= issuePayloads[item.id]!.pagination.totalPages || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePage + 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Далі</button>
+                        </div>
+                      </div>
+                    ) : null}
                     {issuePayloads[item.id]?.checkRun ? (
                       <p className="text-[11px] text-slate-600">Запуск перевірок: {issuePayloads[item.id]!.checkRun?.checksVersion || 'версія не вказана'}</p>
                     ) : null}
