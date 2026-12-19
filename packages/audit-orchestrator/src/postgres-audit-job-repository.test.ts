@@ -41,6 +41,18 @@ describe('PostgresAuditJobRepository', () => {
       queueSnapshot: { version: 1, items: [] },
       crawlBlockedReason: null,
     };
+    const firstBatchOutput = {
+      kind: 'batch',
+      processedPages: [],
+      changedQueueItems: [],
+      newDiscoverySources: [],
+    };
+    const secondBatchOutput = {
+      kind: 'batch',
+      processedPages: [],
+      changedQueueItems: [],
+      newDiscoverySources: [],
+    };
     const first = await repository!.enqueue({
       id: firstId, auditId, payload: { cursor: 0 }, createdAt: baseTime,
       initialOutput: { kind: 'initialization', state: initialState },
@@ -52,15 +64,15 @@ describe('PostgresAuditJobRepository', () => {
     expect(claimed).toMatchObject({ id: firstId, status: 'processing', attempts: 1 });
     const continued = await repository!.completeBatch({
       jobId: firstId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
-      done: false, output: { kind: 'batch', processedPages: [], changedQueueItems: [], newDiscoverySources: [] },
+      done: false, output: firstBatchOutput,
       nextPayload: { cursor: 5 }, nextJobId: secondId,
     });
     expect(continued).toMatchObject({ id: secondId, batchNumber: 2, status: 'queued', payload: { cursor: 5 } });
     expect(await repository!.get(firstId)).toMatchObject({ status: 'completed', batchNumber: 1 });
     const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [firstId]);
     expect(parseJsonColumn(rows[0]?.output)).toEqual([
-      { kind: 'initialization', state: { version: 1 } },
-      { kind: 'batch', processed: 5 },
+      { kind: 'initialization', state: initialState },
+      firstBatchOutput,
     ]);
     const finalClaim = await repository!.claimNext({
       workerId: 'integration-worker', now: '2026-12-19T00:00:03.000Z', leaseMs: 10_000,
@@ -68,12 +80,12 @@ describe('PostgresAuditJobRepository', () => {
     expect(finalClaim).toMatchObject({ id: secondId, batchNumber: 2, status: 'processing' });
     await repository!.completeBatch({
       jobId: secondId, leaseToken: finalClaim!.leaseToken!, now: '2026-12-19T00:00:04.000Z',
-      done: true, output: { kind: 'batch', processedPages: [], changedQueueItems: [], newDiscoverySources: [] },
+      done: true, output: secondBatchOutput,
     });
     expect(await repository!.getOutputHistory(auditId)).toEqual([
-      { kind: 'initialization', state: { version: 1 } },
-      { kind: 'batch', processed: 5 },
-      { kind: 'batch', processed: 3 },
+      { kind: 'initialization', state: initialState },
+      firstBatchOutput,
+      secondBatchOutput,
     ]);
     expect(await repository!.getCrawlSessionState(auditId)).toMatchObject({
       version: 1,
