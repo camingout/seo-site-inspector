@@ -500,10 +500,11 @@ describe('analyzeCrawlResult', () => {
   });
 
   it('keeps sitemap metadata checks available when only the body traversal is truncated', async () => {
-    const largeHtml = '<html><head><title>Page</title></head><body>' +
-      '<div></div>'.repeat(100_010) +
+    const largeHtml = '<html><head><title>Page</title>' +
       '<link rel="canonical" href="https://example.com/other">' +
-      '<meta name="robots" content="noindex"></body></html>';
+      '<meta name="robots" content="noindex"></head><body>' +
+      '<div></div>'.repeat(100_010) +
+      '</body></html>';
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
       async (url) => {
