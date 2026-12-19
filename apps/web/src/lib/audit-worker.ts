@@ -41,6 +41,17 @@ async function recoverUninitializedAudits(client: ReturnType<typeof createPostgr
   let recovered = 0;
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
   for (const row of rows) {
+    let crawlOptions: {
+      startUrl: string;
+      mode: CrawlMode;
+      includeSubdomains: boolean;
+      maxPages?: number;
+      concurrency?: number;
+      timeoutMs?: number;
+      maxHtmlBytes?: number;
+      maxDepth?: number;
+      maxRedirects?: number;
+    };
     try {
       let configuration: unknown = row.configuration;
       if (typeof configuration === 'string') configuration = JSON.parse(configuration);
@@ -49,7 +60,7 @@ async function recoverUninitializedAudits(client: ReturnType<typeof createPostgr
       if (!mode) throw new Error('Stored audit mode is unsupported');
       const parsed = parseCreateAuditRequest({ siteUrl: row.start_url, mode, ...(configuration as Record<string, unknown>) });
       if (!parsed.ok) throw new Error('Stored audit configuration cannot be recovered: ' + parsed.error);
-      const crawlOptions = {
+      crawlOptions = {
         startUrl: normalizeUrl(parsed.value.siteUrl),
         mode: parsed.value.mode as CrawlMode,
         includeSubdomains: parsed.value.includeSubdomains,
@@ -60,10 +71,21 @@ async function recoverUninitializedAudits(client: ReturnType<typeof createPostgr
         ...(parsed.value.maxDepth !== undefined ? { maxDepth: parsed.value.maxDepth } : {}),
         ...(parsed.value.maxRedirects !== undefined ? { maxRedirects: parsed.value.maxRedirects } : {}),
       };
+    } catch (error) {
+      await client.unsafe("UPDATE audits SET status='failed',completed_at=now(),error_message=$1 WHERE id=$2::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)", [errorMessage(error), row.id]);
+      continue;
+    }
+
+    try {
       await enqueueCrawlSession(repository, { auditId: row.id, crawlOptions });
       recovered += 1;
     } catch (error) {
-      await client.unsafe("UPDATE audits SET status='failed',completed_at=now(),error_message=$1 WHERE id=$2::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)", [errorMessage(error), row.id]);
+      // Initialization may fail transiently (for example, a temporary network
+      // error). Keep the audit queued so a later worker invocation can retry it.
+      console.warn('Unable to recover queued audit; it will be retried', {
+        auditId: row.id,
+        error: errorMessage(error),
+      });
     }
   }
   return recovered;
