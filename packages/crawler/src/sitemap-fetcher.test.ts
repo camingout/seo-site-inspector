@@ -109,7 +109,7 @@ describe('fetchSitemapTree', () => {
       childUrls.map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('') +
       '</sitemapindex>';
     const result = await fetchSitemapTree(
-      { startUrl: 'https://example.com/' },
+      { startUrl: 'https://example.com/', maxDocuments: 501 },
       async (url) => {
         if (url === indexUrl) return response(url, Buffer.from(indexXml));
         const index = childUrls.indexOf(url);

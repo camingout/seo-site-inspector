@@ -172,7 +172,7 @@ export async function fetchSitemapTree(
     }
   }
   const initialUrls = [...new Set(initialReferences.map((reference) => reference.normalizedUrl))];
-  const maxDocuments = boundedInteger(options.maxDocuments, 501, 1, 501);
+  const maxDocuments = boundedInteger(options.maxDocuments, 100, 1, 500);
   const maxCompressedBytes = boundedInteger(options.maxCompressedBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
   const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
   const fetchOptions: HttpFetcherOptions = {
