@@ -27,6 +27,40 @@ describe('discoverSiteUrls', () => {
     expect(result.urls.find((item) => item.normalizedUrl === 'https://example.com/')?.sources).toEqual(['start_url']);
   });
 
+  it('filters sitemap page URLs by host scope and honors explicit subdomain inclusion', async () => {
+    const fetchDocument = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404);
+      if (url.endsWith('/sitemap.xml')) {
+        return response(url, 200,
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          '<url><loc>https://example.com/in-scope</loc></url>' +
+          '<url><loc>https://shop.example.com/subdomain</loc></url>' +
+          '<url><loc>https://attacker.test/out-of-scope</loc></url>' +
+          '</urlset>');
+      }
+      return response(url, 404);
+    };
+
+    const defaultScope = await discoverSiteUrls(
+      { startUrl: 'https://example.com/' },
+      fetchDocument,
+    );
+    expect(defaultScope.urls.map((item) => item.normalizedUrl)).toEqual([
+      'https://example.com/',
+      'https://example.com/in-scope',
+    ]);
+
+    const withSubdomains = await discoverSiteUrls(
+      { startUrl: 'https://example.com/', includeSubdomains: true },
+      fetchDocument,
+    );
+    expect(withSubdomains.urls.map((item) => item.normalizedUrl)).toEqual([
+      'https://example.com/',
+      'https://example.com/in-scope',
+      'https://shop.example.com/subdomain',
+    ]);
+  });
+
   it('holds all candidate URLs when robots.txt cannot be reached', async () => {
     const result = await discoverSiteUrls(
       { startUrl: 'https://example.com/' },
