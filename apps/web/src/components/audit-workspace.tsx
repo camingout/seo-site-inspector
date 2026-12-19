@@ -81,7 +81,7 @@ export default function AuditWorkspace() {
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
       cache: 'no-store',
-      signal,
+      signal: signal ?? null,
     });
     const payload = await response.json() as AuditProgressResponse | { error?: string };
     if (!response.ok) {
