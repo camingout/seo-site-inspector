@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPostgresClient } from '@seo-inspector/database';
 import { PostgresAuditJobRepository } from './postgres-audit-job-repository.js';
+import { projectCrawlOutput } from './postgres-crawl-projector.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 const sql = databaseUrl ? createPostgresClient(databaseUrl) : null;
@@ -46,7 +47,7 @@ describe('PostgresAuditJobRepository', () => {
         sitemapUrls: [], warnings: [],
       },
       sitemap: {
-        documents: [], entries: [], duplicateEntries: [], duplicateSitemaps: [], references: [],
+        documents: [], entries: [{ loc: 'https://repo-test.example/blocked', sourceSitemap: 'https://repo-test.example/sitemap.xml' }], duplicateEntries: [], duplicateSitemaps: [], references: [],
         duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
         failures: [{ url: 'https://repo-test.example/sitemap-broken.xml', reason: 'Invalid sitemap XML', code: 'invalid_xml' }],
         warnings: [{ url: 'https://repo-test.example/page', sourceSitemap: 'https://repo-test.example/sitemap.xml', reason: 'Invalid lastmod', code: 'invalid_lastmod' }],
@@ -80,6 +81,24 @@ describe('PostgresAuditJobRepository', () => {
       initialOutput: { kind: 'initialization', state: initialState },
     });
     expect(first).toMatchObject({ id: firstId, batchNumber: 1, status: 'queued', payload: { cursor: 0 } });
+    // Replaying the same initialization envelope must not duplicate normalized projections.
+    for (let replay = 0; replay < 2; replay += 1) {
+      await sql!.begin(async (tx) => {
+        await projectCrawlOutput(tx, auditId, {
+          kind: 'initialization',
+          state: initialState as unknown as import('@seo-inspector/crawler').CrawlSessionState,
+        }, baseTime);
+      });
+    }
+    const replayCounts = await sql!.unsafe(
+      `SELECT
+        (SELECT count(*)::int FROM urls WHERE audit_id=$1::uuid) AS urls,
+        (SELECT count(*)::int FROM url_discoveries WHERE audit_id=$1::uuid) AS discoveries,
+        (SELECT count(*)::int FROM sitemap_entries WHERE audit_id=$1::uuid) AS sitemap_entries,
+        (SELECT count(*)::int FROM sitemap_diagnostics WHERE audit_id=$1::uuid) AS diagnostics`,
+      [auditId],
+    );
+    expect(replayCounts[0]).toEqual({ urls: 1, discoveries: 1, sitemap_entries: 1, diagnostics: 2 });
     const projectedUrl = await sql!.unsafe(
       'SELECT crawl_status,robots_allowed,robots_matched_rule,robots_checked_at FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2',
       [auditId, 'https://repo-test.example/blocked'],
