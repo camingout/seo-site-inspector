@@ -25,6 +25,7 @@ interface AuditUrlRow {
   meta_robots: string | null;
   html_lang: string | null;
   heading_count: number;
+  has_page_snapshot: boolean;
   critical_issues: number;
   errors: number;
   warnings: number;
@@ -93,6 +94,7 @@ export async function GET(request: Request, context: {
         p.meta_robots,
         p.html_lang,
         COALESCE(jsonb_array_length(p.headings), 0)::int AS heading_count,
+        (p.url_id IS NOT NULL) AS has_page_snapshot,
         COALESCE(i.critical_issues, 0)::int AS critical_issues,
         COALESCE(i.errors, 0)::int AS errors,
         COALESCE(i.warnings, 0)::int AS warnings,
@@ -142,7 +144,7 @@ export async function GET(request: Request, context: {
         failureReason: row.failure_reason,
         discoveredAt: toIso(row.discovered_at),
         fetchedAt: toIso(row.fetched_at),
-        page: row.title === null && row.meta_description === null && row.canonical === null
+        page: !row.has_page_snapshot
           ? null
           : {
             title: row.title,
