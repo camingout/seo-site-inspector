@@ -119,8 +119,31 @@ export default function AuditWorkspace() {
   }, []);
 
   useEffect(() => {
-    void refreshHistory(historyPage);
-  }, [historyPage, refreshHistory]);
+    const controller = new AbortController();
+    const loadHistory = async () => {
+      try {
+        const response = await fetch('/api/audits/history?page=' + historyPage + '&pageSize=10', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const payload = await response.json() as AuditHistoryResponse | { error?: string };
+        if (!response.ok) {
+          throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
+        }
+        if (controller.signal.aborted) return;
+        setHistoryError(null);
+        setHistory(payload as AuditHistoryResponse);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
+      } finally {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      }
+    };
+
+    void loadHistory();
+    return () => controller.abort();
+  }, [historyPage]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
