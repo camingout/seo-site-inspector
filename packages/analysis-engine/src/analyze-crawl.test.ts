@@ -486,7 +486,7 @@ describe('analyzeCrawlResult', () => {
       expect.objectContaining({
         check: 'multiple_h1',
         status: 'failed',
-        evidence: { h1Count: 2, headings: ['First heading', 'Second heading'] },
+        evidence: { h1Count: 2, duplicateCount: 1, headings: ['First heading', 'Second heading'] },
       }),
     ]));
     expect(result.report.findings.map((finding) => finding.check)).toEqual(expect.arrayContaining([
