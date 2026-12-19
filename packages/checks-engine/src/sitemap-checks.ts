@@ -169,10 +169,19 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     }
 
     const validStatus = page.status !== null && page.status >= 200 && page.status < 300;
+    const httpStatus: CheckResult['status'] = page.status === null ? 'insufficient_data' : validStatus ? 'passed' : 'failed';
     add(makeResult(
-      'sitemap_url_http_status', 'page', entry.loc, 'error', validStatus ? 'passed' : 'failed',
-      validStatus ? 'URL із sitemap повертає успішний HTTP-статус' : 'URL із sitemap не повертає успішний HTTP-статус',
-      validStatus ? null : 'Вилучіть із sitemap недоступний URL або відновіть сторінку з відповіддю HTTP 200.',
+      'sitemap_url_http_status', 'page', entry.loc, page.status === null ? 'warning' : 'error', httpStatus,
+      page.status === null
+        ? 'Не вдалося визначити HTTP-статус URL із sitemap'
+        : validStatus
+          ? 'URL із sitemap повертає успішний HTTP-статус'
+          : 'URL із sitemap не повертає успішний HTTP-статус',
+      page.status === null
+        ? 'Повторіть перевірку URL після усунення помилки обходу.'
+        : validStatus
+          ? null
+          : 'Вилучіть із sitemap недоступний URL або відновіть сторінку з відповіддю HTTP 200.',
       { status: page.status, error: page.error, sourceSitemap: entry.sourceSitemap },
     ));
 
