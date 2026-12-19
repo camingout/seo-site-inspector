@@ -61,3 +61,13 @@ A change is ready when workspace installation, type checking, linting, tests, da
 ## URL inventory API
 
 `GET /api/audits/{auditId}/urls` returns a bounded page of the audit URL inventory. Query parameters are `page` (default 1), `pageSize` (default 25, maximum 100), `status` (optional crawl status), and `q` (optional URL substring, maximum 500 characters). The response includes persisted HTTP/robots/crawl facts, available page metadata, heading count, and failed check-result counts grouped by severity. The endpoint does not expose raw response headers, extracted JSON-LD, or check evidence in the list response. Invalid filters return 400; unknown audits return 404.
+
+
+## URL-level issue details API
+
+- `GET /api/audits/{auditId}/urls/{urlId}/issues` returns failed check results linked to the requested URL, using only the latest completed check run for that audit.
+- The URL must belong to the requested audit; cross-audit or unknown URL IDs return 404. Invalid audit/URL IDs and pagination parameters return 400.
+- Results are ordered by severity and check ID, with `page` (default 1) and `pageSize` (default 50, maximum 100).
+- The response includes check ID, category, scope, severity, message, recommendation, and bounded evidence. Evidence larger than 8 KiB is represented by a truncated preview.
+- When no completed check run exists, the endpoint returns an empty issue list and `checkRun: null`.
+- The URL inventory loads issue details on demand when an operator expands a URL row; evidence is collapsed by default.

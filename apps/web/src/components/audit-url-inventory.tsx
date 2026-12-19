@@ -33,6 +33,23 @@ interface AuditUrlItem {
   };
 }
 
+interface UrlIssue {
+  id: string;
+  checkId: string;
+  category: string;
+  scope: string;
+  severity: string;
+  message: string;
+  recommendation: string | null;
+  evidence: Record<string, unknown>;
+}
+
+interface UrlIssuesResponse {
+  checkRun: { id: string; checksVersion: string; completedAt: string | null } | null;
+  issues: UrlIssue[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
 interface AuditUrlsResponse {
   urls: AuditUrlItem[];
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
@@ -60,6 +77,10 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
   const [data, setData] = useState<AuditUrlsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedUrlId, setExpandedUrlId] = useState<string | null>(null);
+  const [issuePayloads, setIssuePayloads] = useState<Record<string, UrlIssuesResponse>>({});
+  const [issueLoading, setIssueLoading] = useState<Record<string, boolean>>({});
+  const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,6 +110,33 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
     void load();
     return () => controller.abort();
   }, [auditId, page, search, status]);
+
+  async function loadIssues(urlId: string) {
+    setIssueLoading((current) => ({ ...current, [urlId]: true }));
+    setIssueErrors((current) => ({ ...current, [urlId]: '' }));
+    try {
+      const response = await fetch(
+        '/api/audits/' + encodeURIComponent(auditId) + '/urls/' + encodeURIComponent(urlId) + '/issues',
+        { cache: 'no-store' },
+      );
+      const payload = await response.json() as UrlIssuesResponse | { error?: string };
+      if (!response.ok) throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити проблеми');
+      setIssuePayloads((current) => ({ ...current, [urlId]: payload as UrlIssuesResponse }));
+    } catch (cause) {
+      setIssueErrors((current) => ({ ...current, [urlId]: cause instanceof Error ? cause.message : 'Не вдалося завантажити проблеми' }));
+    } finally {
+      setIssueLoading((current) => ({ ...current, [urlId]: false }));
+    }
+  }
+
+  function toggleIssues(urlId: string) {
+    if (expandedUrlId === urlId) {
+      setExpandedUrlId(null);
+      return;
+    }
+    setExpandedUrlId(urlId);
+    if (!issuePayloads[urlId] && !issueLoading[urlId]) void loadIssues(urlId);
+  }
 
   function applySearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,6 +233,57 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                 <IssueCount label="Зауваження" value={item.issues.notices} tone="border-sky-900 text-sky-300" />
                 <IssueCount label="Рекомендації" value={item.issues.recommendations} tone="border-slate-700 text-slate-400" />
                 {Object.values(item.issues).every((count) => count === 0) ? <span className="text-xs text-slate-500">Проблем не зафіксовано</span> : null}
+              </div>
+              <div className="mt-3 border-t border-slate-800 pt-3">
+                <button type="button" aria-expanded={expandedUrlId === item.id}
+                  onClick={() => void toggleIssues(item.id)}
+                  className="text-sm font-medium text-sky-300 hover:text-sky-200">
+                  {expandedUrlId === item.id ? 'Приховати деталі' : 'Детальніше про SEO-проблеми'}
+                  {item.issues.critical + item.issues.errors + item.issues.warnings + item.issues.notices + item.issues.recommendations > 0
+                    ? ' (' + (item.issues.critical + item.issues.errors + item.issues.warnings + item.issues.notices + item.issues.recommendations) + ')' : ''}
+                </button>
+                {expandedUrlId === item.id ? (
+                  <div className="mt-3 space-y-3">
+                    {issueLoading[item.id] ? <p className="text-xs text-slate-400">Завантажуємо деталі перевірок…</p> : null}
+                    {issueErrors[item.id] ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <p role="alert" className="text-xs text-rose-300">{issueErrors[item.id]}</p>
+                        <button type="button" onClick={() => {
+                          setIssuePayloads((current) => { const next = { ...current }; delete next[item.id]; return next; });
+                          void loadIssues(item.id);
+                        }} className="text-xs text-sky-300 underline">Повторити</button>
+                      </div>
+                    ) : null}
+                    {issuePayloads[item.id] && issuePayloads[item.id].issues.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        {issuePayloads[item.id].checkRun ? 'Для цієї сторінки проблем у останньому запуску перевірок не знайдено.' : 'Перевірки SEO ще не запускалися.'}
+                      </p>
+                    ) : null}
+                    {issuePayloads[item.id]?.issues.map((issue) => (
+                      <div key={issue.id} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={'rounded border px-2 py-1 text-[11px] uppercase ' + (
+                            issue.severity === 'critical' || issue.severity === 'error' ? 'border-rose-900 text-rose-300'
+                              : issue.severity === 'warning' ? 'border-amber-900 text-amber-300' : 'border-slate-700 text-slate-300'
+                          )}>{issue.severity}</span>
+                          <span className="text-xs text-slate-400">{issue.category}</span>
+                          <code className="text-xs text-slate-500">{issue.checkId}</code>
+                        </div>
+                        <p className="mt-2 text-sm text-slate-200">{issue.message}</p>
+                        {issue.recommendation ? <p className="mt-2 text-sm leading-5 text-emerald-300">Рекомендація: {issue.recommendation}</p> : null}
+                        {Object.keys(issue.evidence).length > 0 ? (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer text-xs text-slate-400">Докази перевірки</summary>
+                            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-950 p-2 text-[11px] text-slate-400">{JSON.stringify(issue.evidence, null, 2)}</pre>
+                          </details>
+                        ) : null}
+                      </div>
+                    ))}
+                    {issuePayloads[item.id]?.checkRun ? (
+                      <p className="text-[11px] text-slate-600">Запуск перевірок: {issuePayloads[item.id].checkRun?.checksVersion || 'версія не вказана'}</p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </article>
           ))}
