@@ -106,14 +106,17 @@ export async function POST(request: Request): Promise<Response> {
       });
     } catch (error) {
       await client.unsafe(
-        "UPDATE audits SET status='failed',completed_at=$1::timestamptz,error_message=$2 WHERE id=$3::uuid AND status IN ('queued','running')",
+        "UPDATE audits SET status='failed',completed_at=$1::timestamptz,error_message=$2 WHERE id=$3::uuid AND status IN ('queued','running') AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$3::uuid)",
         [new Date().toISOString(), errorMessage(error), auditId],
       );
-      return Response.json({
-        auditId,
-        status: 'failed',
-        error: 'Audit initialization failed',
-      }, { status: 502 });
+      const current = await client.unsafe<Array<{ status: string }>>(
+        'SELECT status::text AS status FROM audits WHERE id=$1::uuid LIMIT 1',
+        [auditId],
+      );
+      if (current[0]?.status === 'queued' || current[0]?.status === 'running') {
+        return Response.json({ auditId, status: current[0].status, worker: 'deferred' }, { status: 202 });
+      }
+      return Response.json({ auditId, status: 'failed', error: 'Audit initialization failed' }, { status: 502 });
     }
 
     // The durable job is already committed. A transient immediate-run failure
