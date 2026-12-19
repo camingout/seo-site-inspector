@@ -37,7 +37,7 @@ A URL may have several discovery sources. `url_discoveries` stores those indepen
 
 - Deleting a project cascades through its audits and audit data.
 - Deleting an audit cascades through crawl jobs, URLs, sitemap entries, discoveries, snapshots, links, checks, and scores.
-- Deleting a URL removes its source discoveries and snapshots; optional link and sitemap target references are nulled where possible.
+- Deleting a URL removes its source discoveries and page snapshot. Before deleting a URL, the application must set optional target references in `links`, `check_results`, and `sitemap_entries` to `NULL` in the same transaction; restrictive composite foreign keys preserve evidence and prevent cross-audit references.
 - Raw HTML is not stored by default. Store extracted structured facts only.
 - JSONB is reserved for extracted structures and versioned configuration; queryable identity and status fields remain relational columns.
 - Check and scoring versions are stored with every run so old results remain interpretable.
@@ -49,7 +49,7 @@ A URL may have several discovery sources. `url_discoveries` stores those indepen
 - Database checks constrain non-null score and coverage values to 0–100, confidence to 0–1, and counters/depth to nonnegative values.
 - Scoring persistence supports `partially_tested` modules and nullable scores; coverage stores both applicable and tested weight so the reported ratio remains auditable. Module-level check counters are stored as typed columns, with database constraints preventing negative or out-of-range counts and weights.
 - Check-run and module-score statuses use enums to prevent inconsistent status strings.
-- Optional target references (`links.target_url_id`, `check_results.url_id`, and `sitemap_entries.url_id`) use simple nullable references so deletion can preserve the evidence row. Application write paths must verify that any non-null target URL belongs to the same audit.
+- Optional target references (`links.target_url_id`, `check_results.url_id`, and `sitemap_entries.url_id`) use nullable composite foreign keys scoped to the audit. These references intentionally restrict deletion while populated; application deletion paths must null them before deleting the URL, preserving the evidence row and audit boundary.
 
 ## Migration safety
 

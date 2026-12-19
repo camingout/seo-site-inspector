@@ -86,6 +86,20 @@ describe('audit-scoped foreign keys', () => {
     );
   });
 
+  it('preserves sitemap evidence when its optional URL target is removed', () => {
+    expect(foreignKeyContracts(sitemapEntries)).toContainEqual(
+      expect.objectContaining({
+        name: 'sitemap_entries_audit_url_fk',
+        columns: ['audit_id', 'url_id'],
+        referencedTable: 'urls',
+        referencedColumns: ['audit_id', 'id'],
+        onDelete: 'no action',
+      }),
+    );
+    const urlId = getTableConfig(sitemapEntries).columns.find((column) => column.name === 'url_id');
+    expect(urlId?.notNull).toBe(false);
+  });
+
   it('scopes check results to both their check run and optional URL audit', () => {
     const contracts = foreignKeyContracts(checkResults);
 

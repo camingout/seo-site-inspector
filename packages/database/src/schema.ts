@@ -260,7 +260,7 @@ export const sitemapEntries = pgTable(
       name: 'sitemap_entries_audit_url_fk',
       columns: [table.auditId, table.urlId],
       foreignColumns: [urls.auditId, urls.id],
-    }).onDelete('cascade'),
+    }),
     uniqueIndex('sitemap_entries_audit_source_url_uidx').on(
       table.auditId,
       table.sitemapUrl,
@@ -342,7 +342,7 @@ export const links = pgTable(
       name: 'links_audit_target_url_fk',
       columns: [table.auditId, table.targetUrlId],
       foreignColumns: [urls.auditId, urls.id],
-    }).onDelete('cascade'),
+    }),
     uniqueIndex('links_audit_source_occurrence_uidx').on(
       table.auditId,
       table.sourceUrlId,
