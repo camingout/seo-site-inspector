@@ -79,10 +79,11 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'notice',
     run: (context) => {
       const h1 = context.page.headings.filter((heading) => heading.level === 1 && heading.text.trim());
-      return result(context, 'multiple_h1', 'headings', 'notice', h1.length <= 1 ? 'passed' : 'failed',
-        h1.length <= 1 ? 'One or zero H1 headings found' : 'На сторінці декілька заголовків H1',
-        h1.length <= 1 ? null : 'Перевірте ієрархію заголовків та залиште один основний H1.',
-        { h1Count: h1.length, headings: h1.map((heading) => heading.text) });
+      const duplicateCount = context.page.diagnostics.duplicateH1;
+      return result(context, 'multiple_h1', 'headings', 'notice', duplicateCount > 0 ? 'failed' : 'passed',
+        duplicateCount > 0 ? 'На сторінці декілька заголовків H1' : 'One or zero H1 headings found',
+        duplicateCount > 0 ? 'Перевірте ієрархію заголовків та залиште один основний H1.' : null,
+        { h1Count: h1.length, duplicateCount, headings: h1.map((heading) => heading.text) });
     },
   },
   {
