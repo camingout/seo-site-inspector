@@ -83,6 +83,12 @@ describe('PostgresAuditFinalizer', () => {
     expect(rows[0]).toEqual({
       status: 'completed', check_runs: 1, health_scores: 1, module_scores: 11, reports: 1,
     });
+    const siteChecks = await sql!.unsafe<Array<{ url_id: string | null }>>(
+      "SELECT url_id FROM check_results WHERE audit_id=$1::uuid AND scope='site'",
+      [auditId],
+    );
+    expect(siteChecks.length).toBeGreaterThan(0);
+    expect(siteChecks.every((check) => check.url_id === null)).toBe(true);
   });
 
   it.skipIf(!finalizer)('finalizes ready audits discovered by a later worker invocation', async () => {

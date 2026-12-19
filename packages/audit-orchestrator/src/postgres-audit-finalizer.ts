@@ -76,7 +76,7 @@ function checkRows(
       scope: result.scope,
       severity: result.severity,
       status: result.status,
-      url_id: normalizedUrl ? urlIds.get(normalizedUrl) ?? null : null,
+      url_id: result.scope === 'site' || !normalizedUrl ? null : urlIds.get(normalizedUrl) ?? null,
       message: result.message,
       recommendation: result.recommendation,
       evidence: result.evidence,
