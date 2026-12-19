@@ -77,6 +77,7 @@ export interface ParsedPage {
     linkCount: number;
     parseErrorCount: number;
     traversalTruncated: boolean;
+    metadataTraversalTruncated: boolean;
     maxDomDepth: number;
     nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
   };
@@ -260,6 +261,8 @@ export function parseHtmlPage(
   const landmarkCounts: Record<string, number> = {};
   let visited = 0;
   let traversalTruncated = baseTraversalTruncated;
+  let metadataTraversalTruncated = false;
+  let headSeen = false;
   let textExtractionTruncated = false;
   const extractText = (node: HtmlNode) => textContent(node, () => { textExtractionTruncated = true; });
   let maxDomDepth = 0;
@@ -270,6 +273,9 @@ export function parseHtmlPage(
     visited += 1;
     if (visited > maxNodes || current.depth > maxDepth) {
       traversalTruncated = true;
+      if (current.node.tagName === 'head' || current.ancestors.includes('head')) {
+        metadataTraversalTruncated = true;
+      }
       continue;
     }
 
@@ -280,6 +286,7 @@ export function parseHtmlPage(
     const children = node.childNodes ?? [];
 
     if (tag) {
+      if (tag === 'head') headSeen = true;
       for (const rule of NESTING_RULES) {
         if (tag === rule.element && current.ancestors.includes(rule.ancestor)) {
           nestingIssues.push({ code: rule.code, element: tag, ancestor: rule.ancestor });
@@ -376,11 +383,15 @@ export function parseHtmlPage(
 
     if (children.length > 0 && current.depth >= maxDepth) {
       traversalTruncated = true;
+      if (tag === 'head' || current.ancestors.includes('head')) metadataTraversalTruncated = true;
       continue;
     }
 
     const availableSlots = Math.max(0, maxNodes - visited - stack.length);
-    if (children.length > availableSlots) traversalTruncated = true;
+    if (children.length > availableSlots) {
+      traversalTruncated = true;
+      if (tag === 'head' || current.ancestors.includes('head')) metadataTraversalTruncated = true;
+    }
     const childCount = Math.min(children.length, availableSlots);
     for (let index = childCount - 1; index >= 0; index -= 1) {
       const child = children[index];
@@ -423,6 +434,7 @@ export function parseHtmlPage(
       linkCount: links.length,
       parseErrorCount: parseErrors.length,
       traversalTruncated,
+      metadataTraversalTruncated: metadataTraversalTruncated || (!headSeen && traversalTruncated),
       maxDomDepth,
       nestingIssues,
     },

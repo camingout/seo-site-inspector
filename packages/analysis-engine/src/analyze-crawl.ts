@@ -138,7 +138,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           canonical: parsed?.canonical ?? null,
           metaRobots: parsed?.metaRobots ?? null,
           xRobotsTag: page.xRobotsTag ?? null,
-          metadataAvailable: parsed !== null && !parsed.semanticStructure.traversalTruncated,
+          metadataAvailable: parsed !== null && !parsed.semanticStructure.metadataTraversalTruncated,
         };
       }),
       skippedUrls: input.crawl.queue

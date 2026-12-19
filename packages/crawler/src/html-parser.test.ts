@@ -232,6 +232,32 @@ describe('parseHtmlPage', () => {
     expect(result.diagnostics.textExtractionTruncated).toBe(true);
   });
 
+
+  it('tracks metadata traversal truncation separately from body traversal', () => {
+    const bodyResult = parseHtmlPage(
+      '<html><head><title>Page</title><meta name="robots" content="noindex"><link rel="canonical" href="/page"></head><body>' +
+        '<div></div>'.repeat(1_500) +
+        '</body></html>',
+      'https://example.com/',
+      { maxNodes: 1_000 },
+    );
+    expect(bodyResult.semanticStructure.traversalTruncated).toBe(true);
+    expect(bodyResult.semanticStructure.metadataTraversalTruncated).toBe(false);
+    expect(bodyResult.metaRobots).toBe('noindex');
+    expect(bodyResult.canonical).toBe('https://example.com/page');
+
+    const headResult = parseHtmlPage(
+      '<html><head>' +
+        '<meta name="description" content="Page">'.repeat(1_500) +
+        '<meta name="robots" content="noindex"><link rel="canonical" href="/page">' +
+        '</head><body></body></html>',
+      'https://example.com/',
+      { maxNodes: 1_000 },
+    );
+    expect(headResult.semanticStructure.traversalTruncated).toBe(true);
+    expect(headResult.semanticStructure.metadataTraversalTruncated).toBe(true);
+  });
+
   it('falls back to safe traversal defaults for non-finite limits', () => {
     const html = '<body>' + '<h2>Sibling</h2>'.repeat(1_500) + '</body>';
     const result = parseHtmlPage(html, 'https://example.com/', {

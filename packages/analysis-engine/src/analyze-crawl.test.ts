@@ -499,7 +499,7 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
-  it('marks sitemap metadata checks incomplete when HTML traversal is truncated', async () => {
+  it('keeps sitemap metadata checks available when only the body traversal is truncated', async () => {
     const largeHtml = '<html><head><title>Page</title></head><body>' +
       '<div></div>'.repeat(100_010) +
       '<link rel="canonical" href="https://example.com/other">' +
@@ -532,10 +532,10 @@ describe('analyzeCrawlResult', () => {
 
     expect(result.checkResults.find((item) =>
       item.check === 'sitemap_url_canonical_mismatch' && item.url?.endsWith('/page'),
-    )).toMatchObject({ status: 'insufficient_data', evidence: { metadataAvailable: false } });
+    )).toMatchObject({ status: 'failed', evidence: { metadataAvailable: true } });
     expect(result.checkResults.find((item) =>
       item.check === 'sitemap_url_noindex' && item.url?.endsWith('/page'),
-    )).toMatchObject({ status: 'insufficient_data', evidence: { metadataAvailable: false } });
+    )).toMatchObject({ status: 'failed', evidence: { metadataAvailable: true } });
   });
 
 });
