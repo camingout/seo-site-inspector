@@ -119,7 +119,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const seriousFailures = sitemap.failures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed', 'unsupported_content', 'decompression_failed', 'decompressed_too_large'].includes(failure.code));
   add(makeResult(
     'sitemap_fetch_errors', 'site', context.siteUrl, seriousFailures ? 'error' : 'warning',
-    sitemap.failures.length > 0 ? 'failed' : 'passed',
+    sitemap.failures.length > 0 ? 'failed' : sitemap.truncated === true ? 'insufficient_data' : 'passed',
     sitemap.failures.length > 0 ? 'Під час читання sitemap виявлено помилки' : 'Усі перевірені sitemap-документи прочитані без помилок',
     sitemap.failures.length > 0 ? 'Виправте недоступні або некоректні sitemap-документи та перевірте URL у деталях.' : null,
     { failureCount: sitemap.failures.length, failures: sitemap.failures },
