@@ -174,18 +174,26 @@ export class PostgresAuditFinalizer {
       );
 
       const rows = checkRows(analysis.checkResults, urlIds);
-      if (rows.length > 0) {
+      for (let offset = 0; offset < rows.length; offset += 500) {
+        const chunk = rows.slice(offset, offset + 500);
+        const parameters: unknown[] = [auditId, checkRunId];
+        const values = chunk.map((row) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            row.check_id, row.category, row.scope, row.severity, row.status, row.url_id,
+            row.message, row.recommendation, JSON.stringify(row.evidence),
+            row.affected_count, row.checked_count, row.fingerprint,
+          );
+          return `($1::uuid,$2::uuid,${start},${start + 1},${start + 2}::check_scope,
+            ${start + 3}::check_severity,${start + 4}::check_result_status,
+            ${start + 5}::uuid,${start + 6},${start + 7},${start + 8}::jsonb,
+            ${start + 9},${start + 10},${start + 11})`;
+        });
         await tx.unsafe(
           `INSERT INTO check_results
            (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
-           SELECT $1::uuid,$2::uuid,r.check_id,r.category,r.scope::check_scope,r.severity::check_severity,
-             r.status::check_result_status,r.url_id::uuid,r.message,r.recommendation,r.evidence::jsonb,
-             r.affected_count,r.checked_count,r.fingerprint
-           FROM jsonb_to_recordset($3::jsonb) AS r(
-             check_id text,category text,scope text,severity text,status text,url_id text,message text,
-             recommendation text,evidence jsonb,affected_count integer,checked_count integer,fingerprint text
-           )`,
-          [auditId, checkRunId, JSON.stringify(rows)],
+           VALUES ${values.join(',')}`,
+          parameters,
         );
       }
 
@@ -213,19 +221,25 @@ export class PostgresAuditFinalizer {
         status: module.status,
         details: { penalty: module.penalty, explanation: module.explanation },
       }));
-      if (modules.length > 0) {
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: unknown[] = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
         await tx.unsafe(
           `INSERT INTO module_scores
            (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
-           SELECT $1::uuid,r.module_id,r.weight,r.score,r.total_checks,r.tested_checks,
-             r.insufficient_data_checks,r.skipped_checks,r.issues_count,r.affected_pages,
-             r.status::module_score_status,r.details::jsonb
-           FROM jsonb_to_recordset($2::jsonb) AS r(
-             module_id text,weight double precision,score double precision,total_checks integer,
-             tested_checks integer,insufficient_data_checks integer,skipped_checks integer,
-             issues_count integer,affected_pages integer,status text,details jsonb
-           )`,
-          [healthScoreId, JSON.stringify(modules)],
+           VALUES ${values.join(',')}`,
+          parameters,
         );
       }
 
