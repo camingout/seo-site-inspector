@@ -20,7 +20,7 @@ export interface AuditUrlQuery {
 export function parseAuditUrlQuery(params: URLSearchParams): AuditUrlQuery | null {
   const pageValue = params.get('page') ?? '1';
   const pageSizeValue = params.get('pageSize') ?? '25';
-  if (!/^\\d+$/.test(pageValue) || !/^\\d+$/.test(pageSizeValue)) return null;
+  if (!/^[0-9]+$/.test(pageValue) || !/^[0-9]+$/.test(pageSizeValue)) return null;
 
   const page = Number(pageValue);
   const pageSize = Number(pageSizeValue);
