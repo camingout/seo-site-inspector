@@ -193,7 +193,7 @@ export class PostgresAuditFinalizer {
       await tx.unsafe(
         `INSERT INTO health_scores
          (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
-         VALUES ($1::uuid,$2::uuid,$3::text,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
         [
           healthScoreId, auditId, checkRunId, score.version, score.overallScore,
           score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
