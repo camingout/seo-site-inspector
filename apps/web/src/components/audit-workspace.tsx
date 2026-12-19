@@ -100,6 +100,7 @@ export default function AuditWorkspace() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refreshHistory = useCallback(async (page: number) => {
@@ -233,6 +234,29 @@ export default function AuditWorkspace() {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function retryAudit(id: string) {
+    setError(null);
+    setRetrying(true);
+    try {
+      const response = await fetch('/api/audits/' + encodeURIComponent(id) + '/retry', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+      });
+      const payload = await response.json() as { auditId?: string; error?: string };
+      if (!response.ok || !payload.auditId) {
+        throw new Error(payload.error ?? 'Не вдалося повторити аудит');
+      }
+      setAudit(null);
+      setAuditId(payload.auditId);
+      setHistoryPage(1);
+      void refreshHistory(1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не вдалося повторити аудит');
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -407,7 +431,15 @@ export default function AuditWorkspace() {
               </div>
             ) : audit.audit.status === 'failed' ? (
               <div className="rounded-xl border border-rose-900/70 bg-rose-950/30 p-4 text-sm text-rose-200">
-                Аудит завершився з помилкою. Дані про виконані URL збережено.
+                <p>Аудит завершився з помилкою. Дані про виконані URL збережено.</p>
+                <button
+                  type="button"
+                  onClick={() => void retryAudit(audit.audit.id)}
+                  disabled={retrying || submitting}
+                  className="mt-3 rounded-lg bg-rose-400 px-4 py-2 font-semibold text-slate-950 transition hover:bg-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {retrying ? 'Створюємо повторний аудит…' : 'Повторити аудит'}
+                </button>
               </div>
             ) : isActive ? (
               <p className="text-xs text-slate-500">Оновлення прогресу автоматично кожні 5 секунд.</p>
