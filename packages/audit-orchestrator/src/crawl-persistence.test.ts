@@ -151,13 +151,48 @@ describe('crawl persistence envelopes', () => {
       { kind: 'initialization', state: { version: 1 } } as unknown as CrawlPersistenceOutput,
     ])).toThrow('Invalid or unsupported crawl initialization state');
 
+    const validOptions = {
+      startUrl: 'https://example.com/',
+      mode: 'combined',
+      includeSubdomains: false,
+      maxPages: 500,
+      concurrency: 3,
+      timeoutMs: 15_000,
+      maxHtmlBytes: 5 * 1024 * 1024,
+      maxDepth: 10,
+      maxRedirects: 5,
+      userAgent: 'SEO-Site-Inspector',
+    };
+    expect(() => restoreCrawlSessionState([
+      { kind: 'initialization', state: {
+        version: 1, options: validOptions, robots: {}, sitemap: null,
+        pages: [{ requestedUrl: 'https://example.com/' }],
+        queueSnapshot: { version: 1, items: [] }, crawlBlockedReason: null,
+      } } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid or unsupported crawl initialization state');
+
+    expect(() => restoreCrawlSessionState([
+      { kind: 'initialization', state: {
+        version: 1, options: validOptions, robots: {}, sitemap: null,
+        pages: [],
+        queueSnapshot: { version: 1, items: [{
+          url: 'https://example.com/', depth: 0, status: 'queued', sources: [],
+          discoveredAt: 1, updatedAt: 1, attempts: 0,
+        }] },
+        crawlBlockedReason: null,
+      } } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid crawl initialization queue snapshot');
+
     const initial = {
       kind: 'initialization',
       state: {
         version: 1,
-        options: {},
+        options: validOptions,
+        robots: {},
+        sitemap: null,
         pages: [],
         queueSnapshot: { version: 1, items: [] },
+        crawlBlockedReason: null,
       },
     } as unknown as CrawlPersistenceOutput;
     expect(() => restoreCrawlSessionState([

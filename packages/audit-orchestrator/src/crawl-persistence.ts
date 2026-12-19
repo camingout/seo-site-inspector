@@ -1,4 +1,4 @@
-import type { CrawlBatchResult, CrawlSessionState } from '@seo-inspector/crawler';
+import { UrlQueue, type CrawlBatchResult, type CrawlSessionState } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -51,15 +51,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isQueueItem(value: unknown): value is CrawlSessionState['queueSnapshot']['items'][number] {
+function isResolvedCrawlOptions(value: unknown): value is CrawlSessionState['options'] {
   return isRecord(value) &&
-    typeof value.url === 'string' &&
-    Array.isArray(value.sources) &&
-    value.sources.every((source) => typeof source === 'string');
+    typeof value.startUrl === 'string' &&
+    (value.mode === 'combined' || value.mode === 'sitemap' || value.mode === 'crawl') &&
+    typeof value.includeSubdomains === 'boolean' &&
+    Number.isInteger(value.maxPages) && Number(value.maxPages) >= 1 && Number(value.maxPages) <= 10_000 &&
+    Number.isInteger(value.concurrency) && Number(value.concurrency) >= 1 && Number(value.concurrency) <= 10 &&
+    Number.isInteger(value.timeoutMs) && Number(value.timeoutMs) >= 1_000 && Number(value.timeoutMs) <= 60_000 &&
+    Number.isInteger(value.maxHtmlBytes) && Number(value.maxHtmlBytes) >= 1_024 && Number(value.maxHtmlBytes) <= 20 * 1024 * 1024 &&
+    Number.isInteger(value.maxDepth) && Number(value.maxDepth) >= 0 && Number(value.maxDepth) <= 100 &&
+    Number.isInteger(value.maxRedirects) && Number(value.maxRedirects) >= 0 && Number(value.maxRedirects) <= 10 &&
+    typeof value.userAgent === 'string' && value.userAgent.trim().length > 0;
 }
 
 function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][number] {
-  return isRecord(value) && typeof value.requestedUrl === 'string';
+  return isRecord(value) &&
+    typeof value.requestedUrl === 'string' &&
+    (typeof value.finalUrl === 'string' || value.finalUrl === null) &&
+    Number.isInteger(value.depth) && Number(value.depth) >= 0 &&
+    (Number.isInteger(value.status) || value.status === null) &&
+    (typeof value.contentType === 'string' || value.contentType === null) &&
+    Array.isArray(value.redirectChain) &&
+    (isRecord(value.parsed) || value.parsed === null) &&
+    (typeof value.error === 'string' || value.error === null) &&
+    (typeof value.skipReason === 'string' || value.skipReason === null) &&
+    (value.xRobotsTag === undefined || typeof value.xRobotsTag === 'string' || value.xRobotsTag === null);
 }
 
 /**
@@ -77,27 +94,33 @@ export function restoreCrawlSessionState(
   const initialState = initial.state;
   if (
     initialState.version !== 1 ||
-    !isRecord(initialState.options) ||
+    !isResolvedCrawlOptions(initialState.options) ||
+    !isRecord(initialState.robots) ||
+    (initialState.sitemap !== null && !isRecord(initialState.sitemap)) ||
+    (initialState.crawlBlockedReason !== null && typeof initialState.crawlBlockedReason !== 'string') ||
     !isRecord(initialState.queueSnapshot) ||
     initialState.queueSnapshot.version !== 1 ||
     !Array.isArray(initialState.pages) ||
     !initialState.pages.every(isCrawledPage) ||
-    !Array.isArray(initialState.queueSnapshot.items) ||
-    !initialState.queueSnapshot.items.every(isQueueItem)
+    !Array.isArray(initialState.queueSnapshot.items)
   ) {
     throw new Error('Invalid or unsupported crawl initialization state');
+  }
+
+  let validatedQueueSnapshot: CrawlSessionState['queueSnapshot'];
+  try {
+    validatedQueueSnapshot = new UrlQueue(
+      { maxPages: initialState.options.maxPages, maxDepth: initialState.options.maxDepth },
+      initialState.queueSnapshot as unknown as CrawlSessionState['queueSnapshot'],
+    ).snapshot();
+  } catch {
+    throw new Error('Invalid crawl initialization queue snapshot');
   }
 
   let state: CrawlSessionState = {
     ...(initialState as unknown as CrawlSessionState),
     pages: initialState.pages.map((page) => ({ ...page })),
-    queueSnapshot: {
-      version: 1,
-      items: initialState.queueSnapshot.items.map((item) => ({
-        ...item,
-        sources: [...item.sources],
-      })),
-    },
+    queueSnapshot: validatedQueueSnapshot,
   };
 
   for (const rawOutput of outputs.slice(1) as readonly unknown[]) {
