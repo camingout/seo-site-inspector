@@ -84,6 +84,11 @@ implements AuditJobRepository<Payload, Output> {
       if (!auditRows[0] || !['queued', 'running'].includes(auditRows[0].status)) {
         throw new Error('Audit is missing or no longer accepts crawl jobs');
       }
+      const existingJobs = await tx.unsafe<CrawlJobRow[]>(
+        'SELECT * FROM crawl_jobs WHERE audit_id=$1::uuid AND batch_number=1 LIMIT 1',
+        [input.auditId],
+      );
+      if (existingJobs[0]) return mapJob<Payload>(existingJobs[0]);
       await tx.unsafe(
         'UPDATE audits SET status=\'running\',started_at=COALESCE(started_at,$1::timestamptz),error_message=NULL WHERE id=$2::uuid',
         [createdAt, input.auditId],

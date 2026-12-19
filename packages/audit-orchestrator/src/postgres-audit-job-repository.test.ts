@@ -40,6 +40,17 @@ describe('PostgresAuditJobRepository', () => {
     expect(rows[0]?.started_at).not.toBeNull();
   });
 
+  it.skipIf(!repository)('returns the existing first batch when initialization is replayed', async () => {
+    const firstId = '30000000-0000-4000-8000-000000000020';
+    const duplicateId = '30000000-0000-4000-8000-000000000021';
+    const first = await repository!.enqueue({ id: firstId, auditId, payload: { cursor: 0 }, createdAt: baseTime });
+    const replay = await repository!.enqueue({ id: duplicateId, auditId, payload: { cursor: 99 }, createdAt: baseTime });
+    expect(replay).toMatchObject({ id: firstId, batchNumber: 1, payload: { cursor: 0 } });
+    const rows = await sql!.unsafe('SELECT count(*)::int AS count FROM crawl_jobs WHERE audit_id=$1::uuid', [auditId]);
+    expect(rows[0]?.count).toBe(1);
+    expect(first.id).toBe(firstId);
+  });
+
   it.skipIf(!repository)('marks the audit failed only after its final job exhausts retries', async () => {
     const jobId = '30000000-0000-4000-8000-000000000011';
     await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime, maxAttempts: 1 });

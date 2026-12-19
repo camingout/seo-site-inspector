@@ -79,7 +79,7 @@ export async function POST(
         [sourceAuditId],
       );
       if (existingRows[0]) {
-        return { auditId: existingRows[0].id, status: existingRows[0].status, reused: true };
+        return { auditId: existingRows[0].id, status: existingRows[0].status, reused: true as const };
       }
 
       let configuration: unknown = source.configuration;
@@ -144,7 +144,7 @@ export async function POST(
       return { auditId: newAuditId, status: 'queued', reused: false as const, crawlOptions, createdAt };
     });
 
-    if ('error' in retry) return Response.json({ error: retry.error }, { status: retry.httpStatus });
+    if ('httpStatus' in retry) return Response.json({ error: retry.error }, { status: retry.httpStatus });
     if (retry.reused === true) {
       return Response.json({ auditId: retry.auditId, status: retry.status, reused: true }, { status: 200 });
     }
