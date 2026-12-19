@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CrawlBatchResult, CrawlSessionState } from '@seo-inspector/crawler';
 import {
+  restoreCrawlSessionState,
   toCrawlBatchPersistenceOutput,
   toCrawlInitializationPersistenceOutput,
 } from './crawl-persistence.js';
+import type { CrawlPersistenceOutput } from './crawl-persistence.js';
 
 describe('crawl persistence envelopes', () => {
   it('keeps robots, sitemap, and seed queue state together for initial enqueue', () => {
