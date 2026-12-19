@@ -229,16 +229,16 @@ export class PostgresAuditFinalizer {
         ],
       );
 
-      for (const module of score.modules) {
+      for (const moduleScore of score.modules) {
         await tx.unsafe(
           'INSERT INTO module_scores ' +
           '(health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details) ' +
           'VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::module_score_status,$12::jsonb)',
           [
-            healthScoreId, module.module, module.weight, module.score, module.totalChecks,
-            module.testedChecks, module.insufficientDataChecks, module.skippedChecks,
-            module.failedChecks, module.affectedPages, module.status,
-            JSON.stringify({ penalty: module.penalty, explanation: module.explanation }),
+            healthScoreId, moduleScore.moduleScore, moduleScore.weight, moduleScore.score, moduleScore.totalChecks,
+            moduleScore.testedChecks, moduleScore.insufficientDataChecks, moduleScore.skippedChecks,
+            moduleScore.failedChecks, moduleScore.affectedPages, moduleScore.status,
+            JSON.stringify({ penalty: moduleScore.penalty, explanation: moduleScore.explanation }),
           ],
         );
       }
