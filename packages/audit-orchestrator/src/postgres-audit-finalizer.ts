@@ -1,0 +1,254 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { Sql } from 'postgres';
+import { analyzeCrawlResult, type AuditAnalysisResult } from '@seo-inspector/analysis-engine';
+import { normalizeUrl, type CrawlSessionState } from '@seo-inspector/crawler';
+import type { CheckResult } from '@seo-inspector/checks-engine';
+import type { SeoAuditReport } from '@seo-inspector/report-engine';
+import { restoreCrawlSessionState, toCrawlRunnerResult, type CrawlPersistenceOutput } from './crawl-persistence.js';
+
+interface AuditRow {
+  id: string;
+  start_url: string;
+  status: string;
+  started_at: Date | string | null;
+  created_at: Date | string;
+}
+
+interface CrawlJobRow {
+  batch_number: number;
+  status: string;
+  output: unknown[] | string;
+}
+
+interface UrlRow {
+  id: string;
+  normalized_url: string;
+}
+
+interface ReportRow {
+  report: SeoAuditReport | string;
+}
+
+function iso(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error('Database returned an invalid audit timestamp');
+  return date.toISOString();
+}
+
+function parseJson<T>(value: T | string): T {
+  return (typeof value === 'string' ? JSON.parse(value) : value) as T;
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return '{' + Object.keys(record).sort().map((key) =>
+      JSON.stringify(key) + ':' + stableJson(record[key]),
+    ).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+function fingerprint(result: CheckResult, normalizedUrl: string): string {
+  return createHash('sha256').update(stableJson([
+    result.check, result.category, result.scope, result.severity, result.status,
+    normalizedUrl, result.message, result.recommendation, result.evidence, result.ruleVersion,
+  ])).digest('hex');
+}
+
+function checkRows(results: CheckResult[], urlIds: Map<string, string>) {
+  return results.map((result) => {
+    let normalizedUrl: string | null = null;
+    try { normalizedUrl = normalizeUrl(result.url); } catch { /* Keep non-URL diagnostics unlinked. */ }
+    return {
+      check_id: result.check,
+      category: result.category,
+      scope: result.scope,
+      severity: result.severity,
+      status: result.status,
+      url_id: normalizedUrl ? urlIds.get(normalizedUrl) ?? null : null,
+      message: result.message,
+      recommendation: result.recommendation,
+      evidence: result.evidence,
+      affected_count: result.status === 'failed' ? 1 : 0,
+      checked_count: result.status === 'passed' || result.status === 'failed' ? 1 : 0,
+      fingerprint: fingerprint(result, normalizedUrl ?? result.url),
+    };
+  });
+}
+
+function asReport(value: SeoAuditReport | string): SeoAuditReport {
+  return parseJson<SeoAuditReport>(value);
+}
+
+/**
+ * Finalizes a durable crawl exactly once. Crawl output is replayed and analyzed
+ * outside the write transaction; the audit row is then locked and job completion
+ * is revalidated before all report rows and the terminal status are committed.
+ */
+export class PostgresAuditFinalizer {
+  constructor(private readonly client: Sql) {}
+
+  async finalize(auditId: string, generatedAt = new Date().toISOString()): Promise<SeoAuditReport> {
+    if (!auditId.trim()) throw new TypeError('auditId must be non-empty');
+    const timestamp = iso(generatedAt);
+
+    const auditRows = await this.client.unsafe<AuditRow[]>(
+      'SELECT id,start_url,status,started_at,created_at FROM audits WHERE id=$1::uuid',
+      [auditId],
+    );
+    const audit = auditRows[0];
+    if (!audit) throw new Error('Audit does not exist');
+    if (audit.status === 'completed') return this.readReport(auditId);
+    if (audit.status !== 'running') throw new Error(`Audit cannot be finalized from status ${audit.status}`);
+
+    const jobs = await this.client.unsafe<CrawlJobRow[]>(
+      'SELECT batch_number,status,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
+      [auditId],
+    );
+    this.assertCompletedJobs(jobs);
+    const history: CrawlPersistenceOutput[] = jobs.flatMap((job, index) => {
+      if (job.batch_number !== index + 1) {
+        throw new Error('Persisted crawl job history must contain contiguous batch numbers starting at 1');
+      }
+      const output = parseJson<unknown>(job.output);
+      if (!Array.isArray(output)) throw new Error('Persisted crawl job output must be a JSON array');
+      return output as CrawlPersistenceOutput[];
+    });
+    const state: CrawlSessionState = restoreCrawlSessionState(history);
+    const crawl = toCrawlRunnerResult(state);
+    const analysis: AuditAnalysisResult = analyzeCrawlResult({
+      audit: {
+        id: audit.id,
+        siteUrl: audit.start_url,
+        startedAt: iso(audit.started_at ?? audit.created_at),
+        completedAt: timestamp,
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: timestamp,
+      crawl,
+    });
+
+    return this.client.begin(async (tx) => {
+      const lockedRows = await tx.unsafe<AuditRow[]>(
+        'SELECT id,start_url,status,started_at,created_at FROM audits WHERE id=$1::uuid FOR UPDATE',
+        [auditId],
+      );
+      const locked = lockedRows[0];
+      if (!locked) throw new Error('Audit does not exist');
+      if (locked.status === 'completed') return this.readReport(auditId, tx);
+      if (locked.status !== 'running') throw new Error(`Audit cannot be finalized from status ${locked.status}`);
+
+      const currentJobs = await tx.unsafe<CrawlJobRow[]>(
+        'SELECT batch_number,status,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
+        [auditId],
+      );
+      this.assertCompletedJobs(currentJobs);
+      if (currentJobs.length !== jobs.length) {
+        throw new Error('Crawl job history changed while the audit was being analyzed');
+      }
+
+      const urls = await tx.unsafe<UrlRow[]>(
+        'SELECT id,normalized_url FROM urls WHERE audit_id=$1::uuid',
+        [auditId],
+      );
+      const urlIds = new Map(urls.map((url) => [url.normalized_url, url.id]));
+      const checkRunId = randomUUID();
+      const healthScoreId = randomUUID();
+      const checkVersions = [...new Set(analysis.checkResults.map((result) =>
+        `${result.check}@${result.ruleVersion}`,
+      ))].sort().join(',');
+      await tx.unsafe(
+        `INSERT INTO check_runs (id,audit_id,checks_version,configuration,status,started_at,completed_at)
+         VALUES ($1::uuid,$2::uuid,$3,'{}'::jsonb,'completed',$4::timestamptz,$5::timestamptz)`,
+        [checkRunId, auditId, checkVersions || 'none', timestamp, timestamp],
+      );
+
+      const rows = checkRows(analysis.checkResults, urlIds);
+      if (rows.length > 0) {
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           SELECT $1::uuid,$2::uuid,r.check_id,r.category,r.scope::check_scope,r.severity::check_severity,
+             r.status::check_result_status,r.url_id::uuid,r.message,r.recommendation,r.evidence::jsonb,
+             r.affected_count,r.checked_count,r.fingerprint
+           FROM jsonb_to_recordset($3::jsonb) AS r(
+             check_id text,category text,scope text,severity text,status text,url_id text,message text,
+             recommendation text,evidence jsonb,affected_count integer,checked_count integer,fingerprint text
+           )`,
+          [auditId, checkRunId, JSON.stringify(rows)],
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::text,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      if (modules.length > 0) {
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           SELECT $1::uuid,r.module_id,r.weight,r.score,r.total_checks,r.tested_checks,
+             r.insufficient_data_checks,r.skipped_checks,r.issues_count,r.affected_pages,
+             r.status::module_score_status,r.details::jsonb
+           FROM jsonb_to_recordset($2::jsonb) AS r(
+             module_id text,weight double precision,score double precision,total_checks integer,
+             tested_checks integer,insufficient_data_checks integer,skipped_checks integer,
+             issues_count integer,affected_pages integer,status text,details jsonb
+           )`,
+          [healthScoreId, JSON.stringify(modules)],
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string, executor: Sql = this.client): Promise<SeoAuditReport> {
+    const rows = await executor.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}

@@ -42,3 +42,4 @@ export type {
   CreateAuditInput,
   CrawlExecutor,
 } from './types.js';
+export { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';

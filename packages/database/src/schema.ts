@@ -487,6 +487,23 @@ export const healthScores = pgTable(
   ],
 );
 
+export const auditReports = pgTable(
+  'audit_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    auditId: uuid('audit_id')
+      .notNull()
+      .references(() => audits.id, { onDelete: 'cascade' }),
+    schemaVersion: text('schema_version').notNull(),
+    report: jsonb('report').$type<Record<string, unknown>>().notNull(),
+    generatedAt: timestamp('generated_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('audit_reports_audit_id_uidx').on(table.auditId),
+  ],
+);
+
 export const moduleScores = pgTable(
   'module_scores',
   {
