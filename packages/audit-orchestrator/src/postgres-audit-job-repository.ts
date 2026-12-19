@@ -83,7 +83,7 @@ implements AuditJobRepository<Payload, Output> {
       );
       if (!rows[0]) throw new Error('PostgreSQL did not return the inserted audit job');
       if (input.initialOutput && typeof input.initialOutput === 'object' && (input.initialOutput as { kind?: unknown }).kind === 'initialization') {
-        await projectCrawlOutput(tx, input.auditId, input.initialOutput as CrawlPersistenceOutput, createdAt);
+        await projectCrawlOutput(tx, input.auditId, input.initialOutput as unknown as CrawlPersistenceOutput, createdAt);
       }
       return mapJob<Payload>(rows[0]);
     });
@@ -138,7 +138,7 @@ implements AuditJobRepository<Payload, Output> {
       const current = currentRows[0];
       if (!current) throw new Error('Audit job lease is no longer valid');
       if (input.output && typeof input.output === 'object' && (input.output as { kind?: unknown }).kind === 'batch') {
-        await projectCrawlOutput(tx, current.audit_id, input.output as CrawlPersistenceOutput, input.now);
+        await projectCrawlOutput(tx, current.audit_id, input.output as unknown as CrawlPersistenceOutput, input.now);
       }
       const completedRows = await tx.unsafe<CrawlJobRow[]>(
         'UPDATE crawl_jobs SET status=\'completed\',output=CASE WHEN $1::text::jsonb IS NULL THEN output ELSE output || jsonb_build_array($1::text::jsonb) END,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,last_error=NULL,completed_at=$2::timestamptz,updated_at=$2::timestamptz WHERE id=$3::uuid RETURNING *',
