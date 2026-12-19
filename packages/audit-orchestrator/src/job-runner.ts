@@ -46,9 +46,10 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
     if (!leaseToken) throw new Error('Repository returned a processing job without a lease token');
 
     let heartbeatError: unknown;
+    let heartbeatFailed = false;
     let renewalInFlight: Promise<void> | null = null;
     const renewLease = async (): Promise<void> => {
-      if (heartbeatError !== undefined) throw heartbeatError;
+      if (heartbeatFailed) throw heartbeatError;
       if (renewalInFlight) return renewalInFlight;
       renewalInFlight = this.repository.renewLease({
         jobId: claimed.id,
@@ -57,7 +58,10 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
         now: this.now().toISOString(),
         leaseMs: this.leaseMs,
       }).then(() => undefined).catch((error: unknown) => {
-        heartbeatError = error;
+        if (!heartbeatFailed) {
+          heartbeatFailed = true;
+          heartbeatError = error;
+        }
         throw error;
       }).finally(() => {
         renewalInFlight = null;
@@ -81,7 +85,7 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
 
       clearInterval(heartbeat);
       if (renewalInFlight) await renewalInFlight;
-      if (heartbeatError !== undefined) throw heartbeatError;
+      if (heartbeatFailed) throw heartbeatError;
 
       const job = await this.repository.completeBatch({
         jobId: claimed.id,

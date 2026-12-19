@@ -289,6 +289,28 @@ describe('AuditJobRunner', () => {
     expect(await repository.getOutputs('job-heartbeat-failure')).toEqual([]);
   });
 
+  it('does not commit a batch when heartbeat rejects with an undefined reason', async () => {
+    const repository = new InMemoryAuditJobRepository<unknown, { completed: boolean }>();
+    await repository.enqueue({ id: 'job-heartbeat-undefined', auditId: 'audit-heartbeat-undefined', payload: {} });
+    repository.renewLease = async () => { throw undefined; };
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-heartbeat-undefined',
+      leaseMs: 1_000,
+      heartbeatIntervalMs: 20,
+      processBatch: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return { done: true, output: { completed: true } };
+      },
+    });
+
+    const result = await runner.runNextBatch();
+    expect(result.status).toBe('queued');
+    if (result.status === 'idle') throw new Error('Expected claimed job');
+    expect(result.job.lastError).toBe('Unknown batch processing error');
+    expect(await repository.getOutputs('job-heartbeat-undefined')).toEqual([]);
+  });
+
   it('validates the automatic heartbeat cadence', () => {
     const repository = new InMemoryAuditJobRepository();
     expect(() => new AuditJobRunner({
