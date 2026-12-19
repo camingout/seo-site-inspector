@@ -91,7 +91,6 @@ function Metric({ label, value, detail }: { label: string; value: number; detail
 export default function AuditWorkspace() {
   const [siteUrl, setSiteUrl] = useState('');
   const [mode, setMode] = useState<'combined' | 'sitemap' | 'crawl'>('combined');
-  const [maxPages, setMaxPages] = useState('1000');
   const [includeSubdomains, setIncludeSubdomains] = useState(false);
   const [auditId, setAuditId] = useState<string | null>(null);
   const [history, setHistory] = useState<AuditHistoryResponse | null>(null);
@@ -204,12 +203,6 @@ export default function AuditWorkspace() {
       setError('Вкажи адресу сайту.');
       return;
     }
-    const parsedMaxPages = Number(maxPages);
-    if (!Number.isInteger(parsedMaxPages) || parsedMaxPages < 1 || parsedMaxPages > 10_000) {
-      setError('Ліміт сторінок має бути від 1 до 10 000.');
-      return;
-    }
-
     setSubmitting(true);
     try {
       const response = await fetch('/api/audits', {
@@ -219,7 +212,6 @@ export default function AuditWorkspace() {
           siteUrl: normalizedUrl,
           mode,
           includeSubdomains,
-          maxPages: parsedMaxPages,
         }),
       });
       const payload = await response.json() as { auditId?: string; error?: string; status?: string };
@@ -307,21 +299,9 @@ export default function AuditWorkspace() {
             </select>
           </div>
 
-          <div>
-            <label htmlFor="max-pages" className="mb-2 block text-sm font-medium text-slate-300">
-              Максимум сторінок
-            </label>
-            <input
-              id="max-pages"
-              type="number"
-              min="1"
-              max="10000"
-              value={maxPages}
-              onChange={(event) => setMaxPages(event.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 outline-none focus:border-sky-500"
-            />
-            <p className="mt-1 text-xs text-slate-500">Можна змінити від 1 до 10 000 URL.</p>
-          </div>
+          <p className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-400">
+            Аудит підтримує сайти із sitemap до 500 унікальних сторінок.
+          </p>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
             <input

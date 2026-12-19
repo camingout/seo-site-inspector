@@ -8,6 +8,8 @@ import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
 
+export const MAX_AUDIT_PAGES = 500;
+
 export type CrawlMode = 'combined' | 'sitemap' | 'crawl';
 
 export interface CrawlRunnerOptions {
@@ -96,12 +98,28 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
     includeSubdomains: input.includeSubdomains ?? false,
     timeoutMs: boundedInteger(input.timeoutMs, 15_000, 1_000, 60_000),
     maxHtmlBytes: boundedInteger(input.maxHtmlBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024),
-    maxPages: boundedInteger(input.maxPages, 500, 1, 10_000),
+    maxPages: MAX_AUDIT_PAGES,
     maxDepth: boundedInteger(input.maxDepth, 10, 0, 100),
     concurrency: boundedInteger(input.concurrency, 3, 1, 10),
     maxRedirects: boundedInteger(input.maxRedirects, 5, 0, 10),
     userAgent: input.userAgent ?? 'SEO-Site-Inspector',
   };
+}
+
+/** Validates that a complete sitemap tree is available and within the product page limit. */
+export function validateSitemapPageLimit(
+  sitemap: SitemapTreeResult,
+  maxPages = MAX_AUDIT_PAGES,
+): void {
+  if (sitemap.documents.length === 0 || sitemap.failures.length > 0 || sitemap.truncated) {
+    throw new Error('Не вдалося повністю перевірити sitemap. Переконайтеся, що файл sitemap.xml доступний і всі вкладені sitemap завантажуються.');
+  }
+
+  const uniqueUrls = new Set<string>();
+  for (const entry of sitemap.entries) uniqueUrls.add(normalizeUrl(entry.loc));
+  if (uniqueUrls.size > maxPages) {
+    throw new Error(`У sitemap знайдено ${uniqueUrls.size} унікальних сторінок. Максимальний розмір сайту для аудиту — ${maxPages} сторінок.`);
+  }
 }
 
 /**

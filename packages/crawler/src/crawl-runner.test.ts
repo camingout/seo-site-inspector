@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { runCrawl } from './crawl-runner.js';
+import { runCrawl, validateSitemapPageLimit } from './crawl-runner.js';
+import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
 function response(url: string, status: number, text = '', contentType = 'text/html'): HttpFetchResult {
@@ -14,6 +15,33 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
     redirectChain: [],
   };
 }
+
+describe('sitemap page limit', () => {
+  const sitemap = (urls: string[], overrides: Partial<SitemapTreeResult> = {}): SitemapTreeResult => ({
+    documents: [{ url: 'https://example.com/sitemap.xml', finalUrl: 'https://example.com/sitemap.xml', status: 200, type: 'urlset', entryCount: urls.length, redirectChain: [] }],
+    failures: [], warnings: [], entries: urls.map((loc) => ({ loc, sourceSitemap: 'https://example.com/sitemap.xml' })),
+    duplicateEntries: [], duplicateSitemaps: [], references: [], duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
+    ...overrides,
+  });
+
+  it('allows exactly 500 unique sitemap URLs', () => {
+    expect(() => validateSitemapPageLimit(sitemap(Array.from({ length: 500 }, (_, i) => `https://example.com/${i}`)))).not.toThrow();
+  });
+
+  it('rejects 501 unique sitemap URLs', () => {
+    expect(() => validateSitemapPageLimit(sitemap(Array.from({ length: 501 }, (_, i) => `https://example.com/${i}`)))).toThrow('501');
+  });
+
+  it('counts duplicate normalized URLs only once', () => {
+    expect(() => validateSitemapPageLimit(sitemap(['https://example.com/page', 'https://example.com/page#section']))).not.toThrow();
+  });
+
+  it('rejects missing, failed, or truncated sitemap trees', () => {
+    expect(() => validateSitemapPageLimit(sitemap([], { documents: [] }))).toThrow('sitemap');
+    expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { failures: [{ url: 'https://example.com/child.xml', reason: '404', code: 'http_error' }] }))).toThrow('sitemap');
+    expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { truncated: true }))).toThrow('sitemap');
+  });
+});
 
 describe('runCrawl', () => {
   it('crawls start page and in-scope internal links, parsing each URL once', async () => {

@@ -5,7 +5,7 @@ import {
   PostgresAuditJobRepository,
 } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import { normalizeUrl, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
+import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
 
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
@@ -66,6 +66,14 @@ export async function POST(request: Request): Promise<Response> {
     ...(parsed.value.maxDepth !== undefined ? { maxDepth: parsed.value.maxDepth } : {}),
     ...(parsed.value.maxRedirects !== undefined ? { maxRedirects: parsed.value.maxRedirects } : {}),
   };
+  let initialState: CrawlSessionState;
+  try {
+    initialState = await initializeCrawl(crawlOptions);
+    if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap);
+  } catch (error) {
+    return Response.json({ error: errorMessage(error) }, { status: 422 });
+  }
+
   const auditId = randomUUID();
   const createdAt = new Date().toISOString();
   const domain = projectDomain(siteUrl);
@@ -103,6 +111,7 @@ export async function POST(request: Request): Promise<Response> {
         auditId,
         crawlOptions,
         createdAt,
+        initialize: async () => initialState,
       });
     } catch (error) {
       await client.unsafe(
