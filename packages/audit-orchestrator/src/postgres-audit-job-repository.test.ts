@@ -22,12 +22,33 @@ describe('PostgresAuditJobRepository', () => {
     await sql.unsafe('INSERT INTO audits (id,project_id,start_url) VALUES ($1::uuid,$2::uuid,$3)', [auditId, projectId, 'https://repo-test.example/']);
   });
   beforeEach(async () => {
-    if (sql) await sql.unsafe('DELETE FROM crawl_jobs WHERE audit_id=$1::uuid', [auditId]);
+    if (sql) {
+      await sql.unsafe('DELETE FROM crawl_jobs WHERE audit_id=$1::uuid', [auditId]);
+      await sql.unsafe("UPDATE audits SET status='queued',started_at=NULL,completed_at=NULL,error_message=NULL WHERE id=$1::uuid", [auditId]);
+    }
   });
   afterAll(async () => {
     if (!sql) return;
     await sql.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
     await sql.end();
+  });
+
+  it.skipIf(!repository)('moves the audit to running when the durable crawl is enqueued', async () => {
+    await repository!.enqueue({ id: '30000000-0000-4000-8000-000000000010', auditId, payload: {}, createdAt: baseTime });
+    const rows = await sql!.unsafe('SELECT status,started_at FROM audits WHERE id=$1::uuid', [auditId]);
+    expect(rows[0]?.status).toBe('running');
+    expect(rows[0]?.started_at).not.toBeNull();
+  });
+
+  it.skipIf(!repository)('marks the audit failed only after its final job exhausts retries', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000011';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime, maxAttempts: 1 });
+    const claimed = await repository!.claimNext({ workerId: 'terminal-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000 });
+    const failed = await repository!.fail({ jobId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:02.000Z', error: 'Permanent failure' });
+    expect(failed.status).toBe('failed');
+    const rows = await sql!.unsafe('SELECT status,error_message,completed_at FROM audits WHERE id=$1::uuid', [auditId]);
+    expect(rows[0]).toMatchObject({ status: 'failed', error_message: 'Permanent failure' });
+    expect(rows[0]?.completed_at).not.toBeNull();
   });
 
   it.skipIf(!repository)('persists output history and atomically creates the next batch', async () => {

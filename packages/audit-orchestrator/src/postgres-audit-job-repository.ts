@@ -77,6 +77,17 @@ implements AuditJobRepository<Payload, Output> {
     const payload = json(input.payload, 'payload');
     const output = input.initialOutput === undefined ? '[]' : json([input.initialOutput], 'initialOutput');
     return this.client.begin(async (tx) => {
+      const auditRows = await tx.unsafe<Array<{ status: string }>>(
+        'SELECT status FROM audits WHERE id=$1::uuid FOR UPDATE',
+        [input.auditId],
+      );
+      if (!auditRows[0] || !['queued', 'running'].includes(auditRows[0].status)) {
+        throw new Error('Audit is missing or no longer accepts crawl jobs');
+      }
+      await tx.unsafe(
+        'UPDATE audits SET status=\'running\',started_at=COALESCE(started_at,$1::timestamptz),error_message=NULL WHERE id=$2::uuid',
+        [createdAt, input.auditId],
+      );
       const rows = await tx.unsafe<CrawlJobRow[]>(
         'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,output,retry_count,max_attempts,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,1,\'queued\',$3::text::jsonb,$4::text::jsonb,0,$5,$6::timestamptz,$7::timestamptz,$7::timestamptz) RETURNING *',
         [input.id, input.auditId, payload, output, maxAttempts, availableAt, createdAt],
@@ -98,6 +109,14 @@ implements AuditJobRepository<Payload, Output> {
       await tx.unsafe(
         'UPDATE crawl_jobs SET status=\'failed\',last_error=COALESCE(last_error,$1),lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2::timestamptz WHERE status=\'processing\' AND lease_expires_at <= $2::timestamptz AND retry_count >= max_attempts',
         ['Worker lease expired after maximum attempts', input.now],
+      );
+      await tx.unsafe(
+        `UPDATE audits AS a SET status='failed',completed_at=$1::timestamptz,
+          error_message=COALESCE(a.error_message,'Crawl worker lease expired after maximum attempts')
+         WHERE a.status='running'
+           AND EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status='failed')
+           AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status IN ('queued','processing'))`,
+        [input.now],
       );
       const candidates = await tx.unsafe<CrawlJobRow[]>(
         'SELECT * FROM crawl_jobs WHERE (status=\'queued\' AND available_at <= $1::timestamptz) OR (status=\'processing\' AND lease_expires_at <= $1::timestamptz AND retry_count < max_attempts) ORDER BY available_at,created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED',
@@ -160,12 +179,23 @@ implements AuditJobRepository<Payload, Output> {
     if (!input.error.trim()) throw new TypeError('error must be non-empty');
     validTime(input.now, 'now');
     if (input.retryAt !== undefined) validTime(input.retryAt, 'retryAt');
-    const rows = await this.client.unsafe<CrawlJobRow[]>(
-      'UPDATE crawl_jobs SET status=CASE WHEN retry_count >= max_attempts THEN \'failed\'::crawl_job_status ELSE \'queued\'::crawl_job_status END,available_at=CASE WHEN retry_count >= max_attempts THEN available_at ELSE $1::timestamptz END,last_error=$2,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,updated_at=$3::timestamptz WHERE id=$4::uuid AND status=\'processing\' AND lease_token=$5::uuid AND lease_expires_at > $3::timestamptz RETURNING *',
-      [input.retryAt ?? input.now, input.error, input.now, input.jobId, input.leaseToken],
-    );
-    if (!rows[0]) throw new Error('Audit job lease is no longer valid');
-    return mapJob<Payload>(rows[0]);
+    return this.client.begin(async (tx) => {
+      const rows = await tx.unsafe<CrawlJobRow[]>(
+        'UPDATE crawl_jobs SET status=CASE WHEN retry_count >= max_attempts THEN \'failed\'::crawl_job_status ELSE \'queued\'::crawl_job_status END,available_at=CASE WHEN retry_count >= max_attempts THEN available_at ELSE $1::timestamptz END,last_error=$2,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,updated_at=$3::timestamptz WHERE id=$4::uuid AND status=\'processing\' AND lease_token=$5::uuid AND lease_expires_at > $3::timestamptz RETURNING *',
+        [input.retryAt ?? input.now, input.error, input.now, input.jobId, input.leaseToken],
+      );
+      const failed = rows[0];
+      if (!failed) throw new Error('Audit job lease is no longer valid');
+      if (failed.status === 'failed') {
+        await tx.unsafe(
+          `UPDATE audits AS a SET status='failed',completed_at=$1::timestamptz,error_message=$2
+           WHERE a.id=$3::uuid AND a.status='running'
+             AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status IN ('queued','processing'))`,
+          [input.now, input.error, failed.audit_id],
+        );
+      }
+      return mapJob<Payload>(failed);
+    });
   }
 
   /** Returns append-only crawl output history in contiguous batch order for crash recovery. */
