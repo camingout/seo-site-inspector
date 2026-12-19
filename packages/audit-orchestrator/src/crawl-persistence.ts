@@ -1,4 +1,4 @@
-import { UrlQueue, type CrawlBatchResult, type CrawlSessionState } from '@seo-inspector/crawler';
+import { UrlQueue, type CrawlBatchResult, type CrawlSessionState, type UrlQueueItem } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -63,6 +63,19 @@ function isResolvedCrawlOptions(value: unknown): value is CrawlSessionState['opt
     Number.isInteger(value.maxDepth) && Number(value.maxDepth) >= 0 && Number(value.maxDepth) <= 100 &&
     Number.isInteger(value.maxRedirects) && Number(value.maxRedirects) >= 0 && Number(value.maxRedirects) <= 10 &&
     typeof value.userAgent === 'string' && value.userAgent.trim().length > 0;
+}
+
+function isQueueItem(value: unknown): value is UrlQueueItem {
+  if (!isRecord(value)) return false;
+  try {
+    new UrlQueue(
+      { maxPages: 100_000, maxDepth: 100 },
+      { version: 1, items: [value as unknown as UrlQueueItem] },
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][number] {

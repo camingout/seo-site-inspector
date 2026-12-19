@@ -34,7 +34,11 @@ describe('PostgresAuditJobRepository', () => {
     const secondId = '30000000-0000-4000-8000-000000000002';
     const initialState = {
       version: 1,
-      options: { startUrl: 'https://repo-test.example/' },
+      options: {
+        startUrl: 'https://repo-test.example/', mode: 'combined', includeSubdomains: false,
+        maxPages: 500, concurrency: 3, timeoutMs: 15_000, maxHtmlBytes: 5 * 1024 * 1024,
+        maxDepth: 10, maxRedirects: 5, userAgent: 'SEO-Site-Inspector',
+      },
       robots: {},
       sitemap: null,
       pages: [],

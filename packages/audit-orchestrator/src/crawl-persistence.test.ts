@@ -7,11 +7,24 @@ import {
 } from './crawl-persistence.js';
 import type { CrawlPersistenceOutput } from './crawl-persistence.js';
 
+const validOptions = {
+  startUrl: 'https://example.com/',
+  mode: 'combined' as const,
+  includeSubdomains: false,
+  maxPages: 500,
+  concurrency: 3,
+  timeoutMs: 15_000,
+  maxHtmlBytes: 5 * 1024 * 1024,
+  maxDepth: 10,
+  maxRedirects: 5,
+  userAgent: 'SEO-Site-Inspector',
+};
+
 describe('crawl persistence envelopes', () => {
   it('keeps robots, sitemap, and seed queue state together for initial enqueue', () => {
     const state = {
       version: 1,
-      options: { startUrl: 'https://example.com/' },
+      options: validOptions,
       robots: { status: 'available' },
       sitemap: { entries: [{ loc: 'https://example.com/page' }] },
       pages: [],
@@ -92,6 +105,7 @@ describe('crawl persistence envelopes', () => {
         depth: 0,
         finalUrl: 'https://example.com/',
         status: 200,
+        contentType: 'text/html', redirectChain: [], parsed: null, error: null, skipReason: null,
       }],
       changedQueueItems: [
         {
@@ -122,6 +136,7 @@ describe('crawl persistence envelopes', () => {
         depth: 1,
         finalUrl: 'https://example.com/about',
         status: 200,
+        contentType: 'text/html', redirectChain: [], parsed: null, error: null, skipReason: null,
       }],
       changedQueueItems: [{
         url: 'https://example.com/about',
@@ -151,18 +166,6 @@ describe('crawl persistence envelopes', () => {
       { kind: 'initialization', state: { version: 1 } } as unknown as CrawlPersistenceOutput,
     ])).toThrow('Invalid or unsupported crawl initialization state');
 
-    const validOptions = {
-      startUrl: 'https://example.com/',
-      mode: 'combined',
-      includeSubdomains: false,
-      maxPages: 500,
-      concurrency: 3,
-      timeoutMs: 15_000,
-      maxHtmlBytes: 5 * 1024 * 1024,
-      maxDepth: 10,
-      maxRedirects: 5,
-      userAgent: 'SEO-Site-Inspector',
-    };
     expect(() => restoreCrawlSessionState([
       { kind: 'initialization', state: {
         version: 1, options: validOptions, robots: {}, sitemap: null,
