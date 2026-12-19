@@ -112,7 +112,9 @@ export default function AuditWorkspace() {
         throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
       }
       setHistoryError(null);
-      setHistory(payload as AuditHistoryResponse);
+      const historyPayload = payload as AuditHistoryResponse;
+      setHistory(historyPayload);
+      setAuditId((current) => current ?? findActiveAuditId(historyPayload.audits));
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
     } finally {
@@ -146,12 +148,6 @@ export default function AuditWorkspace() {
     void loadHistory();
     return () => controller.abort();
   }, [historyPage]);
-
-  useEffect(() => {
-    if (auditId || !history) return;
-    const activeAuditId = findActiveAuditId(history.audits);
-    if (activeAuditId) setAuditId(activeAuditId);
-  }, [auditId, history]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
