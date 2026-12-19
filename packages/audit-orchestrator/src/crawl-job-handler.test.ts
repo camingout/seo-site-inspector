@@ -72,6 +72,8 @@ describe('crawl job handler', () => {
         processedPages: [processedPage],
         changedQueueItems: [],
         newDiscoverySources: [],
+        robots: state.robots,
+        userAgent: state.options.userAgent,
       },
       nextPayload: nextState,
     });

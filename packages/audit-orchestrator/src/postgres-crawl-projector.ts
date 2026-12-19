@@ -71,7 +71,7 @@ async function projectSitemapDiagnostics(
 
 async function upsertUrl(tx: TransactionSql, auditId: string, item: QueueItem, now: string): Promise<string> {
   const rows = await tx.unsafe<Array<{ id: string }>>(
-    `INSERT INTO urls (audit_id,original_url,normalized_url,depth,crawl_status,skip_reason,failure_reason,discovered_at)
+    `INSERT INTO urls (audit_id,original_url,normalized_url,depth,crawl_status,skip_reason,failure_reason,created_at)
      VALUES ($1::uuid,$2,$2,$3,$4::crawl_status,$5,$6,$7::timestamptz)
      ON CONFLICT (audit_id,normalized_url) DO UPDATE SET
        depth=LEAST(urls.depth,EXCLUDED.depth),
@@ -113,7 +113,7 @@ async function projectPage(tx: TransactionSql, auditId: string, page: Page, now:
   await tx.unsafe(
     `INSERT INTO page_snapshots
       (audit_id,url_id,title,meta_description,canonical,meta_robots,html_lang,headings,hreflang,
-       open_graph,twitter_metadata,json_ld,semantic_structure,images,response_headers,extracted_at)
+       open_graph,twitter_metadata,json_ld,semantic_structure,images,response_headers,created_at)
      VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::timestamptz)
      ON CONFLICT (audit_id,url_id) DO UPDATE SET
        title=EXCLUDED.title,meta_description=EXCLUDED.meta_description,canonical=EXCLUDED.canonical,
@@ -141,7 +141,7 @@ async function projectPage(tx: TransactionSql, auditId: string, page: Page, now:
     await tx.unsafe(
       `INSERT INTO links
        (audit_id,source_url_id,target_url_id,target_url,href,anchor_text,rel_attributes,hreflang,target,
-        resource_type,link_kind,is_internal,occurrence_index,link_type,discovered_at)
+        resource_type,link_kind,is_internal,occurrence_index,link_type,created_at)
        VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14::link_type,$15::timestamptz)`,
       [auditId,urlId,targetUrlId,link.resolvedUrl ?? link.href,link.href,link.text,JSON.stringify(link.rel),
         link.hreflang,link.target,link.type,link.linkKind,link.isInternal,index,
@@ -173,7 +173,7 @@ export async function projectCrawlOutput(
       for (const source of item.sources) {
         if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
         await tx.unsafe(
-          `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,discovered_at)
+          `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
            VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
            ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
           [auditId,urlId,source,now],
@@ -189,7 +189,7 @@ export async function projectCrawlOutput(
         urlId=ids.get(normalizedUrl) ?? null;
       } catch { /* Invalid locations are represented by sitemap failures, not URL rows. */ }
       await tx.unsafe(
-        `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,discovered_at)
+        `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,created_at)
          VALUES ($1::uuid,$2,$3,$4,'valid'::sitemap_entry_status,$5::uuid,$6::timestamptz)
          ON CONFLICT (audit_id,sitemap_url,raw_url) DO UPDATE SET
            normalized_url=EXCLUDED.normalized_url,status=EXCLUDED.status,url_id=EXCLUDED.url_id`,
@@ -207,7 +207,7 @@ export async function projectCrawlOutput(
     for (const source of item.sources) {
       if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
       await tx.unsafe(
-        `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,discovered_at)
+        `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
          VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
          ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
         [auditId,urlId,source,now],
@@ -222,7 +222,7 @@ export async function projectCrawlOutput(
     );
     if (!rows[0]) throw new Error('Discovery source references a URL missing from the normalized crawl queue');
     await tx.unsafe(
-      `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,discovered_at)
+      `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
        VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
        ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
       [auditId,rows[0].id,discovery.source,now],

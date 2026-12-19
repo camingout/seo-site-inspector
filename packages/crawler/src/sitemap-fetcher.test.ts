@@ -71,6 +71,7 @@ describe('fetchSitemapTree', () => {
     expect(result.failures.map((failure) => failure.code)).toEqual(['invalid_entry', 'invalid_entry']);
     expect(result.warnings).toEqual([{
       url: 'https://example.com/with-bad-date',
+      sourceSitemap: 'https://example.com/sitemap.xml',
       reason: 'Invalid sitemap lastmod value: 2026-02-30',
       code: 'invalid_lastmod',
     }]);
@@ -277,6 +278,7 @@ describe('fetchSitemapTree', () => {
     ]);
     expect(result.failures).toEqual([{
       url: 'https://attacker.test/foreign',
+      sourceSitemap: 'https://example.com/sitemap.xml',
       reason: 'Sitemap page URL is outside the configured crawl scope',
       code: 'outside_scope',
     }]);

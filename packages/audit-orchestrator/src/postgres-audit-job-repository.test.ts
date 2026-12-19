@@ -39,10 +39,24 @@ describe('PostgresAuditJobRepository', () => {
         maxPages: 500, concurrency: 3, timeoutMs: 15_000, maxHtmlBytes: 5 * 1024 * 1024,
         maxDepth: 10, maxRedirects: 5, userAgent: 'SEO-Site-Inspector',
       },
-      robots: {},
-      sitemap: null,
+      robots: {
+        status: 'available', url: 'https://repo-test.example/robots.txt', statusCode: 200,
+        body: 'User-agent: *\\nDisallow: /blocked',
+        parsed: { groups: [{ userAgents: ['*'], rules: [{ type: 'disallow', path: '/blocked', line: 2 }] }], sitemaps: [] },
+        sitemapUrls: [], warnings: [],
+      },
+      sitemap: {
+        documents: [], entries: [], duplicateEntries: [], duplicateSitemaps: [], references: [],
+        duplicateReferences: [], duplicateDocumentAliases: [], truncated: false,
+        failures: [{ url: 'https://repo-test.example/sitemap-broken.xml', reason: 'Invalid sitemap XML', code: 'invalid_xml' }],
+        warnings: [{ url: 'https://repo-test.example/page', sourceSitemap: 'https://repo-test.example/sitemap.xml', reason: 'Invalid lastmod', code: 'invalid_lastmod' }],
+      },
       pages: [],
-      queueSnapshot: { version: 1, items: [] },
+      queueSnapshot: { version: 1, items: [{
+        url: 'https://repo-test.example/blocked', depth: 0, status: 'skipped',
+        skipReason: 'Blocked by robots.txt rule: Disallow: /blocked',
+        sources: ['start_url'], discoveredAt: 1, updatedAt: 1, attempts: 0,
+      }] },
       crawlBlockedReason: null,
     };
     const firstBatchOutput = {
@@ -50,6 +64,8 @@ describe('PostgresAuditJobRepository', () => {
       processedPages: [],
       changedQueueItems: [],
       newDiscoverySources: [],
+      robots: { status: 'available', parsed: { groups: [{ userAgents: ['*'], rules: [{ type: 'disallow', path: '/blocked', line: 2 }] }], sitemaps: [] } },
+      userAgent: 'SEO-Site-Inspector',
     };
     const secondBatchOutput = {
       kind: 'batch',
@@ -62,6 +78,22 @@ describe('PostgresAuditJobRepository', () => {
       initialOutput: { kind: 'initialization', state: initialState },
     });
     expect(first).toMatchObject({ id: firstId, batchNumber: 1, status: 'queued', payload: { cursor: 0 } });
+    const projectedUrl = await sql!.unsafe(
+      'SELECT crawl_status,robots_allowed,robots_matched_rule,robots_checked_at FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2',
+      [auditId, 'https://repo-test.example/blocked'],
+    );
+    expect(projectedUrl[0]).toMatchObject({
+      crawl_status: 'skipped', robots_allowed: false, robots_matched_rule: 'Disallow: /blocked',
+    });
+    expect(projectedUrl[0]?.robots_checked_at).not.toBeNull();
+    const diagnostics = await sql!.unsafe(
+      'SELECT sitemap_url,affected_url,code,severity FROM sitemap_diagnostics WHERE audit_id=$1::uuid ORDER BY code',
+      [auditId],
+    );
+    expect(diagnostics).toEqual([
+      { sitemap_url: 'https://repo-test.example/sitemap-broken.xml', affected_url: '', code: 'invalid_xml', severity: 'error' },
+      { sitemap_url: 'https://repo-test.example/sitemap.xml', affected_url: 'https://repo-test.example/page', code: 'invalid_lastmod', severity: 'warning' },
+    ]);
     const claimed = await repository!.claimNext({
       workerId: 'integration-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
     });
@@ -134,6 +166,7 @@ describe('PostgresAuditJobRepository', () => {
       done: false, output: {
         kind: 'batch', processedPages: [], newDiscoverySources: [],
         changedQueueItems: [{ url: 'https://repo-test.example/rollback', depth: 0, status: 'queued', sources: ['start_url'], discoveredAt: 1, updatedAt: 1, attempts: 0 }],
+        robots: { status: 'not_found', parsed: null }, userAgent: 'SEO-Site-Inspector',
       }, nextPayload: {}, nextJobId: jobId,
     })).rejects.toThrow();
     expect(await repository!.get(jobId)).toMatchObject({ status: 'processing', leaseToken: claimed!.leaseToken });

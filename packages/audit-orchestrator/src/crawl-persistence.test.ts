@@ -47,7 +47,7 @@ describe('crawl persistence envelopes', () => {
 
   it('persists only the current batch delta and retains page link evidence', () => {
     const batch = {
-      state: {} as CrawlSessionState,
+      state: { options: validOptions, robots: { status: 'not_found', parsed: null } } as unknown as CrawlSessionState,
       processedPages: [{
         requestedUrl: 'https://example.com/',
         parsed: { links: [{ resolvedUrl: 'https://example.com/about' }] },
