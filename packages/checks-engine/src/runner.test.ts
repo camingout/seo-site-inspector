@@ -129,6 +129,7 @@ describe('Checks Engine registry and runner', () => {
         diagnostics: {
           ...context.page.diagnostics,
           traversalTruncated: true,
+          metadataTraversalTruncated: true,
           textExtractionTruncated: true,
         },
       },
@@ -148,6 +149,35 @@ describe('Checks Engine registry and runner', () => {
     }
     expect(results.find((item) => item.check === 'images_missing_alt')?.status).toBe('failed');
     expect(results.find((item) => item.check === 'html_extraction_incomplete')?.status).toBe('failed');
+  });
+
+
+  it('keeps head metadata checks conclusive when only body traversal is truncated', () => {
+    const bodyTruncatedContext: CheckContext = {
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: {
+          ...context.page.diagnostics,
+          traversalTruncated: true,
+          metadataTraversalTruncated: false,
+          textExtractionTruncated: false,
+        },
+      },
+    };
+    const results = runPageChecks(bodyTruncatedContext);
+    for (const check of [
+      'missing_title',
+      'missing_meta_description',
+      'missing_canonical',
+      'duplicate_title',
+      'duplicate_meta_description',
+      'duplicate_canonical',
+    ]) {
+      expect(results.find((item) => item.check === check)?.status).toBe('failed');
+    }
+    expect(results.find((item) => item.check === 'missing_h1')?.status).toBe('insufficient_data');
+    expect(results.find((item) => item.check === 'multiple_h1')?.status).toBe('insufficient_data');
   });
 
   it('keeps positively detected issues failed even when DOM traversal was truncated', () => {

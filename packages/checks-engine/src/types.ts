@@ -18,6 +18,7 @@ export interface CheckContext {
       duplicateH1: number;
       htmlParseErrorCount?: number;
       traversalTruncated?: boolean;
+      metadataTraversalTruncated?: boolean;
       textExtractionTruncated?: boolean;
     };
   };

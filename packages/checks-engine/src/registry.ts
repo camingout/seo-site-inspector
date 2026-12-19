@@ -21,10 +21,13 @@ function statusForDetectedIssue(
   context: CheckContext,
   issueDetected: boolean,
   textSensitive = false,
+  metadataSensitive = false,
 ): CheckResult['status'] {
   if (issueDetected) return 'failed';
-  if (context.page.diagnostics.traversalTruncated
-    || (textSensitive && context.page.diagnostics.textExtractionTruncated)) {
+  const traversalTruncated = metadataSensitive
+    ? context.page.diagnostics.metadataTraversalTruncated
+    : context.page.diagnostics.traversalTruncated;
+  if (traversalTruncated || (textSensitive && context.page.diagnostics.textExtractionTruncated)) {
     return 'insufficient_data';
   }
   return 'passed';
@@ -34,9 +37,12 @@ function statusForAbsence(
   context: CheckContext,
   absenceDetected: boolean,
   textSensitive = false,
+  metadataSensitive = false,
 ): CheckResult['status'] {
-  if (context.page.diagnostics.traversalTruncated
-    || (textSensitive && context.page.diagnostics.textExtractionTruncated)) {
+  const traversalTruncated = metadataSensitive
+    ? context.page.diagnostics.metadataTraversalTruncated
+    : context.page.diagnostics.traversalTruncated;
+  if (traversalTruncated || (textSensitive && context.page.diagnostics.textExtractionTruncated)) {
     return 'insufficient_data';
   }
   return absenceDetected ? 'failed' : 'passed';
@@ -54,7 +60,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'error',
     run: (context) => {
       const value = context.page.title?.trim() ?? '';
-      const status = value ? 'passed' : statusForAbsence(context, true, true);
+      const status = value ? 'passed' : statusForAbsence(context, true, true, true);
       return result(context, 'missing_title', 'metadata', 'error', status,
         value ? 'Title is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки Title' : 'Відсутній Title',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний і змістовний заголовок сторінки.',
@@ -72,7 +78,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const value = context.page.metaDescription?.trim() ?? '';
-      const status = value ? 'passed' : statusForAbsence(context, true);
+      const status = value ? 'passed' : statusForAbsence(context, true, false, true);
       return result(context, 'missing_meta_description', 'metadata', 'warning', status,
         value ? 'Meta description is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки meta description' : 'Відсутній meta description',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний опис сторінки.',
@@ -183,7 +189,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateTitleElements;
-      const status = statusForDetectedIssue(context, count > 0);
+      const status = statusForDetectedIssue(context, count > 0, false, true);
       return result(context, 'duplicate_title', 'metadata', 'warning', status,
         count ? 'На сторінці декілька елементів title' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості title' : 'Знайдено один або жодного елемента title',
         count ? 'Залиште один елемент title у документі.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,

@@ -25,6 +25,7 @@ describe('toCheckContext', () => {
           duplicateH1: 0,
           htmlParseErrorCount: parsed.semanticStructure.parseErrorCount,
           traversalTruncated: false,
+          metadataTraversalTruncated: false,
           textExtractionTruncated: false,
         },
       },
@@ -37,6 +38,7 @@ describe('toCheckContext', () => {
     const context = toCheckContext(parsed);
 
     expect(context.page.diagnostics.traversalTruncated).toBe(true);
+    expect(context.page.diagnostics.metadataTraversalTruncated).toBe(false);
     expect(context.page.diagnostics.htmlParseErrorCount).toBe(parsed.semanticStructure.parseErrorCount);
     expect(context.page.diagnostics.textExtractionTruncated).toBe(false);
   });
