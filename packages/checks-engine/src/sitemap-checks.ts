@@ -187,11 +187,20 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     ));
 
     const redirected = page.redirectCount > 0 || (page.finalUrl !== null && normalized(page.finalUrl) !== url);
+    const redirectStatus: CheckResult['status'] = redirected
+      ? 'failed'
+      : page.status === null ? 'insufficient_data' : 'passed';
     add(makeResult(
-      'sitemap_url_redirect', 'page', entry.loc, 'warning', redirected ? 'failed' : 'passed',
-      redirected ? 'URL із sitemap перенаправляє на іншу адресу' : 'URL із sitemap не перенаправляє',
-      redirected ? 'Замініть URL у sitemap на кінцеву адресу, яка повертає HTTP 200.' : null,
-      { finalUrl: page.finalUrl, redirectCount: page.redirectCount, sourceSitemap: entry.sourceSitemap },
+      'sitemap_url_redirect', 'page', entry.loc, 'warning', redirectStatus,
+      redirected
+        ? 'URL із sitemap перенаправляє на іншу адресу'
+        : page.status === null
+          ? 'Не вдалося перевірити перенаправлення URL із sitemap'
+          : 'URL із sitemap не перенаправляє',
+      redirected
+        ? 'Замініть URL у sitemap на кінцеву адресу, яка повертає HTTP 200.'
+        : page.status === null ? 'Повторіть перевірку URL після усунення помилки обходу.' : null,
+      { finalUrl: page.finalUrl, redirectCount: page.redirectCount, error: page.error, sourceSitemap: entry.sourceSitemap },
     ));
 
     const metadataAvailable = page.metadataAvailable !== false;
