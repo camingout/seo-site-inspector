@@ -254,9 +254,9 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                         }} className="text-xs text-sky-300 underline">Повторити</button>
                       </div>
                     ) : null}
-                    {issuePayloads[item.id] && issuePayloads[item.id].issues.length === 0 ? (
+                    {issuePayloads[item.id] && issuePayloads[item.id]!.issues.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        {issuePayloads[item.id].checkRun ? 'Для цієї сторінки проблем у останньому запуску перевірок не знайдено.' : 'Перевірки SEO ще не запускалися.'}
+                        {issuePayloads[item.id]!.checkRun ? 'Для цієї сторінки проблем у останньому запуску перевірок не знайдено.' : 'Перевірки SEO ще не запускалися.'}
                       </p>
                     ) : null}
                     {issuePayloads[item.id]?.issues.map((issue) => (
@@ -280,7 +280,7 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                       </div>
                     ))}
                     {issuePayloads[item.id]?.checkRun ? (
-                      <p className="text-[11px] text-slate-600">Запуск перевірок: {issuePayloads[item.id].checkRun?.checksVersion || 'версія не вказана'}</p>
+                      <p className="text-[11px] text-slate-600">Запуск перевірок: {issuePayloads[item.id]!.checkRun?.checksVersion || 'версія не вказана'}</p>
                     ) : null}
                   </div>
                 ) : null}
