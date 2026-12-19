@@ -33,7 +33,7 @@ function errorMessage(error: unknown): string {
 }
 
 /** Recovers audits committed before their first durable crawl job was enqueued. */
-async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 5): Promise<number> {
+export async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 5): Promise<number> {
   const rows = await client.unsafe<UninitializedAuditRow[]>(`SELECT a.id,a.start_url,a.mode::text AS mode,a.configuration,a.created_at
     FROM audits a WHERE a.status='queued'
       AND (a.initialization_attempted_at IS NULL OR a.initialization_attempted_at < now() - interval '15 minutes')
