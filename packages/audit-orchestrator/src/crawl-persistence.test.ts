@@ -79,7 +79,7 @@ describe('crawl persistence envelopes', () => {
       kind: 'initialization',
       state: {
         version: 1,
-        options: { startUrl: 'https://example.com/' },
+        options: validOptions,
         robots: { status: 'available' },
         sitemap: null,
         pages: [],
