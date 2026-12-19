@@ -352,6 +352,7 @@ describe('PostgresAuditJobRepository', () => {
       );
       expect(otherAudit).toHaveLength(0);
     } finally {
+      await sql!.unsafe('DELETE FROM links WHERE audit_id=$1::uuid', [projectionAuditId]);
       await sql!.unsafe('DELETE FROM audits WHERE id=$1::uuid', [projectionAuditId]);
     }
   });
