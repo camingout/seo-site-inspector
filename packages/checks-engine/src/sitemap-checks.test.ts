@@ -252,6 +252,29 @@ describe('runSitemapChecks URL normalization', () => {
     expect(unavailable.find((result) => result.check === 'sitemap_truncated')).toBeUndefined();
   });
 
+  it('does not pass sitemap fetch checks when processing was truncated', () => {
+    const incomplete = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: { entries: [], duplicateEntries: [], failures: [], truncated: true },
+      pages: [],
+      skippedUrls: [],
+    });
+    expect(incomplete.find((result) => result.check === 'sitemap_fetch_errors')?.status).toBe('insufficient_data');
+
+    const confirmedFailure = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        failures: [{ url: 'https://example.com/sitemap.xml', reason: 'Request failed', code: 'fetch_failed' }],
+        truncated: true,
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+    expect(confirmedFailure.find((result) => result.check === 'sitemap_fetch_errors')?.status).toBe('failed');
+  });
+
   it('does not pass duplicate checks when sitemap processing was truncated', () => {
     const incomplete = runSitemapChecks({
       siteUrl: 'https://example.com/',
