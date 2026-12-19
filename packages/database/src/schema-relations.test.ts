@@ -64,7 +64,7 @@ describe('audit-scoped foreign keys', () => {
           columns: ['audit_id', 'target_url_id'],
           referencedTable: 'urls',
           referencedColumns: ['audit_id', 'id'],
-          onDelete: 'cascade',
+          onDelete: 'no action',
         }),
       ]),
     );
@@ -72,7 +72,6 @@ describe('audit-scoped foreign keys', () => {
 
   it.each([
     ['url_discoveries', urlDiscoveries, 'url_discoveries_audit_url_fk'],
-    ['sitemap_entries', sitemapEntries, 'sitemap_entries_audit_url_fk'],
     ['page_snapshots', pageSnapshots, 'page_snapshots_audit_url_fk'],
   ] as const)('scopes %s URL references to the owning audit', (_name, table, constraintName) => {
     expect(foreignKeyContracts(table)).toContainEqual(

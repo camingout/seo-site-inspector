@@ -34,13 +34,13 @@ BEGIN
   -- Both ends of a link must belong to the declared audit.
   BEGIN
     INSERT INTO links (audit_id, source_url_id, target_url_id, target_url, href, link_kind, occurrence_index, link_type)
-      VALUES (audit_a, url_b, url_a, 'https://a.example/', 'https://a.example/', 'anchor', 1, 'internal');
+      VALUES (audit_a, url_b, url_a, 'https://a.example/', 'https://a.example/', 'anchor', 2, 'internal');
     RAISE EXCEPTION 'cross-audit link source unexpectedly accepted';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
   BEGIN
     INSERT INTO links (audit_id, source_url_id, target_url_id, target_url, href, link_kind, occurrence_index, link_type)
-      VALUES (audit_a, url_a, url_b, 'https://b.example/', 'https://b.example/', 'anchor', 1, 'internal');
+      VALUES (audit_a, url_a, url_b, 'https://b.example/', 'https://b.example/', 'anchor', 3, 'internal');
     RAISE EXCEPTION 'cross-audit link target unexpectedly accepted';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
