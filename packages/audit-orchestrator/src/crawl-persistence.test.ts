@@ -71,6 +71,8 @@ describe('crawl persistence envelopes', () => {
       processedPages: batch.processedPages,
       changedQueueItems: batch.changedQueueItems,
       newDiscoverySources: batch.newDiscoverySources,
+      robots: batch.state.robots,
+      userAgent: batch.state.options.userAgent,
     });
     expect(toCrawlBatchPersistenceOutput(batch)).not.toHaveProperty('state');
   });
@@ -128,6 +130,7 @@ describe('crawl persistence envelopes', () => {
         },
       ],
       newDiscoverySources: [{ url: 'https://example.com/about', source: 'internal_link' }],
+      robots: { status: 'not_found' }, userAgent: 'SEO-Site-Inspector',
     } as unknown as CrawlPersistenceOutput;
     const secondBatch = {
       kind: 'batch',
@@ -147,7 +150,7 @@ describe('crawl persistence envelopes', () => {
         updatedAt: 3,
         attempts: 1,
       }],
-      newDiscoverySources: [],
+      newDiscoverySources: [], robots: { status: 'not_found' }, userAgent: 'SEO-Site-Inspector',
     } as unknown as CrawlPersistenceOutput;
 
     const restored = restoreCrawlSessionState([initial, firstBatch, secondBatch, secondBatch]);

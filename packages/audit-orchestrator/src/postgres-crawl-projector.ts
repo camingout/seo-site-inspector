@@ -1,6 +1,6 @@
 import type { TransactionSql } from 'postgres';
 import type { CrawlPersistenceOutput } from './crawl-persistence.js';
-import { normalizeUrl } from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, normalizeUrl, type CrawlSessionState } from '@seo-inspector/crawler';
 
 type QueueItem = {
   url: string; depth: number; status: 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
@@ -20,6 +20,54 @@ type Page = {
   error: string | null; skipReason: string | null;
 };
 type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' };
+type RobotsPolicy = Pick<CrawlSessionState, 'robots'> & { userAgent: string };
+
+function robotsDecision(policy: RobotsPolicy, url: string): { allowed: boolean | null; matchedRule: string | null } {
+  const status = policy.robots.status;
+  if (status === 'available' && policy.robots.parsed) {
+    const decision = evaluateRobotsAccess(policy.robots.parsed, url, policy.userAgent);
+    return { allowed: decision.allowed, matchedRule: decision.matchedRule };
+  }
+  if (status === 'not_found' || status === 'unavailable') return { allowed: true, matchedRule: null };
+  if (status === 'forbidden') return { allowed: false, matchedRule: 'robots.txt returned HTTP 401/403' };
+  return { allowed: null, matchedRule: null };
+}
+
+async function persistRobotsDecision(
+  tx: TransactionSql, auditId: string, urlId: string, url: string, policy: RobotsPolicy, now: string,
+): Promise<void> {
+  const decision = robotsDecision(policy, url);
+  await tx.unsafe(
+    `UPDATE urls SET robots_allowed=$1,robots_checked_at=$2::timestamptz,robots_matched_rule=$3
+     WHERE audit_id=$4::uuid AND id=$5::uuid`,
+    [decision.allowed, now, decision.matchedRule, auditId, urlId],
+  );
+}
+
+async function projectSitemapDiagnostics(
+  tx: TransactionSql, auditId: string, sitemap: NonNullable<CrawlSessionState['sitemap']>, now: string,
+): Promise<void> {
+  for (const failure of sitemap.failures) {
+    const sitemapUrl = failure.sourceSitemap ?? failure.url;
+    const affectedUrl = failure.sourceSitemap ? failure.url : '';
+    await tx.unsafe(
+      `INSERT INTO sitemap_diagnostics (audit_id,sitemap_url,affected_url,code,severity,message,created_at)
+       VALUES ($1::uuid,$2,$3,$4,'error',$5,$6::timestamptz)
+       ON CONFLICT (audit_id,sitemap_url,affected_url,code) DO UPDATE SET message=EXCLUDED.message`,
+      [auditId, sitemapUrl, affectedUrl, failure.code, failure.reason, now],
+    );
+  }
+  for (const warning of sitemap.warnings) {
+    const sitemapUrl = warning.sourceSitemap ?? warning.url;
+    const affectedUrl = warning.sourceSitemap ? warning.url : '';
+    await tx.unsafe(
+      `INSERT INTO sitemap_diagnostics (audit_id,sitemap_url,affected_url,code,severity,message,created_at)
+       VALUES ($1::uuid,$2,$3,$4,'warning',$5,$6::timestamptz)
+       ON CONFLICT (audit_id,sitemap_url,affected_url,code) DO UPDATE SET message=EXCLUDED.message`,
+      [auditId, sitemapUrl, affectedUrl, warning.code, warning.reason, now],
+    );
+  }
+}
 
 async function upsertUrl(tx: TransactionSql, auditId: string, item: QueueItem, now: string): Promise<string> {
   const rows = await tx.unsafe<Array<{ id: string }>>(
@@ -37,16 +85,17 @@ async function upsertUrl(tx: TransactionSql, auditId: string, item: QueueItem, n
   return rows[0].id;
 }
 
-async function projectPage(tx: TransactionSql, auditId: string, page: Page, now: string): Promise<void> {
+async function projectPage(tx: TransactionSql, auditId: string, page: Page, now: string, policy: RobotsPolicy): Promise<void> {
   const normalized = normalizeUrl(page.requestedUrl);
   const queueItem: QueueItem = {
     url: normalized, depth: page.depth,
-    status: page.error ? 'failed' : 'completed',
+    status: page.error ? 'failed' : page.status === null && page.skipReason ? 'skipped' : 'completed',
     ...(page.error ? { failureReason: page.error } : {}),
     ...(page.skipReason ? { skipReason: page.skipReason } : {}),
     sources: ['internal_link'],
   };
   const urlId = await upsertUrl(tx, auditId, queueItem, now);
+  await persistRobotsDecision(tx, auditId, urlId, normalized, policy, now);
   await tx.unsafe(
     `UPDATE urls SET http_status=$1,content_type=$2,redirect_target=$3,fetched_at=$4::timestamptz
      WHERE audit_id=$5::uuid AND id=$6::uuid`,
@@ -111,8 +160,14 @@ export async function projectCrawlOutput(
   if (output.kind === 'initialization') {
     const state = output.state;
     const queueItems = state.queueSnapshot.items as QueueItem[];
+    const policy: RobotsPolicy = { robots: state.robots, userAgent: state.options.userAgent };
     const ids = new Map<string,string>();
-    for (const item of queueItems) ids.set(item.url, await upsertUrl(tx,auditId,item,now));
+    for (const item of queueItems) {
+      const id = await upsertUrl(tx,auditId,item,now);
+      ids.set(item.url,id);
+      await persistRobotsDecision(tx,auditId,id,item.url,policy,now);
+    }
+    if (state.sitemap) await projectSitemapDiagnostics(tx,auditId,state.sitemap,now);
     for (const item of queueItems) {
       const urlId=ids.get(item.url)!;
       for (const source of item.sources) {
@@ -145,8 +200,10 @@ export async function projectCrawlOutput(
   }
 
   const batch=output;
+  const policy: RobotsPolicy = { robots: batch.robots, userAgent: batch.userAgent };
   for (const item of batch.changedQueueItems as QueueItem[]) {
     const urlId=await upsertUrl(tx,auditId,item,now);
+    await persistRobotsDecision(tx,auditId,urlId,item.url,policy,now);
     for (const source of item.sources) {
       if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
       await tx.unsafe(
@@ -171,5 +228,5 @@ export async function projectCrawlOutput(
       [auditId,rows[0].id,discovery.source,now],
     );
   }
-  for (const page of batch.processedPages as Page[]) await projectPage(tx,auditId,page,now);
+  for (const page of batch.processedPages as Page[]) await projectPage(tx,auditId,page,now,policy);
 }

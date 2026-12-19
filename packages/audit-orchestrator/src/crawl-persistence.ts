@@ -18,6 +18,8 @@ export interface CrawlBatchPersistenceOutput {
   processedPages: CrawlBatchResult['processedPages'];
   changedQueueItems: CrawlBatchResult['changedQueueItems'];
   newDiscoverySources: CrawlBatchResult['newDiscoverySources'];
+  robots: CrawlSessionState['robots'];
+  userAgent: string;
 }
 
 export type CrawlPersistenceOutput =
@@ -38,6 +40,8 @@ export function toCrawlBatchPersistenceOutput(
     processedPages: batch.processedPages,
     changedQueueItems: batch.changedQueueItems,
     newDiscoverySources: batch.newDiscoverySources,
+    robots: batch.state.robots,
+    userAgent: batch.state.options.userAgent,
   };
 }
 
@@ -146,6 +150,8 @@ export function restoreCrawlSessionState(
       !Array.isArray(rawOutput.changedQueueItems) ||
       !rawOutput.changedQueueItems.every(isQueueItem) ||
       !Array.isArray(rawOutput.newDiscoverySources) ||
+      !isRecord(rawOutput.robots) ||
+      typeof rawOutput.userAgent !== 'string' || rawOutput.userAgent.trim().length === 0 ||
       !rawOutput.newDiscoverySources.every((discovery) =>
         isRecord(discovery) &&
         typeof discovery.url === 'string' &&

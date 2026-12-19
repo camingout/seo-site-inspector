@@ -271,6 +271,28 @@ export const sitemapEntries = pgTable(
   ],
 );
 
+// Sitemap document/entry failures and warnings are retained independently from valid URL entries.
+export const sitemapDiagnostics = pgTable(
+  'sitemap_diagnostics',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    auditId: uuid('audit_id').notNull().references(() => audits.id, { onDelete: 'cascade' }),
+    sitemapUrl: text('sitemap_url').notNull(),
+    affectedUrl: text('affected_url').notNull().default(''),
+    code: text('code').notNull(),
+    severity: text('severity').notNull(),
+    message: text('message').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('sitemap_diagnostics_audit_identity_uidx').on(
+      table.auditId, table.sitemapUrl, table.affectedUrl, table.code,
+    ),
+    index('sitemap_diagnostics_audit_severity_idx').on(table.auditId, table.severity),
+    check('sitemap_diagnostics_severity_valid', sql`${table.severity} IN ('error', 'warning')`),
+  ],
+);
+
 export const pageSnapshots = pgTable(
   'page_snapshots',
   {
