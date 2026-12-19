@@ -113,14 +113,14 @@ async function projectPage(tx: TransactionSql, auditId: string, page: Page, now:
   await tx.unsafe(
     `INSERT INTO page_snapshots
       (audit_id,url_id,title,meta_description,canonical,meta_robots,html_lang,headings,hreflang,
-       open_graph,twitter_metadata,json_ld,semantic_structure,images,response_headers,extracted_at)
+       open_graph,twitter_metadata,json_ld,semantic_structure,images,response_headers,created_at)
      VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::timestamptz)
      ON CONFLICT (audit_id,url_id) DO UPDATE SET
        title=EXCLUDED.title,meta_description=EXCLUDED.meta_description,canonical=EXCLUDED.canonical,
        meta_robots=EXCLUDED.meta_robots,html_lang=EXCLUDED.html_lang,headings=EXCLUDED.headings,
        hreflang=EXCLUDED.hreflang,open_graph=EXCLUDED.open_graph,twitter_metadata=EXCLUDED.twitter_metadata,
        json_ld=EXCLUDED.json_ld,semantic_structure=EXCLUDED.semantic_structure,images=EXCLUDED.images,
-       response_headers=EXCLUDED.response_headers,extracted_at=EXCLUDED.extracted_at`,
+       response_headers=EXCLUDED.response_headers,created_at=EXCLUDED.created_at`,
     [auditId,urlId,parsed.title,parsed.metaDescription,parsed.canonical,parsed.metaRobots,parsed.htmlLang,
       JSON.stringify(parsed.headings),JSON.stringify(parsed.hreflang),JSON.stringify(parsed.openGraph),
       JSON.stringify(parsed.twitterMetadata),JSON.stringify(parsed.jsonLd),JSON.stringify(parsed.semanticStructure),
