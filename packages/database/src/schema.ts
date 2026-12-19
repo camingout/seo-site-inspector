@@ -115,6 +115,9 @@ export const audits = pgTable(
   (table) => [
     index('audits_project_created_idx').on(table.projectId, table.createdAt),
     index('audits_status_idx').on(table.status),
+    index('audits_initialization_recovery_idx')
+      .on(table.initializationAttemptedAt, table.createdAt, table.id)
+      .where(sql`${table.status} = 'queued'`),
     uniqueIndex('audits_retry_of_uidx').on(table.retryOfAuditId),
     foreignKey({
       name: 'audits_retry_of_fk',
