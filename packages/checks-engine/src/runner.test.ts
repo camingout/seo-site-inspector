@@ -46,6 +46,39 @@ describe('Checks Engine registry and runner', () => {
     expect(results.find((item) => item.check === 'missing_canonical')?.status).toBe('failed');
   });
 
+  it('reports duplicate metadata and canonical declarations from parser diagnostics', () => {
+    const duplicateContext: CheckContext = {
+      ...context,
+      page: {
+        ...context.page,
+        metaDescription: 'First description',
+        canonical: 'https://example.com/first',
+        diagnostics: {
+          ...context.page.diagnostics,
+          duplicateMetaDescriptions: 2,
+          duplicateCanonicals: 1,
+        },
+      },
+    };
+    const results = runPageChecks(duplicateContext);
+    expect(results.find((item) => item.check === 'duplicate_meta_description')).toMatchObject({
+      status: 'failed',
+      severity: 'warning',
+      evidence: { duplicateCount: 2, declarationCount: 3 },
+    });
+    expect(results.find((item) => item.check === 'duplicate_canonical')).toMatchObject({
+      status: 'failed',
+      severity: 'warning',
+      evidence: { duplicateCount: 1 },
+    });
+  });
+
+  it('passes duplicate declaration checks when parser diagnostics are clear', () => {
+    const results = runPageChecks(context);
+    expect(results.find((item) => item.check === 'duplicate_meta_description')?.status).toBe('passed');
+    expect(results.find((item) => item.check === 'duplicate_canonical')?.status).toBe('passed');
+  });
+
   it('reports incomplete HTML extraction when parser diagnostics indicate truncation or parse errors', () => {
     const result = runPageChecks({
       ...context,

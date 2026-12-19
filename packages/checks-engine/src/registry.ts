@@ -156,6 +156,40 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
         { duplicateCount: count });
     },
   },
+  {
+    id: 'duplicate_meta_description',
+    name: 'Duplicate meta descriptions',
+    description: 'Uses parser diagnostics to detect multiple meta description declarations, including empty declarations.',
+    category: 'metadata',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const count = context.page.diagnostics.duplicateMetaDescriptions;
+      return result(context, 'duplicate_meta_description', 'metadata', 'warning', count ? 'failed' : 'passed',
+        count ? 'На сторінці декілька meta description' : 'Знайдено не більше одного meta description',
+        count ? 'Залиште один meta description та переконайтеся, що він містить релевантний опис сторінки.' : null,
+        { duplicateCount: count, declarationCount: count + (context.page.metaDescription === null ? 0 : 1) });
+    },
+  },
+  {
+    id: 'duplicate_canonical',
+    name: 'Multiple canonical declarations',
+    description: 'Uses parser diagnostics to detect more than one canonical link declaration.',
+    category: 'canonical',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const count = context.page.diagnostics.duplicateCanonicals;
+      return result(context, 'duplicate_canonical', 'canonical', 'warning', count ? 'failed' : 'passed',
+        count ? 'На сторінці декілька canonical-посилань' : 'Знайдено не більше одного canonical-посилання',
+        count ? 'Залиште одне canonical-посилання з правильним абсолютним URL.' : null,
+        { duplicateCount: count });
+    },
+  },
 ];
 
 const registryById = new Map(CHECK_REGISTRY.map((check) => [check.id, check]));
