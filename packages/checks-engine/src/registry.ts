@@ -60,7 +60,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'error',
     run: (context) => {
       const value = context.page.title?.trim() ?? '';
-      const status = value ? 'passed' : statusForAbsence(context, true, true, true);
+      const status = value ? 'passed' : statusForAbsence(context, true, false, true);
       return result(context, 'missing_title', 'metadata', 'error', status,
         value ? 'Title is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки Title' : 'Відсутній Title',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний і змістовний заголовок сторінки.',
@@ -170,12 +170,13 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     run: (context) => {
       const parseErrorCount = context.page.diagnostics.htmlParseErrorCount ?? 0;
       const traversalTruncated = context.page.diagnostics.traversalTruncated ?? false;
+      const metadataTraversalTruncated = context.page.diagnostics.metadataTraversalTruncated ?? false;
       const textExtractionTruncated = context.page.diagnostics.textExtractionTruncated ?? false;
-      const incomplete = parseErrorCount > 0 || traversalTruncated || textExtractionTruncated;
+      const incomplete = parseErrorCount > 0 || traversalTruncated || metadataTraversalTruncated || textExtractionTruncated;
       return result(context, 'html_extraction_incomplete', 'crawl', 'warning', incomplete ? 'failed' : 'passed',
         incomplete ? 'HTML розібрано не повністю або з помилками' : 'HTML витягнуто без помилок парсингу чи обмежень',
         incomplete ? 'Перевірте вихідний HTML і результати витягування; частина SEO-даних могла бути пропущена.' : null,
-        { parseErrorCount, traversalTruncated, textExtractionTruncated });
+        { parseErrorCount, traversalTruncated, metadataTraversalTruncated, textExtractionTruncated });
     },
   },
   {

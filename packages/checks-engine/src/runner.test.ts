@@ -88,6 +88,7 @@ describe('Checks Engine registry and runner', () => {
           ...context.page.diagnostics,
           htmlParseErrorCount: 2,
           traversalTruncated: true,
+          metadataTraversalTruncated: false,
           textExtractionTruncated: false,
         },
       },
@@ -96,7 +97,51 @@ describe('Checks Engine registry and runner', () => {
     expect(result).toMatchObject({
       status: 'failed',
       severity: 'warning',
-      evidence: { parseErrorCount: 2, traversalTruncated: true, textExtractionTruncated: false },
+      evidence: { parseErrorCount: 2, traversalTruncated: true, metadataTraversalTruncated: false, textExtractionTruncated: false },
+    });
+  });
+
+  it('marks HTML extraction incomplete when only head metadata traversal is truncated', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: {
+          ...context.page.diagnostics,
+          traversalTruncated: false,
+          metadataTraversalTruncated: true,
+          textExtractionTruncated: false,
+        },
+      },
+    }).find((item) => item.check === 'html_extraction_incomplete');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      evidence: {
+        traversalTruncated: false,
+        metadataTraversalTruncated: true,
+        textExtractionTruncated: false,
+      },
+    });
+  });
+
+  it('does not let body text truncation make a fully inspected title appear inconclusive', () => {
+    const results = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: {
+          ...context.page.diagnostics,
+          traversalTruncated: false,
+          metadataTraversalTruncated: false,
+          textExtractionTruncated: true,
+        },
+      },
+    });
+
+    expect(results.find((item) => item.check === 'missing_title')).toMatchObject({
+      status: 'failed',
+      message: 'Відсутній Title',
     });
   });
 
