@@ -23,6 +23,7 @@ Keep dependency direction inward: the web app may compose packages; domain packa
 - Checks and scores can be rerun without crawling again.
 - The worker endpoint is protected by `CRON_SECRET`; no public user registration or authentication flow is enabled in the initial private version.
 - `POST /api/audits` creates/reuses a project for the target hostname, creates the durable audit job, and immediately executes one bounded batch. It accepts same-origin browser requests only.
+- `GET /api/audits/:auditId` returns the audit state plus live aggregate counts for URL statuses, crawl batches, sitemap entries, and report availability. It reads normalized persistence tables on each request; it does not expose raw crawl output or internal error details.
 - Vercel Schedules invokes `/api/worker` every 15 minutes in `Europe/Kyiv`. The scheduled worker is the recovery mechanism for queued jobs that remain after an immediate execution or a transient failure.
 
 ## Access protection
