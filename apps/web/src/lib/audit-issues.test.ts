@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { auditIssueListSql, parseAuditIssueQuery } from './audit-issues.js';
+import { auditIssueListSql, normalizeIssueEvidence, parseAuditIssueQuery } from './audit-issues.js';
 
 describe('auditIssueListSql', () => {
   it('keeps severity, limit, and offset parameter positions distinct', () => {
@@ -46,5 +46,28 @@ describe('parseAuditIssueQuery', () => {
 
   it('rejects an unsafe calculated offset', () => {
     expect(parseAuditIssueQuery(new URLSearchParams('page=9007199254740991&pageSize=100'))).toBeNull();
+  });
+});
+
+
+describe('normalizeIssueEvidence', () => {
+  it('parses JSON objects', () => {
+    expect(normalizeIssueEvidence('{"selector":"h1"}')).toEqual({ selector: 'h1' });
+  });
+
+  it('marks malformed JSON as unavailable', () => {
+    expect(normalizeIssueEvidence('{invalid')).toEqual({ unavailable: true });
+  });
+
+  it('wraps primitive and array evidence', () => {
+    expect(normalizeIssueEvidence('"plain text"')).toEqual({ value: 'plain text' });
+    expect(normalizeIssueEvidence('[1,2]')).toEqual({ value: [1, 2] });
+  });
+
+  it('bounds large evidence regardless of its JSON type', () => {
+    const largeString = JSON.stringify('x'.repeat(9_000));
+    const result = normalizeIssueEvidence(largeString);
+    expect(result.truncated).toBe(true);
+    expect(String(result.preview).length).toBe(8_000);
   });
 });

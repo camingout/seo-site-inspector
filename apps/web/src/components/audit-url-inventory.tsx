@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type CrawlStatus = 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
 
@@ -85,6 +85,7 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
   const [issueLoading, setIssueLoading] = useState<Record<string, boolean>>({});
   const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
   const [issueSeverity, setIssueSeverity] = useState<IssueSeverityFilter>('all');
+  const issueRequestSequence = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -116,6 +117,8 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
   }, [auditId, page, search, status]);
 
   async function loadIssues(urlId: string, requestedPage = 1, severity: IssueSeverityFilter = issueSeverity) {
+    const requestId = (issueRequestSequence.current[urlId] ?? 0) + 1;
+    issueRequestSequence.current[urlId] = requestId;
     setIssueLoading((current) => ({ ...current, [urlId]: true }));
     setIssueErrors((current) => ({ ...current, [urlId]: '' }));
     try {
@@ -127,11 +130,15 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
       );
       const payload = await response.json() as UrlIssuesResponse | { error?: string };
       if (!response.ok) throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити проблеми');
+      if (issueRequestSequence.current[urlId] !== requestId) return;
       setIssuePayloads((current) => ({ ...current, [urlId]: payload as UrlIssuesResponse }));
     } catch (cause) {
+      if (issueRequestSequence.current[urlId] !== requestId) return;
       setIssueErrors((current) => ({ ...current, [urlId]: cause instanceof Error ? cause.message : 'Не вдалося завантажити проблеми' }));
     } finally {
-      setIssueLoading((current) => ({ ...current, [urlId]: false }));
+      if (issueRequestSequence.current[urlId] === requestId) {
+        setIssueLoading((current) => ({ ...current, [urlId]: false }));
+      }
     }
   }
 

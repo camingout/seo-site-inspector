@@ -1,7 +1,7 @@
 import { createPostgresClient } from '@seo-inspector/database';
 
 import { isAuditId } from '@/lib/audit-progress';
-import { auditIssueListSql, parseAuditIssueQuery } from '@/lib/audit-issues';
+import { auditIssueListSql, normalizeIssueEvidence, parseAuditIssueQuery } from '@/lib/audit-issues';
 
 export const runtime = 'nodejs';
 
@@ -30,25 +30,6 @@ function toIso(value: Date | string | null): string | null {
   return date.toISOString();
 }
 
-function safeEvidence(value: Record<string, unknown> | string): Record<string, unknown> {
-  let parsed: unknown = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value) as unknown;
-    } catch {
-      return { unavailable: true };
-    }
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { value: parsed };
-  }
-  const serialized = JSON.stringify(parsed);
-  if (serialized.length <= 8_192) return parsed as Record<string, unknown>;
-  return {
-    truncated: true,
-    preview: serialized.slice(0, 8_000),
-  };
-}
 
 /** Returns failed checks for one URL from the latest completed check run. */
 export async function GET(request: Request, context: {
@@ -118,7 +99,7 @@ export async function GET(request: Request, context: {
         severity: row.severity,
         message: row.message,
         recommendation: row.recommendation,
-        evidence: safeEvidence(row.evidence),
+        evidence: normalizeIssueEvidence(row.evidence),
         createdAt: toIso(row.created_at),
       })),
       pagination: {

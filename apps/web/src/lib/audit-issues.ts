@@ -27,6 +27,27 @@ export function parseAuditIssueQuery(params: URLSearchParams): AuditIssueQuery |
 }
 
 /** Stable SQL for URL issue pagination; parameter positions are covered by unit tests. */
+/** Bounds evidence payloads before they are returned by the URL issues API. */
+export function normalizeIssueEvidence(value: Record<string, unknown> | string): Record<string, unknown> {
+  let parsed: unknown = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value) as unknown;
+    } catch {
+      return { unavailable: true };
+    }
+  }
+
+  const serialized = JSON.stringify(parsed) ?? 'null';
+  if (serialized.length > 8_192) {
+    return { truncated: true, preview: serialized.slice(0, 8_000) };
+  }
+  if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>;
+  }
+  return { value: parsed };
+}
+
 export const auditIssueListSql = `
   SELECT id, check_id, category, scope::text AS scope, severity::text AS severity,
          message, recommendation, evidence, created_at
