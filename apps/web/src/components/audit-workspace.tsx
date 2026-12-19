@@ -246,13 +246,15 @@ export default function AuditWorkspace() {
         headers: { 'content-type': 'application/json' },
       });
       const payload = await response.json() as { auditId?: string; error?: string };
+      if (payload.auditId) {
+        setAudit(null);
+        setAuditId(payload.auditId);
+        setHistoryPage(1);
+        void refreshHistory(1);
+      }
       if (!response.ok || !payload.auditId) {
         throw new Error(payload.error ?? 'Не вдалося повторити аудит');
       }
-      setAudit(null);
-      setAuditId(payload.auditId);
-      setHistoryPage(1);
-      void refreshHistory(1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося повторити аудит');
     } finally {
