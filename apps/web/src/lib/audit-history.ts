@@ -4,6 +4,15 @@ export interface AuditHistoryQuery {
   offset: number;
 }
 
+export interface RecoverableAudit {
+  id: string;
+  status: string;
+}
+
+export function findActiveAuditId(audits: readonly RecoverableAudit[]): string | null {
+  return audits.find((audit) => audit.status === 'queued' || audit.status === 'running')?.id ?? null;
+}
+
 export function parseAuditHistoryQuery(params: URLSearchParams): AuditHistoryQuery | null {
   const pageValue = params.get('page') ?? '1';
   const pageSizeValue = params.get('pageSize') ?? '20';

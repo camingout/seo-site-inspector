@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAuditHistoryQuery } from './audit-history.js';
+import { findActiveAuditId, parseAuditHistoryQuery } from './audit-history.js';
 
 describe('audit history query parsing', () => {
   it('uses safe defaults', () => {
@@ -24,4 +24,22 @@ describe('audit history query parsing', () => {
       expect(parseAuditHistoryQuery(new URLSearchParams(query))).toBeNull();
     },
   );
+});
+
+describe('active audit recovery', () => {
+  it('selects the newest active audit from the newest-first history', () => {
+    expect(findActiveAuditId([
+      { id: 'completed-audit', status: 'completed' },
+      { id: 'running-audit', status: 'running' },
+      { id: 'queued-audit', status: 'queued' },
+    ])).toBe('running-audit');
+  });
+
+  it('does not auto-select terminal audits', () => {
+    expect(findActiveAuditId([
+      { id: 'failed-audit', status: 'failed' },
+      { id: 'cancelled-audit', status: 'cancelled' },
+      { id: 'completed-audit', status: 'completed' },
+    ])).toBeNull();
+  });
 });

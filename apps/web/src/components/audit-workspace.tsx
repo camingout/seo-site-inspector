@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { findActiveAuditId } from '@/lib/audit-history';
 import AuditReportPanel from './audit-report-panel';
 import AuditUrlInventory from './audit-url-inventory';
 
@@ -145,6 +146,12 @@ export default function AuditWorkspace() {
     void loadHistory();
     return () => controller.abort();
   }, [historyPage]);
+
+  useEffect(() => {
+    if (auditId || !history) return;
+    const activeAuditId = findActiveAuditId(history.audits);
+    if (activeAuditId) setAuditId(activeAuditId);
+  }, [auditId, history]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
