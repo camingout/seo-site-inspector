@@ -206,7 +206,14 @@ export class PostgresAuditFinalizer {
         [auditId],
       );
       this.assertCompletedJobs(currentJobs);
-      if (currentJobs.length !== jobs.length) {
+      const sameJobHistory = currentJobs.length === jobs.length && currentJobs.every((current, index) => {
+        const original = jobs[index];
+        if (!original || current.batch_number !== original.batch_number || current.status !== original.status) {
+          return false;
+        }
+        return stableJson(parseJson<unknown>(current.output)) === stableJson(parseJson<unknown>(original.output));
+      });
+      if (!sameJobHistory) {
         throw new Error('Crawl job history changed while the audit was being analyzed');
       }
 
