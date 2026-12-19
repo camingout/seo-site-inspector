@@ -444,4 +444,56 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((item) => item.check)).toContain('sitemap_truncated');
   });
 
+  it('surfaces duplicate page declarations in persisted audit analysis and report findings', async () => {
+    const html = '<html><head><title>Page</title>' +
+      '<meta name="description" content="First">' +
+      '<meta name="description" content="Second">' +
+      '<link rel="canonical" href="https://example.com/first">' +
+      '<link rel="canonical" href="https://example.com/second">' +
+      '</head><body><h1>First heading</h1><h1>Second heading</h1></body></html>';
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, html),
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-duplicate-page-declarations',
+        siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z',
+        completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'duplicate_meta_description',
+        status: 'failed',
+        evidence: { duplicateCount: 1 },
+      }),
+      expect.objectContaining({
+        check: 'duplicate_canonical',
+        status: 'failed',
+        evidence: { duplicateCount: 1 },
+      }),
+      expect.objectContaining({
+        check: 'multiple_h1',
+        status: 'failed',
+        evidence: { h1Count: 2, headings: ['First heading', 'Second heading'] },
+      }),
+    ]));
+    expect(result.report.findings.map((finding) => finding.check)).toEqual(expect.arrayContaining([
+      'duplicate_meta_description',
+      'duplicate_canonical',
+      'multiple_h1',
+    ]));
+  });
+
 });
