@@ -131,11 +131,16 @@ describe('PostgresAuditJobRepository', () => {
     expect(claimed?.id).toBe(jobId);
     await expect(repository!.completeBatch({
       jobId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
-      done: false, output: { mustRollback: true }, nextPayload: {}, nextJobId: jobId,
+      done: false, output: {
+        kind: 'batch', processedPages: [], newDiscoverySources: [],
+        changedQueueItems: [{ url: 'https://repo-test.example/rollback', depth: 0, status: 'queued', sources: ['start_url'], discoveredAt: 1, updatedAt: 1, attempts: 0 }],
+      }, nextPayload: {}, nextJobId: jobId,
     })).rejects.toThrow();
     expect(await repository!.get(jobId)).toMatchObject({ status: 'processing', leaseToken: claimed!.leaseToken });
     const rows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [jobId]);
     expect(rows[0]?.output).toEqual([]);
+    const projected = await sql!.unsafe('SELECT id FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2', [auditId, 'https://repo-test.example/rollback']);
+    expect(projected).toHaveLength(0);
   });
   it.skipIf(!repository)('allows only one worker to claim a job under concurrent claims', async () => {
     const jobId = '30000000-0000-4000-8000-000000000005';
