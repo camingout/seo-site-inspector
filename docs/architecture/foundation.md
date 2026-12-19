@@ -42,3 +42,11 @@ Optional worker settings are `CRAWL_BATCH_SIZE` (default 25, maximum 250) and `A
 ## Foundation quality gates
 
 A change is ready when workspace installation, type checking, linting, tests, database migration checks, and production build pass in CI. A successful build does not by itself prove that Vercel environment variables or the live schedule are configured; verify those after linking the Vercel project.
+
+## Persisted audit report API
+
+- `GET /api/audits/{auditId}/report` returns the persisted report summary, health score, severity group counts, and one bounded page of findings.
+- Findings are paginated with `page` (default 1) and `pageSize` (default 20, maximum 100).
+- An optional `severity` filter accepts `critical`, `error`, `warning`, `notice`, or `recommendation`.
+- Each finding exposes at most five affected URLs in the list response; the full evidence payload is not returned by this endpoint.
+- The endpoint responds with `409` while a report is not yet available, `404` for an unknown audit or an audit that ended without a report, and `400` for invalid query parameters.

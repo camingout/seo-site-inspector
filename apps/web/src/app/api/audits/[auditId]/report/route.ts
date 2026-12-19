@@ -1,0 +1,99 @@
+import { createPostgresClient } from '@seo-inspector/database';
+import type { SeoAuditReport } from '@seo-inspector/report-engine';
+
+import { isAuditId } from '@/lib/audit-progress';
+import { isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
+
+export const runtime = 'nodejs';
+
+interface ReportRow {
+  status: string;
+  report: SeoAuditReport | string | null;
+}
+
+function parseReport(value: SeoAuditReport | string): SeoAuditReport {
+  return (typeof value === 'string' ? JSON.parse(value) : value) as SeoAuditReport;
+}
+
+/** Returns a compact report summary and a bounded page of findings. */
+export async function GET(request: Request, context: {
+  params: Promise<{ auditId: string }>;
+}): Promise<Response> {
+  const { auditId } = await context.params;
+  if (!isAuditId(auditId)) {
+    return Response.json({ error: 'Invalid audit ID' }, { status: 400 });
+  }
+
+  const params = new URL(request.url).searchParams;
+  const pageValue = params.get('page') ?? '1';
+  const pageSizeValue = params.get('pageSize') ?? '20';
+  if (!/^\d+$/.test(pageValue) || !/^\d+$/.test(pageSizeValue)) {
+    return Response.json({ error: 'Invalid pagination parameters' }, { status: 400 });
+  }
+  const page = Number(pageValue);
+  const pageSize = Number(pageSizeValue);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    return Response.json({ error: 'Pagination values are out of range' }, { status: 400 });
+  }
+
+  const severityValue = params.get('severity');
+  if (severityValue !== null && !isReportSeverity(severityValue)) {
+    return Response.json({ error: 'Invalid severity filter' }, { status: 400 });
+  }
+
+  const client = createPostgresClient();
+  try {
+    const rows = await client.unsafe<ReportRow[]>(
+      'SELECT a.status::text AS status, r.report FROM audits a ' +
+      'LEFT JOIN audit_reports r ON r.audit_id = a.id WHERE a.id = $1::uuid LIMIT 1',
+      [auditId],
+    );
+    const row = rows[0];
+    if (!row) return Response.json({ error: 'Audit not found' }, { status: 404 });
+    if (!row.report) {
+      return Response.json(
+        { error: row.status === 'failed' ? 'Audit did not produce a report' : 'Report is not ready' },
+        { status: row.status === 'failed' ? 404 : 409 },
+      );
+    }
+
+    const report = parseReport(row.report);
+    const result = paginateReportFindings(report.findings, page, pageSize, severityValue);
+    const severityCounts = Object.fromEntries(
+      ['critical', 'error', 'warning', 'notice', 'recommendation'].map((severity) => [
+        severity,
+        report.findings.filter((finding) => finding.severity === severity).length,
+      ]),
+    );
+
+    return Response.json({
+      audit: report.audit,
+      generatedAt: report.generatedAt,
+      schemaVersion: report.schemaVersion,
+      summary: report.summary,
+      healthScore: report.healthScore,
+      severityCounts,
+      findings: result.findings.map((finding) => ({
+        check: finding.check,
+        category: finding.category,
+        scope: finding.scope,
+        severity: finding.severity,
+        message: finding.message,
+        recommendation: finding.recommendation,
+        occurrences: finding.occurrences,
+        affectedUrlCount: finding.affectedUrls.length,
+        affectedUrls: finding.affectedUrls.slice(0, 5),
+      })),
+      pagination: {
+        page: result.page,
+        pageSize: result.pageSize,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+    });
+  } catch {
+    return Response.json({ error: 'Unable to read audit report' }, { status: 500 });
+  } finally {
+    await client.end({ timeout: 5 });
+  }
+}

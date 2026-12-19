@@ -17,7 +17,8 @@
     "@seo-inspector/database": "workspace:*",
     "next": "^16.1.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "@seo-inspector/report-engine": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.17",
