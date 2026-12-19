@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { createPostgresClient } from '@seo-inspector/database';
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import type { CrawlSessionState } from '@seo-inspector/crawler';
+import { normalizeUrl, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
+import { enqueueCrawlSession } from '@seo-inspector/audit-orchestrator';
+import { parseCreateAuditRequest } from './audit-request.js';
 
 function positiveInteger(value: string | undefined, fallback: number, maximum: number): number {
   if (!value) return fallback;
@@ -11,6 +13,61 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
   return parsed;
 }
 
+interface UninitializedAuditRow {
+  id: string;
+  start_url: string;
+  mode: string;
+  configuration: Record<string, unknown> | string;
+  created_at: Date | string;
+}
+
+function requestedMode(mode: string): 'combined' | 'sitemap' | 'crawl' | null {
+  if (mode === 'sitemap_only') return 'sitemap';
+  if (mode === 'crawl_only') return 'crawl';
+  if (mode === 'combined') return 'combined';
+  return null;
+}
+
+function errorMessage(error: unknown): string {
+  return (error instanceof Error ? error.message : 'Unknown audit initialization error').slice(0, 1_000);
+}
+
+/** Recovers audits committed before their first durable crawl job was enqueued. */
+async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 5): Promise<number> {
+  const rows = await client.unsafe<UninitializedAuditRow[]>(`SELECT a.id,a.start_url,a.mode::text AS mode,a.configuration,a.created_at
+    FROM audits a WHERE a.status='queued'
+      AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id)
+    ORDER BY a.created_at,a.id LIMIT $1`, [limit]);
+  let recovered = 0;
+  const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
+  for (const row of rows) {
+    try {
+      let configuration: unknown = row.configuration;
+      if (typeof configuration === 'string') configuration = JSON.parse(configuration);
+      if (typeof configuration !== 'object' || configuration === null || Array.isArray(configuration)) throw new Error('Stored audit configuration is invalid');
+      const mode = requestedMode(row.mode);
+      if (!mode) throw new Error('Stored audit mode is unsupported');
+      const parsed = parseCreateAuditRequest({ siteUrl: row.start_url, mode, ...(configuration as Record<string, unknown>) });
+      if (!parsed.ok) throw new Error('Stored audit configuration cannot be recovered: ' + parsed.error);
+      const crawlOptions = {
+        startUrl: normalizeUrl(parsed.value.siteUrl),
+        mode: parsed.value.mode as CrawlMode,
+        includeSubdomains: parsed.value.includeSubdomains,
+        ...(parsed.value.maxPages !== undefined ? { maxPages: parsed.value.maxPages } : {}),
+        ...(parsed.value.concurrency !== undefined ? { concurrency: parsed.value.concurrency } : {}),
+        ...(parsed.value.timeoutMs !== undefined ? { timeoutMs: parsed.value.timeoutMs } : {}),
+        ...(parsed.value.maxHtmlBytes !== undefined ? { maxHtmlBytes: parsed.value.maxHtmlBytes } : {}),
+        ...(parsed.value.maxDepth !== undefined ? { maxDepth: parsed.value.maxDepth } : {}),
+        ...(parsed.value.maxRedirects !== undefined ? { maxRedirects: parsed.value.maxRedirects } : {}),
+      };
+      await enqueueCrawlSession(repository, { auditId: row.id, crawlOptions });
+      recovered += 1;
+    } catch (error) {
+      await client.unsafe("UPDATE audits SET status='failed',completed_at=now(),error_message=$1 WHERE id=$2::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)", [errorMessage(error), row.id]);
+    }
+  }
+  return recovered;
+}
 /**
  * Executes one durable crawl batch and finalizes ready audits using an existing
  * PostgreSQL connection. The caller owns and must close that connection.
@@ -18,6 +75,7 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
 export async function executeAuditWorkerOnce(
   client: ReturnType<typeof createPostgresClient>,
 ): Promise<{ status: string }> {
+  await recoverUninitializedAudits(client);
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
   const runner = new AuditJobRunner<CrawlSessionState, CrawlPersistenceOutput>({
     repository,
