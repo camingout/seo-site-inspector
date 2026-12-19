@@ -107,6 +107,7 @@ export const audits = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     finalizationAttemptedAt: timestamp('finalization_attempted_at', { withTimezone: true }),
+    initializationAttemptedAt: timestamp('initialization_attempted_at', { withTimezone: true }),
     retryOfAuditId: uuid('retry_of_audit_id'),
     errorMessage: text('error_message'),
     createdAt: createdAt(),

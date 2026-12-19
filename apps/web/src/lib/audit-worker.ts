@@ -36,11 +36,16 @@ function errorMessage(error: unknown): string {
 async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 5): Promise<number> {
   const rows = await client.unsafe<UninitializedAuditRow[]>(`SELECT a.id,a.start_url,a.mode::text AS mode,a.configuration,a.created_at
     FROM audits a WHERE a.status='queued'
+      AND (a.initialization_attempted_at IS NULL OR a.initialization_attempted_at < now() - interval '15 minutes')
       AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id)
-    ORDER BY a.created_at,a.id LIMIT $1`, [limit]);
+    ORDER BY a.initialization_attempted_at NULLS FIRST,a.created_at,a.id LIMIT $1`, [limit]);
   let recovered = 0;
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
   for (const row of rows) {
+    await client.unsafe(
+      "UPDATE audits SET initialization_attempted_at=now() WHERE id=$1::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)",
+      [row.id],
+    );
     let crawlOptions: {
       startUrl: string;
       mode: CrawlMode;
