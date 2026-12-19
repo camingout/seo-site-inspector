@@ -50,3 +50,10 @@ A change is ready when workspace installation, type checking, linting, tests, da
 - An optional `severity` filter accepts `critical`, `error`, `warning`, `notice`, or `recommendation`.
 - Each finding exposes at most five affected URLs in the list response; the full evidence payload is not returned by this endpoint.
 - The endpoint responds with `409` while a report is not yet available, `404` for an unknown audit or an audit that ended without a report, and `400` for invalid query parameters.
+
+## Audit history
+
+- `GET /api/audits/history` returns the newest audits first, including status, timestamps, URL progress counts, and whether a report is available.
+- History is paginated with `page` (default 1) and `pageSize` (default 20, maximum 50).
+- The web workspace loads recent history on entry and lets the operator reopen an earlier audit and its persisted report after a page reload.
+- This initial private workspace has no per-user ownership model. Keep the deployment access-protected; do not expose the history endpoint publicly until authentication and project-level authorization are implemented.

@@ -5,6 +5,23 @@ import AuditReportPanel from './audit-report-panel';
 
 type AuditStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 
+interface AuditHistoryItem {
+  id: string;
+  siteUrl: string;
+  mode: string;
+  status: AuditStatus;
+  createdAt: string;
+  completedAt: string | null;
+  totalUrls: number;
+  processedUrls: number;
+  hasReport: boolean;
+}
+
+interface AuditHistoryResponse {
+  audits: AuditHistoryItem[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
 interface AuditProgressResponse {
   audit: {
     id: string;
@@ -75,9 +92,36 @@ export default function AuditWorkspace() {
   const [maxPages, setMaxPages] = useState('1000');
   const [includeSubdomains, setIncludeSubdomains] = useState(false);
   const [auditId, setAuditId] = useState<string | null>(null);
+  const [history, setHistory] = useState<AuditHistoryResponse | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshHistory = useCallback(async (page: number) => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const response = await fetch('/api/audits/history?page=' + page + '&pageSize=10', {
+        cache: 'no-store',
+      });
+      const payload = await response.json() as AuditHistoryResponse | { error?: string };
+      if (!response.ok) {
+        throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
+      }
+      setHistory(payload as AuditHistoryResponse);
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshHistory(historyPage);
+  }, [historyPage, refreshHistory]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
@@ -155,6 +199,8 @@ export default function AuditWorkspace() {
       }
       setAuditId(payload.auditId);
       setSiteUrl(normalizedUrl);
+      setHistoryPage(1);
+      void refreshHistory(1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
     } finally {
@@ -340,6 +386,95 @@ export default function AuditWorkspace() {
             ) : null}
           </div>
         )}
+      </section>
+
+      <section className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Збережені дані</p>
+            <h2 className="mt-2 text-2xl font-semibold">Історія аудитів</h2>
+            <p className="mt-1 text-sm text-slate-500">Відкривай попередні запуски та повертайся до їхніх звітів.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshHistory(historyPage)}
+            disabled={historyLoading}
+            className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 disabled:opacity-50"
+          >
+            {historyLoading ? 'Оновлення…' : 'Оновити'}
+          </button>
+        </div>
+        {historyError ? <p role="alert" className="mt-4 text-sm text-rose-300">{historyError}</p> : null}
+        {!historyLoading && history?.audits.length === 0 ? (
+          <p className="mt-5 rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-500">
+            Історія поки порожня. Перший аудит з’явиться тут після запуску.
+          </p>
+        ) : null}
+        {history?.audits.length ? (
+          <div className="mt-5 divide-y divide-slate-800">
+            {history.audits.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  if (auditId === item.id) {
+                    void refreshAudit(item.id).catch((cause: unknown) => {
+                      setError(cause instanceof Error ? cause.message : 'Не вдалося відкрити аудит');
+                    });
+                    return;
+                  }
+                  setAudit(null);
+                  setAuditId(item.id);
+                }}
+                aria-current={auditId === item.id ? 'true' : undefined}
+                className={
+                  'flex w-full flex-col gap-3 rounded-lg px-3 py-4 text-left transition sm:flex-row sm:items-center sm:justify-between hover:bg-slate-800/50 ' +
+                  (auditId === item.id ? 'bg-slate-800/70 ring-1 ring-sky-700/60' : '')
+                }
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-slate-200">{item.siteUrl}</span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {formatDate(item.createdAt)} · {item.totalUrls.toLocaleString('uk-UA')} URL · {item.processedUrls.toLocaleString('uk-UA')} оброблено
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="text-xs text-slate-400">{statusLabels[item.status]}</span>
+                  {item.hasReport ? <span className="rounded-full border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-300">Є звіт</span> : null}
+                  {auditId === item.id ? <span className="text-xs text-sky-300">Відкрито</span> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {history?.pagination.totalPages && history.pagination.totalPages > 1 ? (
+          <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-4">
+            <span className="text-xs text-slate-500">
+              Сторінка {history.pagination.page} із {history.pagination.totalPages} · {history.pagination.total} аудитів
+            </span>
+            <span className="flex gap-2">
+              <button
+                type="button"
+                disabled={historyPage <= 1 || historyLoading}
+                onClick={() => {
+                  const next = historyPage - 1;
+                  setHistoryPage(next);
+                }}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
+              >Назад</button>
+              <button
+                type="button"
+                disabled={historyPage >= history.pagination.totalPages || historyLoading}
+                onClick={() => {
+                  const next = historyPage + 1;
+                  setHistoryPage(next);
+                }}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
+              >Далі</button>
+            </span>
+          </div>
+        ) : null}
       </section>
       {audit?.audit.status === 'completed' && audit.hasReport ? (
         <div className="lg:col-span-2">
