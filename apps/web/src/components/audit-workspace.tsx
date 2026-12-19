@@ -510,10 +510,10 @@ export default function AuditWorkspace() {
           </div>
         ) : null}
       </section>
-      {audit ? <AuditUrlInventory auditId={audit.audit.id} /> : null}
+      {audit ? <AuditUrlInventory key={audit.audit.id} auditId={audit.audit.id} /> : null}
       {audit?.audit.status === 'completed' && audit.hasReport ? (
         <div className="lg:col-span-2">
-          <AuditReportPanel auditId={audit.audit.id} />
+          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
         </div>
       ) : null}
     </div>
