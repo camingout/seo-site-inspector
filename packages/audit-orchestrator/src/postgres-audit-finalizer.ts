@@ -184,10 +184,12740 @@ export class PostgresAuditFinalizer {
             row.message, row.recommendation, JSON.stringify(row.evidence),
             row.affected_count, row.checked_count, row.fingerprint,
           );
-          return `($1::uuid,$2::uuid,${start},${start + 1},${start + 2}::check_scope,
-            ${start + 3}::check_severity,${start + 4}::check_result_status,
-            ${start + 5}::uuid,${start + 6},${start + 7},${start + 8}::jsonb,
-            ${start + 9},${start + 10},${start + 11})`;
+          return '(' + [
+            '$1::uuid', '$2::uuid', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return '(' + [
+            '$1::uuid', '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1), '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3), '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4), '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5), '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9) + '::module_score_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10) + '::jsonb',
+          ].join(',') + ')';
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + start, '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 1),
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 2) + '::check_scope', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 3) + '::check_severity',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 4) + '::check_result_status', '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 5) + '::uuid',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 6), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 7), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 8) + '::jsonb',
+            '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 9), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 10), '
+        });
+        await tx.unsafe(
+          `INSERT INTO check_results
+           (audit_id,check_run_id,check_id,category,scope,severity,status,url_id,message,recommendation,evidence,affected_count,checked_count,fingerprint)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      const score = analysis.report.healthScore;
+      await tx.unsafe(
+        `INSERT INTO health_scores
+         (id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+        [
+          healthScoreId, auditId, checkRunId, score.version, score.overallScore,
+          score.coverage, score.applicableWeight, score.testedWeight, score.criticalIssues,
+          JSON.stringify({ explanation: score.explanation }),
+        ],
+      );
+      const modules = score.modules.map((module) => ({
+        module_id: module.module,
+        weight: module.weight,
+        score: module.score,
+        total_checks: module.totalChecks,
+        tested_checks: module.testedChecks,
+        insufficient_data_checks: module.insufficientDataChecks,
+        skipped_checks: module.skippedChecks,
+        issues_count: module.failedChecks,
+        affected_pages: module.affectedPages,
+        status: module.status,
+        details: { penalty: module.penalty, explanation: module.explanation },
+      }));
+      for (let offset = 0; offset < modules.length; offset += 500) {
+        const chunk = modules.slice(offset, offset + 500);
+        const parameters: Array<string | number | null> = [healthScoreId];
+        const values = chunk.map((module) => {
+          const start = parameters.length + 1;
+          parameters.push(
+            module.module_id, module.weight, module.score, module.total_checks, module.tested_checks,
+            module.insufficient_data_checks, module.skipped_checks, module.issues_count,
+            module.affected_pages, module.status, JSON.stringify(module.details),
+          );
+          return `($1::uuid,${start},${start + 1},${start + 2},${start + 3},${start + 4},
+            ${start + 5},${start + 6},${start + 7},${start + 8},
+            ${start + 9}::module_score_status,${start + 10}::jsonb)`;
+        });
+        await tx.unsafe(
+          `INSERT INTO module_scores
+           (health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details)
+           VALUES ${values.join(',')}`,
+          parameters,
+        );
+      }
+
+      await tx.unsafe(
+        'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
+        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+      );
+      await tx.unsafe(
+        `UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL
+         WHERE id=$2::uuid AND status='running'`,
+        [timestamp, auditId],
+      );
+      return analysis.report;
+    });
+  }
+
+  private assertCompletedJobs(jobs: CrawlJobRow[]): void {
+    if (jobs.length === 0) throw new Error('Cannot finalize an audit without crawl jobs');
+    if (jobs.some((job) => job.status !== 'completed')) {
+      throw new Error('Cannot finalize an audit until every crawl job is completed');
+    }
+  }
+
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
+      'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+      [auditId],
+    );
+    if (!rows[0]) throw new Error('Completed audit is missing its persisted report');
+    return asReport(rows[0].report);
+  }
+}
+ + (start + 11),
+          ].join(',') + ')';
         });
         await tx.unsafe(
           `INSERT INTO check_results
