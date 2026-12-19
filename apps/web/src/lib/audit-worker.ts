@@ -42,10 +42,18 @@ async function recoverUninitializedAudits(client: ReturnType<typeof createPostgr
   let recovered = 0;
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
   for (const row of rows) {
-    await client.unsafe(
-      "UPDATE audits SET initialization_attempted_at=now() WHERE id=$1::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)",
+    const claimed = await client.unsafe<Array<{ id: string }>>(
+      `UPDATE audits SET initialization_attempted_at=now()
+       WHERE id=$1::uuid AND status='queued'
+         AND (initialization_attempted_at IS NULL OR initialization_attempted_at < now() - interval '15 minutes')
+         AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)
+       RETURNING id`,
       [row.id],
     );
+    // The conditional UPDATE is the atomic claim: another worker may have
+    // selected this row too, but only one can pass the 15-minute eligibility
+    // check after PostgreSQL serializes the concurrent row updates.
+    if (!claimed[0]) continue;
     let crawlOptions: {
       startUrl: string;
       mode: CrawlMode;
