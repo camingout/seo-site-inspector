@@ -5,7 +5,7 @@ import {
   PostgresAuditJobRepository,
 } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import { normalizeUrl, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
+import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
 
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
@@ -149,12 +149,25 @@ export async function POST(
       return Response.json({ auditId: retry.auditId, status: retry.status, reused: true }, { status: 200 });
     }
 
+    let initialState: CrawlSessionState;
+    try {
+      initialState = await initializeCrawl(retry.crawlOptions);
+      if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap);
+    } catch (error) {
+      await client.unsafe(
+        'DELETE FROM audits WHERE id=$1::uuid AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)',
+        [retry.auditId],
+      );
+      return Response.json({ error: errorMessage(error) }, { status: 422 });
+    }
+
     const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
     try {
       await enqueueCrawlSession(repository, {
         auditId: retry.auditId,
         crawlOptions: retry.crawlOptions,
         createdAt: retry.createdAt,
+        initialize: async () => initialState,
       });
     } catch (error) {
       await client.unsafe(

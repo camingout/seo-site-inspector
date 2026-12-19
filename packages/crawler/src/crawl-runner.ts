@@ -133,7 +133,7 @@ export async function initializeCrawl(
   const options = resolveOptions(input);
   const { startUrl, mode, includeSubdomains, timeoutMs, userAgent } = options;
   const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent }, fetchDocument);
-  const sitemap = mode === 'crawl' ? null : await fetchSitemapTree({
+  const sitemap = await fetchSitemapTree({
     startUrl,
     includeSubdomains,
     // Sitemap inventory must be independent from the crawl queue cap: inspect enough
@@ -151,7 +151,7 @@ export async function initializeCrawl(
 
   const seedUrls = new Map<string, { depth: number; sources: DiscoverySource[] }>();
   if (mode !== 'sitemap') seedUrls.set(startUrl, { depth: 0, sources: ['start_url'] });
-  if (sitemap) {
+  if (sitemap && mode !== 'crawl') {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);

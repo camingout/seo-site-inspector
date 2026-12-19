@@ -425,6 +425,9 @@ describe('analyzeCrawlResult', () => {
       },
     );
 
+    // Exercise analysis of an explicitly incomplete sitemap inventory. The crawler's
+    // page-queue limit no longer truncates sitemap discovery itself.
+    if (crawl.sitemap) crawl.sitemap.truncated = true;
     expect(crawl.sitemap?.truncated).toBe(true);
     const result = analyzeCrawlResult({
       audit: {
