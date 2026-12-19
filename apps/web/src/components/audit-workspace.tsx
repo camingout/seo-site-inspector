@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import AuditReportPanel from './audit-report-panel';
+import AuditUrlInventory from './audit-url-inventory';
 
 type AuditStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -504,6 +505,7 @@ export default function AuditWorkspace() {
           </div>
         ) : null}
       </section>
+      {audit ? <AuditUrlInventory auditId={audit.audit.id} /> : null}
       {audit?.audit.status === 'completed' && audit.hasReport ? (
         <div className="lg:col-span-2">
           <AuditReportPanel auditId={audit.audit.id} />

@@ -57,3 +57,7 @@ A change is ready when workspace installation, type checking, linting, tests, da
 - History is paginated with `page` (default 1) and `pageSize` (default 20, maximum 50).
 - The web workspace loads recent history on entry and lets the operator reopen an earlier audit and its persisted report after a page reload.
 - This initial private workspace has no per-user ownership model. Keep the deployment access-protected; do not expose the history endpoint publicly until authentication and project-level authorization are implemented.
+
+## URL inventory API
+
+`GET /api/audits/{auditId}/urls` returns a bounded page of the audit URL inventory. Query parameters are `page` (default 1), `pageSize` (default 25, maximum 100), `status` (optional crawl status), and `q` (optional URL substring, maximum 500 characters). The response includes persisted HTTP/robots/crawl facts, available page metadata, heading count, and failed check-result counts grouped by severity. The endpoint does not expose raw response headers, extracted JSON-LD, or check evidence in the list response. Invalid filters return 400; unknown audits return 404.
