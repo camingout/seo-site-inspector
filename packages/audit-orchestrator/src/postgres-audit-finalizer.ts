@@ -116,7 +116,12 @@ export class PostgresAuditFinalizer {
     );
     const reports: SeoAuditReport[] = [];
     for (const audit of ready) {
-      reports.push(await this.finalize(audit.id, generatedAt));
+      try {
+        reports.push(await this.finalize(audit.id, generatedAt));
+      } catch (error) {
+        // A malformed or persistently failing audit must not starve other ready audits.
+        console.error(`Failed to finalize audit ${audit.id}; it will be retried by a later worker run.`, error);
+      }
     }
     return reports;
   }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPostgresClient } from '@seo-inspector/database';
 import { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';
 
@@ -108,5 +108,31 @@ describe('PostgresAuditFinalizer', () => {
     expect(reports[0]).toEqual(reports[1]);
     const rows = await sql!.unsafe('SELECT count(*)::int AS count FROM audit_reports WHERE audit_id=$1::uuid', [auditId]);
     expect(rows[0]?.count).toBe(1);
+  });
+});
+
+
+describe('PostgresAuditFinalizer recovery isolation', () => {
+  it('continues finalizing later audits when an earlier audit fails', async () => {
+    const firstAuditId = '41000000-0000-4000-8000-000000000001';
+    const secondAuditId = '41000000-0000-4000-8000-000000000002';
+    const client = {
+      unsafe: vi.fn(async () => [{ id: firstAuditId }, { id: secondAuditId }]),
+    } as never;
+    const instance = new PostgresAuditFinalizer(client);
+    const secondReport = { schemaVersion: 1 } as Awaited<ReturnType<PostgresAuditFinalizer['finalize']>>;
+    const finalize = vi.spyOn(instance, 'finalize')
+      .mockRejectedValueOnce(new Error('corrupt crawl history'))
+      .mockResolvedValueOnce(secondReport);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      await expect(instance.finalizeReadyAudits(generatedAt)).resolves.toEqual([secondReport]);
+      expect(finalize).toHaveBeenNthCalledWith(1, firstAuditId, generatedAt);
+      expect(finalize).toHaveBeenNthCalledWith(2, secondAuditId, generatedAt);
+      expect(log).toHaveBeenCalledOnce();
+    } finally {
+      log.mockRestore();
+    }
   });
 });
