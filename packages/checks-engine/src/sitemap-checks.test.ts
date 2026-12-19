@@ -252,4 +252,44 @@ describe('runSitemapChecks URL normalization', () => {
     expect(unavailable.find((result) => result.check === 'sitemap_truncated')).toBeUndefined();
   });
 
+  it('does not pass duplicate checks when sitemap processing was truncated', () => {
+    const incomplete = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        duplicateReferences: [],
+        duplicateDocumentAliases: [],
+        failures: [],
+        truncated: true,
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+
+    for (const check of [
+      'sitemap_duplicate_urls',
+      'sitemap_duplicate_documents',
+      'sitemap_duplicate_references',
+      'sitemap_document_aliases',
+    ]) {
+      expect(incomplete.find((result) => result.check === check)?.status).toBe('insufficient_data');
+    }
+
+    const confirmed = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [{ normalizedUrl: 'https://example.com/a', occurrenceCount: 2, sourceSitemaps: ['https://example.com/sitemap.xml'] }],
+        duplicateSitemaps: [],
+        failures: [],
+        truncated: true,
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+    expect(confirmed.find((result) => result.check === 'sitemap_duplicate_urls')?.status).toBe('failed');
+  });
+
 });
