@@ -30,6 +30,33 @@ describe('runSitemapChecks URL normalization', () => {
   });
 
 
+  it('does not classify a missing HTTP status as a confirmed sitemap URL failure', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/unreachable', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/unreachable',
+        finalUrl: null,
+        status: null,
+        redirectCount: 0,
+        error: 'DNS resolution failed',
+        canonical: null,
+        metaRobots: null,
+      }],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')).toMatchObject({
+      severity: 'warning',
+      status: 'insufficient_data',
+      evidence: { status: null, error: 'DNS resolution failed' },
+    });
+  });
+
   it('does not treat different query parameter orders as the same URL', () => {
     const context: SitemapCheckContext = {
       siteUrl: 'https://example.com/',
