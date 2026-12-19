@@ -35,6 +35,11 @@ function normalized(value: string): string | null {
   }
 }
 
+function duplicateStatus(count: number, truncated: boolean): CheckResult['status'] {
+  if (count > 0) return 'failed';
+  return truncated ? 'insufficient_data' : 'passed';
+}
+
 function hasNoIndexDirective(value: string | null | undefined): boolean {
   return (value ?? '').split(/[,\s:;]+/).some((directive) => {
     const normalizedDirective = directive.toLowerCase();
@@ -78,7 +83,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
 
   add(makeResult(
     'sitemap_duplicate_urls', 'site', context.siteUrl, 'warning',
-    sitemap.duplicateEntries.length > 0 ? 'failed' : 'passed',
+    duplicateStatus(sitemap.duplicateEntries.length, sitemap.truncated === true),
     sitemap.duplicateEntries.length > 0 ? 'У sitemap знайдено дублікати URL після нормалізації' : 'Дублікатів URL у sitemap не знайдено',
     sitemap.duplicateEntries.length > 0 ? 'Залиште в sitemap по одному запису для кожної URL-адреси.' : null,
     { duplicateGroups: sitemap.duplicateEntries.length, duplicates: sitemap.duplicateEntries },
@@ -87,7 +92,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const duplicateSitemaps = sitemap.duplicateSitemaps ?? [];
   add(makeResult(
     'sitemap_duplicate_documents', 'site', context.siteUrl, 'warning',
-    duplicateSitemaps.length > 0 ? 'failed' : 'passed',
+    duplicateStatus(duplicateSitemaps.length, sitemap.truncated === true),
     duplicateSitemaps.length > 0 ? 'У sitemap index знайдено повторні посилання на дочірні sitemap' : 'Повторних посилань на дочірні sitemap не знайдено',
     duplicateSitemaps.length > 0 ? 'Залиште в sitemap index лише одне посилання на кожен дочірній sitemap.' : null,
     { duplicateGroups: duplicateSitemaps.length, duplicates: duplicateSitemaps },
@@ -96,7 +101,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const duplicateReferences = sitemap.duplicateReferences ?? [];
   add(makeResult(
     'sitemap_duplicate_references', 'site', context.siteUrl, 'warning',
-    duplicateReferences.length > 0 ? 'failed' : 'passed',
+    duplicateStatus(duplicateReferences.length, sitemap.truncated === true),
     duplicateReferences.length > 0 ? 'Однакова sitemap-адреса виявлена в кількох джерелах' : 'Повторних sitemap-посилань між джерелами не виявлено',
     duplicateReferences.length > 0 ? 'Перевірте джерела повторних посилань і залиште одну узгоджену декларацію sitemap.' : null,
     { duplicateGroups: duplicateReferences.length, duplicates: duplicateReferences },
@@ -105,7 +110,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const duplicateDocumentAliases = sitemap.duplicateDocumentAliases ?? [];
   add(makeResult(
     'sitemap_document_aliases', 'site', context.siteUrl, 'warning',
-    duplicateDocumentAliases.length > 0 ? 'failed' : 'passed',
+    duplicateStatus(duplicateDocumentAliases.length, sitemap.truncated === true),
     duplicateDocumentAliases.length > 0 ? 'Різні sitemap-адреси ведуть до одного кінцевого документа' : 'Альтернативних адрес одного sitemap-документа не виявлено',
     duplicateDocumentAliases.length > 0 ? 'Оновіть посилання на sitemap, щоб усі джерела використовували кінцеву адресу без перенаправлення.' : null,
     { aliasGroups: duplicateDocumentAliases.length, aliases: duplicateDocumentAliases },
