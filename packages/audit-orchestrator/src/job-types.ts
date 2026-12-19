@@ -99,6 +99,10 @@ export interface AuditJobRunnerOptions<Payload = unknown, Output = unknown> {
   leaseMs?: number;
   /** Automatic lease renewal cadence; defaults to one third of leaseMs. */
   heartbeatIntervalMs?: number;
+  /** Initial delay before retrying a failed batch; defaults to 1000ms. */
+  retryBaseDelayMs?: number;
+  /** Maximum retry delay; defaults to 60000ms. */
+  retryMaxDelayMs?: number;
   now?: () => Date;
   createJobId?: () => string;
 }

@@ -11,6 +11,8 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
   private readonly workerId: string;
   private readonly leaseMs: number;
   private readonly heartbeatIntervalMs: number;
+  private readonly retryBaseDelayMs: number;
+  private readonly retryMaxDelayMs: number;
   private readonly now: () => Date;
   private readonly createJobId: () => string;
 
@@ -27,6 +29,13 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
     if (!Number.isInteger(this.heartbeatIntervalMs) || this.heartbeatIntervalMs < 1 ||
         this.heartbeatIntervalMs >= this.leaseMs) {
       throw new RangeError('heartbeatIntervalMs must be an integer greater than 0 and less than leaseMs');
+    }
+    this.retryBaseDelayMs = options.retryBaseDelayMs ?? 1_000;
+    this.retryMaxDelayMs = options.retryMaxDelayMs ?? 60_000;
+    if (!Number.isInteger(this.retryBaseDelayMs) || this.retryBaseDelayMs < 1 ||
+        !Number.isInteger(this.retryMaxDelayMs) || this.retryMaxDelayMs < this.retryBaseDelayMs ||
+        this.retryMaxDelayMs > 3_600_000) {
+      throw new RangeError('Retry delays must be integers with 1 <= retryBaseDelayMs <= retryMaxDelayMs <= 3600000');
     }
     this.now = options.now ?? (() => new Date());
     this.createJobId = options.createJobId ?? (() => globalThis.crypto.randomUUID());
@@ -103,10 +112,15 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
         try { await renewalInFlight; } catch { /* Keep the original batch/lease error. */ }
       }
       const message = error instanceof Error ? error.message : 'Unknown batch processing error';
+      const now = this.now();
+      const exponent = Math.min(Math.max(claimed.attempts - 1, 0), 30);
+      const retryDelayMs = Math.min(this.retryBaseDelayMs * (2 ** exponent), this.retryMaxDelayMs);
+      const retryAt = new Date(Math.min(8_640_000_000_000_000, now.getTime() + retryDelayMs)).toISOString();
       const job = await this.repository.fail({
         jobId: claimed.id,
         leaseToken,
-        now: this.now().toISOString(),
+        now: now.toISOString(),
+        retryAt,
         error: message,
       });
       return { status: job.status === 'failed' ? 'failed' : 'queued', job };

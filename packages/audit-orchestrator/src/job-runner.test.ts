@@ -58,20 +58,33 @@ describe('AuditJobRunner', () => {
     expect((await runner.runNextBatch()).status).toBe('completed');
   });
 
-  it('retries a failed batch and eventually marks it failed', async () => {
+  it('backs off failed batches exponentially and eventually marks them failed', async () => {
     const repository = new InMemoryAuditJobRepository();
-    await repository.enqueue({ id: 'job-2', auditId: 'audit-2', payload: {}, maxAttempts: 2, createdAt: '2026-12-18T00:00:00.000Z' });
+    await repository.enqueue({ id: 'job-2', auditId: 'audit-2', payload: {}, maxAttempts: 3, createdAt: '2026-12-18T00:00:00.000Z' });
+    let now = Date.parse('2026-12-18T00:00:00.000Z');
     const runner = new AuditJobRunner({
       repository,
       workerId: 'worker-1',
-      now: () => new Date('2026-12-18T00:00:00.000Z'),
+      now: () => new Date(now),
       processBatch: async () => { throw new Error('temporary failure'); },
     });
 
     const first = await runner.runNextBatch();
     expect(first.status).toBe('queued');
+    if (first.status === 'idle') throw new Error('Expected a claimed job');
+    expect(first.job.availableAt).toBe('2026-12-18T00:00:01.000Z');
+    expect((await runner.runNextBatch()).status).toBe('idle');
+
+    now += 1_000;
     const second = await runner.runNextBatch();
-    expect(second.status).toBe('failed');
+    expect(second.status).toBe('queued');
+    if (second.status === 'idle') throw new Error('Expected a claimed job');
+    expect(second.job.availableAt).toBe('2026-12-18T00:00:03.000Z');
+    now += 1_999;
+    expect((await runner.runNextBatch()).status).toBe('idle');
+
+    now += 1;
+    expect((await runner.runNextBatch()).status).toBe('failed');
   });
 
   it('does not claim a job already leased by another worker', async () => {
