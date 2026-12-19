@@ -111,7 +111,8 @@ export class PostgresAuditFinalizer {
       "WHERE a.status='running' " +
       "AND EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id) " +
       "AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status <> 'completed') " +
-      "ORDER BY a.started_at NULLS FIRST,a.created_at,a.id LIMIT $1",
+      "AND (a.finalization_attempted_at IS NULL OR a.finalization_attempted_at <= now() - interval '5 minutes') " +
+      "ORDER BY a.finalization_attempted_at NULLS FIRST,a.started_at NULLS FIRST,a.created_at,a.id LIMIT $1",
       [limit],
     );
     const reports: SeoAuditReport[] = [];
@@ -119,8 +120,17 @@ export class PostgresAuditFinalizer {
       try {
         reports.push(await this.finalize(audit.id, generatedAt));
       } catch (error) {
-        // A malformed or persistently failing audit must not starve other ready audits.
-        console.error(`Failed to finalize audit ${audit.id}; it will be retried by a later worker run.`, error);
+        // Back off failed finalization attempts so an old broken audit cannot
+        // occupy every limited ready-audit query on subsequent worker runs.
+        try {
+          await this.client.unsafe(
+            'UPDATE audits SET finalization_attempted_at=now() WHERE id=$1::uuid AND status=\'running\'',
+            [audit.id],
+          );
+        } catch (recordError) {
+          console.error(`Unable to record finalization retry time for audit ${audit.id}.`, recordError);
+        }
+        console.error(`Failed to finalize audit ${audit.id}; it will be retried after the backoff window.`, error);
       }
     }
     return reports;

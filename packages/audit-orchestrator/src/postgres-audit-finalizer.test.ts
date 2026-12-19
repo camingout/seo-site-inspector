@@ -130,6 +130,12 @@ describe('PostgresAuditFinalizer recovery isolation', () => {
       await expect(instance.finalizeReadyAudits(generatedAt)).resolves.toEqual([secondReport]);
       expect(finalize).toHaveBeenNthCalledWith(1, firstAuditId, generatedAt);
       expect(finalize).toHaveBeenNthCalledWith(2, secondAuditId, generatedAt);
+      expect(client.unsafe).toHaveBeenCalledTimes(2);
+      expect(client.unsafe).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('UPDATE audits SET finalization_attempted_at=now()'),
+        [firstAuditId],
+      );
       expect(log).toHaveBeenCalledOnce();
     } finally {
       log.mockRestore();

@@ -106,6 +106,7 @@ export const audits = pgTable(
     crawlerVersion: text('crawler_version'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
+    finalizationAttemptedAt: timestamp('finalization_attempted_at', { withTimezone: true }),
     errorMessage: text('error_message'),
     createdAt: createdAt(),
   },
