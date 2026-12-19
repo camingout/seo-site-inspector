@@ -120,7 +120,7 @@ describe('PostgresAuditFinalizer recovery isolation', () => {
       unsafe: vi.fn(async () => [{ id: firstAuditId }, { id: secondAuditId }]),
     } as never;
     const instance = new PostgresAuditFinalizer(client);
-    const secondReport = { schemaVersion: 1 } as Awaited<ReturnType<PostgresAuditFinalizer['finalize']>>;
+    const secondReport = { schemaVersion: 1 } as unknown as Awaited<ReturnType<PostgresAuditFinalizer['finalize']>>;
     const finalize = vi.spyOn(instance, 'finalize')
       .mockRejectedValueOnce(new Error('corrupt crawl history'))
       .mockResolvedValueOnce(secondReport);
