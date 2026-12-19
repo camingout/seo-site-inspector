@@ -26,7 +26,6 @@ export function parseAuditIssueQuery(params: URLSearchParams): AuditIssueQuery |
   return { page, pageSize, offset, severity: severity as AuditIssueSeverity | null };
 }
 
-/** Stable SQL for URL issue pagination; parameter positions are covered by unit tests. */
 /** Bounds evidence payloads before they are returned by the URL issues API. */
 export function normalizeIssueEvidence(value: Record<string, unknown> | string): Record<string, unknown> {
   let parsed: unknown = value;
@@ -48,6 +47,7 @@ export function normalizeIssueEvidence(value: Record<string, unknown> | string):
   return { value: parsed };
 }
 
+/** Stable SQL for URL issue pagination; parameter positions are covered by unit tests. */
 export const auditIssueListSql = `
   SELECT id, check_id, category, scope::text AS scope, severity::text AS severity,
          message, recommendation, evidence, created_at
