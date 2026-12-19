@@ -1,3 +1,5 @@
+export { createCrawlBatchHandler, enqueueCrawlSession } from './crawl-job-handler.js';
+export type { CrawlBatchHandlerOptions, EnqueueCrawlSessionInput, EnqueuedCrawlSession } from './crawl-job-handler.js';
 export {
   restoreCrawlSessionState,
   toCrawlBatchPersistenceOutput,
