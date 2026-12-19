@@ -87,7 +87,7 @@ export async function discoverSiteUrls(
     if (robots.status === 'unreachable') {
       return { normalizedUrl, ...value, robotsStatus: 'unknown', robotsDecision: null };
     }
-    if (robots.status === 'not_found') {
+    if (robots.status === 'not_found' || robots.status === 'unavailable') {
       return { normalizedUrl, ...value, robotsStatus: 'allowed', robotsDecision: null };
     }
     const decision = evaluateRobotsAccess(robots.parsed!, normalizedUrl, options.userAgent ?? 'SEO-Site-Inspector');
@@ -99,7 +99,9 @@ export async function discoverSiteUrls(
     };
   });
 
-  const policyReadable = robots.status === 'available' || robots.status === 'not_found';
+  // RFC 9309 treats ordinary 4xx responses (except 429) as unavailable policy;
+  // crawling may proceed. 401/403 remain forbidden and 429/network/5xx pause.
+  const policyReadable = robots.status === 'available' || robots.status === 'not_found' || robots.status === 'unavailable';
   const hasAllowedUrls = urls.some((item) => item.robotsStatus === 'allowed');
   const crawlReady = policyReadable && hasAllowedUrls;
   const crawlBlockedReason = robots.status === 'forbidden'
