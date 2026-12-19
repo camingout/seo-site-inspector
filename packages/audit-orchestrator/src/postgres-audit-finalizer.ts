@@ -176,7 +176,7 @@ export class PostgresAuditFinalizer {
       const rows = checkRows(analysis.checkResults, urlIds);
       for (let offset = 0; offset < rows.length; offset += 500) {
         const chunk = rows.slice(offset, offset + 500);
-        const parameters: unknown[] = [auditId, checkRunId];
+        const parameters: Array<string | number | null> = [auditId, checkRunId];
         const values = chunk.map((row) => {
           const start = parameters.length + 1;
           parameters.push(
@@ -223,7 +223,7 @@ export class PostgresAuditFinalizer {
       }));
       for (let offset = 0; offset < modules.length; offset += 500) {
         const chunk = modules.slice(offset, offset + 500);
-        const parameters: unknown[] = [healthScoreId];
+        const parameters: Array<string | number | null> = [healthScoreId];
         const values = chunk.map((module) => {
           const start = parameters.length + 1;
           parameters.push(
