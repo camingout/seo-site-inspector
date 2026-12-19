@@ -318,7 +318,7 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                         </p>
                         <div className="flex gap-2">
                           <button type="button" disabled={issuePayloads[item.id]!.pagination.page <= 1 || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePayloads[item.id]!.pagination.page - 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Назад</button>
-                          <button type="button" disabled={issuePage >= issuePayloads[item.id]!.pagination.totalPages || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePayloads[item.id]!.pagination.page + 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Далі</button>
+                          <button type="button" disabled={issuePayloads[item.id]!.pagination.page >= issuePayloads[item.id]!.pagination.totalPages || issueLoading[item.id]} onClick={() => void loadIssues(item.id, issuePayloads[item.id]!.pagination.page + 1, issueSeverity)} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs disabled:opacity-40">Далі</button>
                         </div>
                       </div>
                     ) : null}
