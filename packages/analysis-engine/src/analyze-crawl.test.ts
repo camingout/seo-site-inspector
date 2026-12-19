@@ -496,4 +496,43 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
+  it('marks sitemap metadata checks incomplete when HTML traversal is truncated', async () => {
+    const largeHtml = '<html><head><title>Page</title></head><body>' +
+      '<div></div>'.repeat(100_010) +
+      '<link rel="canonical" href="https://example.com/other">' +
+      '<meta name="robots" content="noindex"></body></html>';
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
+            'application/xml');
+        }
+        return response(url, 200, largeHtml);
+      },
+    );
+
+    const page = crawl.pages.find((item) => item.requestedUrl === 'https://example.com/page');
+    expect(page?.parsed?.semanticStructure.traversalTruncated).toBe(true);
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-truncated-html-metadata', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) =>
+      item.check === 'sitemap_url_canonical_mismatch' && item.url?.endsWith('/page'),
+    )).toMatchObject({ status: 'insufficient_data', evidence: { metadataAvailable: false } });
+    expect(result.checkResults.find((item) =>
+      item.check === 'sitemap_url_noindex' && item.url?.endsWith('/page'),
+    )).toMatchObject({ status: 'insufficient_data', evidence: { metadataAvailable: false } });
+  });
+
 });
