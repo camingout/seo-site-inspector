@@ -235,7 +235,7 @@ export class PostgresAuditFinalizer {
           '(health_score_id,module_id,weight,score,total_checks,tested_checks,insufficient_data_checks,skipped_checks,issues_count,affected_pages,status,details) ' +
           'VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::module_score_status,$12::jsonb)',
           [
-            healthScoreId, moduleScore.moduleScore, moduleScore.weight, moduleScore.score, moduleScore.totalChecks,
+            healthScoreId, moduleScore.module, moduleScore.weight, moduleScore.score, moduleScore.totalChecks,
             moduleScore.testedChecks, moduleScore.insufficientDataChecks, moduleScore.skippedChecks,
             moduleScore.failedChecks, moduleScore.affectedPages, moduleScore.status,
             JSON.stringify({ penalty: moduleScore.penalty, explanation: moduleScore.explanation }),
