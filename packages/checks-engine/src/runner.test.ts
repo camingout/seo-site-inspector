@@ -64,7 +64,7 @@ describe('Checks Engine registry and runner', () => {
     expect(results.find((item) => item.check === 'duplicate_meta_description')).toMatchObject({
       status: 'failed',
       severity: 'warning',
-      evidence: { duplicateCount: 2, declarationCount: 3 },
+      evidence: { duplicateCount: 2 },
     });
     expect(results.find((item) => item.check === 'duplicate_canonical')).toMatchObject({
       status: 'failed',

@@ -170,7 +170,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       return result(context, 'duplicate_meta_description', 'metadata', 'warning', count ? 'failed' : 'passed',
         count ? 'На сторінці декілька meta description' : 'Знайдено не більше одного meta description',
         count ? 'Залиште один meta description та переконайтеся, що він містить релевантний опис сторінки.' : null,
-        { duplicateCount: count, declarationCount: count + (context.page.metaDescription === null ? 0 : 1) });
+        { duplicateCount: count });
     },
   },
   {
