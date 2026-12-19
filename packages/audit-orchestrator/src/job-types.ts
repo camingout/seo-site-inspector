@@ -97,6 +97,8 @@ export interface AuditJobRunnerOptions<Payload = unknown, Output = unknown> {
   processBatch: AuditBatchHandler<Payload, Output>;
   workerId: string;
   leaseMs?: number;
+  /** Automatic lease renewal cadence; defaults to one third of leaseMs. */
+  heartbeatIntervalMs?: number;
   now?: () => Date;
   createJobId?: () => string;
 }

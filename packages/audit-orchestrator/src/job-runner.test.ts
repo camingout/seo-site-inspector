@@ -240,6 +240,63 @@ describe('AuditJobRunner', () => {
     expect((await runner.runNextBatch()).status).toBe('completed');
   });
 
+
+  it('automatically renews the lease while a batch runs longer than its lease', async () => {
+    const repository = new InMemoryAuditJobRepository();
+    await repository.enqueue({ id: 'job-heartbeat', auditId: 'audit-heartbeat', payload: {} });
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-heartbeat',
+      leaseMs: 1_000,
+      heartbeatIntervalMs: 150,
+      processBatch: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1_300));
+        return { done: true, output: { completedAfterLease: true } };
+      },
+    });
+
+    const running = runner.runNextBatch();
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    const competingClaim = await repository.claimNext({
+      workerId: 'worker-competing',
+      now: new Date().toISOString(),
+      leaseMs: 1_000,
+    });
+    expect(competingClaim).toBeNull();
+    expect((await running).status).toBe('completed');
+    expect(await repository.getOutputs('job-heartbeat')).toEqual([{ completedAfterLease: true }]);
+  });
+
+  it('does not commit a batch after an automatic heartbeat fails', async () => {
+    const repository = new InMemoryAuditJobRepository<unknown, { completed: boolean }>();
+    await repository.enqueue({ id: 'job-heartbeat-failure', auditId: 'audit-heartbeat-failure', payload: {} });
+    repository.renewLease = async () => { throw new Error('heartbeat lost'); };
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-heartbeat-failure',
+      leaseMs: 1_000,
+      heartbeatIntervalMs: 20,
+      processBatch: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return { done: true, output: { completed: true } };
+      },
+    });
+
+    const result = await runner.runNextBatch();
+    expect(result.status).toBe('queued');
+    if (result.status === 'idle') throw new Error('Expected claimed job');
+    expect(result.job.lastError).toBe('heartbeat lost');
+    expect(await repository.getOutputs('job-heartbeat-failure')).toEqual([]);
+  });
+
+  it('validates the automatic heartbeat cadence', () => {
+    const repository = new InMemoryAuditJobRepository();
+    expect(() => new AuditJobRunner({
+      repository, workerId: 'worker-invalid-heartbeat', processBatch: async () => ({ done: true }),
+      leaseMs: 1_000, heartbeatIntervalMs: 1_000,
+    })).toThrow('heartbeatIntervalMs');
+  });
+
   it('enforces one initial batch per audit in the in-memory adapter', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({ id: 'job-a', auditId: 'audit-unique', payload: 0 });
