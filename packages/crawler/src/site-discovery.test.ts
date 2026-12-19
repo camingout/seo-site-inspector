@@ -40,6 +40,29 @@ describe('discoverSiteUrls', () => {
     expect(result.crawlBlockedReason).toContain('paused');
   });
 
+  it.each([400, 410])('allows crawling when robots.txt returns unavailable HTTP %s', async (status) => {
+    const result = await discoverSiteUrls(
+      { startUrl: 'https://example.com/' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, status)
+        : response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>'),
+    );
+    expect(result.crawlReady).toBe(true);
+    expect(result.urls.every((item) => item.robotsStatus === 'allowed')).toBe(true);
+  });
+
+  it('pauses discovery when robots.txt is rate limited', async () => {
+    const result = await discoverSiteUrls(
+      { startUrl: 'https://example.com/' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 429)
+        : response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url></urlset>'),
+    );
+    expect(result.crawlReady).toBe(false);
+    expect(result.urls.every((item) => item.robotsStatus === 'unknown')).toBe(true);
+    expect(result.crawlBlockedReason).toContain('paused');
+  });
+
   it('blocks candidate URLs when robots.txt is forbidden', async () => {
     const result = await discoverSiteUrls(
       { startUrl: 'https://example.com/' },
