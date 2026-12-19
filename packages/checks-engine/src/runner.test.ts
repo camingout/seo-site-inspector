@@ -121,6 +121,52 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+  it('does not pass absence and duplicate checks when DOM traversal was truncated', () => {
+    const truncatedContext: CheckContext = {
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: {
+          ...context.page.diagnostics,
+          traversalTruncated: true,
+          textExtractionTruncated: true,
+        },
+      },
+    };
+    const results = runPageChecks(truncatedContext);
+    for (const check of [
+      'missing_title',
+      'missing_meta_description',
+      'missing_h1',
+      'multiple_h1',
+      'missing_canonical',
+      'images_missing_alt',
+      'duplicate_title',
+      'duplicate_meta_description',
+      'duplicate_canonical',
+    ]) {
+      expect(results.find((item) => item.check === check)?.status).toBe('insufficient_data');
+    }
+    expect(results.find((item) => item.check === 'html_extraction_incomplete')?.status).toBe('failed');
+  });
+
+  it('keeps positively detected issues failed even when DOM traversal was truncated', () => {
+    const truncatedContext: CheckContext = {
+      ...context,
+      page: {
+        ...context.page,
+        title: null,
+        diagnostics: {
+          ...context.page.diagnostics,
+          duplicateH1: 1,
+          traversalTruncated: true,
+        },
+      },
+    };
+    const results = runPageChecks(truncatedContext);
+    expect(results.find((item) => item.check === 'multiple_h1')?.status).toBe('failed');
+  });
+
   it('supports explicit enable and disable filters', () => {
     expect(runPageChecks(context, { enabledChecks: ['missing_title', 'missing_h1'] })).toHaveLength(2);
     expect(runPageChecks(context, { disabledChecks: ['missing_title'] }).some((item) => item.check === 'missing_title')).toBe(false);
