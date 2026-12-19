@@ -72,6 +72,8 @@ describe('PostgresAuditJobRepository', () => {
       processedPages: [],
       changedQueueItems: [],
       newDiscoverySources: [],
+      robots: { status: 'available', parsed: { groups: [{ userAgents: ['*'], rules: [{ type: 'disallow', path: '/blocked', line: 2 }] }], sitemaps: [] } },
+      userAgent: 'SEO-Site-Inspector',
     };
     const first = await repository!.enqueue({
       id: firstId, auditId, payload: { cursor: 0 }, createdAt: baseTime,
