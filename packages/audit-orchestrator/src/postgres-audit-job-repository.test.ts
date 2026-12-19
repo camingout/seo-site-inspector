@@ -333,11 +333,11 @@ describe('PostgresAuditJobRepository', () => {
       );
       expect(counts[0]).toEqual({ urls: 2, snapshots: 1, links: 2 });
       const snapshot = await sql!.unsafe(
-        'SELECT title,html_lang,extracted_at FROM page_snapshots WHERE audit_id=$1::uuid',
+        'SELECT title,html_lang,created_at FROM page_snapshots WHERE audit_id=$1::uuid',
         [projectionAuditId],
       );
       expect(snapshot[0]).toMatchObject({ title: 'Projection replay', html_lang: 'uk' });
-      expect(snapshot[0]?.extracted_at).not.toBeNull();
+      expect(snapshot[0]?.created_at).not.toBeNull();
       const links = await sql!.unsafe(
         'SELECT occurrence_index,target_url_id,target_url,anchor_text FROM links WHERE audit_id=$1::uuid ORDER BY occurrence_index',
         [projectionAuditId],
