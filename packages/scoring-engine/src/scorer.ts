@@ -10,6 +10,14 @@ import type {
 
 const MODULE_IDS = Object.keys(DEFAULT_SCORING_CONFIG.moduleWeights) as ScoreModuleId[];
 
+const SEVERITY_ORDER: Record<ScoringCheckResult['severity'], number> = {
+  critical: 0,
+  error: 1,
+  warning: 2,
+  notice: 3,
+  recommendation: 4,
+};
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -84,8 +92,15 @@ function scoreModule(
   let siteWideFailure = false;
 
   for (const ruleResults of failedByRule.values()) {
-    const severity = ruleResults[0]?.severity;
-    if (!severity) continue;
+    const firstSeverity = ruleResults[0]?.severity;
+    if (!firstSeverity) continue;
+    // A rule's penalty must not depend on the order in which page results arrive.
+    const severity = ruleResults.reduce(
+      (highest, result) => SEVERITY_ORDER[result.severity] < SEVERITY_ORDER[highest]
+        ? result.severity
+        : highest,
+      firstSeverity,
+    );
 
     const urls = new Set(
       ruleResults.map((result) => result.url).filter((url): url is string => Boolean(url)),
@@ -137,8 +152,13 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   }
 
   const config = resolveConfig(input.config);
+  for (const [module, weight] of Object.entries(config.moduleWeights)) {
+    if (!Number.isFinite(weight) || weight < 0) {
+      throw new RangeError(`Weight for ${module} must be a finite non-negative number`);
+    }
+  }
   const totalConfiguredWeight = Object.values(config.moduleWeights).reduce((sum, weight) => sum + weight, 0);
-  if (Math.abs(totalConfiguredWeight - 100) > 0.001) {
+  if (!Number.isFinite(totalConfiguredWeight) || Math.abs(totalConfiguredWeight - 100) > 0.001) {
     throw new RangeError('Configured module weights must sum to 100');
   }
   for (const [severity, factor] of Object.entries(config.severityPenaltyFactors)) {

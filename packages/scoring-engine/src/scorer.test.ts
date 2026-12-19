@@ -29,6 +29,26 @@ describe('calculateHealthScore', () => {
     expect(score.modules.find((item) => item.module === 'sitemap')?.status).toBe('not_tested');
   });
 
+  it('uses the highest severity for a rule regardless of result order', () => {
+    const lowFirst = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({ severity: 'warning', url: 'https://example.com/a' }),
+        result({ severity: 'critical', url: 'https://example.com/b' }),
+      ],
+    });
+    const highFirst = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({ severity: 'critical', url: 'https://example.com/b' }),
+        result({ severity: 'warning', url: 'https://example.com/a' }),
+      ],
+    });
+
+    expect(lowFirst.modules.find((item) => item.module === 'metadata')?.penalty).toBe(7);
+    expect(highFirst.modules.find((item) => item.module === 'metadata')?.penalty).toBe(7);
+  });
+
   it('applies a site-level failure to the whole site even when it has no URL', () => {
     const score = calculateHealthScore({
       totalPages: 12,
@@ -186,6 +206,19 @@ describe('calculateHealthScore', () => {
 
     expect(score.overallScore).toBeNull();
     expect(score.coverage).toBe(0);
+  });
+
+  it('rejects non-finite and negative module weights', () => {
+    expect(() => calculateHealthScore({
+      totalPages: 1,
+      results: [],
+      config: { moduleWeights: { metadata: Number.NaN } },
+    })).toThrow('Weight for metadata must be a finite non-negative number');
+    expect(() => calculateHealthScore({
+      totalPages: 1,
+      results: [],
+      config: { moduleWeights: { metadata: -1, canonical: 21 } },
+    })).toThrow('Weight for metadata must be a finite non-negative number');
   });
 
   it('rejects invalid page counts and non-100 weight configurations', () => {
