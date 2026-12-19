@@ -431,7 +431,7 @@ export function parseHtmlPage(
       duplicateTitleElements: Math.max(0, titleValues.length - 1),
       duplicateMetaDescriptions: Math.max(0, metaDescriptionDeclarationCount - 1),
       duplicateCanonicals: Math.max(0, canonicalDeclarationCount - 1),
-      duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1).length - 1),
+      duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1 && heading.text.trim()).length - 1),
       textExtractionTruncated,
     },
   };
