@@ -27,6 +27,9 @@ export function parseAuditUrlQuery(params: URLSearchParams): AuditUrlQuery | nul
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize)
     || pageSize < 1 || pageSize > 100) return null;
 
+  const offset = (page - 1) * pageSize;
+  if (!Number.isSafeInteger(offset)) return null;
+
   const statusValue = params.get('status');
   if (statusValue !== null && !URL_CRAWL_STATUSES.includes(statusValue as UrlCrawlStatus)) {
     return null;
@@ -38,7 +41,7 @@ export function parseAuditUrlQuery(params: URLSearchParams): AuditUrlQuery | nul
   return {
     page,
     pageSize,
-    offset: (page - 1) * pageSize,
+    offset,
     status: statusValue as UrlCrawlStatus | null,
     search,
   };
