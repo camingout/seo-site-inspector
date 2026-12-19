@@ -46,7 +46,7 @@ function stableJson(value: unknown): string {
       JSON.stringify(key) + ':' + stableJson(record[key]),
     ).join(',') + '}';
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? 'null';
 }
 
 function fingerprint(result: AuditAnalysisResult['checkResults'][number], normalizedUrl: string): string {
