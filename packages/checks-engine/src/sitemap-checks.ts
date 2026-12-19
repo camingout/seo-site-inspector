@@ -77,7 +77,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     add(makeResult(
       'sitemap_truncated', 'site', context.siteUrl, 'warning', 'failed',
       'Sitemap оброблено частково через досягнення ліміту аудиту',
-      'Збільште ліміти аудиту або зменште sitemap до потрібного набору URL і запустіть перевірку повторно.',
+      'Скоротіть sitemap до 500 або менше сторінок, залишивши лише URL, які потрібно перевірити, і запустіть аудит повторно.',
       { truncated: true },
     ));
   }
@@ -162,7 +162,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
         skipped?.reason.startsWith('Blocked by robots.txt rule:')
           ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.'
           : skipped
-            ? 'Збільште ліміти аудиту або звузьте область обходу, щоб перевірити цей URL.'
+            ? 'Залиште в sitemap потрібні для перевірки URL у межах загального ліміту 500 сторінок і повторіть аудит.'
             : null,
         { sourceSitemap: entry.sourceSitemap, skipReason: skipped?.reason ?? null },
       ));

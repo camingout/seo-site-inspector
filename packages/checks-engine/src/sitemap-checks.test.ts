@@ -173,9 +173,10 @@ describe('runSitemapChecks URL normalization', () => {
     expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url.endsWith('/limit-skipped'))).toMatchObject({
       status: 'insufficient_data',
       message: 'URL із sitemap не перевірено через обмеження аудиту',
-      recommendation: expect.stringContaining('Збільште ліміти'),
+      recommendation: expect.stringContaining('500 сторінок'),
       evidence: { skipReason: 'Maximum page count reached' },
     });
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url.endsWith('/limit-skipped'))?.recommendation).not.toContain('Збільште ліміти');
   });
 
   it('classifies sitemap decoding and content failures as errors', () => {
@@ -318,6 +319,7 @@ describe('runSitemapChecks URL normalization', () => {
       severity: 'warning',
       status: 'failed',
       evidence: { truncated: true },
+      recommendation: 'Скоротіть sitemap до 500 або менше сторінок, залишивши лише URL, які потрібно перевірити, і запустіть аудит повторно.',
     });
   });
 
