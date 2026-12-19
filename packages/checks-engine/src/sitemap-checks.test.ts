@@ -85,6 +85,66 @@ describe('runSitemapChecks URL normalization', () => {
     expect(results.find((result) => result.check === 'sitemap_url_http_status')).toBeUndefined();
   });
 
+  it('does not pass canonical or meta robots checks when HTML metadata is unavailable', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/not-html', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/not-html',
+        finalUrl: 'https://example.com/not-html',
+        status: 404,
+        redirectCount: 0,
+        error: null,
+        canonical: null,
+        metaRobots: null,
+        xRobotsTag: null,
+        metadataAvailable: false,
+      }],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')).toMatchObject({
+      status: 'insufficient_data',
+      evidence: { metadataAvailable: false },
+    });
+    expect(results.find((result) => result.check === 'sitemap_url_noindex')).toMatchObject({
+      status: 'insufficient_data',
+      evidence: { metadataAvailable: false },
+    });
+  });
+
+  it('still detects X-Robots-Tag noindex when HTML metadata is unavailable', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/noindex-header', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/noindex-header',
+        finalUrl: 'https://example.com/noindex-header',
+        status: 404,
+        redirectCount: 0,
+        error: null,
+        canonical: null,
+        metaRobots: null,
+        xRobotsTag: 'noindex',
+        metadataAvailable: false,
+      }],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_url_noindex')).toMatchObject({
+      status: 'failed',
+      evidence: { metadataAvailable: false, detectedIn: ['x_robots_tag'] },
+    });
+  });
+
   it('distinguishes robots blocks from other crawl-limit skips for sitemap URLs', () => {
     const context: SitemapCheckContext = {
       siteUrl: 'https://example.com/',
