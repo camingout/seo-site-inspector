@@ -436,4 +436,49 @@ describe('resumable crawl batches', () => {
     await expect(processCrawlBatch(state, 1.5, async (url) => response(url, 404))).rejects.toThrow(RangeError);
     await expect(processCrawlBatch(state, 1_001, async (url) => response(url, 404))).rejects.toThrow(RangeError);
   });
+
+  it('enforces the page cap across the start URL and discovered links', async () => {
+    const fetched: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 2 },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, '<html><body><a href="/one">One</a><a href="/two">Two</a></body></html>');
+        }
+        return response(url, 200, '<html><body></body></html>');
+      },
+    );
+
+    expect(result.counts.completed).toBe(2);
+    expect(result.queue).toHaveLength(3);
+    expect(result.queue.filter((item) => item.status === 'skipped')).toHaveLength(1);
+    expect(result.queue.find((item) => item.url.endsWith('/two'))).toMatchObject({
+      status: 'skipped',
+      skipReason: 'Maximum page count reached',
+    });
+    expect(fetched).not.toContain('https://example.com/two');
+  });
+
+  it('enforces the maximum crawl depth for discovered links', async () => {
+    const fetched: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 0 },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        return response(url, 200, '<html><body><a href="/child">Child</a></body></html>');
+      },
+    );
+
+    expect(result.counts.completed).toBe(1);
+    expect(result.queue.find((item) => item.url.endsWith('/child'))).toMatchObject({
+      status: 'skipped',
+      depth: 1,
+      skipReason: 'Maximum crawl depth reached',
+    });
+    expect(fetched).not.toContain('https://example.com/child');
+  });
+
 });
