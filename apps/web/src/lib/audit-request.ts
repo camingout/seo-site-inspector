@@ -60,7 +60,7 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
   }
 
   const limits: Array<[string, unknown, number, number]> = [
-    ['maxPages', value.maxPages, 1, 10_000],
+    ['maxPages', value.maxPages, 1, 500],
     ['concurrency', value.concurrency, 1, 10],
     ['timeoutMs', value.timeoutMs, 1_000, 60_000],
     ['maxHtmlBytes', value.maxHtmlBytes, 1_024, 20 * 1024 * 1024],

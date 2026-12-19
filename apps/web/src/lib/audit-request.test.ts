@@ -14,7 +14,7 @@ describe('create audit request validation', () => {
       siteUrl: 'https://example.com',
       mode: 'sitemap',
       includeSubdomains: true,
-      maxPages: 1_000,
+      maxPages: 500,
       concurrency: 5,
       timeoutMs: 20_000,
       maxHtmlBytes: 2_000_000,
@@ -22,7 +22,7 @@ describe('create audit request validation', () => {
       maxRedirects: 3,
     })).toMatchObject({
       ok: true,
-      value: { mode: 'sitemap', includeSubdomains: true, maxPages: 1_000, concurrency: 5 },
+      value: { mode: 'sitemap', includeSubdomains: true, maxPages: 500, concurrency: 5 },
     });
   });
 
@@ -31,6 +31,7 @@ describe('create audit request validation', () => {
     [{ siteUrl: 'https://user:pass@example.com' }, 'credentials'],
     [{ siteUrl: 'https://example.com', mode: 'unknown' }, 'mode'],
     [{ siteUrl: 'https://example.com', maxPages: 0 }, 'maxPages'],
+    [{ siteUrl: 'https://example.com', maxPages: 501 }, 'maxPages'],
     [{ siteUrl: 'https://example.com', concurrency: 11 }, 'concurrency'],
     [{ siteUrl: 'https://example.com', includeSubdomains: 'yes' }, 'includeSubdomains'],
     [null, 'JSON object'],
