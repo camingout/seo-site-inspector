@@ -1,13 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { createPostgresClient } from '@seo-inspector/database';
-import {
-  AuditJobRunner,
-  createCrawlBatchHandler,
-  PostgresAuditFinalizer,
-  PostgresAuditJobRepository,
-  runPostgresAuditWorkerOnce,
-} from '@seo-inspector/audit-orchestrator';
+import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
+import type { CrawlSessionState } from '@seo-inspector/crawler';
 
 import { isAuthorizedCronRequest } from '@/lib/cron-auth';
 
@@ -32,8 +27,8 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
   let client: ReturnType<typeof createPostgresClient> | undefined;
   try {
     client = createPostgresClient();
-    const repository = new PostgresAuditJobRepository(client);
-    const runner = new AuditJobRunner({
+    const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
+    const runner = new AuditJobRunner<CrawlSessionState, CrawlPersistenceOutput>({
       repository,
       processBatch: createCrawlBatchHandler({
         batchSize: positiveInteger(process.env.CRAWL_BATCH_SIZE, 25, 250),
