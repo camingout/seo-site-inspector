@@ -84,11 +84,18 @@ describe('PostgresAuditFinalizer', () => {
     });
   });
 
+  it.skipIf(!finalizer)('finalizes ready audits discovered by a later worker invocation', async () => {
+    const reports = await finalizer!.finalizeReadyAudits(generatedAt);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.audit.id).toBe(auditId);
+  });
+
   it.skipIf(!finalizer)('rejects finalization while any crawl job remains incomplete', async () => {
     await sql!.unsafe("UPDATE crawl_jobs SET status='queued',completed_at=NULL WHERE id=$1::uuid", [jobId]);
     await expect(finalizer!.finalize(auditId, generatedAt)).rejects.toThrow(
       'every crawl job is completed',
     );
+    expect(await finalizer!.finalizeReadyAudits(generatedAt)).toEqual([]);
     const rows = await sql!.unsafe('SELECT status FROM audits WHERE id=$1::uuid', [auditId]);
     expect(rows[0]?.status).toBe('running');
   });

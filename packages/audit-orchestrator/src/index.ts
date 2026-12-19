@@ -43,3 +43,5 @@ export type {
   CrawlExecutor,
 } from './types.js';
 export { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';
+export { runPostgresAuditWorkerOnce } from './postgres-audit-worker.js';
+export type { PostgresAuditWorkerOptions } from './postgres-audit-worker.js';

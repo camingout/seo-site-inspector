@@ -99,6 +99,28 @@ function asReport(value: SeoAuditReport | string): SeoAuditReport {
 export class PostgresAuditFinalizer {
   constructor(private readonly client: Sql) {}
 
+  async finalizeReadyAudits(
+    generatedAt = new Date().toISOString(),
+    limit = 10,
+  ): Promise<SeoAuditReport[]> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new RangeError('limit must be an integer between 1 and 100');
+    }
+    const ready = await this.client.unsafe<Array<{ id: string }>>(
+      "SELECT a.id FROM audits a " +
+      "WHERE a.status='running' " +
+      "AND EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id) " +
+      "AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status <> 'completed') " +
+      "ORDER BY a.started_at NULLS FIRST,a.created_at,a.id LIMIT $1",
+      [limit],
+    );
+    const reports: SeoAuditReport[] = [];
+    for (const audit of ready) {
+      reports.push(await this.finalize(audit.id, generatedAt));
+    }
+    return reports;
+  }
+
   async finalize(auditId: string, generatedAt = new Date().toISOString()): Promise<SeoAuditReport> {
     if (!auditId.trim()) throw new TypeError('auditId must be non-empty');
     const timestamp = iso(generatedAt);
