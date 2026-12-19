@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { analyzeCrawlResult, type AuditAnalysisResult } from '@seo-inspector/analysis-engine';
 import { normalizeUrl, type CrawlSessionState } from '@seo-inspector/crawler';
-import type { CheckResult } from '@seo-inspector/checks-engine';
 import type { SeoAuditReport } from '@seo-inspector/report-engine';
 import { restoreCrawlSessionState, toCrawlRunnerResult, type CrawlPersistenceOutput } from './crawl-persistence.js';
 
@@ -50,14 +49,14 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function fingerprint(result: CheckResult, normalizedUrl: string): string {
+function fingerprint(result: AuditAnalysisResult['checkResults'][number], normalizedUrl: string): string {
   return createHash('sha256').update(stableJson([
     result.check, result.category, result.scope, result.severity, result.status,
     normalizedUrl, result.message, result.recommendation, result.evidence, result.ruleVersion,
   ])).digest('hex');
 }
 
-function checkRows(results: CheckResult[], urlIds: Map<string, string>) {
+function checkRows(results: AuditAnalysisResult['checkResults'], urlIds: Map<string, string>) {
   return results.map((result) => {
     let normalizedUrl: string | null = null;
     try { normalizedUrl = normalizeUrl(result.url); } catch { /* Keep non-URL diagnostics unlinked. */ }
@@ -139,7 +138,14 @@ export class PostgresAuditFinalizer {
       );
       const locked = lockedRows[0];
       if (!locked) throw new Error('Audit does not exist');
-      if (locked.status === 'completed') return this.readReport(auditId, tx);
+      if (locked.status === 'completed') {
+        const existing = await tx.unsafe<ReportRow[]>(
+          'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
+          [auditId],
+        );
+        if (!existing[0]) throw new Error('Completed audit is missing its persisted report');
+        return asReport(existing[0].report);
+      }
       if (locked.status !== 'running') throw new Error(`Audit cannot be finalized from status ${locked.status}`);
 
       const currentJobs = await tx.unsafe<CrawlJobRow[]>(
@@ -243,8 +249,8 @@ export class PostgresAuditFinalizer {
     }
   }
 
-  private async readReport(auditId: string, executor: Sql = this.client): Promise<SeoAuditReport> {
-    const rows = await executor.unsafe<ReportRow[]>(
+  private async readReport(auditId: string): Promise<SeoAuditReport> {
+    const rows = await this.client.unsafe<ReportRow[]>(
       'SELECT report FROM audit_reports WHERE audit_id=$1::uuid',
       [auditId],
     );
