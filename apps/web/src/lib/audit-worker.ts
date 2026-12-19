@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Sql } from 'postgres';
+import type { createPostgresClient } from '@seo-inspector/database';
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import type { CrawlSessionState } from '@seo-inspector/crawler';
@@ -15,7 +15,9 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
  * Executes one durable crawl batch and finalizes ready audits using an existing
  * PostgreSQL connection. The caller owns and must close that connection.
  */
-export async function executeAuditWorkerOnce(client: Sql): Promise<{ status: string }> {
+export async function executeAuditWorkerOnce(
+  client: ReturnType<typeof createPostgresClient>,
+): Promise<{ status: string }> {
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
   const runner = new AuditJobRunner<CrawlSessionState, CrawlPersistenceOutput>({
     repository,
