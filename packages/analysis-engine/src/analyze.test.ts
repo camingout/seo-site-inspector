@@ -57,9 +57,15 @@ describe('analyzeCrawledPages', () => {
     expect(result.checkResults.length).toBeGreaterThan(0);
     expect(result.report.summary.totalChecks).toBe(result.checkResults.length);
     expect(result.report.summary.failedChecks).toBeGreaterThan(0);
-    expect(result.report.summary.affectedPages).toBe(1);
+    expect(result.report.summary.affectedPages).toBe(2);
     expect(result.report.findings.map((finding) => finding.check)).toEqual(
-      expect.arrayContaining(['missing_title', 'missing_meta_description', 'missing_h1', 'images_missing_alt']),
+      expect.arrayContaining([
+        'missing_title',
+        'missing_meta_description',
+        'missing_h1',
+        'images_missing_alt',
+        'meta_description_quality',
+      ]),
     );
     expect(result.report.healthScore.overallScore).not.toBeNull();
   });
