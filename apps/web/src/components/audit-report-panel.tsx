@@ -236,7 +236,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                     ))}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
                       <p className="text-xs text-slate-500">
-                        Джерела {finding.linkDetailsTotal === 0 ? 'відсутні' : ((linkPage - 1) * 20 + 1) + '–' + Math.min(linkPage * 20, finding.linkDetailsTotal)} із {finding.linkDetailsTotal ?? finding.linkDetails.length}
+                        Джерела {finding.linkDetailsTotal === 0 ? 'відсутні' : ((linkPage - 1) * 20 + 1) + '–' + Math.min(linkPage * 20, finding.linkDetailsTotal ?? finding.linkDetails.length)} із {finding.linkDetailsTotal ?? finding.linkDetails.length}
                       </p>
                       <div className="flex gap-2">
                         <button type="button" disabled={linkPage <= 1 || loading}
@@ -312,7 +312,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
               <button
                 type="button"
                 disabled={page <= 1 || loading}
-                onClick={() => setPage((current) => current - 1)}
+                onClick={() => { setLinkPage(1); setPage((current) => current - 1); }}
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
               >
                 Назад
@@ -320,7 +320,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
               <button
                 type="button"
                 disabled={page >= report.pagination.totalPages || loading}
-                onClick={() => setPage((current) => current + 1)}
+                onClick={() => { setLinkPage(1); setPage((current) => current + 1); }}
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
               >
                 Далі

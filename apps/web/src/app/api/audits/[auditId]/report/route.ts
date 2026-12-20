@@ -33,7 +33,7 @@ export async function GET(request: Request, context: {
   const page = Number(pageValue);
   const pageSize = Number(pageSizeValue);
   const linkPageValue = params.get('linkPage') ?? '1';
-  if (!/^\\d+$/.test(linkPageValue)) {
+  if (!/^\d+$/.test(linkPageValue)) {
     return Response.json({ error: 'Invalid link pagination parameter' }, { status: 400 });
   }
   const linkPage = Number(linkPageValue);
