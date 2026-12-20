@@ -1,0 +1,293 @@
+import { describe, expect, it } from 'vitest';
+import type { CrawlBatchResult, CrawlSessionState } from '@seo-inspector/crawler';
+import {
+  restoreCrawlSessionState,
+  toCrawlRunnerResult,
+  toCrawlBatchPersistenceOutput,
+  toCrawlInitializationPersistenceOutput,
+} from './crawl-persistence.js';
+import type { CrawlPersistenceOutput } from './crawl-persistence.js';
+
+const validOptions = {
+  startUrl: 'https://example.com/',
+  mode: 'combined' as const,
+  includeSubdomains: false,
+  maxPages: 500,
+  concurrency: 3,
+  timeoutMs: 15_000,
+  maxHtmlBytes: 5 * 1024 * 1024,
+  maxDepth: 10,
+  maxRedirects: 5,
+  userAgent: 'SEO-Site-Inspector',
+};
+
+describe('crawl persistence envelopes', () => {
+  it('keeps robots, sitemap, and seed queue state together for initial enqueue', () => {
+    const state = {
+      version: 1,
+      options: validOptions,
+      robots: { status: 'available' },
+      sitemap: { entries: [{ loc: 'https://example.com/page' }] },
+      pages: [],
+      queueSnapshot: {
+        items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'queued',
+          sources: ['start_url', 'sitemap'],
+        }],
+      },
+      crawlBlockedReason: null,
+    } as unknown as CrawlSessionState;
+
+    expect(toCrawlInitializationPersistenceOutput(state)).toEqual({
+      kind: 'initialization',
+      state,
+    });
+  });
+
+  it('persists only the current batch delta and retains page link evidence', () => {
+    const batch = {
+      state: { options: validOptions, robots: { status: 'not_found', parsed: null } } as unknown as CrawlSessionState,
+      processedPages: [{
+        requestedUrl: 'https://example.com/',
+        parsed: { links: [{ resolvedUrl: 'https://example.com/about' }] },
+      }],
+      changedQueueItems: [{
+        url: 'https://example.com/about',
+        depth: 1,
+        status: 'queued',
+        sources: ['internal_link'],
+      }],
+      newDiscoverySources: [{
+        url: 'https://example.com/about',
+        source: 'internal_link',
+      }],
+      processed: 1,
+      hasMore: true,
+    } as unknown as CrawlBatchResult;
+
+    expect(toCrawlBatchPersistenceOutput(batch)).toEqual({
+      kind: 'batch',
+      processedPages: batch.processedPages,
+      changedQueueItems: batch.changedQueueItems,
+      newDiscoverySources: batch.newDiscoverySources,
+      robots: batch.state.robots,
+      userAgent: batch.state.options.userAgent,
+    });
+    expect(toCrawlBatchPersistenceOutput(batch)).not.toHaveProperty('state');
+  });
+  it('restores the latest session by replaying initialization and idempotent batch deltas', () => {
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: validOptions,
+        robots: { status: 'available' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: {
+          version: 1,
+          items: [{
+            url: 'https://example.com/',
+            depth: 0,
+            status: 'queued',
+            sources: ['start_url'],
+            discoveredAt: 1,
+            updatedAt: 1,
+            attempts: 0,
+          }],
+        },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+    const firstBatch = {
+      kind: 'batch',
+      processedPages: [{
+        requestedUrl: 'https://example.com/',
+        depth: 0,
+        finalUrl: 'https://example.com/',
+        status: 200,
+        contentType: 'text/html', redirectChain: [], parsed: null, error: null, skipReason: null,
+      }],
+      changedQueueItems: [
+        {
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'completed',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 2,
+          attempts: 1,
+        },
+        {
+          url: 'https://example.com/about',
+          depth: 1,
+          status: 'queued',
+          sources: ['internal_link'],
+          discoveredAt: 2,
+          updatedAt: 2,
+          attempts: 0,
+        },
+      ],
+      newDiscoverySources: [{ url: 'https://example.com/about', source: 'internal_link' }],
+      robots: { status: 'not_found' }, userAgent: 'SEO-Site-Inspector',
+    } as unknown as CrawlPersistenceOutput;
+    const secondBatch = {
+      kind: 'batch',
+      processedPages: [{
+        requestedUrl: 'https://example.com/about',
+        depth: 1,
+        finalUrl: 'https://example.com/about',
+        status: 200,
+        contentType: 'text/html', redirectChain: [], parsed: null, error: null, skipReason: null,
+      }],
+      changedQueueItems: [{
+        url: 'https://example.com/about',
+        depth: 1,
+        status: 'completed',
+        sources: ['internal_link'],
+        discoveredAt: 2,
+        updatedAt: 3,
+        attempts: 1,
+      }],
+      newDiscoverySources: [], robots: { status: 'not_found' }, userAgent: 'SEO-Site-Inspector',
+    } as unknown as CrawlPersistenceOutput;
+
+    const restored = restoreCrawlSessionState([initial, firstBatch, secondBatch, secondBatch]);
+    expect(restored.pages.map((page) => page.requestedUrl)).toEqual([
+      'https://example.com/',
+      'https://example.com/about',
+    ]);
+    expect(restored.queueSnapshot.items).toMatchObject([
+      { url: 'https://example.com/', status: 'completed', sources: ['start_url'] },
+      { url: 'https://example.com/about', status: 'completed', sources: ['internal_link'] },
+    ]);
+  });
+
+  it('rejects malformed initialization and batch envelopes before replay', () => {
+    expect(() => restoreCrawlSessionState([
+      { kind: 'initialization', state: { version: 1 } } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid or unsupported crawl initialization state');
+
+    expect(() => restoreCrawlSessionState([
+      { kind: 'initialization', state: {
+        version: 1, options: validOptions, robots: {}, sitemap: null,
+        pages: [{ requestedUrl: 'https://example.com/' }],
+        queueSnapshot: { version: 1, items: [] }, crawlBlockedReason: null,
+      } } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid or unsupported crawl initialization state');
+
+    expect(() => restoreCrawlSessionState([
+      { kind: 'initialization', state: {
+        version: 1, options: validOptions, robots: {}, sitemap: null,
+        pages: [],
+        queueSnapshot: { version: 1, items: [{
+          url: 'https://example.com/', depth: 0, status: 'queued', sources: [],
+          discoveredAt: 1, updatedAt: 1, attempts: 0,
+        }] },
+        crawlBlockedReason: null,
+      } } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid crawl initialization queue snapshot');
+
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: validOptions,
+        robots: {},
+        sitemap: null,
+        pages: [],
+        queueSnapshot: { version: 1, items: [] },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+    expect(() => restoreCrawlSessionState([
+      initial,
+      { kind: 'batch', processedPages: [], changedQueueItems: [] } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('Invalid crawl batch persistence envelope');
+    expect(() => restoreCrawlSessionState([
+      initial,
+      initial,
+    ])).toThrow('initialization may appear only once');
+  });
+
+  it('rejects a persistence history without an initialization envelope at its start', () => {
+    expect(() => restoreCrawlSessionState([])).toThrow('must begin with initialization');
+    expect(() => restoreCrawlSessionState([
+      { kind: 'batch' } as unknown as CrawlPersistenceOutput,
+    ])).toThrow('must begin with initialization');
+  });
+
+
+  it('converts a fully processed restored session into a CrawlRunnerResult', () => {
+    const state = {
+      version: 1,
+      options: validOptions,
+      robots: { status: 'not_found' },
+      sitemap: null,
+      pages: [{
+        requestedUrl: 'https://example.com/',
+        finalUrl: 'https://example.com/',
+        depth: 0,
+        status: 200,
+        contentType: 'text/html',
+        redirectChain: [],
+        parsed: null,
+        error: null,
+        skipReason: null,
+      }],
+      queueSnapshot: {
+        version: 1,
+        items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'completed',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 2,
+          attempts: 1,
+        }],
+      },
+      crawlBlockedReason: null,
+    } as unknown as CrawlSessionState;
+
+    const result = toCrawlRunnerResult(state);
+    expect(result).toMatchObject({
+      startUrl: 'https://example.com/',
+      mode: 'combined',
+      pages: state.pages,
+      counts: { completed: 1, queued: 0, processing: 0, failed: 0, skipped: 0, discovered: 0 },
+      queue: [{ url: 'https://example.com/', status: 'completed' }],
+    });
+    expect(result.queueSnapshot).toEqual(state.queueSnapshot);
+  });
+
+  it('refuses to create a completed crawl result while work remains', () => {
+    const state = {
+      version: 1,
+      options: validOptions,
+      robots: { status: 'not_found' },
+      sitemap: null,
+      pages: [],
+      queueSnapshot: {
+        version: 1,
+        items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'queued',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 1,
+          attempts: 0,
+        }],
+      },
+      crawlBlockedReason: null,
+    } as unknown as CrawlSessionState;
+
+    expect(() => toCrawlRunnerResult(state)).toThrow(
+      'Cannot finalize a crawl session while URLs remain unprocessed',
+    );
+  });
+
+});

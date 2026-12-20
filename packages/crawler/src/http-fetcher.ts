@@ -1,0 +1,338 @@
+import type { LookupAddress } from 'node:dns';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { request as httpRequest, type ClientRequest, type IncomingHttpHeaders } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { isWithinCrawlScope } from './url-scope.js';
+import { validateRedirectTarget } from './redirect-validation.js';
+import { validateCrawlTargetUrl, validateResolvedAddresses } from './target-validation.js';
+
+export interface HttpFetcherOptions {
+  startUrl: string;
+  includeSubdomains?: boolean;
+  maxRedirects?: number;
+  timeoutMs?: number;
+  maxBytes?: number;
+  userAgent?: string;
+  /** Returns a rejection reason when a redirect destination must not be fetched. */
+  validateRedirect?: (targetUrl: string) => string | null;
+  /** Allows cross-authority redirects for RFC 9309 robots.txt retrieval only. */
+  allowCrossOriginRedirects?: boolean;
+}
+
+export interface HttpRedirectHop {
+  from: string;
+  to: string;
+  status: number;
+}
+
+export interface HttpFetchResult {
+  requestedUrl: string;
+  finalUrl: string;
+  status: number;
+  headers: IncomingHttpHeaders;
+  body: Buffer;
+  text: string;
+  redirectChain: HttpRedirectHop[];
+}
+
+export type HttpFetcherErrorCode =
+  | 'invalid_target'
+  | 'dns_resolution_failed'
+  | 'dns_no_addresses'
+  | 'dns_resolved_non_public_ip'
+  | 'dns_returned_invalid_address'
+  | 'redirect_rejected'
+  | 'too_many_redirects'
+  | 'request_timeout'
+  | 'response_too_large'
+  | 'request_failed';
+
+export class HttpFetcherError extends Error {
+  constructor(
+    message: string,
+    public readonly code: HttpFetcherErrorCode,
+    public readonly url: string,
+  ) {
+    super(message);
+    this.name = 'HttpFetcherError';
+  }
+}
+
+interface PinnedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+interface RawResponse {
+  status: number;
+  headers: IncomingHttpHeaders;
+  body: Buffer;
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(Math.floor(value), max));
+}
+
+/** Closes a redirect response without downloading its potentially unbounded body. */
+export function discardRedirectResponseBody(response: { destroy(): unknown }): void {
+  response.destroy();
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new HttpFetcherError('DNS resolution timed out', 'request_timeout', url)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: string): Promise<PinnedAddress> {
+  const ipVersion = isIP(hostname);
+  if (ipVersion === 4 || ipVersion === 6) {
+    return { address: hostname, family: ipVersion };
+  }
+
+  let records: LookupAddress[];
+  try {
+    records = await withTimeout(lookup(hostname, { all: true, verbatim: true }), timeoutMs, url);
+  } catch (error) {
+    if (error instanceof HttpFetcherError) throw error;
+    throw new HttpFetcherError('DNS resolution failed', 'dns_resolution_failed', url);
+  }
+
+  if (records.length === 0) {
+    throw new HttpFetcherError('DNS returned no addresses', 'dns_no_addresses', url);
+  }
+
+  const validation = validateResolvedAddresses(records.map((record) => record.address));
+  if (!validation.ok) {
+    throw new HttpFetcherError('DNS returned a non-public or invalid address', validation.reason as HttpFetcherErrorCode, url);
+  }
+
+  const selected = records[0];
+  if (!selected || (selected.family !== 4 && selected.family !== 6)) {
+    throw new HttpFetcherError('DNS returned an unsupported address family', 'dns_returned_invalid_address', url);
+  }
+
+  return { address: selected.address, family: selected.family };
+}
+
+function requestOnce(
+  url: URL,
+  pinned: PinnedAddress,
+  timeoutMs: number,
+  maxBytes: number,
+  userAgent: string,
+): Promise<RawResponse> {
+  return new Promise((resolve, reject) => {
+    const secure = url.protocol === 'https:';
+    const requestFn = secure ? httpsRequest : httpRequest;
+    const port = url.port ? Number(url.port) : secure ? 443 : 80;
+    const path = `${url.pathname || '/'}${url.search}`;
+    const hostHeader = url.host;
+    let settled = false;
+    let request: ClientRequest | undefined;
+    const deadline = setTimeout(() => {
+      request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+    }, timeoutMs);
+
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      reject(error);
+    };
+
+    const requestOptions = {
+      protocol: url.protocol,
+      hostname: pinned.address,
+      family: pinned.family,
+      port,
+      method: 'GET',
+      path,
+      agent: false,
+      ...(secure && isIP(url.hostname.replace(/^\[|\]$/g, '')) === 0 ? { servername: url.hostname } : {}),
+      headers: {
+        host: hostHeader,
+        'user-agent': userAgent,
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'accept-encoding': 'identity',
+        connection: 'close',
+      },
+    };
+
+    const normalizeRequestError = (error: unknown): HttpFetcherError =>
+      error instanceof HttpFetcherError
+        ? error
+        : new HttpFetcherError(error instanceof Error ? error.message : 'HTTP request failed', 'request_failed', url.toString());
+
+    try {
+      request = requestFn(requestOptions, (response) => {
+      const status = response.statusCode ?? 0;
+      const headers = response.headers;
+
+      if (REDIRECT_STATUSES.has(status) && typeof headers.location === 'string') {
+        discardRedirectResponseBody(response);
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        resolve({ status, headers, body: Buffer.alloc(0) });
+        return;
+      }
+
+      const declaredLength = Number(headers['content-length']);
+      if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+        response.destroy();
+        request?.destroy();
+        fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+
+      response.on('data', (chunk: Buffer | string) => {
+        if (settled) return;
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buffer.length;
+        if (totalBytes > maxBytes) {
+          response.destroy();
+          request?.destroy();
+          fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
+          return;
+        }
+        chunks.push(buffer);
+      });
+
+      response.on('end', () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
+      });
+
+      response.on('aborted', () => fail(new HttpFetcherError('HTTP response was aborted', 'request_failed', url.toString())));
+      response.on('close', () => {
+        if (!response.complete) {
+          fail(new HttpFetcherError('HTTP response closed before the body was complete', 'request_failed', url.toString()));
+        }
+      });
+      response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
+      });
+    } catch (error) {
+      fail(normalizeRequestError(error));
+      return;
+    }
+
+    try {
+      request.setTimeout(timeoutMs, () => {
+        request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+      });
+      request.on('error', (error: Error) => fail(normalizeRequestError(error)));
+      request.end();
+    } catch (error) {
+      try {
+        request.destroy();
+      } catch {
+        // Preserve the original synchronous request error.
+      }
+      fail(normalizeRequestError(error));
+    }
+  });
+}
+
+/**
+ * Performs a bounded GET request with DNS validation and IP pinning.
+ * Redirects are followed manually and revalidated on every hop.
+ */
+export async function fetchHttpPage(input: string, options: HttpFetcherOptions): Promise<HttpFetchResult> {
+  const maxRedirects = boundedInteger(options.maxRedirects, 5, 0, 10);
+  const timeoutMs = boundedInteger(options.timeoutMs, 15_000, 1_000, 60_000);
+  const maxBytes = boundedInteger(options.maxBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
+  const userAgent = options.userAgent ?? 'SEO-Site-Inspector';
+
+  const startValidation = validateCrawlTargetUrl(options.startUrl);
+  if (!startValidation.ok) {
+    throw new HttpFetcherError(`Invalid crawl start URL: ${startValidation.reason}`, 'invalid_target', options.startUrl);
+  }
+
+  const initial = validateCrawlTargetUrl(input);
+  if (!initial.ok) {
+    throw new HttpFetcherError(`Target rejected: ${initial.reason}`, 'invalid_target', input);
+  }
+
+  if (!isWithinCrawlScope(initial.url, startValidation.url, options.includeSubdomains ?? false)) {
+    throw new HttpFetcherError('Target is outside the configured crawl scope', 'invalid_target', input);
+  }
+
+  let currentUrl = initial.url;
+  const redirectChain: HttpRedirectHop[] = [];
+  // The timeout bounds the entire fetch, including DNS resolution and every redirect hop.
+  const deadlineAt = Date.now() + timeoutMs;
+
+  for (let redirectCount = 0; ; redirectCount += 1) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
+    }
+    const current = new URL(currentUrl);
+    const currentValidation = validateCrawlTargetUrl(currentUrl);
+    if (!currentValidation.ok) {
+      throw new HttpFetcherError(`Target rejected: ${currentValidation.reason}`, 'invalid_target', currentUrl);
+    }
+
+    const pinned = await resolvePinnedAddress(currentValidation.hostname, remainingMs, currentUrl);
+    const requestBudgetMs = deadlineAt - Date.now();
+    if (requestBudgetMs <= 0) {
+      throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
+    }
+    const response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent);
+    const location = response.headers.location;
+
+    if (!REDIRECT_STATUSES.has(response.status) || typeof location !== 'string') {
+      return {
+        requestedUrl: input,
+        finalUrl: currentUrl,
+        status: response.status,
+        headers: response.headers,
+        body: response.body,
+        text: response.body.toString('utf8'),
+        redirectChain,
+      };
+    }
+
+    if (redirectCount >= maxRedirects) {
+      throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', currentUrl);
+    }
+
+    const next = validateRedirectTarget(
+      location,
+      currentUrl,
+      options.startUrl,
+      options.includeSubdomains ?? false,
+      options.allowCrossOriginRedirects ?? false,
+    );
+    if (!next.ok) {
+      throw new HttpFetcherError(`Redirect rejected: ${next.reason}`, 'redirect_rejected', currentUrl);
+    }
+    const policyRejection = options.validateRedirect?.(next.url);
+    if (policyRejection) {
+      throw new HttpFetcherError(`Redirect target rejected: ${policyRejection}`, 'redirect_rejected', next.url);
+    }
+
+    redirectChain.push({ from: currentUrl, to: next.url, status: response.status });
+    currentUrl = next.url;
+  }
+}
