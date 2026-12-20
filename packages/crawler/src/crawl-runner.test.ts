@@ -58,6 +58,28 @@ describe('sitemap page limit', () => {
   );
 
 
+  it('keeps every sitemap URL inside the page cap when the start URL is not listed', async () => {
+    const entries = Array.from({ length: 500 }, (_, i) =>
+      `<url><loc>https://example.com/sitemap-page-${i}</loc></url>`,
+    ).join('');
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
+
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', maxPages: 500 },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+        throw new Error(`Unexpected request during initialization: ${url}`);
+      },
+    );
+
+    const queuedUrls = state.queueSnapshot.items.map((item) => item.url);
+    expect(queuedUrls).toHaveLength(500);
+    expect(queuedUrls).toContain('https://example.com/sitemap-page-0');
+    expect(queuedUrls).toContain('https://example.com/sitemap-page-499');
+    expect(queuedUrls).not.toContain('https://example.com/');
+  });
+
   it('counts duplicate normalized URLs only once', () => {
     expect(() => validateSitemapPageLimit(sitemap(['https://example.com/page', 'https://example.com/page#section']))).not.toThrow();
   });
