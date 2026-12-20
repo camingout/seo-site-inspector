@@ -195,8 +195,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const linkObservations = new Map<string, {
     sourceUrl: string; targetUrl: string; anchorTexts: string[]; occurrences: number;
   }>();
-  const hasNoindex = (value: string | null | undefined) =>
-    (value ?? '').split(/[,\s:;]+/).some((part) => ['noindex', 'none'].includes(part.toLowerCase()));
+  const hasNofollow = (value: string | null | undefined) =>
+    (value ?? '').split(/[,\s:;]+/).some((part) => ['nofollow', 'none'].includes(part.toLowerCase()));
   for (const source of input.crawl.pages) {
     if (!source.parsed) continue;
     for (const link of source.parsed.links) {
@@ -267,10 +267,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         'Посилання не потребує виправлення.');
     } else {
       const sourcePage = pageByRequestedUrl.get(observation.sourceUrl);
-      const sourceNoindex = hasNoindex(sourcePage?.parsed?.metaRobots) ||
-        hasNoindex(sourcePage?.xRobotsTag);
-      const reason = sourceNoindex
-        ? 'Посилання з noindex-сторінки збережено, але її вихідні посилання не розширюють обхід.'
+      const sourceNofollow = hasNofollow(sourcePage?.parsed?.metaRobots) ||
+        hasNofollow(sourcePage?.xRobotsTag);
+      const reason = sourceNofollow
+        ? 'Посилання з nofollow-сторінки збережено, але її вихідні посилання не розширюють обхід.'
         : queueItem?.skipReason ?? (queueItem?.status === 'processing'
           ? 'Ціль ще обробляється.'
           : 'Ціль не була перевірена в межах цього обходу.');
