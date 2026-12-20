@@ -213,7 +213,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <ReportMetric label="Health Score" value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
             <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
-            <ReportMetric label="Критичні проблеми" value={report.healthScore.criticalIssues} />
+            <ReportMetric label="Критичні спрацювання" value={report.healthScore.criticalIssues} />
             <ReportMetric label="Груп проблем" value={report.summary.findingGroups} />
             <ReportMetric label="Зачеплено сторінок" value={report.summary.affectedPages} />
           </div>
@@ -230,7 +230,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                     <div>
                       <h5 className="text-sm font-medium">{scoreModuleLabels[module.module] ?? module.module}</h5>
                       <p className="mt-1 text-xs text-slate-500">
-                        Вага {module.weight}% · перевірено {module.testedChecks}/{module.totalChecks}
+                        Вага {module.weight}% · SEO-перевірок виконано {module.testedChecks}/{module.totalChecks}
                       </p>
                     </div>
                     <div className="text-right">
@@ -239,7 +239,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                     </div>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-                    <span>Проблем: {module.failedChecks}</span>
+                    <span>Правил із проблемами: {module.failedChecks}</span>
                     <span>Зачеплено сторінок: {module.affectedPages}</span>
                     {module.skippedChecks > 0 ? <span>Пропущено: {module.skippedChecks}</span> : null}
                     {module.insufficientDataChecks > 0 ? <span>Без даних: {module.insufficientDataChecks}</span> : null}
