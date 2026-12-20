@@ -199,6 +199,50 @@ describe('runSitemapChecks URL normalization', () => {
     }
   });
 
+  it('reports invalid lastmod values collected by the sitemap fetcher', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        failures: [],
+        warnings: [
+          { url: 'https://example.com/old-date', reason: 'Invalid sitemap lastmod value: 2026-02-30', code: 'invalid_lastmod' },
+          { url: 'https://example.com/bad-format', reason: 'Invalid sitemap lastmod value: yesterday', code: 'invalid_lastmod' },
+        ],
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_invalid_lastmod')).toMatchObject({
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      evidence: { warningCount: 2 },
+      recommendation: expect.stringContaining('W3C Datetime'),
+    });
+  });
+
+  it('respects enabled and disabled filters for invalid lastmod checks', () => {
+    const context: SitemapCheckContext = {
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        failures: [],
+        warnings: [{ url: 'https://example.com/a', reason: 'Invalid lastmod', code: 'invalid_lastmod' }],
+      },
+      pages: [],
+      skippedUrls: [],
+    };
+
+    expect(runSitemapChecks(context, { enabledChecks: ['sitemap_invalid_lastmod'] }))
+      .toHaveLength(1);
+    expect(runSitemapChecks(context, { disabledChecks: ['sitemap_invalid_lastmod'] })
+      .find((result) => result.check === 'sitemap_invalid_lastmod')).toBeUndefined();
+  });
+
   it('reports sitemap documents that redirect and accepts direct final URLs', () => {
     const context: SitemapCheckContext = {
       siteUrl: 'https://example.com/',
