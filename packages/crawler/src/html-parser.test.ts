@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { parseHtmlPage } from './html-parser.js';
 
 describe('parseHtmlPage', () => {
+  it('classifies apex and www links as internal, but not arbitrary subdomains', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><a href="https://www.example.com/about">WWW</a><a href="https://blog.example.com/post">Blog</a></body></html>',
+      'https://example.com/',
+    );
+
+    expect(parsed.links.filter((link) => link.linkKind === 'anchor').map((link) => link.isInternal))
+      .toEqual([true, false]);
+  });
+
+
   it('extracts metadata, headings, canonical and document language', () => {
     const result = parseHtmlPage(
       '<!doctype html><html lang="uk"><head><title> Головна </title><meta name="description" content="Опис"><meta name="robots" content="index,follow"><link rel="canonical" href="/home"></head><body><h1>Привіт</h1><h2>Розділ</h2></body></html>',

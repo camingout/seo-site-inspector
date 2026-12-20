@@ -1,4 +1,5 @@
 import { parse } from 'parse5';
+import { isWithinCrawlScope } from './url-scope.js';
 
 interface HtmlAttribute {
   name: string;
@@ -173,7 +174,9 @@ function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string 
 function isInternalUrl(resolvedUrl: string | null, sourceUrl: string): boolean | null {
   if (!resolvedUrl) return null;
   try {
-    return new URL(resolvedUrl).origin === new URL(sourceUrl).origin;
+    // Keep link classification aligned with crawler scope: apex and www are
+    // one site, while unrelated subdomains and non-default ports stay outside.
+    return isWithinCrawlScope(resolvedUrl, sourceUrl, false, true);
   } catch {
     return null;
   }
