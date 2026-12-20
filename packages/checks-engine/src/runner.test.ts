@@ -60,6 +60,8 @@ describe('Checks Engine registry and runner', () => {
         ...context.page,
         title: 'Мотошкола у Києві — навчання',
         metaDescription: 'Практичне навчання їзди на мотоциклі у Києві з досвідченими інструкторами.',
+        headings: [{ level: 1, text: 'Навчання їзди на мотоциклі у Києві' }],
+        canonical: 'https://example.com/',
       },
     });
     expect(good.find((item) => item.check === 'title_quality')?.status).toBe('passed');
