@@ -392,7 +392,7 @@ describe('runCrawl', () => {
         }
         if (url === 'https://example.com/noindex') {
           return response(url, 200,
-            '<html><head><meta name="robots" content="noindex,follow"></head><body><a href="/child">Child</a></body></html>',
+            '<html><head><meta name="robots" content="noindex follow"></head><body><a href="/child">Child</a></body></html>',
           );
         }
         return response(url, 200, '<html><body></body></html>');

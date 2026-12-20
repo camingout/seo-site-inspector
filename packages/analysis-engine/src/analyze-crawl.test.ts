@@ -684,5 +684,29 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.healthScore.modules.find((module) => module.module === 'internal_links')?.penalty)
       .toBeGreaterThan(0);
   });
+  it('recognizes whitespace-separated noindex directives on a source page', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        return response(url, 200,
+          '<html><head><meta name="robots" content="noindex follow"></head><body><a href="/child">Child</a></body></html>');
+      },
+    );
+    expect(crawl.pages).toHaveLength(1);
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-noindex-source', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    expect(result.checkResults.find((item) =>
+      item.check === 'internal_link_not_crawled' && item.url === 'https://example.com/child',
+    )?.recommendation).toContain('noindex-сторінки');
+  });
+
 
 });

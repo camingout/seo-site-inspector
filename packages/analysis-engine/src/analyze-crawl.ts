@@ -189,7 +189,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     sourceUrl: string; targetUrl: string; anchorTexts: string[]; occurrences: number;
   }>();
   const hasNoindex = (value: string | null | undefined) =>
-    (value ?? '').split(/[,\\s:;]+/).some((part) => ['noindex', 'none'].includes(part.toLowerCase()));
+    (value ?? '').split(/[,\s:;]+/).some((part) => ['noindex', 'none'].includes(part.toLowerCase()));
   for (const source of input.crawl.pages) {
     if (!source.parsed) continue;
     for (const link of source.parsed.links) {
@@ -236,11 +236,15 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         url: observation.targetUrl, message, recommendation, evidence, ruleVersion: '1.0',
       });
 
-    if (targetRobots?.status === 'forbidden' || targetRobots?.status === 'unreachable' ||
+    if (targetRobots?.status === 'forbidden' ||
         (robotsDecision !== null && !robotsDecision.allowed)) {
       push('internal_link_target_blocked', 'warning', 'failed',
-        'Внутрішнє посилання веде на URL, заблокований правилами robots.txt або недоступною політикою',
-        'Перевірте правило robots.txt або доступність robots.txt. Не відкривайте URL для обходу всупереч політиці сайту.');
+        'Внутрішнє посилання веде на URL, заблокований політикою доступу robots.txt',
+        'Перевірте правило robots.txt. Не відкривайте URL для обходу всупереч політиці сайту.');
+    } else if (targetRobots?.status === 'unreachable') {
+      push('internal_link_target_unverified', 'notice', 'insufficient_data',
+        'Не вдалося перевірити дозвіл robots.txt для цільового URL',
+        'Політика robots.txt недоступна або не відповідає. Ціль не завантажувалася; повторіть перевірку, коли файл стане доступним.');
     } else if (target && (target.error !== null || (target.status !== null && target.status >= 400))) {
       push('internal_link_broken', 'error', 'failed',
         'Внутрішнє посилання веде на сторінку з HTTP-помилкою або помилкою завантаження',
