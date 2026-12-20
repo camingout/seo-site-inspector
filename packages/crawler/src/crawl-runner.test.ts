@@ -316,6 +316,26 @@ describe('runCrawl', () => {
     expect(result.queue.some((item) => item.url.endsWith('/not-followed'))).toBe(false);
   });
 
+  it.each([
+    ['text/html; charset=utf-8', true],
+    ['TEXT/HTML', true],
+    ['application/xhtml+xml; charset=UTF-8', true],
+    ['text/htmlx', false],
+    ['application/xhtml+xml-invalid', false],
+    ['', false],
+  ])('recognizes only supported HTML media types (%s)', async (contentType, shouldParse) => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, '<html><body><title>Test</title></body></html>', contentType),
+    );
+
+    expect(result.pages[0]?.parsed !== null).toBe(shouldParse);
+    expect(result.pages[0]?.skipReason).toBe(shouldParse ? null : 'Response is not HTML; document was not parsed.');
+    expect(result.counts.completed).toBe(1);
+  });
+
   it('records non-HTML responses without attempting HTML parsing', async () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
