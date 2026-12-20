@@ -250,10 +250,6 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
               ) : (
                 <p className="mt-2 text-xs text-slate-500">Дані HTML-сторінки ще не збережені.</p>
               )}
-              {item.redirectTarget ? <p className="mt-2 break-all text-xs text-amber-300">Перенаправлення → {item.redirectTarget}</p> : null}
-              {item.skipReason || item.failureReason ? (
-                <p className="mt-2 text-xs text-rose-300">{item.failureReason || item.skipReason}</p>
-              ) : null}
               <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
                 <IssueCount label="Критично" value={item.issues.critical} tone="border-rose-900 text-rose-300" />
                 <IssueCount label="Помилки" value={item.issues.errors} tone="border-orange-900 text-orange-300" />
