@@ -233,6 +233,80 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
         { duplicateCount: count });
     },
   },
+
+  {
+    id: 'heading_hierarchy',
+    name: 'Heading hierarchy',
+    description: 'Checks heading order, skipped levels, and empty heading elements.',
+    category: 'headings',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const headings = context.page.headings;
+      const meaningful = headings.filter((heading) => heading.text.trim().length > 0);
+      const emptyIndexes = headings.flatMap((heading, index) => heading.text.trim() ? [] : [index]);
+      const levelJumps = meaningful.slice(1).flatMap((heading, index) => {
+        const previous = meaningful[index];
+        return previous && heading.level > previous.level + 1
+          ? [{ from: previous.level, to: heading.level, previous: previous.text, current: heading.text }]
+          : [];
+      });
+      const startsBelowH1 = meaningful.length > 0 && meaningful[0]!.level > 1;
+      const issueDetected = emptyIndexes.length > 0 || levelJumps.length > 0 || startsBelowH1;
+      const status = statusForDetectedIssue(context, issueDetected, true);
+      return result(context, 'heading_hierarchy', 'headings', 'warning', status,
+        issueDetected
+          ? 'Порушено послідовність або структуру заголовків'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки ієрархії заголовків'
+            : 'Ієрархія заголовків послідовна',
+        issueDetected
+          ? 'Починайте структуру з H1, не пропускайте рівні (наприклад, H2 одразу після H1) та не залишайте порожні заголовки.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень витягування HTML.'
+            : null,
+        { headingCount: headings.length, meaningfulHeadingCount: meaningful.length, startsBelowH1, emptyHeadingIndexes: emptyIndexes, levelJumps },
+      );
+    },
+  },
+  {
+    id: 'semantic_structure',
+    name: 'Semantic structure',
+    description: 'Checks for a single main landmark and invalid nested main elements.',
+    category: 'semantic structure',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const structure = context.page.semanticStructure;
+      if (!structure) {
+        return result(context, 'semantic_structure', 'semantic structure', 'warning', 'insufficient_data',
+          'Недостатньо даних для перевірки семантичної структури',
+          'Повторіть аналіз із доступними даними DOM.',
+          {});
+      }
+      const mainCount = structure.landmarkCounts.main ?? structure.elementCounts.main ?? 0;
+      const nestedMain = structure.nestingIssues.filter((issue) => issue.code === 'nested-main');
+      const issueDetected = mainCount !== 1 || nestedMain.length > 0;
+      const status = statusForDetectedIssue(context, issueDetected);
+      return result(context, 'semantic_structure', 'semantic structure', 'warning', status,
+        issueDetected
+          ? 'Некоректна семантична структура: очікується один елемент main без вкладених main'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки семантичної структури'
+            : 'Знайдено один коректний main landmark',
+        issueDetected
+          ? 'Додайте один основний елемент <main> для головного вмісту сторінки та приберіть дублікати або вкладені елементи main.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
+            : null,
+        { mainCount, nestedMainCount: nestedMain.length, nestingIssues: nestedMain, semanticElementCounts: structure.elementCounts, landmarkCounts: structure.landmarkCounts },
+      );
+    },
+  },
 ];
 
 const registryById = new Map(CHECK_REGISTRY.map((check) => [check.id, check]));

@@ -10,6 +10,11 @@ const context: CheckContext = {
     metaRobots: null,
     headings: [],
     images: [{ alt: null, hasAlt: false }, { alt: '', hasAlt: true }],
+    semanticStructure: {
+      elementCounts: { main: 1, section: 1 },
+      landmarkCounts: { main: 1 },
+      nestingIssues: [],
+    },
     diagnostics: {
       duplicateTitleElements: 0,
       duplicateMetaDescriptions: 0,
@@ -244,6 +249,81 @@ describe('Checks Engine registry and runner', () => {
     };
     const results = runPageChecks(truncatedContext);
     expect(results.find((item) => item.check === 'multiple_h1')?.status).toBe('failed');
+  });
+
+  it('detects skipped heading levels, an outline that starts below H1, and empty headings', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        headings: [
+          { level: 2, text: 'Section' },
+          { level: 1, text: 'Main title' },
+          { level: 3, text: 'Skipped level' },
+          { level: 2, text: '' },
+        ],
+      },
+    }).find((item) => item.check === 'heading_hierarchy');
+    expect(result).toMatchObject({
+      status: 'failed',
+      evidence: {
+        startsBelowH1: true,
+        emptyHeadingIndexes: [3],
+        levelJumps: [{ from: 1, to: 3, previous: 'Main title', current: 'Skipped level' }],
+      },
+    });
+  });
+
+  it('passes a consistent heading outline and marks truncated hierarchy data inconclusive', () => {
+    const good = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [
+        { level: 1, text: 'Home' }, { level: 2, text: 'About' },
+        { level: 3, text: 'Team' }, { level: 2, text: 'Services' },
+      ] },
+    }).find((item) => item.check === 'heading_hierarchy');
+    expect(good?.status).toBe('passed');
+
+    const truncated = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        headings: [{ level: 1, text: 'Home' }],
+        diagnostics: { ...context.page.diagnostics, traversalTruncated: true },
+      },
+    }).find((item) => item.check === 'heading_hierarchy');
+    expect(truncated?.status).toBe('insufficient_data');
+  });
+
+  it('requires one main landmark and detects nested main elements', () => {
+    const missing = runPageChecks({
+      ...context,
+      page: { ...context.page, semanticStructure: {
+        elementCounts: { section: 1 }, landmarkCounts: {}, nestingIssues: [],
+      } },
+    }).find((item) => item.check === 'semantic_structure');
+    expect(missing).toMatchObject({ status: 'failed', evidence: { mainCount: 0 } });
+
+    const nested = runPageChecks({
+      ...context,
+      page: { ...context.page, semanticStructure: {
+        elementCounts: { main: 2 }, landmarkCounts: { main: 2 },
+        nestingIssues: [{ code: 'nested-main', element: 'main', ancestor: 'main' }],
+      } },
+    }).find((item) => item.check === 'semantic_structure');
+    expect(nested).toMatchObject({ status: 'failed', evidence: { mainCount: 2, nestedMainCount: 1 } });
+  });
+
+  it('marks missing semantic landmarks inconclusive when DOM traversal is truncated', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: { elementCounts: {}, landmarkCounts: {}, nestingIssues: [] },
+        diagnostics: { ...context.page.diagnostics, traversalTruncated: true },
+      },
+    }).find((item) => item.check === 'semantic_structure');
+    expect(result?.status).toBe('insufficient_data');
   });
 
   it('supports explicit enable and disable filters', () => {

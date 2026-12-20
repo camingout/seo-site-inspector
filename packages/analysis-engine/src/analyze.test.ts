@@ -12,6 +12,11 @@ function page(url: string, overrides: Partial<CheckContext['page']> = {}): Check
       metaRobots: null,
       headings: [{ level: 1, text: 'Page heading' }],
       images: [{ alt: 'A descriptive image', hasAlt: true }],
+      semanticStructure: {
+        elementCounts: { main: 1 },
+        landmarkCounts: { main: 1 },
+        nestingIssues: [],
+      },
       diagnostics: {
         duplicateTitleElements: 0,
         duplicateMetaDescriptions: 0,

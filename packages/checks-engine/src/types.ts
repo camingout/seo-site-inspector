@@ -11,6 +11,11 @@ export interface CheckContext {
     metaRobots: string | null;
     headings: Array<{ level: number; text: string }>;
     images: Array<{ alt: string | null; hasAlt: boolean }>;
+    semanticStructure?: {
+      elementCounts: Record<string, number>;
+      landmarkCounts: Record<string, number>;
+      nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
+    };
     diagnostics: {
       duplicateTitleElements: number;
       duplicateMetaDescriptions: number;

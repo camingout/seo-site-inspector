@@ -18,6 +18,11 @@ describe('toCheckContext', () => {
         metaRobots: null,
         headings: [{ level: 1, text: 'Main heading' }],
         images: [{ alt: 'Photo', hasAlt: true }],
+        semanticStructure: {
+          elementCounts: parsed.semanticStructure.elementCounts,
+          landmarkCounts: parsed.semanticStructure.landmarkCounts,
+          nestingIssues: parsed.semanticStructure.nestingIssues,
+        },
         diagnostics: {
           duplicateTitleElements: 0,
           duplicateMetaDescriptions: 0,

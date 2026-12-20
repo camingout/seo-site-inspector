@@ -15,6 +15,11 @@ export function toCheckContext(page: ParsedPage): CheckContext {
       metaRobots: page.metaRobots,
       headings: page.headings.map(({ level, text }) => ({ level, text })),
       images: page.images.map(({ alt, hasAlt }) => ({ alt, hasAlt })),
+      semanticStructure: {
+        elementCounts: { ...page.semanticStructure.elementCounts },
+        landmarkCounts: { ...page.semanticStructure.landmarkCounts },
+        nestingIssues: page.semanticStructure.nestingIssues.map((issue) => ({ ...issue })),
+      },
       diagnostics: {
         duplicateTitleElements: page.diagnostics.duplicateTitleElements,
         duplicateMetaDescriptions: page.diagnostics.duplicateMetaDescriptions,
