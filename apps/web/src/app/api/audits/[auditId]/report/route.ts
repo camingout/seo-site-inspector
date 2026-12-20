@@ -82,6 +82,7 @@ export async function GET(request: Request, context: {
       schemaVersion: report.schemaVersion,
       summary: report.summary,
       healthScore: report.healthScore,
+      sitemapCoverage: report.sitemapCoverage,
       severityCounts,
       findings: result.findings.map((finding) => ({
         check: finding.check,
