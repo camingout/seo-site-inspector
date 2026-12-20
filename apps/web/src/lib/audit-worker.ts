@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { createPostgresClient } from '@seo-inspector/database';
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import { normalizeUrl, processCrawlBatch, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
+import { initializeCrawl, normalizeUrl, processCrawlBatch, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type CrawlRunnerOptions } from '@seo-inspector/crawler';
 import { enqueueCrawlSession } from '@seo-inspector/audit-orchestrator';
 import { parseCreateAuditRequest } from './audit-request.js';
 
@@ -46,6 +46,12 @@ function requestedMode(mode: string): 'combined' | 'sitemap' | 'crawl' | null {
   if (mode === 'crawl_only') return 'crawl';
   if (mode === 'combined') return 'combined';
   return null;
+}
+
+export async function initializeRecoveredCrawl(options: CrawlRunnerOptions): Promise<CrawlSessionState> {
+  const state = await initializeCrawl(options);
+  if (state.sitemap) validateSitemapPageLimit(state.sitemap);
+  return state;
 }
 
 function errorMessage(error: unknown): string {
@@ -110,7 +116,7 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
     }
 
     try {
-      await enqueueCrawlSession(repository, { auditId: row.id, crawlOptions });
+      await enqueueCrawlSession(repository, { auditId: row.id, crawlOptions, initialize: initializeRecoveredCrawl });
       recovered += 1;
     } catch (error) {
       // Initialization may fail transiently (for example, a temporary network
