@@ -14,6 +14,7 @@ const context: CheckContext = {
       elementCounts: { main: 1, section: 1 },
       landmarkCounts: { main: 1 },
       nestingIssues: [],
+      sectionsWithoutHeading: 0,
     },
     diagnostics: {
       duplicateTitleElements: 0,
