@@ -66,6 +66,32 @@ describe('runCrawl', () => {
     expect(result.pages.find((page) => page.requestedUrl.endsWith('/'))?.parsed?.title).toBe('Home');
   });
 
+  it('classifies included subdomain links as internal and crawls them', async () => {
+    const calls: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', includeSubdomains: true },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, '<html><body><a href="https://blog.example.com/article">Article</a></body></html>');
+        }
+        if (url === 'https://blog.example.com/article') {
+          return response(url, 200, '<html><body><h1>Article</h1></body></html>');
+        }
+        return response(url, 404, '', 'text/plain');
+      },
+    );
+
+    const home = result.pages.find((page) => page.requestedUrl === 'https://example.com/');
+    expect(home?.parsed?.links[0]).toMatchObject({
+      resolvedUrl: 'https://blog.example.com/article',
+      isInternal: true,
+    });
+    expect(calls).toContain('https://blog.example.com/article');
+    expect(result.counts.completed).toBe(2);
+  });
+
   it('does not enqueue link elements used for resources or SEO metadata', async () => {
     const calls: string[] = [];
     const result = await runCrawl(
