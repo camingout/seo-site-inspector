@@ -325,7 +325,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
           : status === 'insufficient_data'
             ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
             : null,
-        { duplicateIdCount: count ?? null },
+        { duplicateIdCount: count ?? null, duplicateIds: context.page.diagnostics.duplicateIdSamples?.slice(0, 100) ?? [] },
       );
     },
   },
