@@ -2,7 +2,7 @@ import { createPostgresClient } from '@seo-inspector/database';
 import type { SeoAuditReport } from '@seo-inspector/report-engine';
 
 import { isAuditId } from '@/lib/audit-progress';
-import { isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
+import { getSitemapFindingDetails, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
 
 export const runtime = 'nodejs';
 
@@ -94,6 +94,11 @@ export async function GET(request: Request, context: {
         occurrences: finding.occurrences,
         affectedUrlCount: finding.affectedUrls.length,
         affectedUrls: finding.affectedUrls.slice(0, 5),
+        ...(['sitemap_duplicate_urls', 'sitemap_duplicate_documents', 'sitemap_duplicate_references',
+          'sitemap_document_aliases', 'sitemap_document_redirect'].includes(finding.check) ? {
+          sitemapDetails: getSitemapFindingDetails(finding).slice(0, 50),
+          sitemapDetailsTotal: getSitemapFindingDetails(finding).length,
+        } : {}),
         ...(['internal_link_broken', 'internal_link_redirect', 'internal_link_target_blocked',
           'internal_link_not_crawled'].includes(finding.check) ? {
           linkDetails: finding.evidence.slice(linkOffset, linkOffset + linkPageSize).map((item) => ({

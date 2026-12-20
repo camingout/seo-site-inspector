@@ -80,6 +80,16 @@ interface AuditReportResponse {
     linkDetailsPage?: number;
     linkDetailsPageSize?: number;
     linkDetailsHasMore?: boolean;
+    sitemapDetails?: Array<{
+      url: string;
+      count: number | null;
+      sources: string[];
+      sourceSitemaps: string[];
+      relatedUrls: string[];
+      finalUrl: string | null;
+      redirectCount: number | null;
+    }>;
+    sitemapDetailsTotal?: number;
     sitemapWarningDetails?: Array<{ url: string; reason: string; sourceSitemap: string | null }>;
     sitemapWarningDetailsTotal?: number;
     crawlFailureDetails?: {
@@ -335,6 +345,25 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 <p className="mt-3 text-xs text-slate-500">
                   {finding.occurrences} входжень · {finding.affectedUrlCount} URL
                 </p>
+                {finding.sitemapDetails && finding.sitemapDetails.length > 0 ? (
+                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <p className="text-xs font-semibold text-slate-300">Деталі sitemap ({finding.sitemapDetailsTotal ?? finding.sitemapDetails.length})</p>
+                    {finding.sitemapDetails.map((detail, detailIndex) => (
+                      <div key={detail.url + ':' + detailIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                        <p className="break-all text-xs text-sky-300">{detail.url}</p>
+                        {detail.count !== null ? <p className="text-xs text-slate-400">Кількість повторів: {detail.count}</p> : null}
+                        {detail.finalUrl && detail.finalUrl !== detail.url ? <p className="break-all text-xs text-amber-300">Кінцева адреса: {detail.finalUrl}</p> : null}
+                        {detail.redirectCount !== null ? <p className="text-xs text-slate-400">Перенаправлень: {detail.redirectCount}</p> : null}
+                        {detail.sourceSitemaps.map((source) => <p key={source} className="break-all text-xs text-slate-500">Sitemap: {source}</p>)}
+                        {detail.sources.map((source) => <p key={source} className="break-all text-xs text-slate-500">Джерело: {source}</p>)}
+                        {detail.relatedUrls.map((url) => <p key={url} className="break-all text-xs text-slate-400">Запитана адреса: {url}</p>)}
+                      </div>
+                    ))}
+                    {(finding.sitemapDetailsTotal ?? finding.sitemapDetails.length) > finding.sitemapDetails.length ? (
+                      <p className="text-xs text-slate-500">Показано {finding.sitemapDetails.length} із {finding.sitemapDetailsTotal} деталей.</p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {finding.check === 'sitemap_invalid_lastmod' && (finding.sitemapWarningDetailsTotal ?? 0) > 0 ? (
                   <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                     <p className="text-xs font-semibold text-slate-300">Некоректні значення lastmod</p>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportFinding } from '@seo-inspector/report-engine';
-import { isReportSeverity, paginateReportFindings } from './audit-report.js';
+import { getSitemapFindingDetails, isReportSeverity, paginateReportFindings } from './audit-report.js';
 
 function finding(check: string, severity: ReportFinding['severity']): ReportFinding {
   return {
@@ -55,5 +55,43 @@ describe('audit report pagination', () => {
   it('recognizes only supported severity values', () => {
     expect(isReportSeverity('critical')).toBe(true);
     expect(isReportSeverity('urgent')).toBe(false);
+  });
+});
+
+describe('sitemap finding evidence', () => {
+  it('exposes duplicate URL groups and their source sitemaps', () => {
+    const item = finding('sitemap_duplicate_urls', 'warning');
+    item.evidence = [{
+      url: 'https://example.com/',
+      evidence: {
+        duplicates: [{
+          normalizedUrl: 'https://example.com/a',
+          occurrenceCount: 2,
+          sourceSitemaps: ['https://example.com/sitemap-a.xml', 'https://example.com/sitemap-b.xml'],
+        }],
+      },
+    }];
+    expect(getSitemapFindingDetails(item)).toEqual([{
+      url: 'https://example.com/a',
+      count: 2,
+      sources: [],
+      sourceSitemaps: ['https://example.com/sitemap-a.xml', 'https://example.com/sitemap-b.xml'],
+      relatedUrls: [],
+      finalUrl: null,
+      redirectCount: null,
+    }]);
+  });
+
+  it('exposes redirected sitemap document destinations', () => {
+    const item = finding('sitemap_document_redirect', 'warning');
+    item.evidence = [{
+      url: 'https://example.com/sitemap.xml',
+      evidence: { finalUrl: 'https://cdn.example.com/sitemap.xml', redirectCount: 1 },
+    }];
+    expect(getSitemapFindingDetails(item)).toMatchObject([{
+      url: 'https://example.com/sitemap.xml',
+      finalUrl: 'https://cdn.example.com/sitemap.xml',
+      redirectCount: 1,
+    }]);
   });
 });
