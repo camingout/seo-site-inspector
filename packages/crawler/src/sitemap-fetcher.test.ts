@@ -77,6 +77,38 @@ describe('fetchSitemapTree', () => {
     }]);
   });
 
+  it('reports empty lastmod elements without dropping their sitemap URLs', async () => {
+    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://example.com/without-lastmod</loc></url>
+      <url><loc>https://example.com/empty-lastmod</loc><lastmod></lastmod></url>
+      <url><loc>https://example.com/blank-lastmod</loc><lastmod>   </lastmod></url>
+    </urlset>`;
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from(xml)),
+    );
+
+    expect(result.entries.map((entry) => entry.loc)).toEqual([
+      'https://example.com/without-lastmod',
+      'https://example.com/empty-lastmod',
+      'https://example.com/blank-lastmod',
+    ]);
+    expect(result.warnings).toEqual([
+      {
+        url: 'https://example.com/empty-lastmod',
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        reason: 'Sitemap lastmod element is present but empty',
+        code: 'invalid_lastmod',
+      },
+      {
+        url: 'https://example.com/blank-lastmod',
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        reason: 'Sitemap lastmod element is present but empty',
+        code: 'invalid_lastmod',
+      },
+    ]);
+  });
+
   it('fetches nested sitemap indexes and aggregates page URLs', async () => {
     const docs = new Map([
       ['https://example.com/sitemap.xml', '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/parts.xml</loc></sitemap></sitemapindex>'],
