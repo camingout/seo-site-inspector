@@ -301,6 +301,7 @@ export function parseHtmlPage(
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
   const sectionRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
   const idNodes = new Map<string, HtmlNode>();
+  const idCounts = new Map<string, number>();
 
   while (stack.length > 0) {
     const current = stack.pop()!;
@@ -329,7 +330,10 @@ export function parseHtmlPage(
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
       const elementId = attrs.get('id')?.trim();
-      if (elementId && !idNodes.has(elementId)) idNodes.set(elementId, node);
+      if (elementId) {
+        idCounts.set(elementId, (idCounts.get(elementId) ?? 0) + 1);
+        if (!idNodes.has(elementId)) idNodes.set(elementId, node);
+      }
       if (tag === 'section') {
         sectionIndex = sectionRecords.length;
         sectionRecords.push({
@@ -468,6 +472,7 @@ export function parseHtmlPage(
     const referencedText = (section.ariaLabelledBy ?? '')
       .trim()
       .split(/\s+/)
+      .filter((id) => (idCounts.get(id) ?? 0) === 1)
       .map((id) => idNodes.get(id))
       .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
       .map((referencedNode) => extractText(referencedNode))
@@ -517,6 +522,7 @@ export function parseHtmlPage(
       duplicateMetaDescriptions: Math.max(0, metaDescriptionDeclarationCount - 1),
       duplicateCanonicals: Math.max(0, canonicalDeclarationCount - 1),
       duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1 && heading.text.trim()).length - 1),
+      duplicateIds: [...idCounts.values()].reduce((total, count) => total + Math.max(0, count - 1), 0),
       textExtractionTruncated,
     },
   };

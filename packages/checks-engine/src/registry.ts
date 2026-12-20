@@ -301,6 +301,34 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
   },
 
   {
+    id: 'duplicate_ids',
+    name: 'Duplicate HTML IDs',
+    description: 'Detects repeated non-empty id attributes that make fragment and ARIA references ambiguous.',
+    category: 'semantic structure',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const count = context.page.diagnostics.duplicateIds;
+      const status = statusForDetectedIssue(context, count > 0, false, true);
+      return result(context, 'duplicate_ids', 'semantic structure', 'warning', status,
+        count > 0
+          ? 'На сторінці знайдено дубльовані HTML id'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки унікальності HTML id'
+            : 'Усі HTML id унікальні',
+        count > 0
+          ? 'Зробіть кожен атрибут id унікальним у межах документа. Дублікати можуть порушувати роботу фрагментних посилань, CSS та ARIA.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
+            : null,
+        { duplicateIdCount: count },
+      );
+    },
+  },
+
+  {
     id: 'heading_hierarchy',
     name: 'Heading hierarchy',
     description: 'Checks heading order, skipped levels, and empty heading elements.',

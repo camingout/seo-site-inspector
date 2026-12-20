@@ -22,6 +22,7 @@ export interface CheckContext {
       duplicateMetaDescriptions: number;
       duplicateCanonicals: number;
       duplicateH1: number;
+      duplicateIds?: number;
       htmlParseErrorCount?: number;
       traversalTruncated?: boolean;
       metadataTraversalTruncated?: boolean;

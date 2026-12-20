@@ -207,7 +207,7 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(0);
   });
 
-  it('uses the first element when an ID is duplicated in the document', () => {
+  it('does not trust aria-labelledby references to duplicated IDs', () => {
     const result = parseHtmlPage(
       '<section aria-labelledby="duplicate-label"><p>Ambiguous reference</p></section>' +
         '<span id="duplicate-label"></span><span id="duplicate-label">Later duplicate</span>',
