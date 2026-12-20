@@ -751,4 +751,60 @@ describe('resumable crawl batches', () => {
     expect(fetched).not.toContain('https://example.com/child');
   });
 
+
+describe('HTTP response and transport failure handling', () => {
+  it.each([404, 429, 500, 503])(
+    'records HTTP %i as a received response rather than a transport failure',
+    async (status) => {
+      const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+      const fetcher = async (url: string) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'text/plain');
+        return response(url, status, 'upstream response', 'text/html');
+      };
+
+      const initialized = await initializeCrawl(
+        { startUrl: 'https://example.com/', mode: 'crawl' },
+        fetcher,
+      );
+      const batch = await processCrawlBatch(initialized, 1, fetcher);
+      const page = batch.processedPages.find((item) => item.requestedUrl === 'https://example.com/');
+
+      expect(page).toMatchObject({
+        requestedUrl: 'https://example.com/',
+        finalUrl: 'https://example.com/',
+        status,
+        error: null,
+        parsed: null,
+      });
+      expect(batch.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
+        .toMatchObject({ status: 'completed', attempts: 1 });
+    },
+  );
+
+  it('records a transport exception as a failed URL with its error message', async () => {
+    const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'text/plain');
+      throw new Error('socket reset');
+    };
+
+    const initialized = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      fetcher,
+    );
+    const batch = await processCrawlBatch(initialized, 1, fetcher);
+    const page = batch.processedPages.find((item) => item.requestedUrl === 'https://example.com/');
+
+    expect(page).toMatchObject({
+      requestedUrl: 'https://example.com/',
+      status: null,
+      error: 'socket reset',
+    });
+    expect(batch.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
+      .toMatchObject({ status: 'failed', failureReason: 'socket reset', attempts: 1 });
+  });
+});
+
 });
