@@ -31,9 +31,17 @@ interface AuditReportResponse {
     explanation: string;
     modules: Array<{
       module: string;
+      weight: number;
       score: number | null;
+      penalty: number;
       status: string;
+      totalChecks: number;
+      testedChecks: number;
+      insufficientDataChecks: number;
+      skippedChecks: number;
+      failedChecks: number;
       affectedPages: number;
+      explanation: string;
     }>;
   };
   severityCounts: Record<Severity, number>;
@@ -113,6 +121,29 @@ const severityStyles: Record<Severity, string> = {
   recommendation: 'border-slate-700 bg-slate-800/60 text-slate-300',
 };
 
+const scoreModuleLabels: Record<string, string> = {
+  crawlability_indexability: 'Обхід та індексація',
+  http_status_availability: 'HTTP-статуси й доступність',
+  canonical: 'Canonical',
+  metadata: 'Метадані',
+  internal_links: 'Внутрішні посилання',
+  sitemap: 'Sitemap',
+  headings: 'Заголовки',
+  semantic_structure: 'Семантична структура',
+  images: 'Зображення',
+  structured_data: 'Структуровані дані',
+  international_seo: 'Міжнародне SEO',
+};
+
+const scoreModuleStatusLabels: Record<string, string> = {
+  passed: 'Без проблем',
+  issues_found: 'Є проблеми',
+  partially_tested: 'Перевірено частково',
+  not_applicable: 'Не застосовується',
+  not_tested: 'Не перевірено',
+  insufficient_data: 'Недостатньо даних',
+};
+
 function ReportMetric({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
@@ -179,11 +210,44 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
 
       {report ? (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <ReportMetric label="Health Score" value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
             <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
+            <ReportMetric label="Критичні проблеми" value={report.healthScore.criticalIssues} />
             <ReportMetric label="Груп проблем" value={report.summary.findingGroups} />
             <ReportMetric label="Зачеплено сторінок" value={report.summary.affectedPages} />
+          </div>
+
+          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-semibold">Складові Health Score</h4>
+              <p className="text-xs text-slate-500">{report.healthScore.explanation}</p>
+            </div>
+            <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              {report.healthScore.modules.map((module) => (
+                <article key={module.module} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h5 className="text-sm font-medium">{scoreModuleLabels[module.module] ?? module.module}</h5>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Вага {module.weight}% · перевірено {module.testedChecks}/{module.totalChecks}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-lg font-semibold tabular-nums">{module.score === null ? 'Н/Д' : Math.round(module.score) + '/' + module.weight}</p>
+                      <p className="text-xs text-slate-500">{scoreModuleStatusLabels[module.status] ?? module.status}</p>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+                    <span>Проблем: {module.failedChecks}</span>
+                    <span>Зачеплено сторінок: {module.affectedPages}</span>
+                    {module.skippedChecks > 0 ? <span>Пропущено: {module.skippedChecks}</span> : null}
+                    {module.insufficientDataChecks > 0 ? <span>Без даних: {module.insufficientDataChecks}</span> : null}
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-400">{module.explanation}</p>
+                </article>
+              ))}
+            </div>
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
