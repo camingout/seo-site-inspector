@@ -79,19 +79,34 @@ function responseCharset(contentType: string | string[] | undefined): string | u
   return (match?.[1] ?? match?.[2] ?? match?.[3])?.trim();
 }
 
+function parseHtmlTagAttributes(tag: string): Map<string, string> {
+  const attributes = new Map<string, string>();
+  const attributePattern = /\s*([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<> \x60]+)))?/gy;
+  attributePattern.lastIndex = 5; // Skip the opening "<meta".
+  while (attributePattern.lastIndex < tag.length) {
+    const match = attributePattern.exec(tag);
+    if (!match) break;
+    const name = match[1]?.toLowerCase();
+    if (name && !attributes.has(name)) {
+      attributes.set(name, match[2] ?? match[3] ?? match[4] ?? '');
+    }
+  }
+  return attributes;
+}
+
 function htmlMetaCharset(body: Buffer): string | undefined {
   // The HTML encoding prescan is limited to the first 1024 bytes.
   const prefix = body.subarray(0, 1024).toString('latin1');
   for (const tag of prefix.match(/<meta\b[^>]*>/gi) ?? []) {
-    const direct = /\bcharset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s/>;]+))/i.exec(tag);
-    if (direct) return (direct[1] ?? direct[2] ?? direct[3])?.trim();
+    const attributes = parseHtmlTagAttributes(tag);
+    const direct = attributes.get('charset')?.trim();
+    if (direct) return direct;
 
-    const hasPragma = /\bhttp-equiv\s*=\s*(?:"content-type"|'content-type'|content-type)/i.test(tag);
-    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
-    if (hasPragma && content) {
-      const match = /\bcharset\s*=\s*([^;\s]+)/i.exec(content[1] ?? content[2] ?? '');
-      if (match?.[1]) return match[1].trim();
-    }
+    if (attributes.get('http-equiv')?.trim().toLowerCase() !== 'content-type') continue;
+    const content = attributes.get('content') ?? '';
+    const match = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(content);
+    const charset = (match?.[1] ?? match?.[2] ?? match?.[3])?.trim();
+    if (charset) return charset;
   }
   return undefined;
 }

@@ -107,6 +107,38 @@ describe('fetchHttpPage', () => {
     expect(result.text).toContain('Привет');
   });
 
+  it('does not mistake data-charset or charset text in unrelated attributes for a declaration', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<meta data-charset="windows-1251" content="text/html; charset=windows-1251">', 'ascii'),
+      Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
+    ]);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html' }, chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).not.toContain('Привет');
+  });
+
+  it('reads a pragma-based meta charset with reordered attributes and unquoted content', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<meta content=text/html;charset=windows-1251 name=encoding http-equiv="Content-Type">', 'ascii'),
+      Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
+    ]);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html' }, chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).toContain('Привет');
+  });
+
   it('prefers the HTTP charset over a conflicting HTML meta charset', async () => {
     const bytes = Buffer.concat([
       Buffer.from('<meta charset="windows-1251">', 'ascii'),
