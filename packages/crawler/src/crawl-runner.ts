@@ -137,7 +137,10 @@ export function validateSitemapPageLimit(
   sitemap: SitemapTreeResult,
   maxPages = MAX_AUDIT_PAGES,
 ): void {
-  if (sitemap.documents.length === 0 || sitemap.failures.length > 0 || sitemap.truncated) {
+  // A partially readable sitemap still provides useful URLs for the audit.
+  // Preserve its failures as report evidence; only an absent or truncated tree
+  // prevents us from safely enforcing the 500-URL product limit.
+  if (sitemap.documents.length === 0 || sitemap.truncated) {
     throw new Error('Не вдалося повністю перевірити sitemap. Переконайтеся, що файл sitemap.xml доступний і всі вкладені sitemap завантажуються.');
   }
 

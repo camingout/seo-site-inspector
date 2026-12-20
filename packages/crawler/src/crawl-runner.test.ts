@@ -92,9 +92,9 @@ describe('sitemap page limit', () => {
     expect(() => validateSitemapPageLimit(sitemap(['https://example.com/page', 'https://example.com/page#section']))).not.toThrow();
   });
 
-  it('rejects missing, failed, or truncated sitemap trees', () => {
+  it('rejects missing or truncated sitemap trees but allows partial trees with recorded failures', () => {
     expect(() => validateSitemapPageLimit(sitemap([], { documents: [] }))).toThrow('sitemap');
-    expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { failures: [{ url: 'https://example.com/child.xml', reason: '404', code: 'http_error' }] }))).toThrow('sitemap');
+    expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { failures: [{ url: 'https://example.com/child.xml', reason: '404', code: 'http_error' }] }))).not.toThrow();
     expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { truncated: true }))).toThrow('sitemap');
   });
 });
