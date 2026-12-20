@@ -170,6 +170,23 @@ describe('parseSitemap', () => {
     ]);
   });
 
+  it('reports present but empty lastmod values while allowing omitted lastmod', () => {
+    const result = parseSitemap(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://example.com/omitted</loc></url>
+      <url><loc>https://example.com/empty</loc><lastmod></lastmod></url>
+      <url><loc>https://example.com/whitespace</loc><lastmod>   </lastmod></url>
+    </urlset>`);
+    expect(result.entries).toEqual([
+      { loc: 'https://example.com/omitted' },
+      { loc: 'https://example.com/empty' },
+      { loc: 'https://example.com/whitespace' },
+    ]);
+    expect(result.invalidLastmod).toEqual([
+      { rawLoc: 'https://example.com/empty', value: '' },
+      { rawLoc: 'https://example.com/whitespace', value: '' },
+    ]);
+  });
+
   it('accepts namespaced sitemap extensions whose local names overlap protocol elements', () => {
     const result = parseSitemap(
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>https://example.com/product</loc><image:image><image:loc>https://example.com/product.jpg</image:loc></image:image></url></urlset>',
