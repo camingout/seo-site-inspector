@@ -175,11 +175,24 @@ describe('parseHtmlPage', () => {
 
   it('identifies sections without a heading or accessible name', () => {
     const result = parseHtmlPage(
-      '<section><p>Unnamed</p></section><section aria-label="Features"><p>Named</p></section><section><h2>Benefits</h2></section><section aria-labelledby="external-heading"><p>Referenced</p></section>',
+      '<h2 id="external-heading">External heading</h2><section><p>Unnamed</p></section><section aria-label="Features"><p>Named</p></section><section><h2>Benefits</h2></section><section aria-labelledby="external-heading"><p>Referenced</p></section>',
       'https://example.com/',
     );
 
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
+  });
+
+  it('requires aria-labelledby to resolve to an element with text before naming a section', () => {
+    const result = parseHtmlPage(
+      '<section aria-labelledby="missing-heading"><p>Missing reference</p></section>' +
+        '<section aria-labelledby="empty-heading"><p>Empty reference</p></section>' +
+        '<span id="empty-heading"></span>' +
+        '<section aria-labelledby="valid-heading"><p>Valid reference</p></section>' +
+        '<h2 id="valid-heading">Accessible section name</h2>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(2);
   });
 
   it('does not use a nested section heading to name its outer section', () => {
