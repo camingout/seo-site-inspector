@@ -26,6 +26,7 @@ export function toCheckContext(page: ParsedPage): CheckContext {
         duplicateCanonicals: page.diagnostics.duplicateCanonicals,
         duplicateH1: page.diagnostics.duplicateH1,
         duplicateIds: page.diagnostics.duplicateIds,
+        duplicateIdSamples: page.diagnostics.duplicateIdSamples.map((sample) => ({ ...sample })),
         htmlParseErrorCount: page.semanticStructure.parseErrorCount,
         traversalTruncated: page.semanticStructure.traversalTruncated,
         metadataTraversalTruncated: page.semanticStructure.metadataTraversalTruncated,
