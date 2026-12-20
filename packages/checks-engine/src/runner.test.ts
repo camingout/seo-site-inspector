@@ -396,6 +396,27 @@ describe('Checks Engine registry and runner', () => {
     expect(nested).toMatchObject({ status: 'failed', evidence: { mainCount: 2, nestedMainCount: 1 } });
   });
 
+  it('recommends headings or accessible names for semantic sections', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { section: 3 },
+          landmarkCounts: {},
+          nestingIssues: [],
+          sectionsWithoutHeading: 2,
+        },
+      },
+    }).find((item) => item.check === 'semantic_section_headings');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      severity: 'recommendation',
+      evidence: { sectionsWithoutHeading: 2, sectionCount: 3 },
+    });
+  });
+
   it('marks missing semantic landmarks inconclusive when DOM traversal is truncated', () => {
     const result = runPageChecks({
       ...context,
