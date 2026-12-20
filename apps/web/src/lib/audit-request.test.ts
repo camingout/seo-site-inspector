@@ -22,7 +22,7 @@ describe('create audit request validation', () => {
   it('rejects a non-string primary URL', () => {
     expect(parseCreateAuditRequest({ siteUrl: 'https://example.com', primaryUrl: 42 })).toMatchObject({
       ok: false,
-      error: 'primaryUrl must be a URL',
+      error: 'primaryUrl must be a URL no longer than 2048 characters',
     });
   });
 
