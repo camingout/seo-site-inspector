@@ -219,6 +219,16 @@ implements AuditJobRepository<Payload, Output> {
       );
       const failed = rows[0];
       if (!failed) throw new Error('Audit job lease is no longer valid');
+      // Match completeBatch: a worker must not mutate jobs after the audit
+      // has entered a terminal state. The row lock serializes this check with
+      // finalization and other audit-level state transitions.
+      const auditRows = await tx.unsafe<Array<{ status: string }>>(
+        'SELECT status FROM audits WHERE id=$1::uuid FOR UPDATE',
+        [failed.audit_id],
+      );
+      if (!auditRows[0] || auditRows[0].status !== 'running') {
+        throw new Error('Audit no longer accepts crawl job failure');
+      }
       if (failed.status === 'failed') {
         await tx.unsafe(
           `UPDATE audits AS a SET status='failed',completed_at=$1::timestamptz,error_message=$2

@@ -275,6 +275,26 @@ describe('PostgresAuditJobRepository', () => {
     expect(await repository!.get(jobId)).toMatchObject({ status: 'queued', leaseToken: null });
   });
 
+  it.skipIf(!repository)('rejects worker failure after the audit enters a terminal state', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000018';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
+    const claimed = await repository!.claimNext({
+      workerId: 'terminal-fail-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(claimed?.id).toBe(jobId);
+    await sql!.unsafe(
+      "UPDATE audits SET status='failed',completed_at=$1::timestamptz WHERE id=$2::uuid",
+      ['2026-12-19T00:00:02.000Z', auditId],
+    );
+    await expect(repository!.fail({
+      jobId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:03.000Z',
+      error: 'Late worker failure',
+    })).rejects.toThrow('Audit no longer accepts crawl job failure');
+    expect(await repository!.get(jobId)).toMatchObject({
+      status: 'processing', leaseToken: claimed!.leaseToken, lastError: null,
+    });
+  });
+
   it.skipIf(!repository)('does not renew a processing lease after the audit enters a terminal state', async () => {
     const jobId = '30000000-0000-4000-8000-000000000017';
     await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
