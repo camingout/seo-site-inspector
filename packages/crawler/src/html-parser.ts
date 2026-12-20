@@ -324,7 +324,12 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
-      if ((LANDMARK_ELEMENTS as readonly string[]).includes(tag)) {
+      const isLandmarkElement = (LANDMARK_ELEMENTS as readonly string[]).includes(tag);
+      const headerOrFooterIsScoped = (tag === 'header' || tag === 'footer')
+        && current.ancestors.some((ancestor) =>
+          ['article', 'aside', 'main', 'nav', 'section'].includes(ancestor),
+        );
+      if (isLandmarkElement && !headerOrFooterIsScoped) {
         landmarkCounts[tag] = (landmarkCounts[tag] ?? 0) + 1;
       }
 
