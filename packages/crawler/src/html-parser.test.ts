@@ -195,6 +195,28 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(2);
   });
 
+  it('resolves multiple aria-labelledby ID references in token order', () => {
+    const result = parseHtmlPage(
+      '<section aria-labelledby="first-label second-label"><p>Multiple references</p></section>' +
+        '<span id="first-label">First</span><span id="second-label">Second</span>' +
+        '<section aria-labelledby="existing-label missing-label"><p>Partial references</p></section>' +
+        '<span id="existing-label">Existing label</span>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(0);
+  });
+
+  it('uses the first element when an ID is duplicated in the document', () => {
+    const result = parseHtmlPage(
+      '<section aria-labelledby="duplicate-label"><p>Ambiguous reference</p></section>' +
+        '<span id="duplicate-label"></span><span id="duplicate-label">Later duplicate</span>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
+  });
+
   it('does not use a nested section heading to name its outer section', () => {
     const result = parseHtmlPage(
       '<section><p>Outer content</p><section><h2>Inner heading</h2></section></section>',

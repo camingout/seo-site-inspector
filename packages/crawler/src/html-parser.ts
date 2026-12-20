@@ -467,7 +467,7 @@ export function parseHtmlPage(
     if (section.hasHeading || section.ariaLabel?.trim()) return false;
     const referencedText = (section.ariaLabelledBy ?? '')
       .trim()
-      .split(/\\s+/)
+      .split(/\s+/)
       .map((id) => idNodes.get(id))
       .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
       .map((referencedNode) => extractText(referencedNode))
