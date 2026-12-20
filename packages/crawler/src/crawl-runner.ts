@@ -119,10 +119,10 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
   };
 }
 
-function hasNoIndexDirective(value: string | null | undefined): boolean {
+function hasNoFollowDirective(value: string | null | undefined): boolean {
   return (value ?? '').split(/[,\s:;]+/).some((directive) => {
     const normalizedDirective = directive.toLowerCase();
-    return normalizedDirective === 'noindex' || normalizedDirective === 'none';
+    return normalizedDirective === 'nofollow' || normalizedDirective === 'none';
   });
 }
 
@@ -396,10 +396,12 @@ export async function processCrawlBatch(
           : Array.isArray(response.headers['x-robots-tag'])
             ? response.headers['x-robots-tag'].join(', ')
             : null;
-        const pageIsNoindex = hasNoIndexDirective(parsed.metaRobots) ||
-          hasNoIndexDirective(responseXRobotsTag);
+        // noindex controls indexing, not link following. Only nofollow (or
+        // the combined "none" directive) should stop link discovery.
+        const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
+          hasNoFollowDirective(responseXRobotsTag);
 
-        if (mode !== 'sitemap' && !pageIsNoindex) for (const link of parsed.links) {
+        if (mode !== 'sitemap' && !pageDisallowsFollowing) for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
           if (!link.resolvedUrl || !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
 
