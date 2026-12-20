@@ -396,8 +396,8 @@ describe('Checks Engine registry and runner', () => {
       page: { ...context.page, semanticStructure: {
         elementCounts: { section: 1 }, landmarkCounts: {}, nestingIssues: [],
       } },
-    }).find((item) => item.check === 'semantic_structure');
-    expect(missing).toMatchObject({ status: 'failed', evidence: { mainCount: 0 } });
+    }).find((item) => item.check === 'missing_main_landmark');
+    expect(missing).toMatchObject({ status: 'failed', severity: 'recommendation', evidence: { mainCount: 0 } });
 
     const nested = runPageChecks({
       ...context,
