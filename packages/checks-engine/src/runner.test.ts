@@ -466,8 +466,10 @@ describe('Checks Engine registry and runner', () => {
       page: {
         ...context.page,
         diagnostics: {
-          ...context.page.diagnostics,
-          duplicateIds: undefined,
+          duplicateTitleElements: context.page.diagnostics.duplicateTitleElements,
+          duplicateMetaDescriptions: context.page.diagnostics.duplicateMetaDescriptions,
+          duplicateCanonicals: context.page.diagnostics.duplicateCanonicals,
+          duplicateH1: context.page.diagnostics.duplicateH1,
           traversalTruncated: true,
         },
       },
