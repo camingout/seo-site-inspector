@@ -73,11 +73,19 @@ describe('sitemap page limit', () => {
       },
     );
 
-    const queuedUrls = state.queueSnapshot.items.map((item) => item.url);
-    expect(queuedUrls).toHaveLength(500);
-    expect(queuedUrls).toContain('https://example.com/sitemap-page-0');
-    expect(queuedUrls).toContain('https://example.com/sitemap-page-499');
-    expect(queuedUrls).not.toContain('https://example.com/');
+    const sitemapItems = state.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'));
+    const queuedSitemapItems = sitemapItems.filter((item) => item.status === 'queued');
+    const startItem = state.queueSnapshot.items.find((item) => item.url === 'https://example.com/');
+
+    expect(sitemapItems).toHaveLength(500);
+    expect(queuedSitemapItems).toHaveLength(500);
+    expect(queuedSitemapItems.map((item) => item.url)).toContain('https://example.com/sitemap-page-0');
+    expect(queuedSitemapItems.map((item) => item.url)).toContain('https://example.com/sitemap-page-499');
+    expect(startItem).toMatchObject({
+      status: 'skipped',
+      sources: ['start_url'],
+      skipReason: 'Maximum page count reached',
+    });
   });
 
   it('counts duplicate normalized URLs only once', () => {
@@ -657,7 +665,7 @@ describe('resumable crawl batches', () => {
     );
 
     expect(state.queueSnapshot.items).toHaveLength(1);
-    expect(state.queueSnapshot.items[0]?.sources).toEqual(['start_url', 'sitemap']);
+    expect(state.queueSnapshot.items[0]?.sources).toEqual(['sitemap', 'start_url']);
   });
 
   it('rejects invalid batch sizes', async () => {
