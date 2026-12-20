@@ -183,7 +183,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const duplicateCount = context.page.diagnostics.duplicateH1;
       const status = statusForDetectedIssue(context, duplicateCount > 0, true);
       return result(context, 'multiple_h1', 'headings', 'notice', status,
-        duplicateCount > 0 ? 'На сторінці декілька заголовків H1' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості H1' : 'One or zero H1 headings found',
+        duplicateCount > 0 ? 'На сторінці декілька заголовків H1' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки кількості H1' : 'Знайдено один або жодного заголовка H1',
         duplicateCount > 0 ? 'Перевірте ієрархію заголовків та залиште один основний H1.' : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : null,
         { h1Count: h1.length, duplicateCount, headings: h1.map((heading) => heading.text) });
     },
