@@ -382,7 +382,7 @@ describe('analyzeCrawlResult', () => {
         }
         if (url.endsWith('/sitemap.xml')) {
           return response(url, 200,
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/blocked</loc></url><url><loc>https://example.com/blocked-extra</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url><url><loc>https://example.com/blocked</loc></url><url><loc>https://example.com/blocked-extra</loc></url></urlset>',
             'application/xml');
         }
         return response(url, 200,
