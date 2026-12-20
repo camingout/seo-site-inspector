@@ -103,6 +103,65 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
 
   const overflowInternalLinkCount = input.crawl.queueSnapshot.overflowInternalLinkCount ?? 0;
   const overflowInternalLinkSamples = input.crawl.queueSnapshot.overflowInternalLinkSamples ?? [];
+  const crawlIncomplete = crawlFailures.length > 0 ||
+    skippedUrls.length > 0 ||
+    overflowInternalLinkCount > 0 ||
+    input.crawl.crawlBlockedReason !== null ||
+    Boolean(input.crawl.sitemap?.truncated) ||
+    Boolean(input.crawl.sitemap?.failures.length) ||
+    pages.some((page) => page.page.diagnostics.metadataTraversalTruncated);
+
+  const addCrossPageDuplicateCheck = (
+    check: 'duplicate_title_across_pages' | 'duplicate_meta_description_across_pages',
+    field: 'title' | 'metaDescription',
+    label: string,
+  ) => {
+    const groups = new Map<string, string[]>();
+    for (const page of pages) {
+      const value = page.page[field]?.trim().replace(/\\s+/g, ' ') ?? '';
+      if (!value) continue;
+      const key = value.toLocaleLowerCase();
+      const urls = groups.get(key) ?? [];
+      urls.push(page.url);
+      groups.set(key, urls);
+    }
+    const duplicates = [...groups.entries()]
+      .filter(([, urls]) => urls.length > 1)
+      .map(([normalizedValue, urls]) => ({ normalizedValue, urls }));
+    const status = duplicates.length > 0
+      ? 'failed'
+      : crawlIncomplete
+        ? 'insufficient_data'
+        : 'passed';
+    crawlChecks.push({
+      check,
+      category: 'metadata',
+      scope: 'site',
+      severity: 'warning',
+      status,
+      url: input.crawl.startUrl,
+      message: duplicates.length > 0
+        ? `Виявлено повтори ${label} на різних сторінках`
+        : status === 'insufficient_data'
+          ? `Недостатньо даних для повної перевірки повторів ${label}`
+          : `Повторів ${label} між перевіреними сторінками не виявлено`,
+      recommendation: duplicates.length > 0
+        ? `Зробіть ${label} унікальним для кожної сторінки, зберігаючи точну відповідність її вмісту та пошуковому наміру.`
+        : status === 'insufficient_data'
+          ? 'Повторіть аудит після перевірки пропущених URL, помилок обходу та обмежень витягування метаданих.'
+          : null,
+      evidence: {
+        duplicateGroups: duplicates.length,
+        affectedPageCount: new Set(duplicates.flatMap((group) => group.urls)).size,
+        groups: duplicates,
+        analyzedPageCount: pages.length,
+        crawlComplete: !crawlIncomplete,
+      },
+      ruleVersion: '1.0',
+    });
+  };
+  addCrossPageDuplicateCheck('duplicate_title_across_pages', 'title', 'Title');
+  addCrossPageDuplicateCheck('duplicate_meta_description_across_pages', 'metaDescription', 'meta description');
   const totalSkippedUrls = skippedUrls.length + overflowInternalLinkCount;
 
   if (totalSkippedUrls > 0) {

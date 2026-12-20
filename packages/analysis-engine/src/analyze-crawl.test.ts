@@ -541,4 +541,68 @@ describe('analyzeCrawlResult', () => {
     )).toMatchObject({ status: 'failed', evidence: { metadataAvailable: true } });
   });
 
+  it('detects duplicate titles and descriptions across pages', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Shared title</title><meta name="description" content="Shared description"></head><body><a href="/one">One</a><a href="/two">Two</a></body></html>');
+        }
+        return response(url, 200,
+          '<html><head><title>  SHARED   TITLE </title><meta name="description" content="Shared description"></head><body><h1>Page</h1></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-cross-page-duplicates', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'duplicate_title_across_pages')).toMatchObject({
+      scope: 'site', status: 'failed',
+      evidence: { duplicateGroups: 1, affectedPageCount: 3, analyzedPageCount: 3, crawlComplete: true },
+    });
+    expect(result.checkResults.find((item) => item.check === 'duplicate_meta_description_across_pages')).toMatchObject({
+      scope: 'site', status: 'failed',
+      evidence: { duplicateGroups: 1, affectedPageCount: 3, analyzedPageCount: 3, crawlComplete: true },
+    });
+    expect(result.report.findings.map((finding) => finding.check)).toEqual(expect.arrayContaining([
+      'duplicate_title_across_pages', 'duplicate_meta_description_across_pages',
+    ]));
+  });
+
+  it('does not report clean cross-page metadata checks as passed when crawl coverage is incomplete', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 0, concurrency: 1 },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200,
+          '<html><head><title>Unique title</title><meta name="description" content="Unique description"></head><body><a href="/not-crawled">Not crawled</a></body></html>'),
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-incomplete-cross-page-duplicates', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'duplicate_title_across_pages')).toMatchObject({
+      scope: 'site', status: 'insufficient_data',
+      evidence: { duplicateGroups: 0, crawlComplete: false },
+    });
+    expect(result.checkResults.find((item) => item.check === 'duplicate_meta_description_across_pages')).toMatchObject({
+      scope: 'site', status: 'insufficient_data',
+      evidence: { duplicateGroups: 0, crawlComplete: false },
+    });
+  });
+
 });
