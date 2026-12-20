@@ -297,7 +297,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     const coverageComplete = !crawlIncomplete;
     const coverageStatus: CheckResult['status'] = missingUrls.length > 0
       ? 'failed'
-      : coverageComplete ? 'passed' : 'insufficient_data';
+      : coverageComplete && discoveredUrls.size > 0 ? 'passed' : 'insufficient_data';
     addCrawlCheck({
       check: 'sitemap_discovered_url_coverage',
       category: 'sitemap',
@@ -306,7 +306,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       status: coverageStatus,
       url: input.crawl.startUrl,
       message: missingUrls.length > 0
-        ? `${missingUrls.length} із ${discoveredUrls.size} виявлених URL ( ${(missingRatio * 100).toFixed(1)}% ) відсутні в sitemap`.replace('( ', '(')
+        ? `${missingUrls.length} із ${discoveredUrls.size} виявлених URL (${(missingRatio * 100).toFixed(1)}%) відсутні в sitemap`
         : coverageStatus === 'insufficient_data'
           ? 'Недостатньо даних для повної оцінки покриття sitemap'
           : 'Усі виявлені URL присутні в sitemap',
