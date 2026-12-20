@@ -162,6 +162,68 @@ function textContent(node: HtmlNode, onTruncated?: () => void): string {
   return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
+function accessibleTextContent(node: HtmlNode, onTruncated?: () => void): string {
+  const parts: string[] = [];
+  const stack = [node];
+  let visited = 0;
+  const maxNodes = 20_000;
+
+  while (stack.length > 0 && visited < maxNodes) {
+    const current = stack.pop()!;
+    visited += 1;
+    const attrs = current.tagName ? attributes(current) : null;
+    if (attrs?.get('aria-hidden')?.trim().toLowerCase() === 'true') continue;
+
+    if (current.nodeName === '#text' && typeof current.value === 'string') {
+      parts.push(current.value);
+      continue;
+    }
+
+    const children = current.childNodes ?? [];
+    const availableSlots = Math.max(0, maxNodes - visited - stack.length);
+    const childCount = Math.min(children.length, availableSlots);
+    if (childCount < children.length) onTruncated?.();
+    for (let index = childCount - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push(child);
+    }
+  }
+
+  if (stack.length > 0) onTruncated?.();
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
+function imageAlternativeText(node: HtmlNode, onTruncated?: () => void): string {
+  const alternatives: string[] = [];
+  const stack = [...(node.childNodes ?? [])];
+  let visited = 0;
+  const maxNodes = 20_000;
+
+  while (stack.length > 0 && visited < maxNodes) {
+    const current = stack.pop()!;
+    visited += 1;
+    const attrs = current.tagName ? attributes(current) : null;
+    if (attrs?.get('aria-hidden')?.trim().toLowerCase() === 'true') continue;
+
+    if (current.tagName?.toLowerCase() === 'img') {
+      const alt = attrs?.get('alt')?.trim();
+      if (alt) alternatives.push(alt);
+    }
+
+    const children = current.childNodes ?? [];
+    const availableSlots = Math.max(0, maxNodes - visited - stack.length);
+    const childCount = Math.min(children.length, availableSlots);
+    if (childCount < children.length) onTruncated?.();
+    for (let index = childCount - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push(child);
+    }
+  }
+
+  if (stack.length > 0) onTruncated?.();
+  return alternatives.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 function anchorTextContent(node: HtmlNode, onTruncated?: () => void): string {
   const text = textContent(node, onTruncated);
   if (text) return text;
@@ -485,27 +547,14 @@ export function parseHtmlPage(
         .filter((id) => (idCounts.get(id) ?? 0) === 1)
         .map((id) => idNodes.get(id))
         .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
-        .map((referencedNode) => extractText(referencedNode))
+        .map((referencedNode) => accessibleTextContent(referencedNode, () => { textExtractionTruncated = true; }))
         .filter(Boolean)
         .join(' ');
     }
     accessibleText ||= attrs.get('aria-label')?.trim() ?? '';
-    accessibleText ||= extractText(node);
+    accessibleText ||= accessibleTextContent(node, () => { textExtractionTruncated = true; });
     if (!accessibleText) {
-      const alternatives: string[] = [];
-      const imageStack = [...(node.childNodes ?? [])];
-      let visitedImages = 0;
-      while (imageStack.length > 0 && visitedImages < 20_000) {
-        const current = imageStack.pop()!;
-        visitedImages += 1;
-        if (current.tagName?.toLowerCase() === 'img') {
-          const alt = attributes(current).get('alt')?.trim();
-          if (alt) alternatives.push(alt);
-        }
-        for (const child of current.childNodes ?? []) imageStack.push(child);
-      }
-      if (imageStack.length > 0) textExtractionTruncated = true;
-      accessibleText = alternatives.join(' ').replace(/\s+/g, ' ').trim();
+      accessibleText = imageAlternativeText(node, () => { textExtractionTruncated = true; });
     }
     heading.text = accessibleText;
   }
