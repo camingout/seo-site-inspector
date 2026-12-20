@@ -17,6 +17,7 @@ type Page = {
       target: string | null; type: string | null; linkKind: 'anchor' | 'area' | 'link'; isInternal: boolean | null;
     }>;
   };
+  redirectChain: CrawlSessionState['pages'][number]['redirectChain'];
   error: string | null; skipReason: string | null;
 };
 type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' };
