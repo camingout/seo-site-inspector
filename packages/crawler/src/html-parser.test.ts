@@ -40,6 +40,16 @@ describe('parseHtmlPage', () => {
     ]);
   });
 
+  it('resolves multiple aria-labelledby references for headings in token order', () => {
+    const result = parseHtmlPage(
+      '<span id="first-label">First</span><span id="second-label">Second</span>' +
+        '<h1 aria-labelledby="first-label second-label"></h1>',
+      'https://example.com/',
+    );
+
+    expect(result.headings[0]?.text).toBe('First Second');
+  });
+
   it('does not use ambiguous duplicate IDs to name an ARIA-labelled heading', () => {
     const result = parseHtmlPage(
       '<span id="label">First label</span><span id="label">Second label</span>' +

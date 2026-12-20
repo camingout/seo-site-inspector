@@ -481,7 +481,7 @@ export function parseHtmlPage(
     let accessibleText = '';
     const labelledBy = attrs.get('aria-labelledby');
     if (labelledBy) {
-      accessibleText = labelledBy.trim().split(/\\s+/)
+      accessibleText = labelledBy.trim().split(/\s+/)
         .filter((id) => (idCounts.get(id) ?? 0) === 1)
         .map((id) => idNodes.get(id))
         .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
@@ -505,7 +505,7 @@ export function parseHtmlPage(
         for (const child of current.childNodes ?? []) imageStack.push(child);
       }
       if (imageStack.length > 0) textExtractionTruncated = true;
-      accessibleText = alternatives.join(' ').replace(/\\s+/g, ' ').trim();
+      accessibleText = alternatives.join(' ').replace(/\s+/g, ' ').trim();
     }
     heading.text = accessibleText;
   }
