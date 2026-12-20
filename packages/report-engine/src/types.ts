@@ -58,12 +58,24 @@ export interface ReportSummary {
   affectedPages: number;
 }
 
+export interface SitemapCoverageSummary {
+  status: CheckResult['status'];
+  discoveredUrlCount: number;
+  inSitemapCount: number;
+  missingFromSitemapCount: number;
+  missingFromSitemapPercent: number;
+  missingUrls: string[];
+  missingUrlsTruncated: boolean;
+  coverageComplete: boolean;
+}
+
 export interface SeoAuditReport {
   schemaVersion: '1.0';
   generatedAt: string;
   audit: ReportAuditMetadata;
   summary: ReportSummary;
   healthScore: HealthScoreResult;
+  sitemapCoverage: SitemapCoverageSummary | null;
   findings: ReportFinding[];
   recommendations: Array<{
     check: string;
