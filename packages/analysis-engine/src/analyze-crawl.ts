@@ -273,6 +273,62 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     }
   }
 
+  if (input.crawl.sitemap) {
+    // Measure sitemap coverage against the unique URL inventory known to the
+    // queue. Overflow links are intentionally not materialized as queue rows;
+    // in that case the percentage is still useful, but explicitly incomplete.
+    const normalizeCoverageUrl = (value: string): string | null => {
+      try {
+        const url = new URL(value);
+        url.hash = '';
+        return url.toString();
+      } catch {
+        return null;
+      }
+    };
+    const sitemapUrls = new Set(input.crawl.sitemap.entries
+      .map((entry) => normalizeCoverageUrl(entry.loc))
+      .filter((url): url is string => url !== null));
+    const discoveredUrls = new Set(input.crawl.queue
+      .map((item) => normalizeCoverageUrl(item.url))
+      .filter((url): url is string => url !== null));
+    const missingUrls = [...discoveredUrls].filter((url) => !sitemapUrls.has(url)).sort();
+    const missingRatio = discoveredUrls.size > 0 ? missingUrls.length / discoveredUrls.size : 0;
+    const coverageComplete = !crawlIncomplete;
+    const coverageStatus: CheckResult['status'] = missingUrls.length > 0
+      ? 'failed'
+      : coverageComplete ? 'passed' : 'insufficient_data';
+    addCrawlCheck({
+      check: 'sitemap_discovered_url_coverage',
+      category: 'sitemap',
+      scope: 'site',
+      severity: 'notice',
+      status: coverageStatus,
+      url: input.crawl.startUrl,
+      message: missingUrls.length > 0
+        ? `${missingUrls.length} із ${discoveredUrls.size} виявлених URL ( ${(missingRatio * 100).toFixed(1)}% ) відсутні в sitemap`.replace('( ', '(')
+        : coverageStatus === 'insufficient_data'
+          ? 'Недостатньо даних для повної оцінки покриття sitemap'
+          : 'Усі виявлені URL присутні в sitemap',
+      recommendation: missingUrls.length > 0
+        ? 'Додайте до sitemap важливі canonical URL, які мають індексуватися. Не додавайте URL із noindex, редиректами або забороною обходу.'
+        : coverageStatus === 'insufficient_data'
+          ? 'Повторіть аудит після усунення помилок обходу та обмежень збору URL.'
+          : null,
+      evidence: {
+        discoveredUrlCount: discoveredUrls.size,
+        inSitemapCount: discoveredUrls.size - missingUrls.length,
+        missingFromSitemapCount: missingUrls.length,
+        missingFromSitemapRatio: missingRatio,
+        missingFromSitemapPercent: Number((missingRatio * 100).toFixed(1)),
+        missingUrls: missingUrls.slice(0, 100),
+        missingUrlsTruncated: missingUrls.length > 100,
+        coverageComplete,
+      },
+      ruleVersion: '1.0',
+    });
+  }
+
   const sitemapChecks = input.crawl.sitemap
     ? runSitemapChecks({
       siteUrl: input.crawl.startUrl,
@@ -323,6 +379,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           Number(result.evidence.failureCount ?? 0) / Math.max(audit.attemptedUrls ?? 0, 1),
           1,
         ),
+      } : {}),
+      ...(result.check === 'sitemap_discovered_url_coverage' ? {
+        affectedRatio: Number(result.evidence.missingFromSitemapRatio ?? 0),
       } : {}),
     })),
   });
