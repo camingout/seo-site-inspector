@@ -299,7 +299,8 @@ export function parseHtmlPage(
   const extractText = (node: HtmlNode) => textContent(node, () => { textExtractionTruncated = true; });
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
-  const sectionRecords: Array<{ hasHeading: boolean; hasAccessibleName: boolean }> = [];
+  const sectionRecords: Array<{ hasHeading: boolean; ariaLabel?: string; ariaLabelledBy?: string }> = [];
+  const idNodes = new Map<string, HtmlNode>();
 
   while (stack.length > 0) {
     const current = stack.pop()!;
@@ -327,11 +328,14 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
+      const elementId = attrs.get('id')?.trim();
+      if (elementId && !idNodes.has(elementId)) idNodes.set(elementId, node);
       if (tag === 'section') {
         sectionIndex = sectionRecords.length;
         sectionRecords.push({
           hasHeading: false,
-          hasAccessibleName: Boolean(attrs.get('aria-label')?.trim() || attrs.get('aria-labelledby')?.trim()),
+          ariaLabel: attrs.get('aria-label'),
+          ariaLabelledBy: attrs.get('aria-labelledby'),
         });
       }
       if (/^h[1-6]$/.test(tag)) {
@@ -459,6 +463,18 @@ export function parseHtmlPage(
     }
   }
 
+  const sectionsWithoutHeading = sectionRecords.filter((section) => {
+    if (section.hasHeading || section.ariaLabel?.trim()) return false;
+    const referencedText = (section.ariaLabelledBy ?? '')
+      .trim()
+      .split(/\\s+/)
+      .map((id) => idNodes.get(id))
+      .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
+      .map((referencedNode) => extractText(referencedNode))
+      .filter(Boolean)
+      .join(' ');
+    return !referencedText;
+  }).length;
   const descriptions = metaValues.filter((item) => item.key === 'description');
   const robotsValues = metaValues
     .filter((item) => item.key === 'robots' || item.key === 'googlebot')
@@ -493,7 +509,7 @@ export function parseHtmlPage(
       metadataTraversalTruncated: metadataTraversalTruncated || (!headSeen && traversalTruncated),
       maxDomDepth,
       nestingIssues,
-      sectionsWithoutHeading: sectionRecords.filter((section) => !section.hasHeading && !section.hasAccessibleName).length,
+      sectionsWithoutHeading,
     },
     diagnostics: {
       htmlParseErrors: parseErrors,
