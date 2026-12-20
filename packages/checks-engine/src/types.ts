@@ -15,6 +15,7 @@ export interface CheckContext {
       elementCounts: Record<string, number>;
       landmarkCounts: Record<string, number>;
       nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
+      sectionsWithoutHeading?: number;
     };
     diagnostics: {
       duplicateTitleElements: number;
