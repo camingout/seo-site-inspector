@@ -95,7 +95,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     version: '1.0',
     severity: 'recommendation',
     run: (context) => {
-      const value = context.page.title?.replace(/\\s+/g, ' ').trim() ?? '';
+      const value = context.page.title?.replace(/\s+/g, ' ').trim() ?? '';
       if (!value) {
         const status = context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'skipped';
         return result(context, 'title_quality', 'metadata', 'recommendation', status,
@@ -128,7 +128,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     version: '1.0',
     severity: 'recommendation',
     run: (context) => {
-      const value = context.page.metaDescription?.replace(/\\s+/g, ' ').trim() ?? '';
+      const value = context.page.metaDescription?.replace(/\s+/g, ' ').trim() ?? '';
       if (!value) {
         const status = context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'skipped';
         return result(context, 'meta_description_quality', 'metadata', 'recommendation', status,

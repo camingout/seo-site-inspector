@@ -42,7 +42,11 @@ function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | 
 
   // Crawl diagnostics need explicit ownership: generic `crawl` is not an SEO score module.
   switch (result.check) {
-    // Advisory metadata quality heuristics are visible in reports but do not change Health Score.\n    case 'title_quality':\n    case 'meta_description_quality':\n      return null;\n    case 'crawl_page_errors':
+    // Advisory metadata quality heuristics are visible in reports but do not change Health Score.
+    case 'title_quality':
+    case 'meta_description_quality':
+      return null;
+    case 'crawl_page_errors':
       return 'http_status_availability';
     case 'crawl_blocked':
       return null;

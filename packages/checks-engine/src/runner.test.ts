@@ -418,8 +418,8 @@ describe('Checks Engine registry and runner', () => {
       ...context,
       page: {
         ...context.page,
-        title: 'Example',
-        metaDescription: 'Description',
+        title: 'Example page with a descriptive title',
+        metaDescription: 'A sufficiently descriptive page summary for the SEO quality heuristic test.',
         canonical: 'https://example.com/',
         headings: [{ level: 1, text: 'Example' }],
         images: [{ alt: 'Example image', hasAlt: true }],
