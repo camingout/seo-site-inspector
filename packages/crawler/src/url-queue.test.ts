@@ -202,6 +202,29 @@ describe('UrlQueue', () => {
     expect(restored.claim()).toMatchObject({ status: 'processing', attempts: 2 });
   });
 
+  it('re-admits discovered items from a persisted snapshot', () => {
+    const restored = new UrlQueue({}, {
+      version: 1,
+      items: [{
+        url: 'https://example.com/discovered',
+        depth: 1,
+        status: 'discovered',
+        sources: ['internal_link', 'sitemap'],
+        discoveredAt: 1,
+        updatedAt: 1,
+        attempts: 0,
+      }],
+    });
+
+    expect(restored.recoverInterrupted()).toBe(1);
+    expect(restored.get('https://example.com/discovered')).toMatchObject({
+      status: 'queued',
+      sources: ['internal_link', 'sitemap'],
+      attempts: 0,
+    });
+    expect(restored.claim()).toMatchObject({ status: 'processing', attempts: 1 });
+  });
+
   it('does not expose mutable internal source arrays', () => {
     const queue = new UrlQueue();
     const item = queue.enqueue('https://example.com/', 0, 'start_url');

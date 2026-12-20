@@ -235,6 +235,11 @@ export class UrlQueue {
         item.status = 'queued';
         item.updatedAt = Date.now();
         recovered += 1;
+      } else if (item.status === 'discovered') {
+        // A persisted discovery may have been captured before enqueue applied
+        // depth/page limits. Re-run admission so it becomes queued or skipped.
+        this.enqueue(item.url, item.depth, item.sources[0] ?? 'unknown');
+        recovered += 1;
       }
     }
     return recovered;
