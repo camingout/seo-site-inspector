@@ -264,6 +264,12 @@ describe('Checks Engine registry and runner', () => {
     }).find((item) => item.check === 'h1_quality');
     expect(generic).toMatchObject({ status: 'failed', evidence: { assessments: [{ reasons: ['generic_label'] }] } });
 
+    const spacedGeneric = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [{ level: 1, text: '  ГОЛОВНА   сторінка  ' }] },
+    }).find((item) => item.check === 'h1_quality');
+    expect(spacedGeneric).toMatchObject({ status: 'failed', evidence: { assessments: [{ reasons: ['generic_label'] }] } });
+
     const short = runPageChecks({
       ...context,
       page: { ...context.page, headings: [{ level: 1, text: 'A' }] },

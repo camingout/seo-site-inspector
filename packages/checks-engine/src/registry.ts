@@ -341,7 +341,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
         'головна', 'головна сторінка', 'главная', 'главная страница',
       ]);
       const assessments = h1.map((text) => {
-        const normalized = text.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+        const normalized = text.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
         const reasons: string[] = [];
         if (normalized.length <= 2) reasons.push('very_short');
         if (normalized.length > 120) reasons.push('very_long');
