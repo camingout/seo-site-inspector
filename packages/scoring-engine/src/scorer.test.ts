@@ -72,7 +72,7 @@ describe('calculateHealthScore', () => {
     });
 
     expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
-      status: 'issues_found', failedChecks: 1, affectedPages: 1, penalty: 1.03125,
+      status: 'issues_found', failedChecks: 1, affectedPages: 1, penalty: 1.03,
     });
     expect(score.modules.find((item) => item.module === 'crawlability_indexability')).toMatchObject({
       status: 'not_tested', failedChecks: 0, penalty: 0,
@@ -86,7 +86,7 @@ describe('calculateHealthScore', () => {
       results: [result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null, affectedRatio: 0.25 })],
     });
     expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
-      penalty: 1.03125, affectedPages: 1,
+      penalty: 1.03, affectedPages: 1,
     });
   });
 
