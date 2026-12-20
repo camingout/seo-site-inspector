@@ -38,6 +38,12 @@ interface AuditReportResponse {
     occurrences: number;
     affectedUrlCount: number;
     affectedUrls: string[];
+    crawlDetails?: {
+      skippedCount: number;
+      skippedUrls: Array<{ url: string; reason: string }>;
+      overflowInternalLinkCount: number;
+      overflowInternalLinkSamples: Array<{ url: string; reason: string }>;
+    };
   }>;
   pagination: {
     page: number;
@@ -178,6 +184,47 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 <p className="mt-3 text-xs text-slate-500">
                   {finding.occurrences} входжень · {finding.affectedUrlCount} URL
                 </p>
+                {finding.crawlDetails ? (
+                  <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs text-slate-500">Пропущені URL у черзі</p>
+                        <p className="mt-1 font-semibold tabular-nums">{finding.crawlDetails.skippedCount}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-slate-500">Входження посилань, не додані до черги</p>
+                        <p className="mt-1 font-semibold tabular-nums">{finding.crawlDetails.overflowInternalLinkCount}</p>
+                        <p className="mt-1 text-xs text-slate-500">Це кількість входжень посилань, а не унікальних URL.</p>
+                      </div>
+                    </div>
+                    {finding.crawlDetails.skippedUrls.length > 0 ? (
+                      <div>
+                        <p className="mb-1 text-xs font-medium text-slate-400">Пропущені URL</p>
+                        <ul className="space-y-1">
+                          {finding.crawlDetails.skippedUrls.map((item, itemIndex) => (
+                            <li key={item.url + ':' + itemIndex} className="text-xs">
+                              <p className="break-all text-sky-300">{item.url}</p>
+                              <p className="text-slate-500">{item.reason}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {finding.crawlDetails.overflowInternalLinkSamples.length > 0 ? (
+                      <div>
+                        <p className="mb-1 text-xs font-medium text-slate-400">Приклади посилань, не доданих до черги</p>
+                        <ul className="space-y-1">
+                          {finding.crawlDetails.overflowInternalLinkSamples.map((item, itemIndex) => (
+                            <li key={item.url + ':' + itemIndex} className="text-xs">
+                              <p className="break-all text-sky-300">{item.url}</p>
+                              <p className="text-slate-500">{item.reason}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {finding.affectedUrls.length > 0 ? (
                   <ul className="mt-2 space-y-1">
                     {finding.affectedUrls.map((url) => (

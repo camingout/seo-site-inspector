@@ -83,6 +83,18 @@ export async function GET(request: Request, context: {
         occurrences: finding.occurrences,
         affectedUrlCount: finding.affectedUrls.length,
         affectedUrls: finding.affectedUrls.slice(0, 5),
+        ...(finding.check === 'crawl_skipped_urls' ? {
+          crawlDetails: {
+            skippedCount: Number(finding.evidence[0]?.evidence.skippedCount ?? 0),
+            skippedUrls: Array.isArray(finding.evidence[0]?.evidence.skippedUrls)
+              ? (finding.evidence[0].evidence.skippedUrls as Array<{ url: string; reason: string }>).slice(0, 10)
+              : [],
+            overflowInternalLinkCount: Number(finding.evidence[0]?.evidence.overflowInternalLinkCount ?? 0),
+            overflowInternalLinkSamples: Array.isArray(finding.evidence[0]?.evidence.overflowInternalLinkSamples)
+              ? (finding.evidence[0].evidence.overflowInternalLinkSamples as Array<{ url: string; reason: string }>).slice(0, 10)
+              : [],
+          },
+        } : {}),
       })),
       pagination: {
         page: result.page,
