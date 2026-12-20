@@ -249,6 +249,15 @@ export async function projectCrawlOutput(
   for (const item of batch.changedQueueItems as QueueItem[]) {
     const urlId=await upsertUrl(tx,auditId,item,now);
     await persistRobotsDecision(tx,auditId,urlId,item.url,policyForUrl(batch.robots,robotsByOrigin,userAgent,item.url),now);
+    // In crawl-only mode sitemap URLs are inventoried but not seeded into the
+    // queue. Link their persisted sitemap rows when an internal link later
+    // discovers the same normalized URL.
+    await tx.unsafe(
+      `UPDATE sitemap_entries SET url_id=$1::uuid
+       WHERE audit_id=$2::uuid AND normalized_url=$3
+         AND url_id IS DISTINCT FROM $1::uuid`,
+      [urlId,auditId,item.url],
+    );
     for (const source of item.sources) {
       if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
       await tx.unsafe(

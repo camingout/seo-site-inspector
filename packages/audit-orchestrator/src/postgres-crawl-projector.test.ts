@@ -58,6 +58,44 @@ describe('projectCrawlOutput', () => {
     return statements;
   }
 
+  it('links previously inventoried sitemap entries when crawl-only discovery later queues their URL', async () => {
+    const statements: Array<{ query: string; parameters: unknown[] }> = [];
+    const unsafe = vi.fn(async (query: string, parameters: unknown[] = []) => {
+      statements.push({ query, parameters });
+      return query.includes('INSERT INTO urls') ? [{ id: '00000000-0000-0000-0000-000000000001' }] : [];
+    });
+    const tx = { unsafe } as unknown as TransactionSql;
+    const output = {
+      kind: 'batch',
+      processedPages: [],
+      changedQueueItems: [{
+        url: 'https://example.com/listed-page',
+        depth: 1,
+        status: 'queued',
+        sources: ['internal_link'],
+      }],
+      newDiscoverySources: [],
+      robots: { status: 'not_found', parsed: null, content: null, error: null },
+      userAgent: 'SEO-Site-Inspector/1.0',
+    } as unknown as CrawlPersistenceOutput;
+
+    await projectCrawlOutput(
+      tx,
+      '00000000-0000-0000-0000-000000000002',
+      output,
+      '2026-12-20T20:00:00.000Z',
+    );
+
+    expect(statements).toContainEqual(expect.objectContaining({
+      query: expect.stringContaining('UPDATE sitemap_entries SET url_id'),
+      parameters: [
+        '00000000-0000-0000-0000-000000000001',
+        '00000000-0000-0000-0000-000000000002',
+        'https://example.com/listed-page',
+      ],
+    }));
+  });
+
   it('persists transport failures as failed URLs without an HTTP status', async () => {
     const statements = await projectPageResult({
       requestedUrl: 'https://example.com/page',
