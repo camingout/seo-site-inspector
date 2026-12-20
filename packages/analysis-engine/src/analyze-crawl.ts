@@ -133,7 +133,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       : crawlIncomplete
         ? 'insufficient_data'
         : 'passed';
-    crawlChecks.push({
+    addCrawlCheck({
       check,
       category: 'metadata',
       scope: 'site',

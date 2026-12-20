@@ -577,6 +577,40 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
+  it('respects enabled and disabled check filters for cross-page metadata checks', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200,
+          '<html><head><title>Shared title</title><meta name="description" content="Shared description"></head><body><a href="/child">Child</a></body></html>'),
+    );
+    const input = {
+      audit: {
+        id: 'audit-cross-page-filter', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    };
+
+    const enabledOnly = analyzeCrawlResult({
+      ...input,
+      checkOptions: { enabledChecks: ['missing_title'] },
+    });
+    expect(enabledOnly.checkResults.map((item) => item.check)).not.toEqual(
+      expect.arrayContaining(['duplicate_title_across_pages', 'duplicate_meta_description_across_pages']),
+    );
+
+    const disabledOne = analyzeCrawlResult({
+      ...input,
+      checkOptions: { disabledChecks: ['duplicate_title_across_pages'] },
+    });
+    expect(disabledOne.checkResults.some((item) => item.check === 'duplicate_title_across_pages')).toBe(false);
+    expect(disabledOne.checkResults.some((item) => item.check === 'duplicate_meta_description_across_pages')).toBe(true);
+  });
+
   it('does not report clean cross-page metadata checks as passed when crawl coverage is incomplete', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', maxDepth: 0, concurrency: 1 },

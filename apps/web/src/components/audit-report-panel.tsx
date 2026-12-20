@@ -219,10 +219,10 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 <p className="mt-3 text-xs text-slate-500">
                   {finding.occurrences} входжень · {finding.affectedUrlCount} URL
                 </p>
-                {finding.linkDetails && finding.linkDetails.length > 0 ? (
+                {finding.linkDetails && (finding.linkDetails.length > 0 || (finding.linkDetailsTotal ?? 0) > 0) ? (
                   <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі внутрішніх посилань</p>
-                    {finding.linkDetails.map((link, linkIndex) => (
+                    {finding.linkDetails.length > 0 ? finding.linkDetails.map((link, linkIndex) => (
                       <div key={link.targetUrl + ':' + linkIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
                         <p className="break-all text-xs text-sky-300">Ціль: {link.targetUrl}</p>
                         {link.sourceUrl ? <p className="break-all text-xs text-slate-400">Джерело: {link.sourceUrl}</p> : null}
@@ -233,7 +233,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                         {link.finalUrl && link.finalUrl !== link.targetUrl ? <p className="break-all text-xs text-amber-300">Кінцева URL: {link.finalUrl}</p> : null}
                         {link.robotsMatchedRule ? <p className="text-xs text-amber-300">Правило robots.txt: {link.robotsMatchedRule}</p> : null}
                       </div>
-                    ))}
+                    )) : <p className="text-xs text-slate-500">На цій сторінці немає деталей для цього типу проблем.</p>}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
                       <p className="text-xs text-slate-500">
                         Джерела {finding.linkDetailsTotal === 0 ? 'відсутні' : ((linkPage - 1) * 20 + 1) + '–' + Math.min(linkPage * 20, finding.linkDetailsTotal ?? finding.linkDetails.length)} із {finding.linkDetailsTotal ?? finding.linkDetails.length}
