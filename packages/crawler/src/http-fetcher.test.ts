@@ -177,22 +177,42 @@ describe('fetchHttpPage', () => {
     },
   );
 
-  it('returns a redirect status without Location as an ordinary HTTP response', async () => {
+  it.each([301, 302, 303, 307, 308])(
+    'returns redirect status %i without Location as an ordinary HTTP response',
+    async (status) => {
+      vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+        const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+          status,
+          headers: { 'content-type': 'text/html' },
+          chunks: ['Redirect response without a Location header'],
+        });
+        return created.request as never;
+      }) as never);
+
+      const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+
+      expect(result.status).toBe(status);
+      expect(result.finalUrl).toBe('http://example.com/');
+      expect(result.redirectChain).toHaveLength(0);
+      expect(result.text).toBe('Redirect response without a Location header');
+    },
+  );
+
+  it.each([206, 300])('returns non-followed HTTP status %i and its body', async (status) => {
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
       const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
-        status: 301,
-        headers: { 'content-type': 'text/html' },
-        chunks: ['Redirect response without a Location header'],
+        status,
+        headers: { 'content-type': 'text/plain' },
+        chunks: ['ordinary response body'],
       });
       return created.request as never;
     }) as never);
 
     const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
 
-    expect(result.status).toBe(301);
-    expect(result.finalUrl).toBe('http://example.com/');
+    expect(result.status).toBe(status);
+    expect(result.text).toBe('ordinary response body');
     expect(result.redirectChain).toHaveLength(0);
-    expect(result.text).toBe('Redirect response without a Location header');
   });
 
   it('destroys redirect responses instead of draining an unbounded body', () => {
@@ -469,6 +489,31 @@ describe('fetchHttpPage', () => {
     expect(responseDestroy).toHaveBeenCalledOnce();
     expect(requestDestroy).toHaveBeenCalledOnce();
   });
+
+  it.each(['not-a-number', '-1', '1, 1'])(
+    'enforces the streaming byte limit when Content-Length is malformed (%s)',
+    async (contentLength) => {
+      let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+      let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+      vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+        const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+          headers: { 'content-length': contentLength },
+          chunks: [Buffer.alloc(1025)],
+        });
+        responseDestroy = created.response.destroy;
+        requestDestroy = created.request.destroy;
+        return created.request as never;
+      }) as never);
+
+      await expect(fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        maxBytes: 1024,
+      })).rejects.toMatchObject({ code: 'response_too_large' });
+
+      expect(responseDestroy).toHaveBeenCalledOnce();
+      expect(requestDestroy).toHaveBeenCalledOnce();
+    },
+  );
 
   it('accepts a response whose declared content length exactly matches the byte limit', async () => {
     const body = Buffer.alloc(1024, 'a');
