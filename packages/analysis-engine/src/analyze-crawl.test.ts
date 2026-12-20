@@ -605,4 +605,50 @@ describe('analyzeCrawlResult', () => {
     });
   });
 
+
+  it('checks observed internal links against crawl results without refetching targets', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+        if (url.endsWith('/broken')) return response(url, 404, 'Not found', 'text/plain');
+        if (url.endsWith('/redirect')) {
+          const result = response(url, 200, '<html><body><h1>Moved</h1></body></html>');
+          result.finalUrl = 'https://example.com/landing';
+          result.redirectChain = [{ from: url, to: result.finalUrl, status: 301 }];
+          return result;
+        }
+        return response(url, 200,
+          '<html><head><title>Home page</title></head><body>' +
+          '<a href="/broken">Broken</a><a href="/broken">Broken again</a>' +
+          '<a href="/redirect">Redirect</a><a href="/private">Private</a></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-internal-links', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    expect(requested.filter((url) => url === 'https://example.com/broken')).toHaveLength(1);
+    expect(requested.filter((url) => url === 'https://example.com/redirect')).toHaveLength(1);
+    expect(requested.some((url) => url === 'https://example.com/private')).toBe(false);
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({ check: 'internal_link_broken', status: 'failed', url: 'https://example.com/broken',
+        evidence: expect.objectContaining({ sourceUrl: 'https://example.com/', occurrences: 2 }) }),
+      expect.objectContaining({ check: 'internal_link_redirect', status: 'failed', url: 'https://example.com/redirect' }),
+      expect.objectContaining({ check: 'internal_link_target_blocked', status: 'failed', url: 'https://example.com/private' }),
+    ]));
+    expect(result.report.findings.map((finding) => finding.check)).toEqual(expect.arrayContaining([
+      'internal_link_broken', 'internal_link_redirect', 'internal_link_target_blocked',
+    ]));
+    expect(result.report.healthScore.modules.find((module) => module.module === 'internal_links')?.penalty)
+      .toBeGreaterThan(0);
+  });
+
 });

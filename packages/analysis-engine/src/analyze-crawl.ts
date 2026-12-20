@@ -179,6 +179,96 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     });
   }
 
+
+  // Analyze observed internal links against crawl facts. Never refetch a target here:
+  // the crawler has already checked robots before queue admission and retained the
+  // source page's link observations even when the target was not queued.
+  const queueByUrl = new Map(input.crawl.queue.map((item) => [item.url, item]));
+  const pageByRequestedUrl = new Map(input.crawl.pages.map((page) => [page.requestedUrl, page]));
+  const linkObservations = new Map<string, {
+    sourceUrl: string; targetUrl: string; anchorTexts: string[]; occurrences: number;
+  }>();
+  const hasNoindex = (value: string | null | undefined) =>
+    (value ?? '').split(/[,\\s:;]+/).some((part) => ['noindex', 'none'].includes(part.toLowerCase()));
+  for (const source of input.crawl.pages) {
+    if (!source.parsed) continue;
+    for (const link of source.parsed.links) {
+      if (!link.isInternal || !link.resolvedUrl || (link.linkKind !== 'anchor' && link.linkKind !== 'area')) continue;
+      let targetUrl: string;
+      try { targetUrl = new URL(link.resolvedUrl).toString(); } catch { continue; }
+      const key = JSON.stringify([source.requestedUrl, targetUrl]);
+      const existing = linkObservations.get(key);
+      const anchor = link.text.trim().replace(/\\s+/g, ' ').slice(0, 300);
+      if (existing) {
+        existing.occurrences += 1;
+        if (anchor && !existing.anchorTexts.includes(anchor) && existing.anchorTexts.length < 5) existing.anchorTexts.push(anchor);
+      } else {
+        linkObservations.set(key, {
+          sourceUrl: source.requestedUrl, targetUrl,
+          anchorTexts: anchor ? [anchor] : [], occurrences: 1,
+        });
+      }
+    }
+  }
+  for (const observation of linkObservations.values()) {
+    const target = pageByRequestedUrl.get(observation.targetUrl);
+    const queueItem = queueByUrl.get(observation.targetUrl);
+    const targetOrigin = new URL(observation.targetUrl).origin;
+    const targetRobots = input.crawl.robotsByOrigin?.[targetOrigin] ??
+      (targetOrigin === new URL(input.crawl.startUrl).origin ? input.crawl.robots : undefined);
+    const robotsDecision = targetRobots?.status === 'available' && targetRobots.parsed
+      ? evaluateRobotsAccess(targetRobots.parsed, observation.targetUrl)
+      : null;
+    const evidence = {
+      ...observation,
+      targetStatus: target?.status ?? null,
+      finalUrl: target?.finalUrl ?? null,
+      redirectChain: target?.redirectChain ?? [],
+      queueStatus: queueItem?.status ?? null,
+      skipReason: queueItem?.skipReason ?? null,
+      robotsStatus: targetRobots?.status ?? 'unknown',
+      robotsAllowed: robotsDecision?.allowed ?? null,
+      robotsMatchedRule: robotsDecision?.matchedRule ?? null,
+    };
+    const push = (check: string, severity: CheckResult['severity'], status: CheckResult['status'],
+      message: string, recommendation: string) => addCrawlCheck({
+        check, category: 'internal links', scope: 'link', severity, status,
+        url: observation.targetUrl, message, recommendation, evidence, ruleVersion: '1.0',
+      });
+
+    if (targetRobots?.status === 'forbidden' || targetRobots?.status === 'unreachable' ||
+        (robotsDecision !== null && !robotsDecision.allowed)) {
+      push('internal_link_target_blocked', 'warning', 'failed',
+        'Внутрішнє посилання веде на URL, заблокований правилами robots.txt або недоступною політикою',
+        'Перевірте правило robots.txt або доступність robots.txt. Не відкривайте URL для обходу всупереч політиці сайту.');
+    } else if (target && (target.error !== null || (target.status !== null && target.status >= 400))) {
+      push('internal_link_broken', 'error', 'failed',
+        'Внутрішнє посилання веде на сторінку з HTTP-помилкою або помилкою завантаження',
+        'Виправте цільове посилання, відновіть сторінку або налаштуйте коректне перенаправлення.');
+    } else if (target && target.status !== null &&
+        (target.redirectChain.length > 0 || (target.finalUrl !== null && target.finalUrl !== observation.targetUrl))) {
+      push('internal_link_redirect', 'warning', 'failed',
+        'Внутрішнє посилання веде через перенаправлення',
+        'Оновіть внутрішнє посилання на кінцеву URL-адресу, щоб уникнути зайвого переходу.');
+    } else if (target && target.status !== null && target.status >= 200 && target.status < 400) {
+      push('internal_link_target_status', 'notice', 'passed',
+        'Внутрішнє посилання веде на доступну сторінку без перенаправлення',
+        'Посилання не потребує виправлення.');
+    } else {
+      const sourcePage = pageByRequestedUrl.get(observation.sourceUrl);
+      const sourceNoindex = hasNoindex(sourcePage?.parsed?.metaRobots) ||
+        hasNoindex(sourcePage?.xRobotsTag);
+      const reason = sourceNoindex
+        ? 'Посилання з noindex-сторінки збережено, але її вихідні посилання не розширюють обхід.'
+        : queueItem?.skipReason ?? (queueItem?.status === 'processing'
+          ? 'Ціль ще обробляється.'
+          : 'Ціль не була перевірена в межах цього обходу.');
+      push('internal_link_not_crawled', 'notice', 'insufficient_data',
+        'Не вдалося перевірити ціль внутрішнього посилання',
+        reason);
+    }
+  }
+
   const sitemapChecks = input.crawl.sitemap
     ? runSitemapChecks({
       siteUrl: input.crawl.startUrl,
