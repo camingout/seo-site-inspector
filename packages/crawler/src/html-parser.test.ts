@@ -173,6 +173,19 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('counts header and footer as landmarks only outside sectioning content', () => {
+    const result = parseHtmlPage(
+      '<header>Site header</header><main><article><header>Article header</header><footer>Article footer</footer></article><section><header>Section header</header><footer>Section footer</footer></section></main><footer>Site footer</footer>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.elementCounts.header).toBe(3);
+    expect(result.semanticStructure.elementCounts.footer).toBe(3);
+    expect(result.semanticStructure.landmarkCounts.header).toBe(1);
+    expect(result.semanticStructure.landmarkCounts.footer).toBe(1);
+    expect(result.semanticStructure.landmarkCounts.main).toBe(1);
+  });
+
   it('ignores empty H1 elements when counting duplicate H1 diagnostics', () => {
     const result = parseHtmlPage(
       '<h1></h1><h1> Main heading </h1><h1>   </h1>',
