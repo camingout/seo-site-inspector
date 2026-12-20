@@ -108,6 +108,18 @@ function validatePageQueueConsistency(
   }
 }
 
+function validateTerminalQueueResults(
+  pages: readonly CrawlSessionState['pages'][number][],
+  queueItems: readonly UrlQueueItem[],
+): void {
+  const pageUrls = new Set(pages.map((page) => page.requestedUrl));
+  for (const item of queueItems) {
+    if (['completed', 'failed'].includes(item.status) && !pageUrls.has(item.url)) {
+      throw new Error('Completed or failed queue item is missing its persisted page result');
+    }
+  }
+}
+
 function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][number] {
   return isRecord(value) &&
     typeof value.requestedUrl === 'string' &&
@@ -193,6 +205,14 @@ export function restoreCrawlSessionState(
     }
     const output = rawOutput as unknown as CrawlBatchPersistenceOutput;
 
+    const batchQueueUrls = new Set<string>();
+    for (const item of output.changedQueueItems) {
+      if (batchQueueUrls.has(item.url)) {
+        throw new Error('Crawl batch contains duplicate queue item updates');
+      }
+      batchQueueUrls.add(item.url);
+    }
+
     const batchPageUrls = new Set<string>();
     for (const page of output.processedPages) {
       if (batchPageUrls.has(page.requestedUrl)) {
@@ -226,6 +246,15 @@ export function restoreCrawlSessionState(
     );
     const nextQueueItems = [...queueItems.values()];
     validatePageQueueConsistency(nextPages, nextQueueItems);
+    validateTerminalQueueResults(nextPages, nextQueueItems);
+    try {
+      new UrlQueue(
+        { maxPages: state.options.maxPages, maxDepth: state.options.maxDepth },
+        { version: 1, items: nextQueueItems },
+      );
+    } catch {
+      throw new Error('Persisted crawl batch produces an invalid or over-limit queue snapshot');
+    }
 
     state = {
       ...state,

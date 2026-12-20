@@ -299,6 +299,81 @@ describe('crawl persistence envelopes', () => {
     ])).toThrow('duplicate page results');
   });
 
+  it('rejects terminal queue items without page results and invalid merged queue deltas', () => {
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: validOptions,
+        robots: { status: 'not_found' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: { version: 1, items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'queued',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 1,
+          attempts: 0,
+        }] },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+    const page = {
+      requestedUrl: 'https://example.com/',
+      finalUrl: 'https://example.com/',
+      depth: 0,
+      status: 200,
+      contentType: 'text/html',
+      redirectChain: [],
+      parsed: null,
+      error: null,
+      skipReason: null,
+    };
+    const terminalItem = {
+      url: 'https://example.com/',
+      depth: 0,
+      status: 'completed',
+      sources: ['start_url'],
+      discoveredAt: 1,
+      updatedAt: 2,
+      attempts: 1,
+    };
+    const batch = (processedPages: unknown[], changedQueueItems: unknown[]) => ({
+      kind: 'batch',
+      processedPages,
+      changedQueueItems,
+      newDiscoverySources: [],
+      robots: { status: 'not_found' },
+      userAgent: validOptions.userAgent,
+    }) as unknown as CrawlPersistenceOutput;
+
+    expect(() => restoreCrawlSessionState([
+      initial,
+      batch([], [terminalItem]),
+    ])).toThrow('missing its persisted page result');
+    expect(() => restoreCrawlSessionState([
+      initial,
+      batch([page], [terminalItem, terminalItem]),
+    ])).toThrow('duplicate queue item updates');
+    expect(() => restoreCrawlSessionState([
+      initial,
+      batch([page], [
+        terminalItem,
+        {
+          url: 'https://example.com/another',
+          depth: 0,
+          status: 'queued',
+          sources: ['internal_link'],
+          discoveredAt: 2,
+          updatedAt: 2,
+          attempts: 0,
+        },
+      ]),
+    ])).toThrow('invalid or over-limit queue snapshot');
+  });
+
   it('rejects a persistence history without an initialization envelope at its start', () => {
     expect(() => restoreCrawlSessionState([])).toThrow('must begin with initialization');
     expect(() => restoreCrawlSessionState([
