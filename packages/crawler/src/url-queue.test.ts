@@ -67,6 +67,24 @@ describe('UrlQueue', () => {
     expect(() => queue.fail('https://example.com/', '  ')).toThrow();
   });
 
+  it('maintains page capacity in constant-time across queue state changes', () => {
+    const queue = new UrlQueue({ maxPages: 2 });
+    queue.enqueue('https://example.com/a');
+    queue.enqueue('https://example.com/b');
+    expect(queue.enqueue('https://example.com/c').status).toBe('skipped');
+
+    queue.skip('https://example.com/a', 'excluded by policy');
+    expect(queue.enqueue('https://example.com/c').status).toBe('queued');
+
+    queue.claim();
+    queue.fail('https://example.com/b', 'temporary');
+    queue.skip('https://example.com/b', 'excluded after failure');
+    expect(queue.enqueue('https://example.com/d').status).toBe('queued');
+
+    const restored = new UrlQueue({ maxPages: 2 }, queue.snapshot());
+    expect(restored.enqueue('https://example.com/e').status).toBe('skipped');
+  });
+
   it('enforces depth and page limits with explicit skip reasons', () => {
     const queue = new UrlQueue({ maxPages: 1, maxDepth: 2 });
     expect(queue.enqueue('https://example.com/deep', 3).skipReason).toBe('Maximum crawl depth reached');
