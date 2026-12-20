@@ -46,6 +46,7 @@ function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | 
     case 'title_quality':
     case 'meta_description_quality':
     case 'h1_quality':
+    case 'missing_main_landmark':
       return null;
     case 'crawl_page_errors':
       return 'http_status_availability';
