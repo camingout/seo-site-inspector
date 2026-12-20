@@ -363,7 +363,7 @@ describe('crawl persistence envelopes', () => {
         terminalItem,
         {
           url: 'https://example.com/another',
-          depth: 0,
+          depth: 11,
           status: 'queued',
           sources: ['internal_link'],
           discoveredAt: 2,
