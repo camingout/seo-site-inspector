@@ -182,6 +182,15 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
   });
 
+  it('does not use a nested section heading to name its outer section', () => {
+    const result = parseHtmlPage(
+      '<section><p>Outer content</p><section><h2>Inner heading</h2></section></section>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
+  });
+
   it('counts header and footer as landmarks only outside sectioning content', () => {
     const result = parseHtmlPage(
       '<header>Site header</header><main><article><header>Article header</header><footer>Article footer</footer></article><section><header>Section header</header><footer>Section footer</footer></section></main><footer>Site footer</footer>',
