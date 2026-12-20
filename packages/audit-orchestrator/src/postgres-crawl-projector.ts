@@ -146,35 +146,39 @@ async function projectPage(
   // Keep each statement bounded while avoiding one SELECT and INSERT per link.
   const linkChunkSize = 500;
   for (let offset = 0; offset < parsed.links.length; offset += linkChunkSize) {
-    const chunk = parsed.links.slice(offset, offset + linkChunkSize).map((link, index) => ({
-      href: link.href,
-      resolved_url: link.resolvedUrl,
-      normalized_url: link.resolvedUrl ? normalizeUrl(link.resolvedUrl) : null,
-      link_text: link.text,
-      rel_attributes: link.rel,
-      hreflang: link.hreflang,
-      target: link.target,
-      resource_type: link.type,
-      link_kind: link.linkKind,
-      is_internal: link.isInternal,
-      occurrence_index: offset + index,
-      link_type: link.isInternal === true ? 'internal' : 'external',
-    }));
+    const chunk = parsed.links.slice(offset, offset + linkChunkSize);
+    const values: unknown[] = [auditId, urlId];
+    const valueRows = chunk.map((link, index) => {
+      const normalizedUrl = link.resolvedUrl ? normalizeUrl(link.resolvedUrl) : null;
+      const row = [
+        link.href, link.resolvedUrl, normalizedUrl, link.text, JSON.stringify(link.rel),
+        link.hreflang, link.target, link.type, link.linkKind, link.isInternal,
+        offset + index, link.isInternal === true ? 'internal' : 'external',
+      ];
+      const firstParameter = values.length + 1;
+      values.push(...row);
+      return `(${Array.from({ length: 12 }, (_, column) => {
+        const parameter = firstParameter + column;
+        const cast = ['text', 'text', 'text', 'text', 'jsonb', 'text', 'text', 'text', 'text', 'boolean', 'integer', 'link_type'][column]!;
+        return `$${parameter}::${cast}`;
+      }).join(',')})`;
+    });
+    values.push(now);
+    const createdAtParameter = values.length;
     await tx.unsafe(
       `INSERT INTO links
        (audit_id,source_url_id,target_url_id,target_url,href,anchor_text,rel_attributes,hreflang,target,
         resource_type,link_kind,is_internal,occurrence_index,link_type,created_at)
        SELECT $1::uuid,$2::uuid,target.id,COALESCE(link.resolved_url,link.href),link.href,
          link.link_text,link.rel_attributes,link.hreflang,link.target,link.resource_type,
-         link.link_kind,link.is_internal,link.occurrence_index,link.link_type::link_type,$4::timestamptz
-       FROM jsonb_to_recordset($3::jsonb) AS link(
-         href text,resolved_url text,normalized_url text,link_text text,rel_attributes jsonb,
-         hreflang text,target text,resource_type text,link_kind text,is_internal boolean,
-         occurrence_index integer,link_type text
+         link.link_kind,link.is_internal,link.occurrence_index,link.link_type,$${createdAtParameter}::timestamptz
+       FROM (VALUES ${valueRows.join(',')}) AS link(
+         href,resolved_url,normalized_url,link_text,rel_attributes,hreflang,target,resource_type,
+         link_kind,is_internal,occurrence_index,link_type
        )
        LEFT JOIN urls target
          ON target.audit_id=$1::uuid AND target.normalized_url=link.normalized_url`,
-      [auditId,urlId,JSON.stringify(chunk),now],
+      values,
     );
   }
 }
