@@ -150,8 +150,8 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <ReportMetric label="Знайдено URL" value={report.audit.discoveredUrls} />
-            <ReportMetric label="Оброблено URL" value={report.audit.completedUrls ?? report.audit.attemptedUrls ?? 0} />
+            <ReportMetric label="URL у реєстрі обходу" value={report.audit.discoveredUrls} />
+            <ReportMetric label="Отримано HTTP-відповідь" value={report.audit.completedUrls ?? report.audit.attemptedUrls ?? 0} />
             <ReportMetric label="HTML-сторінок" value={report.audit.crawledPages} />
             <ReportMetric label="Помилки обробки" value={report.audit.failedUrls ?? 0} />
             <ReportMetric label="HTTP 4xx/5xx" value={report.audit.httpErrorUrls ?? 0} />
