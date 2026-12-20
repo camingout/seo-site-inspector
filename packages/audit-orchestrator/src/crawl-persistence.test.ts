@@ -172,6 +172,22 @@ describe('crawl persistence envelopes', () => {
     ]);
   });
 
+  it('rejects persisted crawl options above the product page cap', () => {
+    const oversizedOptions = { ...validOptions, maxPages: 501 };
+    expect(() => restoreCrawlSessionState([{
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: oversizedOptions,
+        robots: { status: 'not_found' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: { version: 1, items: [] },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput])).toThrow('Invalid or unsupported crawl initialization state');
+  });
+
   it('rejects malformed initialization and batch envelopes before replay', () => {
     expect(() => restoreCrawlSessionState([
       { kind: 'initialization', state: { version: 1 } } as unknown as CrawlPersistenceOutput,

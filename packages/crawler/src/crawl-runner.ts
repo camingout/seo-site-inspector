@@ -161,11 +161,9 @@ export async function initializeCrawl(
   // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
   // A large sitemap with many included subdomains must not trigger thousands of
   // policy requests before the audit is rejected.
-  if (mode !== 'crawl') {
-    const sitemapUrlCount = countUniqueSitemapUrls(sitemap);
-    if (sitemapUrlCount > MAX_AUDIT_PAGES) {
-      throw new Error(`У sitemap знайдено ${sitemapUrlCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${MAX_AUDIT_PAGES} сторінок.`);
-    }
+  const sitemapUrlCount = countUniqueSitemapUrls(sitemap);
+  if (sitemapUrlCount > MAX_AUDIT_PAGES) {
+    throw new Error(`У sitemap знайдено ${sitemapUrlCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${MAX_AUDIT_PAGES} сторінок.`);
   }
 
   const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, input.snapshot);

@@ -1,4 +1,4 @@
-import { UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem } from '@seo-inspector/crawler';
+import { MAX_AUDIT_PAGES, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -62,7 +62,7 @@ function isResolvedCrawlOptions(value: unknown): value is CrawlSessionState['opt
     typeof value.startUrl === 'string' &&
     (value.mode === 'combined' || value.mode === 'sitemap' || value.mode === 'crawl') &&
     typeof value.includeSubdomains === 'boolean' &&
-    Number.isInteger(value.maxPages) && Number(value.maxPages) >= 1 && Number(value.maxPages) <= 10_000 &&
+    Number.isInteger(value.maxPages) && Number(value.maxPages) >= 1 && Number(value.maxPages) <= MAX_AUDIT_PAGES &&
     Number.isInteger(value.concurrency) && Number(value.concurrency) >= 1 && Number(value.concurrency) <= 10 &&
     Number.isInteger(value.timeoutMs) && Number(value.timeoutMs) >= 1_000 && Number(value.timeoutMs) <= 60_000 &&
     Number.isInteger(value.maxHtmlBytes) && Number(value.maxHtmlBytes) >= 1_024 && Number(value.maxHtmlBytes) <= 20 * 1024 * 1024 &&

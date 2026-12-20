@@ -31,28 +31,31 @@ describe('sitemap page limit', () => {
   it('rejects 501 unique sitemap URLs', () => {
     expect(() => validateSitemapPageLimit(sitemap(Array.from({ length: 501 }, (_, i) => `https://example.com/${i}`)))).toThrow('501');
   });
-  it('rejects an oversized sitemap before fetching robots policies for seed origins', async () => {
-    const calls: string[] = [];
-    const entries = Array.from({ length: 501 }, (_, i) =>
-      `<url><loc>https://sub${i}.example.com/page</loc></url>`,
-    ).join('');
-    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
+  it.each(['combined', 'crawl'] as const)(
+    'rejects an oversized sitemap in %s mode before fetching robots policies for seed origins',
+    async (mode) => {
+      const calls: string[] = [];
+      const entries = Array.from({ length: 501 }, (_, i) =>
+        `<url><loc>https://sub${i}.example.com/page</loc></url>`,
+      ).join('');
+      const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
-    await expect(initializeCrawl(
-      { startUrl: 'https://example.com/', includeSubdomains: true },
-      async (url) => {
-        calls.push(url);
-        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
-        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
-        throw new Error(`Unexpected request before sitemap limit validation: ${url}`);
-      },
-    )).rejects.toThrow('501');
+      await expect(initializeCrawl(
+        { startUrl: 'https://example.com/', mode, includeSubdomains: true },
+        async (url) => {
+          calls.push(url);
+          if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+          if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+          throw new Error(`Unexpected request before sitemap limit validation: ${url}`);
+        },
+      )).rejects.toThrow('501');
 
-    expect(calls).toEqual([
-      'https://example.com/robots.txt',
-      'https://example.com/sitemap.xml',
-    ]);
-  });
+      expect(calls).toEqual([
+        'https://example.com/robots.txt',
+        'https://example.com/sitemap.xml',
+      ]);
+    },
+  );
 
 
   it('counts duplicate normalized URLs only once', () => {
