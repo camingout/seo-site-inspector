@@ -453,7 +453,11 @@ describe('Checks Engine registry and runner', () => {
   it('reports duplicate IDs and treats missing diagnostics as incomplete data', () => {
     const duplicate = runPageChecks({
       ...context,
-      page: { ...context.page, diagnostics: { ...context.page.diagnostics, duplicateIds: 2 } },
+      page: { ...context.page, diagnostics: {
+        ...context.page.diagnostics,
+        duplicateIds: 2,
+        duplicateIdSamples: [{ id: 'content', count: 3 }, { id: 'menu', count: 2 }],
+      } },
     });
     expect(duplicate.find((item) => item.check === 'duplicate_ids')).toMatchObject({
       status: 'failed',
