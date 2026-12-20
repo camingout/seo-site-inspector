@@ -221,6 +221,21 @@ export default function AuditUrlInventory({ auditId }: { auditId: string }) {
                 {item.robotsAllowed === false ? <span className="text-xs text-amber-300">Заборонено robots.txt</span> : null}
               </div>
               <p className="mt-3 break-all text-sm font-medium text-sky-300">{item.url}</p>
+              {item.failureReason ? (
+                <p className="mt-2 break-words rounded-lg border border-rose-900/70 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+                  Помилка обходу: {item.failureReason}
+                </p>
+              ) : null}
+              {item.skipReason ? (
+                <p className="mt-2 break-words rounded-lg border border-amber-900/70 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
+                  Причина пропуску: {item.skipReason}
+                </p>
+              ) : null}
+              {item.redirectTarget ? (
+                <p className="mt-2 break-all text-xs text-slate-400">
+                  Перенаправлення: <span className="text-sky-300">{item.redirectTarget}</span>
+                </p>
+              ) : null}
               {item.page ? (
                 <div className="mt-2 space-y-1">
                   <p className="text-sm text-slate-200">{item.page.title || 'Без title'}</p>
