@@ -274,7 +274,7 @@ export async function fetchSitemapTree(
       continue;
     }
 
-    if (response.status < 200 || response.status >= 300) {
+    if (response.status < 200 || response.status >= 300 || response.status === 206) {
       recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: `HTTP status ${response.status}`, code: 'http_error' });
       continue;
     }

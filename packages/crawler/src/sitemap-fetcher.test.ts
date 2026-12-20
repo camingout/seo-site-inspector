@@ -181,6 +181,24 @@ describe('fetchSitemapTree', () => {
     }]);
   });
 
+  it('rejects HTTP 206 Partial Content instead of parsing an incomplete sitemap', async () => {
+    const sitemapUrl = 'https://example.com/sitemap.xml';
+    const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      '<url><loc>https://example.com/page</loc></url></urlset>';
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => ({ ...response(url, Buffer.from(xml)), status: 206 }),
+    );
+
+    expect(result.documents).toHaveLength(0);
+    expect(result.entries).toHaveLength(0);
+    expect(result.failures).toEqual([{
+      url: sitemapUrl,
+      reason: 'HTTP status 206',
+      code: 'http_error',
+    }]);
+  });
+
   it('continues processing valid children in a partially invalid sitemap index', async () => {
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
