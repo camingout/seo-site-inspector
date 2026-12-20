@@ -1010,6 +1010,40 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
+  it('explains that a link-level rel="nofollow" edge was intentionally not crawled', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        return response(url, 200,
+          '<html><head><title>Home</title></head><body><a href="/nofollow-child" rel="nofollow">Do not follow</a></body></html>');
+      },
+    );
+
+    expect(requested).not.toContain('https://example.com/nofollow-child');
+    expect(crawl.queue.some((item) => item.url === 'https://example.com/nofollow-child')).toBe(false);
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-nofollow-link', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) =>
+      item.check === 'internal_link_not_crawled' && item.url === 'https://example.com/nofollow-child',
+    )).toMatchObject({
+      status: 'insufficient_data',
+      evidence: { nofollowOnly: true, occurrences: 1 },
+      recommendation: expect.stringContaining('rel="nofollow"'),
+    });
+  });
+
   it('recognizes whitespace-separated nofollow directives on a source page', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },

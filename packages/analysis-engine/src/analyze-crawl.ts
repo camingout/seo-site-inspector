@@ -278,6 +278,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const pageByRequestedUrl = new Map(input.crawl.pages.map((page) => [page.requestedUrl, page]));
   const linkObservations = new Map<string, {
     sourceUrl: string; targetUrl: string; anchorTexts: string[]; occurrences: number;
+    nofollowOnly: boolean;
   }>();
   const hasNofollow = (value: string | null | undefined) =>
     (value ?? '').split(/[,\s:;]+/).some((part) => ['nofollow', 'none'].includes(part.toLowerCase()));
@@ -290,13 +291,16 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       const key = JSON.stringify([source.requestedUrl, targetUrl]);
       const existing = linkObservations.get(key);
       const anchor = link.text.trim().replace(/\s+/g, ' ').slice(0, 300);
+      const linkIsNofollow = link.rel.includes('nofollow');
       if (existing) {
         existing.occurrences += 1;
+        existing.nofollowOnly &&= linkIsNofollow;
         if (anchor && !existing.anchorTexts.includes(anchor) && existing.anchorTexts.length < 5) existing.anchorTexts.push(anchor);
       } else {
         linkObservations.set(key, {
           sourceUrl: source.requestedUrl, targetUrl,
           anchorTexts: anchor ? [anchor] : [], occurrences: 1,
+          nofollowOnly: linkIsNofollow,
         });
       }
     }
@@ -365,11 +369,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       const sourcePage = pageByRequestedUrl.get(observation.sourceUrl);
       const sourceNofollow = hasNofollow(sourcePage?.parsed?.metaRobots) ||
         hasNofollow(sourcePage?.xRobotsTag);
-      const reason = sourceNofollow
-        ? 'Посилання з nofollow-сторінки збережено, але її вихідні посилання не розширюють обхід.'
-        : queueItem?.skipReason ?? (queueItem?.status === 'processing'
-          ? 'Ціль ще обробляється.'
-          : 'Ціль не була перевірена в межах цього обходу.');
+      const reason = observation.nofollowOnly
+        ? 'Посилання має rel="nofollow": ціль збережено в аналізі посилань, але не додано до черги обходу.'
+        : sourceNofollow
+          ? 'Посилання розміщене на сторінці з nofollow: її вихідні посилання не розширюють обхід.'
+          : queueItem?.skipReason ?? (queueItem?.status === 'processing'
+            ? 'Ціль ще обробляється.'
+            : 'Ціль не була перевірена в межах цього обходу.');
       push('internal_link_not_crawled', 'notice', 'insufficient_data',
         'Не вдалося перевірити ціль внутрішнього посилання',
         reason);
