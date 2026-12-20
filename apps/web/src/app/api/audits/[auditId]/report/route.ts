@@ -83,6 +83,23 @@ export async function GET(request: Request, context: {
         occurrences: finding.occurrences,
         affectedUrlCount: finding.affectedUrls.length,
         affectedUrls: finding.affectedUrls.slice(0, 5),
+        ...(['internal_link_broken', 'internal_link_redirect', 'internal_link_target_blocked',
+          'internal_link_not_crawled'].includes(finding.check) ? {
+          linkDetails: finding.evidence.slice(0, 20).map((item) => ({
+            sourceUrl: typeof item.evidence.sourceUrl === 'string' ? item.evidence.sourceUrl : null,
+            targetUrl: typeof item.evidence.targetUrl === 'string' ? item.evidence.targetUrl : item.url,
+            anchorTexts: Array.isArray(item.evidence.anchorTexts)
+              ? item.evidence.anchorTexts.filter((value): value is string => typeof value === 'string').slice(0, 5)
+              : [],
+            occurrences: Number(item.evidence.occurrences ?? 1),
+            targetStatus: typeof item.evidence.targetStatus === 'number' ? item.evidence.targetStatus : null,
+            finalUrl: typeof item.evidence.finalUrl === 'string' ? item.evidence.finalUrl : null,
+            redirectChain: Array.isArray(item.evidence.redirectChain) ? item.evidence.redirectChain.slice(0, 5) : [],
+            robotsStatus: typeof item.evidence.robotsStatus === 'string' ? item.evidence.robotsStatus : null,
+            robotsMatchedRule: typeof item.evidence.robotsMatchedRule === 'string' ? item.evidence.robotsMatchedRule : null,
+          })),
+          linkDetailsTruncated: finding.evidence.length > 20,
+        } : {}),
         ...(finding.check === 'crawl_skipped_urls' ? {
           crawlDetails: {
             skippedCount: Number(finding.evidence[0]?.evidence.skippedCount ?? 0),
