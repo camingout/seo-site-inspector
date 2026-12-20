@@ -38,6 +38,9 @@ function resolveConfig(input?: CalculateHealthScoreInput['config']): ScoringConf
 }
 
 function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | undefined {
+  // Recommendations remain visible in reports but never affect technical Health Score,
+  // even when a caller explicitly assigns them to a scoring module.
+  if (result.severity === 'recommendation') return null;
   if (result.scoringOwner !== undefined) return result.scoringOwner;
 
   // Crawl diagnostics need explicit ownership: generic `crawl` is not an SEO score module.

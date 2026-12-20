@@ -314,4 +314,35 @@ describe('calculateHealthScore', () => {
       }),
     ).toThrow('Configured module weights must sum to 100');
   });
+  it('never lets recommendation-severity checks affect Health Score or coverage', () => {
+    const baseline = calculateHealthScore({
+      totalPages: 1,
+      results: [result({ status: 'passed' })],
+    });
+    const withRecommendation = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({ status: 'passed' }),
+        result({
+          check: 'new_advisory_rule',
+          category: 'metadata',
+          severity: 'recommendation',
+          status: 'failed',
+          scoringOwner: 'metadata',
+        }),
+      ],
+    });
+
+    expect(withRecommendation.overallScore).toBe(baseline.overallScore);
+    expect(withRecommendation.coverage).toBe(baseline.coverage);
+    expect(withRecommendation.testedWeight).toBe(baseline.testedWeight);
+    expect(withRecommendation.modules.find((item) => item.module === 'metadata')).toMatchObject({
+      status: 'passed',
+      penalty: 0,
+      testedChecks: 1,
+      totalChecks: 1,
+    });
+    expect(withRecommendation.criticalIssues).toBe(0);
+  });
+
 });
