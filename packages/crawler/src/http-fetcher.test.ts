@@ -152,6 +152,49 @@ describe('fetchHttpPage', () => {
     expect(result.text).not.toContain('Привет');
   });
 
+  it.each([204, 205, 304])(
+    'returns HTTP %i without reading a message body or enforcing representation Content-Length',
+    async (status) => {
+      let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+      vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+        const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+          status,
+          headers: { 'content-type': 'text/html', 'content-length': '9999999' },
+          chunks: ['this body must be ignored'],
+        });
+        responseDestroy = created.response.destroy;
+        return created.request as never;
+      }) as never);
+
+      const result = await fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/', maxBytes: 1024,
+      });
+
+      expect(result.status).toBe(status);
+      expect(result.body).toHaveLength(0);
+      expect(result.text).toBe('');
+      expect(responseDestroy).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('returns a redirect status without Location as an ordinary HTTP response', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 301,
+        headers: { 'content-type': 'text/html' },
+        chunks: ['Redirect response without a Location header'],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+
+    expect(result.status).toBe(301);
+    expect(result.finalUrl).toBe('http://example.com/');
+    expect(result.redirectChain).toHaveLength(0);
+    expect(result.text).toBe('Redirect response without a Location header');
+  });
+
   it('destroys redirect responses instead of draining an unbounded body', () => {
     const destroy = vi.fn();
     const resume = vi.fn();

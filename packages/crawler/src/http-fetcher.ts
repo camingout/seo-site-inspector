@@ -237,6 +237,17 @@ function requestOnce(
         return;
       }
 
+      // These statuses do not carry a message body. In particular, a 304
+      // Content-Length describes the selected representation, not this response.
+      if (status === 204 || status === 205 || status === 304) {
+        response.destroy();
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        resolve({ status, headers, body: Buffer.alloc(0) });
+        return;
+      }
+
       const declaredLength = Number(headers['content-length']);
       if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
         response.destroy();
