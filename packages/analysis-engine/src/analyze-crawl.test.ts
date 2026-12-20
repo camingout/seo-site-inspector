@@ -792,6 +792,52 @@ describe('analyzeCrawlResult', () => {
   });
 
 
+
+  it('does not penalize sitemap coverage from an incomplete crawl sample', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1, maxPages: 3 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+            '<url><loc>https://example.com/</loc></url>' +
+            '<url><loc>https://example.com/listed</loc></url>' +
+            '</urlset>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home page</title></head><body>' +
+            '<a href="/missing-from-sitemap">Missing</a>' +
+            '<a href="/overflow">Overflow</a></body></html>');
+        }
+        return response(url, 200,
+          '<html><head><title>Page</title></head><body><p>Content</p></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-partial-sitemap-coverage', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    const coverage = result.checkResults.find((item) => item.check === 'sitemap_discovered_url_coverage');
+    expect(coverage).toMatchObject({
+      status: 'failed',
+      evidence: {
+        missingFromSitemapCount: 1,
+        coverageComplete: false,
+      },
+    });
+    expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty).toBe(0);
+  });
+
   it('reports the percentage of discovered queue URLs missing from the sitemap', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
