@@ -186,20 +186,27 @@ export async function initializeCrawl(
   if (input.snapshot) queue.recoverInterrupted();
 
   const seedUrls = new Map<string, { depth: number; sources: DiscoverySource[] }>();
-  if (mode !== 'sitemap') seedUrls.set(startUrl, { depth: 0, sources: ['start_url'] });
+  // Reserve the bounded queue for sitemap inventory before adding the optional
+  // start URL. Otherwise a 500-URL sitemap plus a start URL omitted from it
+  // would silently drop the sitemap's final entry at the queue capacity.
   if (sitemap && mode !== 'crawl') {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);
         if (isWithinCrawlScope(url, startUrl, includeSubdomains) && !seedUrls.has(url)) {
           seedUrls.set(url, { depth: 0, sources: ['sitemap'] });
-        } else if (seedUrls.has(url)) {
-          const sources = seedUrls.get(url)!.sources;
-          if (!sources.includes('sitemap')) sources.push('sitemap');
         }
       } catch {
         // Invalid sitemap locations are retained by sitemap parsing.
       }
+    }
+  }
+  if (mode !== 'sitemap') {
+    const existing = seedUrls.get(startUrl);
+    if (existing) {
+      if (!existing.sources.includes('start_url')) existing.sources.push('start_url');
+    } else {
+      seedUrls.set(startUrl, { depth: 0, sources: ['start_url'] });
     }
   }
 
