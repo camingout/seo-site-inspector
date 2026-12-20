@@ -459,7 +459,7 @@ export async function runCrawl(
     startUrl: state.options.startUrl,
     mode: state.options.mode,
     robots: state.robots,
-    robotsByOrigin: state.robotsByOrigin,
+    ...(state.robotsByOrigin ? { robotsByOrigin: state.robotsByOrigin } : {}),
     sitemap: state.sitemap,
     pages: state.pages,
     queue: queue.list(),
