@@ -45,7 +45,7 @@ export const crawlStatusEnum = pgEnum('crawl_status', [
   'skipped',
   'failed',
 ]);
-export const linkTypeEnum = pgEnum('link_type', ['internal', 'external']);
+export const linkTypeEnum = pgEnum('link_type', ['internal', 'external', 'unknown']);
 export const checkScopeEnum = pgEnum('check_scope', ['page', 'site', 'link']);
 export const severityEnum = pgEnum('check_severity', [
   'critical',

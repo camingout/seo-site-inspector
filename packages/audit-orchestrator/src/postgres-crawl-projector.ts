@@ -23,6 +23,12 @@ type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link
 type RobotsPolicy = Pick<CrawlSessionState, 'robots'> & { userAgent: string };
 type RobotsPoliciesByOrigin = Record<string, RobotsFetchResult>;
 
+export function classifyLinkType(isInternal: boolean | null): 'internal' | 'external' | 'unknown' {
+  if (isInternal === true) return 'internal';
+  if (isInternal === false) return 'external';
+  return 'unknown';
+}
+
 function policyForUrl(
   robots: CrawlSessionState['robots'],
   robotsByOrigin: RobotsPoliciesByOrigin | undefined,
@@ -153,7 +159,7 @@ async function projectPage(
       const row = [
         link.href, link.resolvedUrl, normalizedUrl, link.text, JSON.stringify(link.rel),
         link.hreflang, link.target, link.type, link.linkKind, link.isInternal,
-        offset + index, link.isInternal === true ? 'internal' : 'external',
+        offset + index, classifyLinkType(link.isInternal),
       ];
       const firstParameter = values.length + 1;
       values.push(...row);

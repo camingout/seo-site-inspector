@@ -14,6 +14,7 @@ import {
   sitemapEntries,
   urlDiscoveries,
   urls,
+  linkTypeEnum,
 } from './schema';
 
 const tables = [
@@ -132,6 +133,12 @@ describe('database schema', () => {
         'module_scores_tested_within_total',
       ]),
     );
+  });
+
+  it('distinguishes unresolved link classification from external links', () => {
+    expect(linkTypeEnum.enumValues).toEqual(['internal', 'external', 'unknown']);
+    const linkType = getTableConfig(links).columns.find((column) => column.name === 'link_type');
+    expect(linkType?.notNull).toBe(true);
   });
 
   it('keeps link evidence even when an optional target URL is unavailable', () => {
