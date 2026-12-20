@@ -1,6 +1,6 @@
 import type { TransactionSql } from 'postgres';
 import type { CrawlPersistenceOutput } from './crawl-persistence.js';
-import { evaluateRobotsAccess, normalizeUrl, type CrawlSessionState } from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, normalizeUrl, type CrawlSessionState, type RobotsFetchResult } from '@seo-inspector/crawler';
 
 type QueueItem = {
   url: string; depth: number; status: 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
@@ -21,6 +21,18 @@ type Page = {
 };
 type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' };
 type RobotsPolicy = Pick<CrawlSessionState, 'robots'> & { userAgent: string };
+type RobotsPoliciesByOrigin = Record<string, RobotsFetchResult>;
+
+function policyForUrl(
+  robots: CrawlSessionState['robots'],
+  robotsByOrigin: RobotsPoliciesByOrigin | undefined,
+  userAgent: string,
+  url: string,
+): RobotsPolicy {
+  let origin: string;
+  try { origin = new URL(url).origin; } catch { return { robots, userAgent }; }
+  return { robots: robotsByOrigin?.[origin] ?? robots, userAgent };
+}
 
 function robotsDecision(policy: RobotsPolicy, url: string): { allowed: boolean | null; matchedRule: string | null } {
   const status = policy.robots.status;
@@ -85,7 +97,10 @@ async function upsertUrl(tx: TransactionSql, auditId: string, item: QueueItem, n
   return rows[0].id;
 }
 
-async function projectPage(tx: TransactionSql, auditId: string, page: Page, now: string, policy: RobotsPolicy): Promise<void> {
+async function projectPage(
+  tx: TransactionSql, auditId: string, page: Page, now: string,
+  robots: CrawlSessionState['robots'], robotsByOrigin: RobotsPoliciesByOrigin | undefined, userAgent: string,
+): Promise<void> {
   const normalized = normalizeUrl(page.requestedUrl);
   const queueItem: QueueItem = {
     url: normalized, depth: page.depth,
@@ -95,7 +110,7 @@ async function projectPage(tx: TransactionSql, auditId: string, page: Page, now:
     sources: ['internal_link'],
   };
   const urlId = await upsertUrl(tx, auditId, queueItem, now);
-  await persistRobotsDecision(tx, auditId, urlId, normalized, policy, now);
+  await persistRobotsDecision(tx, auditId, urlId, normalized, policyForUrl(robots, robotsByOrigin, userAgent, normalized), now);
   await tx.unsafe(
     `UPDATE urls SET http_status=$1,content_type=$2,redirect_target=$3,fetched_at=$4::timestamptz
      WHERE audit_id=$5::uuid AND id=$6::uuid`,
@@ -160,12 +175,13 @@ export async function projectCrawlOutput(
   if (output.kind === 'initialization') {
     const state = output.state;
     const queueItems = state.queueSnapshot.items as QueueItem[];
-    const policy: RobotsPolicy = { robots: state.robots, userAgent: state.options.userAgent };
+    const robotsByOrigin = state.robotsByOrigin;
+    const userAgent = state.options.userAgent;
     const ids = new Map<string,string>();
     for (const item of queueItems) {
       const id = await upsertUrl(tx,auditId,item,now);
       ids.set(item.url,id);
-      await persistRobotsDecision(tx,auditId,id,item.url,policy,now);
+      await persistRobotsDecision(tx,auditId,id,item.url,policyForUrl(state.robots,robotsByOrigin,userAgent,item.url),now);
     }
     if (state.sitemap) await projectSitemapDiagnostics(tx,auditId,state.sitemap,now);
     for (const item of queueItems) {
@@ -200,10 +216,11 @@ export async function projectCrawlOutput(
   }
 
   const batch=output;
-  const policy: RobotsPolicy = { robots: batch.robots, userAgent: batch.userAgent };
+  const robotsByOrigin = batch.robotsByOrigin;
+  const userAgent = batch.userAgent;
   for (const item of batch.changedQueueItems as QueueItem[]) {
     const urlId=await upsertUrl(tx,auditId,item,now);
-    await persistRobotsDecision(tx,auditId,urlId,item.url,policy,now);
+    await persistRobotsDecision(tx,auditId,urlId,item.url,policyForUrl(batch.robots,robotsByOrigin,userAgent,item.url),now);
     for (const source of item.sources) {
       if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
       await tx.unsafe(
@@ -228,5 +245,7 @@ export async function projectCrawlOutput(
       [auditId,rows[0].id,discovery.source,now],
     );
   }
-  for (const page of batch.processedPages as Page[]) await projectPage(tx,auditId,page,now,policy);
+  for (const page of batch.processedPages as Page[]) {
+    await projectPage(tx,auditId,page,now,batch.robots,robotsByOrigin,userAgent);
+  }
 }

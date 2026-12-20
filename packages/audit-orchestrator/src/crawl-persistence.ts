@@ -1,4 +1,4 @@
-import { UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type UrlQueueItem } from '@seo-inspector/crawler';
+import { UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -19,6 +19,7 @@ export interface CrawlBatchPersistenceOutput {
   changedQueueItems: CrawlBatchResult['changedQueueItems'];
   newDiscoverySources: CrawlBatchResult['newDiscoverySources'];
   robots: CrawlSessionState['robots'];
+  robotsByOrigin?: Record<string, RobotsFetchResult>;
   userAgent: string;
 }
 
@@ -41,6 +42,7 @@ export function toCrawlBatchPersistenceOutput(
     changedQueueItems: batch.changedQueueItems,
     newDiscoverySources: batch.newDiscoverySources,
     robots: batch.state.robots,
+    ...(batch.state.robotsByOrigin ? { robotsByOrigin: batch.state.robotsByOrigin } : {}),
     userAgent: batch.state.options.userAgent,
   };
 }
@@ -151,6 +153,7 @@ export function restoreCrawlSessionState(
       !rawOutput.changedQueueItems.every(isQueueItem) ||
       !Array.isArray(rawOutput.newDiscoverySources) ||
       !isRecord(rawOutput.robots) ||
+      (rawOutput.robotsByOrigin !== undefined && !isRecord(rawOutput.robotsByOrigin)) ||
       typeof rawOutput.userAgent !== 'string' || rawOutput.userAgent.trim().length === 0 ||
       !rawOutput.newDiscoverySources.every((discovery) =>
         isRecord(discovery) &&
@@ -186,6 +189,9 @@ export function restoreCrawlSessionState(
 
     state = {
       ...state,
+      ...(output.robotsByOrigin ? {
+        robotsByOrigin: { ...(state.robotsByOrigin ?? {}), ...output.robotsByOrigin },
+      } : {}),
       pages: [...pages.values()].sort((a, b) =>
         a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl),
       ),
@@ -218,6 +224,7 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
     startUrl: state.options.startUrl,
     mode: state.options.mode,
     robots: state.robots,
+    ...(state.robotsByOrigin ? { robotsByOrigin: state.robotsByOrigin } : {}),
     sitemap: state.sitemap,
     pages: state.pages.map((page) => ({ ...page })),
     queue: queue.list(),

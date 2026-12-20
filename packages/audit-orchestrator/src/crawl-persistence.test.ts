@@ -48,7 +48,7 @@ describe('crawl persistence envelopes', () => {
 
   it('persists only the current batch delta and retains page link evidence', () => {
     const batch = {
-      state: { options: validOptions, robots: { status: 'not_found', parsed: null } } as unknown as CrawlSessionState,
+      state: { options: validOptions, robots: { status: 'not_found', parsed: null }, robotsByOrigin: { 'https://shop.example.com': { status: 'forbidden' } } } as unknown as CrawlSessionState,
       processedPages: [{
         requestedUrl: 'https://example.com/',
         parsed: { links: [{ resolvedUrl: 'https://example.com/about' }] },
@@ -73,6 +73,7 @@ describe('crawl persistence envelopes', () => {
       changedQueueItems: batch.changedQueueItems,
       newDiscoverySources: batch.newDiscoverySources,
       robots: batch.state.robots,
+      robotsByOrigin: batch.state.robotsByOrigin,
       userAgent: batch.state.options.userAgent,
     });
     expect(toCrawlBatchPersistenceOutput(batch)).not.toHaveProperty('state');
@@ -84,6 +85,7 @@ describe('crawl persistence envelopes', () => {
         version: 1,
         options: validOptions,
         robots: { status: 'available' },
+        robotsByOrigin: { 'https://example.com': { status: 'available' }, 'https://shop.example.com': { status: 'forbidden' } },
         sitemap: null,
         pages: [],
         queueSnapshot: {
@@ -131,7 +133,7 @@ describe('crawl persistence envelopes', () => {
         },
       ],
       newDiscoverySources: [{ url: 'https://example.com/about', source: 'internal_link' }],
-      robots: { status: 'not_found' }, userAgent: 'SEO-Site-Inspector',
+      robots: { status: 'not_found' }, robotsByOrigin: { 'https://blog.example.com': { status: 'unavailable' } }, userAgent: 'SEO-Site-Inspector',
     } as unknown as CrawlPersistenceOutput;
     const secondBatch = {
       kind: 'batch',
@@ -155,6 +157,11 @@ describe('crawl persistence envelopes', () => {
     } as unknown as CrawlPersistenceOutput;
 
     const restored = restoreCrawlSessionState([initial, firstBatch, secondBatch, secondBatch]);
+    expect(restored.robotsByOrigin).toMatchObject({
+      'https://example.com': { status: 'available' },
+      'https://shop.example.com': { status: 'forbidden' },
+      'https://blog.example.com': { status: 'unavailable' },
+    });
     expect(restored.pages.map((page) => page.requestedUrl)).toEqual([
       'https://example.com/',
       'https://example.com/about',
