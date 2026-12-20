@@ -117,6 +117,13 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
   };
 }
 
+function hasNoIndexDirective(value: string | null | undefined): boolean {
+  return (value ?? '').split(/[,\\s:;]+/).some((directive) => {
+    const normalizedDirective = directive.toLowerCase();
+    return normalizedDirective === 'noindex' || normalizedDirective === 'none';
+  });
+}
+
 function countUniqueSitemapUrls(sitemap: SitemapTreeResult): number {
   const uniqueUrls = new Set<string>();
   for (const entry of sitemap.entries) uniqueUrls.add(normalizeUrl(entry.loc));
@@ -366,14 +373,27 @@ export async function processCrawlBatch(
               : null,
           })),
         };
-        if (mode !== 'sitemap') for (const link of parsed.links) {
+        // A noindex page is still fetched and retained (especially when listed in
+        // the sitemap), but its outgoing links must not expand the crawl frontier.
+        const responseXRobotsTag = typeof response.headers['x-robots-tag'] === 'string'
+          ? response.headers['x-robots-tag']
+          : Array.isArray(response.headers['x-robots-tag'])
+            ? response.headers['x-robots-tag'].join(', ')
+            : null;
+        const pageIsNoindex = hasNoIndexDirective(parsed.metaRobots) ||
+          hasNoIndexDirective(responseXRobotsTag);
+
+        if (mode !== 'sitemap' && !pageIsNoindex) for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
           if (!link.resolvedUrl || !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
-          const discovered = queue.enqueue(link.resolvedUrl, item.depth + 1, 'internal_link');
-          if (discovered.status !== 'queued') continue;
-          const discoveredRobots = await ensureOriginRobots(discovered.url);
-          const rejection = robotsRejection(discoveredRobots, discovered.url);
-          if (rejection) queue.skip(discovered.url, rejection);
+
+          // Check the cached policy before queue admission. Disallowed or unverifiable
+          // destinations remain in the page's parsed link observations, but do not
+          // consume queue memory, page capacity, or a crawl attempt.
+          const discoveredRobots = await ensureOriginRobots(link.resolvedUrl);
+          if (robotsRejection(discoveredRobots, link.resolvedUrl)) continue;
+
+          queue.enqueue(link.resolvedUrl, item.depth + 1, 'internal_link');
         }
       }
 
