@@ -202,6 +202,53 @@ describe('UrlQueue', () => {
     expect(restored.claim()).toMatchObject({ status: 'processing', attempts: 2 });
   });
 
+  it('re-applies page and depth limits when recovering multiple discovered items', () => {
+    const restored = new UrlQueue({ maxPages: 1, maxDepth: 1 }, {
+      version: 1,
+      items: [
+        {
+          url: 'https://example.com/first',
+          depth: 0,
+          status: 'discovered',
+          sources: ['internal_link'],
+          discoveredAt: 1,
+          updatedAt: 1,
+          attempts: 0,
+        },
+        {
+          url: 'https://example.com/second',
+          depth: 0,
+          status: 'discovered',
+          sources: ['sitemap'],
+          discoveredAt: 2,
+          updatedAt: 2,
+          attempts: 0,
+        },
+        {
+          url: 'https://example.com/deep',
+          depth: 2,
+          status: 'discovered',
+          sources: ['sitemap'],
+          discoveredAt: 3,
+          updatedAt: 3,
+          attempts: 0,
+        },
+      ],
+    });
+
+    expect(restored.recoverInterrupted()).toBe(3);
+    expect(restored.get('https://example.com/first')).toMatchObject({ status: 'queued' });
+    expect(restored.get('https://example.com/second')).toMatchObject({
+      status: 'skipped',
+      skipReason: 'Maximum page count reached',
+    });
+    expect(restored.get('https://example.com/deep')).toMatchObject({
+      status: 'skipped',
+      skipReason: 'Maximum crawl depth reached',
+    });
+    expect(restored.counts()).toMatchObject({ queued: 1, skipped: 2, discovered: 0 });
+  });
+
   it('re-admits discovered items from a persisted snapshot', () => {
     const restored = new UrlQueue({}, {
       version: 1,
