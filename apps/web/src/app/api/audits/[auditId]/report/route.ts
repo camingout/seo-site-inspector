@@ -114,6 +114,31 @@ export async function GET(request: Request, context: {
           linkDetailsPageSize: linkPageSize,
           linkDetailsHasMore: linkOffset + linkPageSize < finding.evidence.length,
         } : {}),
+        ...(finding.check === 'crawl_page_errors' ? {
+          crawlFailureDetails: {
+            failureCount: Number(finding.evidence[0]?.evidence.failureCount ?? 0),
+            failures: Array.isArray(finding.evidence[0]?.evidence.failures)
+              ? (finding.evidence[0].evidence.failures as Array<{
+                  requestedUrl: string; finalUrl: string | null; status: number | null; error: string | null;
+                }>).slice(0, 50)
+              : [],
+          },
+        } : {}),
+        ...(finding.check === 'sitemap_fetch_errors' ? {
+          sitemapFetchFailureDetails: {
+            failureCount: Number(finding.evidence[0]?.evidence.failureCount ?? 0),
+            failures: Array.isArray(finding.evidence[0]?.evidence.failures)
+              ? (finding.evidence[0].evidence.failures as Array<{
+                  url: string; sourceSitemap?: string; reason: string; code: string;
+                }>).slice(0, 50).map((failure) => ({
+                  url: failure.url,
+                  sourceSitemap: failure.sourceSitemap ?? null,
+                  reason: failure.reason,
+                  code: failure.code,
+                }))
+              : [],
+          },
+        } : {}),
         ...(finding.check === 'sitemap_invalid_lastmod' ? {
           sitemapWarningDetails: finding.evidence.flatMap((item) => {
             const warnings = Array.isArray(item.evidence.warnings) ? item.evidence.warnings : [];

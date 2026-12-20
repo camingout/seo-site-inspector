@@ -74,6 +74,14 @@ interface AuditReportResponse {
     linkDetailsHasMore?: boolean;
     sitemapWarningDetails?: Array<{ url: string; reason: string; sourceSitemap: string | null }>;
     sitemapWarningDetailsTotal?: number;
+    crawlFailureDetails?: {
+      failureCount: number;
+      failures: Array<{ requestedUrl: string; finalUrl: string | null; status: number | null; error: string | null }>;
+    };
+    sitemapFetchFailureDetails?: {
+      failureCount: number;
+      failures: Array<{ url: string; sourceSitemap: string | null; reason: string; code: string }>;
+    };
     crawlDetails?: {
       skippedCount: number;
       skippedUrls: Array<{ url: string; reason: string }>;
@@ -304,6 +312,37 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                           className="rounded-md border border-slate-700 px-2 py-1 text-xs disabled:opacity-40">Наступні 20</button>
                       </div>
                     </div>
+                  </div>
+                ) : null}
+                {finding.crawlFailureDetails ? (
+                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <p className="text-xs font-semibold text-slate-300">Невдалі URL обходу ({finding.crawlFailureDetails.failureCount})</p>
+                    {finding.crawlFailureDetails.failures.map((failure, failureIndex) => (
+                      <div key={failure.requestedUrl + ':' + failureIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                        <p className="break-all text-xs text-sky-300">{failure.requestedUrl}</p>
+                        {failure.status !== null ? <p className="text-xs text-amber-300">HTTP {failure.status}</p> : null}
+                        {failure.error ? <p className="break-words text-xs text-slate-400">{failure.error}</p> : null}
+                        {failure.finalUrl && failure.finalUrl !== failure.requestedUrl ? <p className="break-all text-xs text-slate-500">Кінцева URL: {failure.finalUrl}</p> : null}
+                      </div>
+                    ))}
+                    {finding.crawlFailureDetails.failureCount > finding.crawlFailureDetails.failures.length ? (
+                      <p className="text-xs text-slate-500">Показано перші {finding.crawlFailureDetails.failures.length} із {finding.crawlFailureDetails.failureCount} помилок.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+                {finding.sitemapFetchFailureDetails ? (
+                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <p className="text-xs font-semibold text-slate-300">Помилки читання sitemap ({finding.sitemapFetchFailureDetails.failureCount})</p>
+                    {finding.sitemapFetchFailureDetails.failures.map((failure, failureIndex) => (
+                      <div key={failure.url + ':' + failureIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                        <p className="break-all text-xs text-sky-300">{failure.url}</p>
+                        <p className="text-xs text-amber-300">{failure.code}: {failure.reason}</p>
+                        {failure.sourceSitemap ? <p className="break-all text-xs text-slate-500">Батьківська sitemap: {failure.sourceSitemap}</p> : null}
+                      </div>
+                    ))}
+                    {finding.sitemapFetchFailureDetails.failureCount > finding.sitemapFetchFailureDetails.failures.length ? (
+                      <p className="text-xs text-slate-500">Показано перші {finding.sitemapFetchFailureDetails.failures.length} із {finding.sitemapFetchFailureDetails.failureCount} помилок.</p>
+                    ) : null}
                   </div>
                 ) : null}
                 {finding.crawlDetails ? (
