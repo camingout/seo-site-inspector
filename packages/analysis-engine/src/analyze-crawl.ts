@@ -261,7 +261,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       push('internal_link_redirect', 'warning', 'failed',
         'Внутрішнє посилання веде через перенаправлення',
         'Оновіть внутрішнє посилання на кінцеву URL-адресу, щоб уникнути зайвого переходу.');
-    } else if (target && target.status !== null && target.status >= 200 && target.status < 400) {
+    } else if (target && target.status !== null && target.status >= 300 && target.status < 400) {
+      push('internal_link_redirect', 'warning', 'failed',
+        'Внутрішнє посилання повертає HTTP 3xx, але кінцеву адресу перенаправлення не вдалося підтвердити',
+        'Перевірте конфігурацію перенаправлення: додайте коректний Location або замініть посилання на кінцеву URL-адресу.');
+    } else if (target && target.status !== null && target.status >= 200 && target.status < 300) {
       push('internal_link_target_status', 'notice', 'passed',
         'Внутрішнє посилання веде на доступну сторінку без перенаправлення',
         'Посилання не потребує виправлення.');

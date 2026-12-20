@@ -719,6 +719,53 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.healthScore.modules.find((module) => module.module === 'internal_links')?.penalty)
       .toBeGreaterThan(0);
   });
+  it.each([300, 302])(
+    'does not mark an unresolved HTTP %i response as a healthy internal link target',
+    async (status) => {
+      const crawl = await runCrawl(
+        { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+        async (url) => {
+          if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+          if (url === 'https://example.com/') {
+            return response(url, 200,
+              '<html><head><title>Home</title></head><body><a href="/unresolved">Unresolved destination</a></body></html>');
+          }
+          if (url === 'https://example.com/unresolved') {
+            return response(url, status, 'Redirect response without a Location header', 'text/plain');
+          }
+          throw new Error('Unexpected URL: ' + url);
+        },
+      );
+
+      const result = analyzeCrawlResult({
+        audit: {
+          id: 'audit-unresolved-redirect-' + status, siteUrl: 'https://example.com/',
+          startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+          totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+        },
+        generatedAt: '2026-12-18T00:02:00.000Z',
+        crawl,
+      });
+
+      expect(result.checkResults).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          check: 'internal_link_redirect',
+          severity: 'warning',
+          status: 'failed',
+          url: 'https://example.com/unresolved',
+          evidence: expect.objectContaining({ targetStatus: status, redirectChain: [] }),
+        }),
+      ]));
+      expect(result.checkResults).not.toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          check: 'internal_link_target_status',
+          status: 'passed',
+          url: 'https://example.com/unresolved',
+        }),
+      ]));
+    },
+  );
+
   it('marks cross-origin internal links unverified when the target robots policy is unreachable', async () => {
     const requested: string[] = [];
     const crawl = await runCrawl(

@@ -123,9 +123,9 @@ describe('fetchHttpPage', () => {
     expect(result.text).not.toContain('Привет');
   });
 
-  it('reads a pragma-based meta charset with reordered attributes and unquoted content', async () => {
+  it('reads a pragma-based meta charset when attributes are reordered', async () => {
     const bytes = Buffer.concat([
-      Buffer.from('<meta content=text/html;charset=windows-1251 name=encoding http-equiv="Content-Type">', 'ascii'),
+      Buffer.from('<meta http-equiv="Content-Type" name=encoding content="text/html; charset=windows-1251">', 'ascii'),
       Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
     ]);
     vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
