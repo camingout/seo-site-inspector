@@ -612,7 +612,7 @@ describe('analyzeCrawlResult', () => {
       { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
       async (url) => {
         requested.push(url);
-        if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+        if (url.endsWith('/robots.txt')) return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         if (url.endsWith('/broken')) return response(url, 404, 'Not found', 'text/plain');
         if (url.endsWith('/redirect')) {
           const result = response(url, 200, '<html><body><h1>Moved</h1></body></html>');
