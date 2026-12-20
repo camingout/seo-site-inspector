@@ -217,7 +217,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     const targetRobots = input.crawl.robotsByOrigin?.[targetOrigin] ??
       (targetOrigin === new URL(input.crawl.startUrl).origin ? input.crawl.robots : undefined);
     const robotsDecision = targetRobots?.status === 'available' && targetRobots.parsed
-      ? evaluateRobotsAccess(targetRobots.parsed, observation.targetUrl)
+      ? evaluateRobotsAccess(targetRobots.parsed, observation.targetUrl, input.crawl.userAgent)
       : null;
     const evidence = {
       ...observation,

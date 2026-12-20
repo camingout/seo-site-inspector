@@ -49,6 +49,8 @@ export interface CrawledPageResult {
 export interface CrawlRunnerResult {
   startUrl: string;
   mode: CrawlMode;
+  /** User-Agent used for every robots.txt policy decision in this crawl. */
+  userAgent?: string;
   robots: RobotsFetchResult;
   /** Policy per exact origin (scheme, host, and port). */
   robotsByOrigin?: Record<string, RobotsFetchResult>;
@@ -498,6 +500,7 @@ export async function runCrawl(
   return {
     startUrl: state.options.startUrl,
     mode: state.options.mode,
+    userAgent: state.options.userAgent,
     robots: state.robots,
     ...(state.robotsByOrigin ? { robotsByOrigin: state.robotsByOrigin } : {}),
     sitemap: state.sitemap,

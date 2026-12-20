@@ -728,6 +728,45 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
+  it('uses the crawl User-Agent when classifying internal link robots access', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1, userAgent: 'CustomAuditBot' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 200,
+          'User-agent: *\\nAllow: /\\nUser-agent: CustomAuditBot\\nDisallow: /private', 'text/plain');
+        if (url === 'https://example.com/') return response(url, 200,
+          '<html><head><title>Home</title></head><body><a href="/private">Private</a></body></html>');
+        throw new Error('A URL disallowed for CustomAuditBot must not be fetched.');
+      },
+    );
+
+    expect(crawl.userAgent).toBe('CustomAuditBot');
+    expect(crawl.pages.some((page) => page.requestedUrl === 'https://example.com/private')).toBe(false);
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-custom-robots-agent', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'internal_link_target_blocked',
+        status: 'failed',
+        url: 'https://example.com/private',
+        evidence: expect.objectContaining({
+          robotsStatus: 'available',
+          robotsAllowed: false,
+          robotsMatchedRule: 'Disallow: /private',
+        }),
+      }),
+    ]));
+  });
+
   it('recognizes whitespace-separated noindex directives on a source page', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
