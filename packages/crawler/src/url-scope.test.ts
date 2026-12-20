@@ -7,22 +7,21 @@ describe('isWithinCrawlScope', () => {
     expect(isWithinCrawlScope('https://example.com:8443/page', 'https://example.com:8443/')).toBe(true);
   });
 
-  it('rejects other hosts and suffix lookalikes', () => {
-    expect(isWithinCrawlScope('https://other.example.com/', 'https://example.com/')).toBe(false);
-    expect(isWithinCrawlScope('https://example.com.attacker.test/', 'https://example.com/')).toBe(false);
+  it('treats only the www variant as the same site', () => {
+    expect(isWithinCrawlScope('https://www.example.com/page', 'https://example.com/')).toBe(true);
+    expect(isWithinCrawlScope('https://example.com/page', 'https://www.example.com/')).toBe(true);
+    expect(isWithinCrawlScope('https://www.shop.example.com/page', 'https://shop.example.com/')).toBe(true);
   });
 
-  it('allows subdomains only when explicitly enabled', () => {
+  it('rejects arbitrary subdomains and suffix lookalikes even when legacy inclusion is enabled', () => {
     expect(isWithinCrawlScope('https://shop.example.com/', 'https://example.com/')).toBe(false);
-    expect(isWithinCrawlScope('https://shop.example.com/', 'https://example.com/', true)).toBe(true);
+    expect(isWithinCrawlScope('https://shop.example.com/', 'https://example.com/', true)).toBe(false);
+    expect(isWithinCrawlScope('https://example.com.attacker.test/', 'https://example.com/', true)).toBe(false);
   });
 
-  it('does not treat DNS names ending in an IP address as subdomains of that IP', () => {
+  it('keeps IP literal scope exact', () => {
     expect(isWithinCrawlScope('https://attacker.8.8.8/', 'https://8.8.8.8/', true)).toBe(false);
     expect(isWithinCrawlScope('https://8.8.8.8/page', 'https://8.8.8.8/', true)).toBe(true);
-  });
-
-  it('keeps IPv6 literal scope exact even when subdomains are enabled', () => {
     expect(isWithinCrawlScope('https://[2606:4700:4700::1111]/page', 'https://[2606:4700:4700::1111]/', true)).toBe(true);
   });
 

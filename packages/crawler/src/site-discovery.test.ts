@@ -27,13 +27,14 @@ describe('discoverSiteUrls', () => {
     expect(result.urls.find((item) => item.normalizedUrl === 'https://example.com/')?.sources).toEqual(['start_url']);
   });
 
-  it('filters sitemap page URLs by host scope and honors explicit subdomain inclusion', async () => {
+  it('includes the www variant but excludes arbitrary subdomains', async () => {
     const fetchDocument = async (url: string) => {
       if (url.endsWith('/robots.txt')) return response(url, 404);
       if (url.endsWith('/sitemap.xml')) {
         return response(url, 200,
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
           '<url><loc>https://example.com/in-scope</loc></url>' +
+          '<url><loc>https://www.example.com/www-page</loc></url>' +
           '<url><loc>https://shop.example.com/subdomain</loc></url>' +
           '<url><loc>https://attacker.test/out-of-scope</loc></url>' +
           '</urlset>');
@@ -48,6 +49,7 @@ describe('discoverSiteUrls', () => {
     expect(defaultScope.urls.map((item) => item.normalizedUrl)).toEqual([
       'https://example.com/',
       'https://example.com/in-scope',
+      'https://www.example.com/www-page',
     ]);
 
     const withSubdomains = await discoverSiteUrls(
@@ -57,7 +59,7 @@ describe('discoverSiteUrls', () => {
     expect(withSubdomains.urls.map((item) => item.normalizedUrl)).toEqual([
       'https://example.com/',
       'https://example.com/in-scope',
-      'https://shop.example.com/subdomain',
+      'https://www.example.com/www-page',
     ]);
   });
 
@@ -132,34 +134,34 @@ describe('discoverSiteUrls', () => {
     expect(result.crawlBlockedReason).toContain('disallows every discovered URL');
   });
 
-  it('uses the robots policy belonging to each included subdomain origin', async () => {
+  it('uses separate robots policies for the root and www origins', async () => {
     const calls: string[] = [];
     const result = await discoverSiteUrls(
-      { startUrl: 'https://example.com/', includeSubdomains: true },
+      { startUrl: 'https://example.com/' },
       async (url) => {
         calls.push(url);
         if (url === 'https://example.com/robots.txt') {
           return response(url, 200, 'User-agent: *\\nDisallow: /private');
         }
-        if (url === 'https://shop.example.com/robots.txt') {
+        if (url === 'https://www.example.com/robots.txt') {
           return response(url, 200, 'User-agent: *\\nAllow: /private');
         }
         if (url === 'https://example.com/sitemap.xml') {
           return response(url, 200,
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
             '<url><loc>https://example.com/private/root</loc></url>' +
-            '<url><loc>https://shop.example.com/private/product</loc></url>' +
+            '<url><loc>https://www.example.com/private/www</loc></url>' +
             '</urlset>');
         }
         return response(url, 404);
       },
     );
 
-    expect(calls).toContain('https://shop.example.com/robots.txt');
-    expect(result.robotsByOrigin['https://shop.example.com']?.status).toBe('available');
+    expect(calls).toContain('https://www.example.com/robots.txt');
+    expect(result.robotsByOrigin['https://www.example.com']?.status).toBe('available');
     expect(result.urls.find((item) => item.normalizedUrl === 'https://example.com/private/root')?.robotsStatus)
       .toBe('blocked');
-    expect(result.urls.find((item) => item.normalizedUrl === 'https://shop.example.com/private/product')?.robotsStatus)
+    expect(result.urls.find((item) => item.normalizedUrl === 'https://www.example.com/private/www')?.robotsStatus)
       .toBe('allowed');
     expect(result.crawlReady).toBe(true);
   });
