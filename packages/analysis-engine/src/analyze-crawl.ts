@@ -1,4 +1,4 @@
-import type { CrawlRunnerResult } from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, type CrawlRunnerResult } from '@seo-inspector/crawler';
 import { runSitemapChecks, type CheckResult, type CheckRunOptions } from '@seo-inspector/checks-engine';
 import { generateSeoAuditReport, type ReportAuditMetadata } from '@seo-inspector/report-engine';
 import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleId } from '@seo-inspector/scoring-engine';
