@@ -139,6 +139,45 @@ describe('generateSeoAuditReport', () => {
     expect(report.findings).toHaveLength(2);
   });
 
+
+  it('exposes sitemap coverage metrics even when the check passes and creates no finding', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({
+        check: 'sitemap_discovered_url_coverage',
+        category: 'sitemap',
+        scope: 'site',
+        severity: 'notice',
+        status: 'passed',
+        message: 'Усі виявлені URL присутні в sitemap',
+        recommendation: null,
+        evidence: {
+          discoveredUrlCount: 12,
+          inSitemapCount: 12,
+          missingFromSitemapCount: 0,
+          missingFromSitemapPercent: 0,
+          missingUrls: [],
+          missingUrlsTruncated: false,
+          coverageComplete: true,
+        },
+      })],
+      healthScore,
+    });
+
+    expect(report.findings).toEqual([]);
+    expect(report.sitemapCoverage).toEqual({
+      status: 'passed',
+      discoveredUrlCount: 12,
+      inSitemapCount: 12,
+      missingFromSitemapCount: 0,
+      missingFromSitemapPercent: 0,
+      missingUrls: [],
+      missingUrlsTruncated: false,
+      coverageComplete: true,
+    });
+  });
+
   it('returns a valid empty report when no checks were executed', () => {
     const report = generateSeoAuditReport({
       audit,
