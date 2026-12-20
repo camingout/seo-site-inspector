@@ -1,4 +1,4 @@
-import { MAX_AUDIT_PAGES, normalizeUrl, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem } from '@seo-inspector/crawler';
+import { MAX_AUDIT_PAGES, normalizeUrl, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem, type UrlQueueOverflowSample } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -21,6 +21,8 @@ export interface CrawlBatchPersistenceOutput {
   robots: CrawlSessionState['robots'];
   robotsByOrigin?: Record<string, RobotsFetchResult>;
   userAgent: string;
+  overflowInternalLinkCount?: number;
+  overflowInternalLinkSamples?: UrlQueueOverflowSample[];
 }
 
 export type CrawlPersistenceOutput =
@@ -44,6 +46,8 @@ export function toCrawlBatchPersistenceOutput(
     robots: batch.state.robots,
     ...(batch.state.robotsByOrigin ? { robotsByOrigin: batch.state.robotsByOrigin } : {}),
     userAgent: batch.state.options.userAgent,
+    overflowInternalLinkCount: batch.state.queueSnapshot.overflowInternalLinkCount ?? 0,
+    overflowInternalLinkSamples: batch.state.queueSnapshot.overflowInternalLinkSamples ?? [],
   };
 }
 
@@ -193,6 +197,8 @@ export function restoreCrawlSessionState(
       !isRecord(rawOutput.robots) ||
       (rawOutput.robotsByOrigin !== undefined && !isRecord(rawOutput.robotsByOrigin)) ||
       typeof rawOutput.userAgent !== 'string' || rawOutput.userAgent.trim().length === 0 ||
+      (rawOutput.overflowInternalLinkCount !== undefined && (!Number.isInteger(rawOutput.overflowInternalLinkCount) || Number(rawOutput.overflowInternalLinkCount) < 0)) ||
+      (rawOutput.overflowInternalLinkSamples !== undefined && (!Array.isArray(rawOutput.overflowInternalLinkSamples) || rawOutput.overflowInternalLinkSamples.length > 100)) ||
       !rawOutput.newDiscoverySources.every((discovery) =>
         isRecord(discovery) &&
         typeof discovery.url === 'string' &&
@@ -247,11 +253,15 @@ export function restoreCrawlSessionState(
     const nextQueueItems = [...queueItems.values()];
     validatePageQueueConsistency(nextPages, nextQueueItems);
     validateTerminalQueueResults(nextPages, nextQueueItems);
+    const nextOverflowCount = output.overflowInternalLinkCount ?? state.queueSnapshot.overflowInternalLinkCount ?? 0;
+    const nextOverflowSamples = output.overflowInternalLinkSamples ?? state.queueSnapshot.overflowInternalLinkSamples ?? [];
+    let validatedNextSnapshot: CrawlSessionState['queueSnapshot'];
     try {
-      new UrlQueue(
+      validatedNextSnapshot = new UrlQueue(
         { maxPages: state.options.maxPages, maxDepth: state.options.maxDepth },
-        { version: 1, items: nextQueueItems },
-      );
+        { version: 1, items: nextQueueItems, overflowInternalLinkCount: nextOverflowCount,
+          overflowInternalLinkSamples: nextOverflowSamples },
+      ).snapshot();
     } catch {
       throw new Error('Persisted crawl batch produces an invalid or over-limit queue snapshot');
     }
@@ -262,10 +272,7 @@ export function restoreCrawlSessionState(
         robotsByOrigin: { ...(state.robotsByOrigin ?? {}), ...output.robotsByOrigin },
       } : {}),
       pages: nextPages,
-      queueSnapshot: {
-        version: 1,
-        items: nextQueueItems,
-      },
+      queueSnapshot: validatedNextSnapshot,
     };
   }
 

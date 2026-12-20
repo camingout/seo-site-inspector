@@ -19,9 +19,17 @@ export interface UrlQueueOptions {
   maxDepth?: number;
 }
 
+export interface UrlQueueOverflowSample {
+  url: string;
+  depth: number;
+  reason: 'Maximum page count reached' | 'Maximum crawl depth reached';
+}
+
 export interface UrlQueueSnapshot {
   version: 1;
   items: UrlQueueItem[];
+  overflowInternalLinkCount?: number;
+  overflowInternalLinkSamples?: UrlQueueOverflowSample[];
 }
 
 export class UrlQueue {
@@ -29,6 +37,10 @@ export class UrlQueue {
   private readonly maxPages: number;
   private readonly maxDepth: number;
   private acceptedCount = 0;
+  private overflowInternalLinkCount = 0;
+  private readonly overflowInternalLinkSamples: UrlQueueOverflowSample[] = [];
+  private readonly overflowSampleUrls = new Set<string>();
+  private static readonly MAX_OVERFLOW_SAMPLES = 100;
 
   constructor(options: UrlQueueOptions = {}, snapshot?: UrlQueueSnapshot) {
     this.maxPages = this.validateLimit(options.maxPages ?? 500, 1, 100_000, 'maxPages');
@@ -71,7 +83,30 @@ export class UrlQueue {
   }
 
   enqueue(url: string, depth = 0, source = 'unknown'): UrlQueueItem {
-    const item = this.discover(url, depth, source);
+    const key = normalizeUrl(url);
+    if (!Number.isInteger(depth) || depth < 0 || depth > 100_000) throw new RangeError('Depth must be a non-negative integer.');
+    if (typeof source !== 'string' || !source.trim()) throw new TypeError('Source must be non-empty.');
+    const normalizedSource = source.trim();
+    // Link observations remain on their source pages and in the links table.
+    // Do not allocate queue records for an unbounded parameterized frontier.
+    if (!this.items.has(key) && normalizedSource === 'internal_link') {
+      const overflowReason = depth > this.maxDepth
+        ? 'Maximum crawl depth reached'
+        : this.acceptedCount >= this.maxPages
+          ? 'Maximum page count reached'
+          : null;
+      if (overflowReason) {
+        this.overflowInternalLinkCount += 1;
+        if (!this.overflowSampleUrls.has(key) && this.overflowInternalLinkSamples.length < UrlQueue.MAX_OVERFLOW_SAMPLES) {
+          this.overflowSampleUrls.add(key);
+          this.overflowInternalLinkSamples.push({ url: key, depth, reason: overflowReason });
+        }
+        const now = Date.now();
+        return { url: key, depth, status: 'skipped', sources: [normalizedSource], discoveredAt: now,
+          updatedAt: now, attempts: 0, skipReason: overflowReason };
+      }
+    }
+    const item = this.discover(key, depth, normalizedSource);
     const stored = this.items.get(item.url)!;
     if (['queued', 'processing', 'completed', 'failed'].includes(stored.status)) return this.copy(stored);
     if (stored.status === 'skipped' && !['Maximum crawl depth reached', 'Maximum page count reached'].includes(stored.skipReason ?? '')) return this.copy(stored);
@@ -169,11 +204,13 @@ export class UrlQueue {
       discovered: 0, queued: 0, processing: 0, completed: 0, skipped: 0, failed: 0,
     };
     for (const item of this.items.values()) result[item.status] += 1;
+    result.skipped += this.overflowInternalLinkCount;
     return result;
   }
 
   snapshot(): UrlQueueSnapshot {
-    return { version: 1, items: this.list() };
+    return { version: 1, items: this.list(), overflowInternalLinkCount: this.overflowInternalLinkCount,
+      overflowInternalLinkSamples: this.overflowInternalLinkSamples.map((sample) => ({ ...sample })) };
   }
 
   /** Requeues interrupted work so a restored queue can resume safely. */
@@ -217,9 +254,25 @@ export class UrlQueue {
   }
 
   private restore(snapshot: UrlQueueSnapshot): void {
-    if (snapshot.version !== 1 || !Array.isArray(snapshot.items)) {
+    if (snapshot.version !== 1 || !Array.isArray(snapshot.items) ||
+        (snapshot.overflowInternalLinkCount !== undefined &&
+          (!Number.isInteger(snapshot.overflowInternalLinkCount) || snapshot.overflowInternalLinkCount < 0)) ||
+        (snapshot.overflowInternalLinkSamples !== undefined &&
+          (!Array.isArray(snapshot.overflowInternalLinkSamples) || snapshot.overflowInternalLinkSamples.length > UrlQueue.MAX_OVERFLOW_SAMPLES))) {
       throw new Error('Unsupported URL queue snapshot');
     }
+    this.overflowInternalLinkCount = snapshot.overflowInternalLinkCount ?? 0;
+    for (const sample of snapshot.overflowInternalLinkSamples ?? []) {
+      let normalized: string;
+      try { normalized = normalizeUrl(sample.url); } catch { throw new Error('Invalid URL queue overflow sample'); }
+      if (normalized !== sample.url || !Number.isInteger(sample.depth) || sample.depth < 0 || sample.depth > 100_000 ||
+          !['Maximum page count reached', 'Maximum crawl depth reached'].includes(sample.reason) || this.overflowSampleUrls.has(normalized)) {
+        throw new Error('Invalid URL queue overflow sample');
+      }
+      this.overflowSampleUrls.add(normalized);
+      this.overflowInternalLinkSamples.push({ ...sample });
+    }
+    if (this.overflowInternalLinkSamples.length > this.overflowInternalLinkCount) throw new Error('URL queue overflow samples exceed omitted link count');
     for (const candidate of snapshot.items) {
       if (!candidate || typeof candidate.url !== 'string') throw new Error('Invalid URL queue snapshot item');
       let key: string;

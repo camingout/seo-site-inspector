@@ -48,7 +48,7 @@ export type {
   ParsedPage,
 } from './html-parser.js';
 export { UrlQueue } from './url-queue.js';
-export type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueStatus } from './url-queue.js';
+export type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueOverflowSample, UrlQueueStatus } from './url-queue.js';
 
 export { initializeCrawl, processCrawlBatch, runCrawl, validateSitemapPageLimit, SitemapPageLimitError, MAX_AUDIT_PAGES } from './crawl-runner.js';
 export type { CrawlMode, CrawlRunnerOptions, CrawlRunnerResult, CrawledPageResult, CrawlSessionState, CrawlBatchResult } from './crawl-runner.js';

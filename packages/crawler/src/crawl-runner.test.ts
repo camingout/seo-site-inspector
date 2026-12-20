@@ -92,6 +92,23 @@ describe('runCrawl', () => {
     expect(result.pages.find((page) => page.requestedUrl.endsWith('/'))?.parsed?.title).toBe('Home');
   });
 
+  it('bounds a large parameterized internal-link frontier without losing link observations', async () => {
+    const links = Array.from({ length: 1_200 }, (_, index) =>
+      `<a href="/category?filter=${index}">Filter ${index}</a>`,
+    ).join('');
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 1 },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, `<html><body>${links}</body></html>`),
+    );
+    expect(result.queue).toHaveLength(1);
+    expect(result.counts.skipped).toBe(1_200);
+    expect(result.queueSnapshot.overflowInternalLinkCount).toBe(1_200);
+    expect(result.queueSnapshot.overflowInternalLinkSamples).toHaveLength(100);
+    expect(result.pages[0]?.parsed?.links).toHaveLength(1_200);
+  });
+
   it('classifies included subdomain links as internal and crawls them', async () => {
     const calls: string[] = [];
     const result = await runCrawl(

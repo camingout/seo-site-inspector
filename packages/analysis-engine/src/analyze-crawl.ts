@@ -101,7 +101,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     });
   }
 
-  if (skippedUrls.length > 0) {
+  const overflowInternalLinkCount = input.crawl.queueSnapshot.overflowInternalLinkCount ?? 0;
+  const overflowInternalLinkSamples = input.crawl.queueSnapshot.overflowInternalLinkSamples ?? [];
+  const totalSkippedUrls = skippedUrls.length + overflowInternalLinkCount;
+
+  if (totalSkippedUrls > 0) {
     addCrawlCheck({
       check: 'crawl_skipped_urls',
       category: 'crawl',
@@ -111,7 +115,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       url: input.crawl.startUrl,
       message: 'Частину знайдених URL не включено до обходу',
       recommendation: 'Перегляньте причини пропуску. За потреби змініть правила robots.txt або збільште ліміти глибини й кількості сторінок.',
-      evidence: { skippedCount: skippedUrls.length, skippedUrls },
+      evidence: { skippedCount: totalSkippedUrls, skippedUrls, overflowInternalLinkCount, overflowInternalLinkSamples },
       ruleVersion: '1.0',
     });
   }

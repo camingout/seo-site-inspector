@@ -59,6 +59,22 @@ describe('UrlQueue', () => {
     expect(queue.counts()).toMatchObject({ failed: 1, queued: 0, skipped: 2 });
   });
 
+  it('bounds internal-link overflow records while retaining counts and samples in snapshots', () => {
+    const queue = new UrlQueue({ maxPages: 1 });
+    queue.enqueue('https://example.com/');
+    for (let index = 0; index < 2_000; index += 1) {
+      queue.enqueue(`https://example.com/category?filter=${index}`, 1, 'internal_link');
+    }
+    expect(queue.list()).toHaveLength(1);
+    expect(queue.counts()).toMatchObject({ completed: 0, queued: 1, skipped: 2_000 });
+    const snapshot = queue.snapshot();
+    expect(snapshot.overflowInternalLinkCount).toBe(2_000);
+    expect(snapshot.overflowInternalLinkSamples).toHaveLength(100);
+    const restored = new UrlQueue({ maxPages: 1 }, snapshot);
+    expect(restored.counts().skipped).toBe(2_000);
+    expect(restored.snapshot().overflowInternalLinkSamples).toHaveLength(100);
+  });
+
   it('rejects invalid queue limits and empty reasons', () => {
     expect(() => new UrlQueue({ maxPages: Number.NaN })).toThrow();
     const queue = new UrlQueue();
