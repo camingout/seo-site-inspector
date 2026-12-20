@@ -478,6 +478,13 @@ describe('PostgresAuditJobRepository', () => {
           links: [
             { href: '/target', resolvedUrl: 'https://projection.example/target', text: 'Target', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
             { href: '/target', resolvedUrl: 'https://projection.example/target', text: 'Target again', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+            ...Array.from({ length: 998 }, (_, index) => ({
+              href: `/target?ref=${index}`,
+              resolvedUrl: 'https://projection.example/target',
+              text: `Target ${index + 2}`,
+              rel: [], hreflang: null, target: null, type: null,
+              linkKind: 'anchor' as const, isInternal: true,
+            })),
           ],
         },
       }],
@@ -499,7 +506,7 @@ describe('PostgresAuditJobRepository', () => {
           (SELECT count(*)::int FROM links WHERE audit_id=$1::uuid) AS links`,
         [projectionAuditId],
       );
-      expect(counts[0]).toEqual({ urls: 2, snapshots: 1, links: 2 });
+      expect(counts[0]).toEqual({ urls: 2, snapshots: 1, links: 1000 });
       const snapshot = await sql!.unsafe(
         'SELECT title,html_lang,created_at FROM page_snapshots WHERE audit_id=$1::uuid',
         [projectionAuditId],
@@ -510,10 +517,11 @@ describe('PostgresAuditJobRepository', () => {
         'SELECT occurrence_index,target_url_id,target_url,anchor_text FROM links WHERE audit_id=$1::uuid ORDER BY occurrence_index',
         [projectionAuditId],
       );
-      expect(links).toHaveLength(2);
+      expect(links).toHaveLength(1000);
       expect(links[0]?.target_url_id).not.toBeNull();
-      expect(links.map((link) => link.occurrence_index)).toEqual([0, 1]);
-      expect(links.map((link) => link.anchor_text)).toEqual(['Target', 'Target again']);
+      expect(links[999]?.target_url_id).not.toBeNull();
+      expect(links.map((link) => link.occurrence_index)).toEqual(Array.from({ length: 1000 }, (_, index) => index));
+      expect(links.slice(0, 2).map((link) => link.anchor_text)).toEqual(['Target', 'Target again']);
       const otherAudit = await sql!.unsafe(
         'SELECT id FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2',
         [auditId, 'https://projection.example/'],

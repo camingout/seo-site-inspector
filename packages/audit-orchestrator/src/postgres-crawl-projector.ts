@@ -143,24 +143,38 @@ async function projectPage(
   );
 
   await tx.unsafe('DELETE FROM links WHERE audit_id=$1::uuid AND source_url_id=$2::uuid', [auditId,urlId]);
-  for (let index=0; index<parsed.links.length; index+=1) {
-    const link=parsed.links[index]!;
-    let targetUrlId: string | null = null;
-    if (link.resolvedUrl) {
-      const target=await tx.unsafe<Array<{id:string}>>(
-        'SELECT id FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2 LIMIT 1',
-        [auditId,normalizeUrl(link.resolvedUrl)],
-      );
-      targetUrlId=target[0]?.id ?? null;
-    }
+  // Keep each statement bounded while avoiding one SELECT and INSERT per link.
+  const linkChunkSize = 500;
+  for (let offset = 0; offset < parsed.links.length; offset += linkChunkSize) {
+    const chunk = parsed.links.slice(offset, offset + linkChunkSize).map((link, index) => ({
+      href: link.href,
+      resolved_url: link.resolvedUrl,
+      normalized_url: link.resolvedUrl ? normalizeUrl(link.resolvedUrl) : null,
+      link_text: link.text,
+      rel_attributes: link.rel,
+      hreflang: link.hreflang,
+      target: link.target,
+      resource_type: link.type,
+      link_kind: link.linkKind,
+      is_internal: link.isInternal,
+      occurrence_index: offset + index,
+      link_type: link.isInternal === true ? 'internal' : 'external',
+    }));
     await tx.unsafe(
       `INSERT INTO links
        (audit_id,source_url_id,target_url_id,target_url,href,anchor_text,rel_attributes,hreflang,target,
         resource_type,link_kind,is_internal,occurrence_index,link_type,created_at)
-       VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14::link_type,$15::timestamptz)`,
-      [auditId,urlId,targetUrlId,link.resolvedUrl ?? link.href,link.href,link.text,JSON.stringify(link.rel),
-        link.hreflang,link.target,link.type,link.linkKind,link.isInternal,index,
-        link.isInternal === true ? 'internal' : 'external',now],
+       SELECT $1::uuid,$2::uuid,target.id,COALESCE(link.resolved_url,link.href),link.href,
+         link.link_text,link.rel_attributes,link.hreflang,link.target,link.resource_type,
+         link.link_kind,link.is_internal,link.occurrence_index,link.link_type::link_type,$4::timestamptz
+       FROM jsonb_to_recordset($3::jsonb) AS link(
+         href text,resolved_url text,normalized_url text,link_text text,rel_attributes jsonb,
+         hreflang text,target text,resource_type text,link_kind text,is_internal boolean,
+         occurrence_index integer,link_type text
+       )
+       LEFT JOIN urls target
+         ON target.audit_id=$1::uuid AND target.normalized_url=link.normalized_url`,
+      [auditId,urlId,JSON.stringify(chunk),now],
     );
   }
 }
