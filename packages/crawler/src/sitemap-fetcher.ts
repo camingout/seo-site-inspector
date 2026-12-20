@@ -322,7 +322,7 @@ export async function fetchSitemapTree(
       result.warnings.push({
         url: invalid.rawLoc ?? requestedUrl,
         sourceSitemap: requestedUrl,
-        reason: `Invalid sitemap lastmod value: ${invalid.value}`,
+        reason: invalid.value ? `Invalid sitemap lastmod value: ${invalid.value}` : 'Sitemap lastmod element is present but empty',
         code: 'invalid_lastmod',
       });
     }
