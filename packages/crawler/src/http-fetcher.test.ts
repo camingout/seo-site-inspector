@@ -1,0 +1,665 @@
+import { EventEmitter } from 'node:events';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { lookup } from 'node:dns/promises';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { discardRedirectResponseBody, fetchHttpPage, HttpFetcherError } from './http-fetcher.js';
+
+vi.mock('node:dns/promises', () => ({ lookup: vi.fn() }));
+vi.mock('node:http', () => ({ request: vi.fn() }));
+vi.mock('node:https', () => ({ request: vi.fn() }));
+
+interface FakeResponse extends EventEmitter {
+  statusCode: number;
+  headers: Record<string, string>;
+  destroy: ReturnType<typeof vi.fn>;
+  complete: boolean;
+}
+
+interface FakeRequest extends EventEmitter {
+  setTimeout: ReturnType<typeof vi.fn>;
+  destroy: ReturnType<typeof vi.fn>;
+  end: ReturnType<typeof vi.fn>;
+}
+
+interface FakeResponseOptions {
+  status?: number;
+  headers?: Record<string, string>;
+  chunks?: Array<Buffer | string>;
+  hang?: boolean;
+}
+
+function createFakeRequest(
+  callback: (response: FakeResponse) => void,
+  options: FakeResponseOptions = {},
+): { request: FakeRequest; response: FakeResponse } {
+  const request = new EventEmitter() as FakeRequest;
+  const response = new EventEmitter() as FakeResponse;
+  response.statusCode = options.status ?? 200;
+  response.headers = options.headers ?? { 'content-type': 'text/html' };
+  response.complete = false;
+  response.destroy = vi.fn();
+
+  request.setTimeout = vi.fn();
+  request.destroy = vi.fn((error?: Error) => {
+    if (error) queueMicrotask(() => request.emit('error', error));
+  });
+  request.end = vi.fn(() => {
+    queueMicrotask(() => {
+      callback(response);
+      if (options.hang) return;
+      for (const chunk of options.chunks ?? ['<html></html>']) response.emit('data', chunk);
+      response.complete = true;
+      response.emit('end');
+    });
+  });
+
+  return { request, response };
+}
+
+describe('fetchHttpPage', () => {
+  beforeEach(() => {
+    vi.mocked(lookup).mockImplementation((async () => [{ address: '93.184.216.34', family: 4 }]) as never);
+    vi.mocked(httpRequest).mockReset();
+    vi.mocked(httpsRequest).mockReset();
+  });
+
+  it('destroys redirect responses instead of draining an unbounded body', () => {
+    const destroy = vi.fn();
+    const resume = vi.fn();
+
+    const response = { destroy, resume };
+    discardRedirectResponseBody(response);
+
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  it('rejects private IPv4 targets before opening a connection', async () => {
+    await expect(fetchHttpPage('http://127.0.0.1/', { startUrl: 'http://127.0.0.1/' }))
+      .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
+  });
+
+  it('rejects private IPv6 targets before opening a connection', async () => {
+    await expect(fetchHttpPage('http://[::1]/', { startUrl: 'http://[::1]/' }))
+      .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
+  });
+
+  it('rejects unsupported protocols before opening a connection', async () => {
+    await expect(fetchHttpPage('file:///etc/passwd', { startUrl: 'https://example.com/' }))
+      .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
+  });
+
+  it('rejects a target outside the configured crawl scope before DNS lookup', async () => {
+    await expect(fetchHttpPage('https://elsewhere.example.net/', { startUrl: 'https://example.com/' }))
+      .rejects.toMatchObject({ name: 'HttpFetcherError', code: 'invalid_target' });
+  });
+
+  it('rejects a public URL when the configured crawl start URL is invalid', async () => {
+    await expect(fetchHttpPage('https://example.com/', { startUrl: 'not-a-url' }))
+      .rejects.toBeInstanceOf(HttpFetcherError);
+  });
+
+  it('rejects all DNS answers when any answer is non-public before opening a connection', async () => {
+    vi.mocked(lookup).mockImplementation((async () => [
+      { address: '93.184.216.34', family: 4 },
+      { address: '10.0.0.1', family: 4 },
+    ]) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_resolved_non_public_ip',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects a private IPv6 DNS answer even when another answer is public', async () => {
+    vi.mocked(lookup).mockImplementation((async () => [
+      { address: '93.184.216.34', family: 4 },
+      { address: '::1', family: 6 },
+    ]) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_resolved_non_public_ip',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('pins an HTTPS connection to a validated IPv6 DNS answer', async () => {
+    vi.mocked(lookup).mockImplementation((async () => [
+      { address: '2606:2800:220:1:248:1893:25c8:1946', family: 6 },
+      { address: '93.184.216.34', family: 4 },
+    ]) as never);
+    let requestOptions: Record<string, unknown> | undefined;
+    vi.mocked(httpsRequest).mockImplementation(((options: Record<string, unknown>, callback: (response: FakeResponse) => void) => {
+      requestOptions = options;
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void);
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('https://example.com/ipv6', {
+      startUrl: 'https://example.com/',
+    });
+
+    expect(result.status).toBe(200);
+    expect(requestOptions).toMatchObject({
+      hostname: '2606:2800:220:1:248:1893:25c8:1946',
+      family: 6,
+      servername: 'example.com',
+      headers: { host: 'example.com' },
+    });
+    expect(httpsRequest).toHaveBeenCalledOnce();
+  });
+
+  it('reports DNS resolution failures without opening a connection', async () => {
+    vi.mocked(lookup).mockRejectedValueOnce(new Error('DNS unavailable'));
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_resolution_failed',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty DNS response without opening a connection', async () => {
+    vi.mocked(lookup).mockResolvedValueOnce([] as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'dns_no_addresses',
+    });
+
+    expect(httpRequest).not.toHaveBeenCalled();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it('times out DNS resolution within the overall fetch deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(lookup).mockImplementationOnce(() => new Promise(() => {}) as never);
+
+      const result = fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      });
+      const rejection = expect(result).rejects.toMatchObject({
+        name: 'HttpFetcherError',
+        code: 'request_timeout',
+      });
+
+      await vi.advanceTimersByTimeAsync(1000);
+      await rejection;
+
+      expect(httpRequest).not.toHaveBeenCalled();
+      expect(httpsRequest).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('connects to the validated pinned IP while preserving the original Host header and TLS server name', async () => {
+    let requestOptions: Record<string, unknown> | undefined;
+    vi.mocked(httpsRequest).mockImplementation(((options: Record<string, unknown>, callback: (response: FakeResponse) => void) => {
+      requestOptions = options;
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void);
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('https://example.com/path', {
+      startUrl: 'https://example.com/',
+    });
+
+    expect(result.status).toBe(200);
+    expect(requestOptions).toMatchObject({
+      hostname: '93.184.216.34',
+      family: 4,
+      servername: 'example.com',
+      headers: { host: 'example.com' },
+    });
+    expect(lookup).toHaveBeenCalledWith('example.com', { all: true, verbatim: true });
+    expect(httpsRequest).toHaveBeenCalledOnce();
+  });
+
+
+  it('normalizes a synchronous request creation error and clears its deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(httpRequest).mockImplementation(() => {
+        throw new Error('request construction failed');
+      });
+
+      await expect(fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      })).rejects.toMatchObject({
+        name: 'HttpFetcherError',
+        code: 'request_failed',
+        message: 'request construction failed',
+      });
+
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('destroys the request and clears its deadline when request.end throws synchronously', async () => {
+    vi.useFakeTimers();
+    try {
+      let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+      vi.mocked(httpRequest).mockImplementation((() => {
+        const request = new EventEmitter() as FakeRequest;
+        request.setTimeout = vi.fn();
+        request.destroy = vi.fn();
+        request.end = vi.fn(() => {
+          throw new Error('request end failed');
+        });
+        requestDestroy = request.destroy;
+        return request as never;
+      }) as never);
+
+      await expect(fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      })).rejects.toMatchObject({
+        name: 'HttpFetcherError',
+        code: 'request_failed',
+        message: 'request end failed',
+      });
+
+      expect(requestDestroy).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects request-level socket errors', async () => {
+    vi.mocked(httpRequest).mockImplementation((() => {
+      const request = new EventEmitter() as FakeRequest;
+      request.setTimeout = vi.fn();
+      request.destroy = vi.fn();
+      request.end = vi.fn(() => queueMicrotask(() => request.emit('error', new Error('socket reset'))));
+      return request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed', message: 'socket reset' });
+  });
+
+  it('rejects response-level stream errors', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('error', new Error('response stream failed'));
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed', message: 'response stream failed' });
+  });
+
+  it('rejects a response whose declared content length exceeds the byte limit', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1025' },
+      });
+      responseDestroy = created.response.destroy;
+      requestDestroy = created.request.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    })).rejects.toMatchObject({ code: 'response_too_large' });
+
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(requestDestroy).toHaveBeenCalledOnce();
+  });
+
+  it('accepts a response whose declared content length exactly matches the byte limit', async () => {
+    const body = Buffer.alloc(1024, 'a');
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1024' },
+        chunks: [body],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    });
+
+    expect(result.body).toEqual(body);
+    expect(result.body).toHaveLength(1024);
+  });
+
+  it('accepts a response whose chunks collectively match the byte limit', async () => {
+    const first = Buffer.alloc(400, 'a');
+    const second = Buffer.alloc(624, 'b');
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1024' },
+        chunks: [first, second],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    });
+
+    expect(result.body).toEqual(Buffer.concat([first, second]));
+    expect(result.body).toHaveLength(1024);
+  });
+
+  it('rejects a response when a later chunk pushes the total over the byte limit', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1024' },
+        chunks: [Buffer.alloc(1024), Buffer.from('x')],
+      });
+      responseDestroy = created.response.destroy;
+      requestDestroy = created.request.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    })).rejects.toMatchObject({ code: 'response_too_large' });
+
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(requestDestroy).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a response that exceeds the byte limit while streaming even when content length is understated', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-length': '1' },
+        chunks: [Buffer.alloc(1025)],
+      });
+      responseDestroy = created.response.destroy;
+      requestDestroy = created.request.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: 1024,
+    })).rejects.toMatchObject({ code: 'response_too_large' });
+
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(requestDestroy).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a response that closes before the body is complete', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('data', 'partial body');
+        created.response.emit('aborted');
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed' });
+  });
+
+  it('rejects when a response closes without ending or emitting aborted', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('data', 'partial body');
+        created.response.emit('close');
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed' });
+  });
+
+  it('uses the default byte limit when maxBytes is not finite', async () => {
+    const body = Buffer.alloc(1_025, 'a');
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        chunks: [body],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+      maxBytes: Number.NaN,
+    });
+
+    expect(result.body).toEqual(body);
+    expect(result.text).toBe(body.toString('utf8'));
+  });
+
+  it('times out when the response body stops streaming', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+        const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+        return created.request as never;
+      }) as never);
+
+      const result = fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        timeoutMs: 1000,
+      });
+      const rejection = expect(result).rejects.toMatchObject({ code: 'request_timeout' });
+      await vi.advanceTimersByTimeAsync(1000);
+      await rejection;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects redirect destinations disallowed by the robots policy before requesting them', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: '/private' } },
+    ];
+    const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('A disallowed redirect target must not be requested');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      responses.push(created);
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      validateRedirect: (targetUrl) => targetUrl.endsWith('/private') ? 'Blocked by robots.txt' : null,
+    })).rejects.toMatchObject({
+      name: 'HttpFetcherError',
+      code: 'redirect_rejected',
+      url: 'http://example.com/private',
+    });
+
+    expect(responses).toHaveLength(1);
+    expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('rejects cross-authority redirects by default before requesting the destination', async () => {
+    vi.mocked(httpsRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: 'https://cdn.example.net/robots.txt' },
+      });
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('https://example.com/robots.txt', {
+      startUrl: 'https://example.com/',
+    })).rejects.toMatchObject({ code: 'redirect_rejected' });
+
+    expect(httpsRequest).toHaveBeenCalledOnce();
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects HTTPS-to-HTTP redirect downgrades before opening an HTTP connection', async () => {
+    vi.mocked(httpsRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: 'http://example.com/plain' },
+      });
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('https://example.com/start', {
+      startUrl: 'https://example.com/',
+      allowCrossOriginRedirects: true,
+    })).rejects.toMatchObject({ code: 'redirect_rejected' });
+
+    expect(httpsRequest).toHaveBeenCalledOnce();
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
+  it('follows cross-authority redirects when explicitly enabled for robots retrieval', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: 'https://cdn.example.net/robots.txt' } },
+      { status: 200, headers: { 'content-type': 'text/plain' }, chunks: ['User-agent: *'] },
+    ];
+    const mockRequest = (_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTPS request');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      return created.request as never;
+    };
+    vi.mocked(httpsRequest).mockImplementation(mockRequest as never);
+
+    const result = await fetchHttpPage('https://example.com/robots.txt', {
+      startUrl: 'https://example.com/',
+      maxRedirects: 5,
+      allowCrossOriginRedirects: true,
+    });
+
+    expect(result.finalUrl).toBe('https://cdn.example.net/robots.txt');
+    expect(result.redirectChain).toHaveLength(1);
+    expect(options).toHaveLength(0);
+    expect(httpsRequest).toHaveBeenCalledTimes(2);
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
+  it('follows a redirect chain and returns the final response', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: '/next' } },
+      { status: 200, headers: { 'content-type': 'text/html' }, chunks: ['final page'] },
+    ];
+    const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      responses.push(created);
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      maxRedirects: 2,
+    });
+
+    expect(result.finalUrl).toBe('http://example.com/next');
+    expect(result.text).toBe('final page');
+    expect(result.redirectChain).toEqual([{
+      from: 'http://example.com/start',
+      to: 'http://example.com/next',
+      status: 302,
+    }]);
+    expect(responses[0]?.response.destroy).toHaveBeenCalledOnce();
+    expect(responses).toHaveLength(2);
+  });
+
+  it('does not request a redirect destination when maxRedirects is zero', async () => {
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: '/next' },
+      });
+      responseDestroy = created.response.destroy;
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      maxRedirects: 0,
+    })).rejects.toMatchObject({
+      code: 'too_many_redirects',
+      url: 'http://example.com/start',
+    });
+
+    expect(httpRequest).toHaveBeenCalledOnce();
+    expect(responseDestroy).toHaveBeenCalledOnce();
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
+
+  it('does not exceed a positive redirect limit', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 301, headers: { location: '/second' } },
+      { status: 302, headers: { location: '/third' } },
+    ];
+    const responses: Array<{ request: FakeRequest; response: FakeResponse }> = [];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('A redirect beyond the configured limit must not be requested');
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions);
+      responses.push(created);
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/first', {
+      startUrl: 'http://example.com/',
+      maxRedirects: 1,
+    })).rejects.toMatchObject({
+      code: 'too_many_redirects',
+      url: 'http://example.com/second',
+    });
+
+    expect(httpRequest).toHaveBeenCalledTimes(2);
+    expect(responses).toHaveLength(2);
+    expect(responses.every(({ response }) => response.destroy.mock.calls.length === 1)).toBe(true);
+    expect(options).toHaveLength(0);
+  });
+
+});

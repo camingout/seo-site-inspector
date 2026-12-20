@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import type { CheckResult } from '@seo-inspector/checks-engine';
+import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
+import { generateSeoAuditReport } from './report.js';
+
+const healthScore: HealthScoreResult = {
+  version: '1.0',
+  overallScore: 82,
+  coverage: 90,
+  applicableWeight: 100,
+  testedWeight: 90,
+  criticalIssues: 1,
+  modules: [],
+  explanation: 'Оцінка 82/100.',
+};
+
+function check(overrides: Partial<CheckResult> = {}): CheckResult {
+  return {
+    check: 'missing_title',
+    category: 'metadata',
+    scope: 'page',
+    severity: 'error',
+    status: 'failed',
+    url: 'https://example.com/a/',
+    message: 'Відсутній Title',
+    recommendation: 'Додайте Title',
+    evidence: { title: null },
+    ruleVersion: '1.0',
+    ...overrides,
+  };
+}
+
+const audit = {
+  id: 'audit-1',
+  siteUrl: 'https://example.com/',
+  startedAt: '2026-12-18T00:00:00.000Z',
+  completedAt: '2026-12-18T00:01:00.000Z',
+  totalPages: 3,
+  discoveredUrls: 4,
+  crawledPages: 3,
+};
+
+describe('generateSeoAuditReport', () => {
+  it('groups repeated failures by rule and retains unique URLs and evidence', () => {
+    const results = [
+      check(),
+      check({ url: 'https://example.com/b/', evidence: { title: '' } }),
+      check({ status: 'passed', url: 'https://example.com/c/' }),
+      check({ status: 'skipped', check: 'missing_h1' }),
+      check({ status: 'insufficient_data', check: 'missing_canonical' }),
+    ];
+
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: results,
+      healthScore,
+    });
+
+    expect(report.summary).toEqual({
+      totalChecks: 5,
+      passedChecks: 1,
+      failedChecks: 2,
+      skippedChecks: 1,
+      insufficientDataChecks: 1,
+      findingGroups: 1,
+      affectedPages: 2,
+    });
+    expect(report.findings[0]?.occurrences).toBe(2);
+    expect(report.findings[0]?.affectedUrls).toEqual([
+      'https://example.com/a/',
+      'https://example.com/b/',
+    ]);
+    expect(report.findings[0]?.evidence).toHaveLength(2);
+    expect(report.recommendations).toHaveLength(1);
+    expect(report.healthScore).toBe(healthScore);
+  });
+
+  it('prioritizes severity before affected page count', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ check: 'many_warnings', severity: 'warning', url: 'https://example.com/a/' }),
+        check({ check: 'critical_rule', severity: 'critical', url: 'https://example.com/b/' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.findings.map((finding) => finding.check)).toEqual([
+      'critical_rule',
+      'many_warnings',
+    ]);
+  });
+
+  it('keeps separate groups when recommendations or messages differ', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check(),
+        check({ url: 'https://example.com/b/', recommendation: 'Перепишіть Title' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.findings).toHaveLength(2);
+  });
+
+  it('returns a valid empty report when no checks were executed', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [],
+      healthScore,
+    });
+
+    expect(report.summary.totalChecks).toBe(0);
+    expect(report.findings).toEqual([]);
+    expect(report.recommendations).toEqual([]);
+  });
+
+
+  it('counts only page-scoped URLs as affected pages', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ scope: 'site', url: 'https://example.com/' }),
+        check({ scope: 'page', url: 'https://example.com/a/' }),
+        check({ scope: 'page', url: 'https://example.com/b/' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.summary.affectedPages).toBe(2);
+    expect(report.summary.failedChecks).toBe(3);
+    expect(report.summary.findingGroups).toBe(2);
+  });
+
+  it('rejects invalid audit page counts', () => {
+    expect(() => generateSeoAuditReport({
+      audit: { ...audit, totalPages: -1 },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [],
+      healthScore,
+    })).toThrow(RangeError);
+  });
+});

@@ -1,0 +1,232 @@
+import type { TransactionSql } from 'postgres';
+import type { CrawlPersistenceOutput } from './crawl-persistence.js';
+import { evaluateRobotsAccess, normalizeUrl, type CrawlSessionState } from '@seo-inspector/crawler';
+
+type QueueItem = {
+  url: string; depth: number; status: 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
+  skipReason?: string; failureReason?: string; sources: string[];
+};
+type Page = {
+  requestedUrl: string; finalUrl: string | null; depth: number; status: number | null;
+  contentType: string | null; xRobotsTag?: string | null; parsed: null | {
+    title: string | null; metaDescription: string | null; canonical: string | null; metaRobots: string | null;
+    htmlLang: string | null; headings: unknown[]; hreflang: unknown[]; openGraph: Record<string, unknown>;
+    twitterMetadata: Record<string, unknown>; jsonLd: unknown[]; semanticStructure: Record<string, unknown>;
+    images: unknown[]; links: Array<{
+      href: string; resolvedUrl: string | null; text: string; rel: string[]; hreflang: string | null;
+      target: string | null; type: string | null; linkKind: 'anchor' | 'area' | 'link'; isInternal: boolean | null;
+    }>;
+  };
+  error: string | null; skipReason: string | null;
+};
+type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' };
+type RobotsPolicy = Pick<CrawlSessionState, 'robots'> & { userAgent: string };
+
+function robotsDecision(policy: RobotsPolicy, url: string): { allowed: boolean | null; matchedRule: string | null } {
+  const status = policy.robots.status;
+  if (status === 'available' && policy.robots.parsed) {
+    const decision = evaluateRobotsAccess(policy.robots.parsed, url, policy.userAgent);
+    return { allowed: decision.allowed, matchedRule: decision.matchedRule };
+  }
+  if (status === 'not_found' || status === 'unavailable') return { allowed: true, matchedRule: null };
+  if (status === 'forbidden') return { allowed: false, matchedRule: 'robots.txt returned HTTP 401/403' };
+  return { allowed: null, matchedRule: null };
+}
+
+async function persistRobotsDecision(
+  tx: TransactionSql, auditId: string, urlId: string, url: string, policy: RobotsPolicy, now: string,
+): Promise<void> {
+  const decision = robotsDecision(policy, url);
+  await tx.unsafe(
+    `UPDATE urls SET robots_allowed=$1,robots_checked_at=$2::timestamptz,robots_matched_rule=$3
+     WHERE audit_id=$4::uuid AND id=$5::uuid`,
+    [decision.allowed, now, decision.matchedRule, auditId, urlId],
+  );
+}
+
+async function projectSitemapDiagnostics(
+  tx: TransactionSql, auditId: string, sitemap: NonNullable<CrawlSessionState['sitemap']>, now: string,
+): Promise<void> {
+  for (const failure of sitemap.failures) {
+    const sitemapUrl = failure.sourceSitemap ?? failure.url;
+    const affectedUrl = failure.sourceSitemap ? failure.url : '';
+    await tx.unsafe(
+      `INSERT INTO sitemap_diagnostics (audit_id,sitemap_url,affected_url,code,severity,message,created_at)
+       VALUES ($1::uuid,$2,$3,$4,'error',$5,$6::timestamptz)
+       ON CONFLICT (audit_id,sitemap_url,affected_url,code) DO UPDATE SET message=EXCLUDED.message`,
+      [auditId, sitemapUrl, affectedUrl, failure.code, failure.reason, now],
+    );
+  }
+  for (const warning of sitemap.warnings) {
+    const sitemapUrl = warning.sourceSitemap ?? warning.url;
+    const affectedUrl = warning.sourceSitemap ? warning.url : '';
+    await tx.unsafe(
+      `INSERT INTO sitemap_diagnostics (audit_id,sitemap_url,affected_url,code,severity,message,created_at)
+       VALUES ($1::uuid,$2,$3,$4,'warning',$5,$6::timestamptz)
+       ON CONFLICT (audit_id,sitemap_url,affected_url,code) DO UPDATE SET message=EXCLUDED.message`,
+      [auditId, sitemapUrl, affectedUrl, warning.code, warning.reason, now],
+    );
+  }
+}
+
+async function upsertUrl(tx: TransactionSql, auditId: string, item: QueueItem, now: string): Promise<string> {
+  const rows = await tx.unsafe<Array<{ id: string }>>(
+    `INSERT INTO urls (audit_id,original_url,normalized_url,depth,crawl_status,skip_reason,failure_reason,created_at)
+     VALUES ($1::uuid,$2,$2,$3,$4::crawl_status,$5,$6,$7::timestamptz)
+     ON CONFLICT (audit_id,normalized_url) DO UPDATE SET
+       depth=LEAST(urls.depth,EXCLUDED.depth),
+       crawl_status=EXCLUDED.crawl_status,
+       skip_reason=EXCLUDED.skip_reason,
+       failure_reason=EXCLUDED.failure_reason
+     RETURNING id`,
+    [auditId, item.url, item.depth, item.status, item.skipReason ?? null, item.failureReason ?? null, now],
+  );
+  if (!rows[0]) throw new Error('Failed to upsert crawled URL');
+  return rows[0].id;
+}
+
+async function projectPage(tx: TransactionSql, auditId: string, page: Page, now: string, policy: RobotsPolicy): Promise<void> {
+  const normalized = normalizeUrl(page.requestedUrl);
+  const queueItem: QueueItem = {
+    url: normalized, depth: page.depth,
+    status: page.error ? 'failed' : page.status === null && page.skipReason ? 'skipped' : 'completed',
+    ...(page.error ? { failureReason: page.error } : {}),
+    ...(page.skipReason ? { skipReason: page.skipReason } : {}),
+    sources: ['internal_link'],
+  };
+  const urlId = await upsertUrl(tx, auditId, queueItem, now);
+  await persistRobotsDecision(tx, auditId, urlId, normalized, policy, now);
+  await tx.unsafe(
+    `UPDATE urls SET http_status=$1,content_type=$2,redirect_target=$3,fetched_at=$4::timestamptz
+     WHERE audit_id=$5::uuid AND id=$6::uuid`,
+    [page.status, page.contentType, page.finalUrl && page.finalUrl !== page.requestedUrl ? page.finalUrl : null,
+      page.status !== null || page.error ? now : null, auditId, urlId],
+  );
+
+  if (!page.parsed) {
+    await tx.unsafe('DELETE FROM page_snapshots WHERE audit_id=$1::uuid AND url_id=$2::uuid', [auditId, urlId]);
+    await tx.unsafe('DELETE FROM links WHERE audit_id=$1::uuid AND source_url_id=$2::uuid', [auditId, urlId]);
+    return;
+  }
+
+  const parsed = page.parsed;
+  await tx.unsafe(
+    `INSERT INTO page_snapshots
+      (audit_id,url_id,title,meta_description,canonical,meta_robots,html_lang,headings,hreflang,
+       open_graph,twitter_metadata,json_ld,semantic_structure,images,response_headers,created_at)
+     VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::timestamptz)
+     ON CONFLICT (audit_id,url_id) DO UPDATE SET
+       title=EXCLUDED.title,meta_description=EXCLUDED.meta_description,canonical=EXCLUDED.canonical,
+       meta_robots=EXCLUDED.meta_robots,html_lang=EXCLUDED.html_lang,headings=EXCLUDED.headings,
+       hreflang=EXCLUDED.hreflang,open_graph=EXCLUDED.open_graph,twitter_metadata=EXCLUDED.twitter_metadata,
+       json_ld=EXCLUDED.json_ld,semantic_structure=EXCLUDED.semantic_structure,images=EXCLUDED.images,
+       response_headers=EXCLUDED.response_headers,created_at=EXCLUDED.created_at`,
+    [auditId,urlId,parsed.title,parsed.metaDescription,parsed.canonical,parsed.metaRobots,parsed.htmlLang,
+      JSON.stringify(parsed.headings),JSON.stringify(parsed.hreflang),JSON.stringify(parsed.openGraph),
+      JSON.stringify(parsed.twitterMetadata),JSON.stringify(parsed.jsonLd),JSON.stringify(parsed.semanticStructure),
+      JSON.stringify(parsed.images),JSON.stringify({ xRobotsTag: page.xRobotsTag ?? null }),now],
+  );
+
+  await tx.unsafe('DELETE FROM links WHERE audit_id=$1::uuid AND source_url_id=$2::uuid', [auditId,urlId]);
+  for (let index=0; index<parsed.links.length; index+=1) {
+    const link=parsed.links[index]!;
+    let targetUrlId: string | null = null;
+    if (link.resolvedUrl) {
+      const target=await tx.unsafe<Array<{id:string}>>(
+        'SELECT id FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2 LIMIT 1',
+        [auditId,normalizeUrl(link.resolvedUrl)],
+      );
+      targetUrlId=target[0]?.id ?? null;
+    }
+    await tx.unsafe(
+      `INSERT INTO links
+       (audit_id,source_url_id,target_url_id,target_url,href,anchor_text,rel_attributes,hreflang,target,
+        resource_type,link_kind,is_internal,occurrence_index,link_type,created_at)
+       VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14::link_type,$15::timestamptz)`,
+      [auditId,urlId,targetUrlId,link.resolvedUrl ?? link.href,link.href,link.text,JSON.stringify(link.rel),
+        link.hreflang,link.target,link.type,link.linkKind,link.isInternal,index,
+        link.isInternal === true ? 'internal' : 'external',now],
+    );
+  }
+}
+
+/** Projects crawler deltas into normalized audit tables inside the job transaction. */
+export async function projectCrawlOutput(
+  tx: TransactionSql,
+  auditId: string,
+  output: CrawlPersistenceOutput,
+  now: string,
+): Promise<void> {
+  if (output.kind === 'initialization') {
+    const state = output.state;
+    const queueItems = state.queueSnapshot.items as QueueItem[];
+    const policy: RobotsPolicy = { robots: state.robots, userAgent: state.options.userAgent };
+    const ids = new Map<string,string>();
+    for (const item of queueItems) {
+      const id = await upsertUrl(tx,auditId,item,now);
+      ids.set(item.url,id);
+      await persistRobotsDecision(tx,auditId,id,item.url,policy,now);
+    }
+    if (state.sitemap) await projectSitemapDiagnostics(tx,auditId,state.sitemap,now);
+    for (const item of queueItems) {
+      const urlId=ids.get(item.url)!;
+      for (const source of item.sources) {
+        if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
+        await tx.unsafe(
+          `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
+           VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
+           ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
+          [auditId,urlId,source,now],
+        );
+      }
+    }
+    for (const entry of state.sitemap?.entries ?? []) {
+      const rawUrl=entry.loc;
+      let normalizedUrl: string | null = null;
+      let urlId: string | null = null;
+      try {
+        normalizedUrl=normalizeUrl(rawUrl);
+        urlId=ids.get(normalizedUrl) ?? null;
+      } catch { /* Invalid locations are represented by sitemap failures, not URL rows. */ }
+      await tx.unsafe(
+        `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,created_at)
+         VALUES ($1::uuid,$2,$3,$4,'valid'::sitemap_entry_status,$5::uuid,$6::timestamptz)
+         ON CONFLICT (audit_id,sitemap_url,raw_url) DO UPDATE SET
+           normalized_url=EXCLUDED.normalized_url,status=EXCLUDED.status,url_id=EXCLUDED.url_id`,
+        [auditId,entry.sourceSitemap,rawUrl,normalizedUrl,urlId,now],
+      );
+    }
+    return;
+  }
+
+  const batch=output;
+  const policy: RobotsPolicy = { robots: batch.robots, userAgent: batch.userAgent };
+  for (const item of batch.changedQueueItems as QueueItem[]) {
+    const urlId=await upsertUrl(tx,auditId,item,now);
+    await persistRobotsDecision(tx,auditId,urlId,item.url,policy,now);
+    for (const source of item.sources) {
+      if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
+      await tx.unsafe(
+        `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
+         VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
+         ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
+        [auditId,urlId,source,now],
+      );
+    }
+  }
+  for (const discovery of batch.newDiscoverySources as Discovery[]) {
+    const normalized=normalizeUrl(discovery.url);
+    const rows=await tx.unsafe<Array<{id:string}>>(
+      'SELECT id FROM urls WHERE audit_id=$1::uuid AND normalized_url=$2 LIMIT 1',
+      [auditId,normalized],
+    );
+    if (!rows[0]) throw new Error('Discovery source references a URL missing from the normalized crawl queue');
+    await tx.unsafe(
+      `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
+       VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
+       ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
+      [auditId,rows[0].id,discovery.source,now],
+    );
+  }
+  for (const page of batch.processedPages as Page[]) await projectPage(tx,auditId,page,now,policy);
+}

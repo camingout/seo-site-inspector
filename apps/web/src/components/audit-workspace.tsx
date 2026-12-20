@@ -1,0 +1,535 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { findActiveAuditId } from '@/lib/audit-history';
+import AuditReportPanel from './audit-report-panel';
+import AuditUrlInventory from './audit-url-inventory';
+
+type AuditStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+interface AuditHistoryItem {
+  id: string;
+  siteUrl: string;
+  mode: string;
+  status: AuditStatus;
+  createdAt: string;
+  completedAt: string | null;
+  totalUrls: number;
+  processedUrls: number;
+  hasReport: boolean;
+}
+
+interface AuditHistoryResponse {
+  audits: AuditHistoryItem[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+interface AuditProgressResponse {
+  audit: {
+    id: string;
+    siteUrl: string;
+    mode: string;
+    status: AuditStatus;
+    createdAt: string;
+    startedAt: string | null;
+    completedAt: string | null;
+  };
+  progress: {
+    total: number;
+    processed: number;
+    remaining: number;
+    percent: number;
+  };
+  urls: {
+    completed: number;
+    skipped: number;
+    failed: number;
+    discovered: number;
+    queued: number;
+    processing: number;
+  };
+  batches: {
+    total: number;
+    completed: number;
+    queued: number;
+    processing: number;
+    failed: number;
+  };
+  sitemap: {
+    validEntries: number;
+    invalidEntries: number;
+  };
+  hasReport: boolean;
+}
+
+const statusLabels: Record<AuditStatus, string> = {
+  queued: 'У черзі',
+  running: 'Виконується',
+  completed: 'Завершено',
+  failed: 'Помилка',
+  cancelled: 'Скасовано',
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat('uk-UA', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(value));
+}
+
+function Metric({ label, value, detail }: { label: string; value: number; detail?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+      <p className="text-sm text-slate-400">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums">{value.toLocaleString('uk-UA')}</p>
+      {detail ? <p className="mt-1 text-xs text-slate-500">{detail}</p> : null}
+    </div>
+  );
+}
+
+export default function AuditWorkspace() {
+  const [siteUrl, setSiteUrl] = useState('');
+  const [mode, setMode] = useState<'combined' | 'sitemap' | 'crawl'>('combined');
+  const [includeSubdomains, setIncludeSubdomains] = useState(false);
+  const [auditId, setAuditId] = useState<string | null>(null);
+  const [history, setHistory] = useState<AuditHistoryResponse | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshHistory = useCallback(async (page: number) => {
+    try {
+      const response = await fetch('/api/audits/history?page=' + page + '&pageSize=10', {
+        cache: 'no-store',
+      });
+      const payload = await response.json() as AuditHistoryResponse | { error?: string };
+      if (!response.ok) {
+        throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
+      }
+      setHistoryError(null);
+      const historyPayload = payload as AuditHistoryResponse;
+      setHistory(historyPayload);
+      setAuditId((current) => current ?? findActiveAuditId(historyPayload.audits));
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadHistory = async () => {
+      try {
+        const response = await fetch('/api/audits/history?page=' + historyPage + '&pageSize=10', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const payload = await response.json() as AuditHistoryResponse | { error?: string };
+        if (!response.ok) {
+          throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
+        }
+        if (controller.signal.aborted) return;
+        setHistoryError(null);
+        const historyPayload = payload as AuditHistoryResponse;
+        setHistory(historyPayload);
+        setAuditId((current) => current ?? findActiveAuditId(historyPayload.audits));
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
+      } finally {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      }
+    };
+
+    void loadHistory();
+    return () => controller.abort();
+  }, [historyPage]);
+
+  const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
+    const response = await fetch('/api/audits/' + encodeURIComponent(id), {
+      cache: 'no-store',
+      signal: signal ?? null,
+    });
+    const payload = await response.json() as AuditProgressResponse | { error?: string };
+    if (!response.ok) {
+      throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту');
+    }
+    setAudit(payload as AuditProgressResponse);
+    return payload as AuditProgressResponse;
+  }, []);
+
+  useEffect(() => {
+    if (!auditId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+
+    const poll = async () => {
+      try {
+        const result = await refreshAudit(auditId, controller.signal);
+        if (cancelled) return;
+        if (result.audit.status === 'queued' || result.audit.status === 'running') {
+          timer = setTimeout(poll, 5_000);
+        }
+      } catch (cause) {
+        if (cancelled || controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : 'Помилка оновлення прогресу');
+        timer = setTimeout(poll, 10_000);
+      }
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [auditId, refreshAudit]);
+
+  async function submitAudit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setAudit(null);
+    setAuditId(null);
+
+    const normalizedUrl = siteUrl.trim();
+    if (!normalizedUrl) {
+      setError('Вкажи адресу сайту.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const response = await fetch('/api/audits', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          siteUrl: normalizedUrl,
+          mode,
+          includeSubdomains,
+        }),
+      });
+      const payload = await response.json() as { auditId?: string; error?: string; status?: string };
+      if (!response.ok || !payload.auditId) {
+        throw new Error(payload.error ?? 'Не вдалося створити аудит');
+      }
+      setAuditId(payload.auditId);
+      setSiteUrl(normalizedUrl);
+      setHistoryPage(1);
+      void refreshHistory(1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function retryAudit(id: string) {
+    setError(null);
+    setRetrying(true);
+    try {
+      const response = await fetch('/api/audits/' + encodeURIComponent(id) + '/retry', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+      });
+      const payload = await response.json() as { auditId?: string; error?: string };
+      if (payload.auditId) {
+        setAudit(null);
+        setAuditId(payload.auditId);
+        setHistoryPage(1);
+        void refreshHistory(1);
+      }
+      if (!response.ok || !payload.auditId) {
+        throw new Error(payload.error ?? 'Не вдалося повторити аудит');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не вдалося повторити аудит');
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  const isActive = audit?.audit.status === 'queued' || audit?.audit.status === 'running';
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
+        <div className="mb-6">
+          <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Новий аудит</p>
+          <h2 className="mt-2 text-2xl font-semibold">Перевір свій сайт</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">
+            Запусти технічний SEO-обхід. Прогрес зберігатиметься в базі, навіть якщо закрити цю вкладку.
+          </p>
+        </div>
+
+        <form onSubmit={submitAudit} className="space-y-5">
+          <div>
+            <label htmlFor="site-url" className="mb-2 block text-sm font-medium text-slate-300">
+              Адреса сайту
+            </label>
+            <input
+              id="site-url"
+              type="url"
+              required
+              value={siteUrl}
+              onChange={(event) => setSiteUrl(event.target.value)}
+              placeholder="https://example.com"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="audit-mode" className="mb-2 block text-sm font-medium text-slate-300">
+              Джерело URL
+            </label>
+            <select
+              id="audit-mode"
+              value={mode}
+              onChange={(event) => setMode(event.target.value as typeof mode)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 outline-none focus:border-sky-500"
+            >
+              <option value="combined">Sitemap + внутрішні посилання</option>
+              <option value="sitemap">Лише sitemap</option>
+              <option value="crawl">Лише обхід посилань</option>
+            </select>
+          </div>
+
+          <p className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-400">
+            Аудит підтримує сайти із sitemap до 500 унікальних сторінок.
+          </p>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <input
+              type="checkbox"
+              checked={includeSubdomains}
+              onChange={(event) => setIncludeSubdomains(event.target.checked)}
+              className="mt-1 size-4 accent-sky-500"
+            />
+            <span>
+              <span className="block text-sm font-medium text-slate-200">Включати піддомени</span>
+              <span className="mt-1 block text-xs leading-5 text-slate-500">
+                Дозволити обхід піддоменів основного домену.
+              </span>
+            </span>
+          </label>
+
+          {error ? (
+            <p role="alert" className="rounded-xl border border-rose-900/70 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={submitting || retrying || isActive}
+            className="flex w-full items-center justify-center rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : 'Почати аудит'}
+          </button>
+        </form>
+      </section>
+
+      <section className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Моніторинг</p>
+            <h2 className="mt-2 text-2xl font-semibold">Стан аудиту</h2>
+          </div>
+          {audit ? (
+            <span className={
+              audit.audit.status === 'completed'
+                ? 'rounded-full border border-emerald-800 bg-emerald-950/50 px-3 py-1 text-xs font-medium text-emerald-300'
+                : audit.audit.status === 'failed'
+                  ? 'rounded-full border border-rose-800 bg-rose-950/50 px-3 py-1 text-xs font-medium text-rose-300'
+                  : 'rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300'
+            }>
+              {statusLabels[audit.audit.status] ?? audit.audit.status}
+            </span>
+          ) : null}
+        </div>
+
+        {!audit ? (
+          <div className="mt-8 flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 px-6 text-center">
+            <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-slate-800 text-xl">⌁</div>
+            <p className="font-medium text-slate-300">Поки немає активного аудиту</p>
+            <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
+              Після запуску тут з’являться статус, кількість оброблених сторінок і прогрес обходу.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-6">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-slate-200">{audit.audit.siteUrl}</p>
+              <p className="mt-1 break-all text-xs text-slate-500">ID: {audit.audit.id}</p>
+              <p className="mt-1 text-xs text-slate-500">Створено: {formatDate(audit.audit.createdAt)}</p>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-end justify-between gap-3">
+                <span className="text-sm text-slate-400">Прогрес обходу</span>
+                <span className="text-2xl font-semibold tabular-nums">{audit.progress.percent}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Прогрес обходу URL"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={audit.progress.percent}
+                className="h-3 overflow-hidden rounded-full bg-slate-800"
+              >
+                <div
+                  className="h-full rounded-full bg-sky-400 transition-all duration-500"
+                  style={{ width: audit.progress.percent + '%' }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {audit.progress.processed.toLocaleString('uk-UA')} оброблено з {audit.progress.total.toLocaleString('uk-UA')} URL · залишилося {audit.progress.remaining.toLocaleString('uk-UA')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Metric label="Успішно" value={audit.urls.completed} />
+              <Metric label="У черзі" value={audit.urls.queued + audit.urls.discovered} />
+              <Metric label="У процесі" value={audit.urls.processing} />
+              <Metric label="Пропущено" value={audit.urls.skipped} />
+              <Metric label="Помилки URL" value={audit.urls.failed} />
+              <Metric label="Пакети" value={audit.batches.completed} detail={'із ' + audit.batches.total + ' завершено'} />
+            </div>
+
+            <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-800 pt-4 text-xs text-slate-500">
+              <span>Sitemap: {audit.sitemap.validEntries} валідних</span>
+              <span>{audit.sitemap.invalidEntries} некоректних</span>
+              <span>{audit.batches.failed} пакетів із помилкою</span>
+            </div>
+
+            {audit.audit.status === 'completed' && audit.hasReport ? (
+              <div className="rounded-xl border border-emerald-900/70 bg-emerald-950/30 p-4 text-sm text-emerald-200">
+                Аудит завершено. Звіт сформовано та збережено.
+              </div>
+            ) : audit.audit.status === 'failed' ? (
+              <div className="rounded-xl border border-rose-900/70 bg-rose-950/30 p-4 text-sm text-rose-200">
+                <p>Аудит завершився з помилкою. Дані про виконані URL збережено.</p>
+                <button
+                  type="button"
+                  onClick={() => void retryAudit(audit.audit.id)}
+                  disabled={retrying || submitting}
+                  className="mt-3 rounded-lg bg-rose-400 px-4 py-2 font-semibold text-slate-950 transition hover:bg-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {retrying ? 'Створюємо повторний аудит…' : 'Повторити аудит'}
+                </button>
+              </div>
+            ) : isActive ? (
+              <p className="text-xs text-slate-500">Оновлення прогресу автоматично кожні 5 секунд.</p>
+            ) : null}
+          </div>
+        )}
+      </section>
+
+      <section className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Збережені дані</p>
+            <h2 className="mt-2 text-2xl font-semibold">Історія аудитів</h2>
+            <p className="mt-1 text-sm text-slate-500">Відкривай попередні запуски та повертайся до їхніх звітів.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryLoading(true);
+              setHistoryError(null);
+              void refreshHistory(historyPage);
+            }}
+            disabled={historyLoading}
+            className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 disabled:opacity-50"
+          >
+            {historyLoading ? 'Оновлення…' : 'Оновити'}
+          </button>
+        </div>
+        {historyError ? <p role="alert" className="mt-4 text-sm text-rose-300">{historyError}</p> : null}
+        {!historyLoading && history?.audits.length === 0 ? (
+          <p className="mt-5 rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-500">
+            Історія поки порожня. Перший аудит з’явиться тут після запуску.
+          </p>
+        ) : null}
+        {history?.audits.length ? (
+          <div className="mt-5 divide-y divide-slate-800">
+            {history.audits.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  if (auditId === item.id) {
+                    void refreshAudit(item.id).catch((cause: unknown) => {
+                      setError(cause instanceof Error ? cause.message : 'Не вдалося відкрити аудит');
+                    });
+                    return;
+                  }
+                  setAudit(null);
+                  setAuditId(item.id);
+                }}
+                aria-current={auditId === item.id ? 'true' : undefined}
+                className={
+                  'flex w-full flex-col gap-3 rounded-lg px-3 py-4 text-left transition sm:flex-row sm:items-center sm:justify-between hover:bg-slate-800/50 ' +
+                  (auditId === item.id ? 'bg-slate-800/70 ring-1 ring-sky-700/60' : '')
+                }
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-slate-200">{item.siteUrl}</span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {formatDate(item.createdAt)} · {item.totalUrls.toLocaleString('uk-UA')} URL · {item.processedUrls.toLocaleString('uk-UA')} оброблено
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="text-xs text-slate-400">{statusLabels[item.status]}</span>
+                  {item.hasReport ? <span className="rounded-full border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-300">Є звіт</span> : null}
+                  {auditId === item.id ? <span className="text-xs text-sky-300">Відкрито</span> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {history?.pagination.totalPages && history.pagination.totalPages > 1 ? (
+          <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-4">
+            <span className="text-xs text-slate-500">
+              Сторінка {history.pagination.page} із {history.pagination.totalPages} · {history.pagination.total} аудитів
+            </span>
+            <span className="flex gap-2">
+              <button
+                type="button"
+                disabled={historyPage <= 1 || historyLoading}
+                onClick={() => {
+                  const next = historyPage - 1;
+                  setHistoryLoading(true);
+                  setHistoryPage(next);
+                }}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
+              >Назад</button>
+              <button
+                type="button"
+                disabled={historyPage >= history.pagination.totalPages || historyLoading}
+                onClick={() => {
+                  const next = historyPage + 1;
+                  setHistoryLoading(true);
+                  setHistoryPage(next);
+                }}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
+              >Далі</button>
+            </span>
+          </div>
+        ) : null}
+      </section>
+      {audit ? <AuditUrlInventory key={audit.audit.id} auditId={audit.audit.id} /> : null}
+      {audit?.audit.status === 'completed' && audit.hasReport ? (
+        <div className="lg:col-span-2">
+          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
+        </div>
+      ) : null}
+    </div>
+  );
+}

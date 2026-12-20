@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  push:
+    branches: [main, foundation/bootstrap]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [typecheck, lint, test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --no-frozen-lockfile
+      - name: Run ${{ matrix.check }}
+        run: pnpm ${{ matrix.check }}
+
+  database-integration:
+    name: PostgreSQL migration and constraints
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: seo_inspector
+          POSTGRES_PASSWORD: seo_inspector
+          POSTGRES_DB: seo_inspector_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U seo_inspector -d seo_inspector_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://seo_inspector:seo_inspector@localhost:5432/seo_inspector_test
+      PGPASSWORD: seo_inspector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+      - run: pnpm install --no-frozen-lockfile
+      - name: Generate migrations from schema
+        run: pnpm --filter @seo-inspector/database db:generate
+      - name: Apply generated SQL migrations to disposable PostgreSQL
+        shell: bash
+        run: |
+          shopt -s nullglob
+          migrations=(packages/database/drizzle/*.sql)
+          if (( ${#migrations[@]} == 0 )); then
+            echo "No generated Drizzle migrations found."
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            echo "Applying ${migration} (indexes before foreign keys)"
+            python3 - "$migration" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          source = Path(sys.argv[1]).read_text()
+          statements = [
+              statement.strip()
+              for statement in re.split(r"--> statement-breakpoint", source)
+              if statement.strip()
+          ]
+
+          foreign_keys = [
+              statement
+              for statement in statements
+              if re.match(
+                  r"ALTER\s+TABLE\s+.*?ADD\s+CONSTRAINT\s+.*?FOREIGN\s+KEY",
+                  statement,
+                  flags=re.IGNORECASE | re.DOTALL,
+              )
+          ]
+          schema_statements = [
+              statement for statement in statements if statement not in foreign_keys
+          ]
+
+          Path("/tmp/ordered-migration.sql").write_text(
+              "\n--> statement-breakpoint\n".join(schema_statements + foreign_keys)
+              + "\n"
+          )
+          print(
+              f"Reordered {len(statements)} statements: "
+              f"{len(schema_statements)} schema/index statements, "
+              f"{len(foreign_keys)} foreign keys."
+          )
+          PY
+            psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file /tmp/ordered-migration.sql
+          done
+      - name: Assert audit isolation at the database layer
+        run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file packages/database/test/audit-isolation.sql
+      - name: Test transactional PostgreSQL job repository
+        run: pnpm --filter @seo-inspector/audit-orchestrator test
+
+  database-migration:
+    name: Generate database migration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @seo-inspector/database db:generate
+      - name: Upload generated Drizzle migration for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-inspector-drizzle-migration
+          path: packages/database/drizzle/
+          if-no-files-found: warn
+          retention-days: 7
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    needs: [validate, database-migration, database-integration]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm build
