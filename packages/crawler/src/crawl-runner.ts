@@ -372,8 +372,9 @@ export async function processCrawlBatch(
       });
       const isDuplicateFinalUrl = processedFinalUrls.has(response.finalUrl);
       processedFinalUrls.add(response.finalUrl);
-      const contentType = String(response.headers['content-type'] ?? '').toLowerCase();
-      const isHtml = /(?:text\/html|application\/xhtml\+xml)/i.test(contentType);
+      const contentType = String(response.headers['content-type'] ?? '').trim();
+      const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+      const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
       let parsed: ParsedPage | null = null;
 
       if (!isDuplicateFinalUrl && response.status >= 200 && response.status < 300 && isHtml) {
