@@ -124,7 +124,7 @@ implements AuditJobRepository<Payload, Output> {
         [input.now],
       );
       const candidates = await tx.unsafe<CrawlJobRow[]>(
-        'SELECT * FROM crawl_jobs WHERE (status=\'queued\' AND available_at <= $1::timestamptz) OR (status=\'processing\' AND lease_expires_at <= $1::timestamptz AND retry_count < max_attempts) ORDER BY available_at,created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED',
+        'SELECT j.* FROM crawl_jobs j JOIN audits a ON a.id=j.audit_id AND a.status=\\'running\\' WHERE (j.status=\\'queued\\' AND j.available_at <= $1::timestamptz) OR (j.status=\\'processing\\' AND j.lease_expires_at <= $1::timestamptz AND j.retry_count < j.max_attempts) ORDER BY j.available_at,j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED',
         [input.now],
       );
       const candidate = candidates[0];
@@ -141,7 +141,7 @@ implements AuditJobRepository<Payload, Output> {
   async renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>> {
     const leaseExpiresAt = expiry(input.now, input.leaseMs);
     const rows = await this.client.unsafe<CrawlJobRow[]>(
-      'UPDATE crawl_jobs SET lease_expires_at=$1::timestamptz,updated_at=$2::timestamptz WHERE id=$3::uuid AND status=\'processing\' AND lease_token=$4::uuid AND lease_owner=$5 AND lease_expires_at > $2::timestamptz RETURNING *',
+      'UPDATE crawl_jobs AS j SET lease_expires_at=$1::timestamptz,updated_at=$2::timestamptz FROM audits AS a WHERE j.id=$3::uuid AND j.audit_id=a.id AND a.status=\\'running\\' AND j.status=\\'processing\\' AND j.lease_token=$4::uuid AND j.lease_owner=$5 AND j.lease_expires_at > $2::timestamptz RETURNING j.*',
       [leaseExpiresAt, input.now, input.jobId, input.leaseToken, input.workerId],
     );
     if (!rows[0]) throw new Error('Audit job lease is no longer valid');
