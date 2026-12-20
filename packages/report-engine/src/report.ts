@@ -53,10 +53,10 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     const existing = grouped.get(key);
     if (existing) {
       existing.occurrences += 1;
-      if (!existing.affectedUrls.includes(result.url)) {
-        existing.affectedUrls.push(result.url);
-        existing.evidence.push({ url: result.url, evidence: result.evidence });
-      }
+      if (!existing.affectedUrls.includes(result.url)) existing.affectedUrls.push(result.url);
+      // A URL identifies the affected target, not an individual observation.
+      // Preserve every observation so multiple source pages and anchors survive grouping.
+      existing.evidence.push({ url: result.url, evidence: result.evidence });
     } else {
       grouped.set(key, {
         check: result.check,

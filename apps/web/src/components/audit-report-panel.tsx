@@ -59,6 +59,7 @@ interface AuditReportResponse {
       robotsMatchedRule: string | null;
     }>;
     linkDetailsTruncated?: boolean;
+    linkDetailsOmittedCount?: number;
     crawlDetails?: {
       skippedCount: number;
       skippedUrls: Array<{ url: string; reason: string }>;
@@ -229,7 +230,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                         {link.robotsMatchedRule ? <p className="text-xs text-amber-300">Правило robots.txt: {link.robotsMatchedRule}</p> : null}
                       </div>
                     ))}
-                    {finding.linkDetailsTruncated ? <p className="text-xs text-slate-500">Показано перші 20 джерел посилань.</p> : null}
+                    {finding.linkDetailsTruncated ? <p className="text-xs text-slate-500">Показано 20 джерел посилань; ще {finding.linkDetailsOmittedCount ?? 'частина'} не відображено. Перелік буде доповнено в наступній версії звіту.</p> : null}
                   </div>
                 ) : null}
                 {finding.crawlDetails ? (

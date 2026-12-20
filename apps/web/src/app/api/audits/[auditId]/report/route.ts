@@ -99,6 +99,7 @@ export async function GET(request: Request, context: {
             robotsMatchedRule: typeof item.evidence.robotsMatchedRule === 'string' ? item.evidence.robotsMatchedRule : null,
           })),
           linkDetailsTruncated: finding.evidence.length > 20,
+          linkDetailsOmittedCount: Math.max(0, finding.evidence.length - 20),
         } : {}),
         ...(finding.check === 'crawl_skipped_urls' ? {
           crawlDetails: {

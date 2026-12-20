@@ -76,6 +76,38 @@ describe('generateSeoAuditReport', () => {
     expect(report.healthScore).toBe(healthScore);
   });
 
+  it('retains every evidence item when several source pages link to the same target', () => {
+    const targetUrl = 'https://example.com/missing/';
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({
+          check: 'internal_link_broken',
+          scope: 'link',
+          url: targetUrl,
+          evidence: { sourceUrl: 'https://example.com/a/', targetUrl, anchorTexts: ['Каталог'], occurrences: 1 },
+        }),
+        check({
+          check: 'internal_link_broken',
+          scope: 'link',
+          url: targetUrl,
+          evidence: { sourceUrl: 'https://example.com/b/', targetUrl, anchorTexts: ['Детальніше'], occurrences: 2 },
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.findings).toHaveLength(1);
+    expect(report.findings[0]?.occurrences).toBe(2);
+    expect(report.findings[0]?.affectedUrls).toEqual([targetUrl]);
+    expect(report.findings[0]?.evidence).toHaveLength(2);
+    expect(report.findings[0]?.evidence.map((item) => item.evidence.sourceUrl)).toEqual([
+      'https://example.com/a/',
+      'https://example.com/b/',
+    ]);
+  });
+
   it('prioritizes severity before affected page count', () => {
     const report = generateSeoAuditReport({
       audit,
