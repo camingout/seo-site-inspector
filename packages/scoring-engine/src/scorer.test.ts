@@ -64,7 +64,7 @@ describe('calculateHealthScore', () => {
     const score = calculateHealthScore({
       totalPages: 2,
       results: [
-        result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null }),
+        result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null, affectedRatio: 0.25 }),
         result({ check: 'crawl_blocked', category: 'crawl', scope: 'site', severity: 'error', url: null }),
         result({ check: 'crawl_skipped_urls', category: 'crawl', scope: 'site', severity: 'warning', url: null }),
         result({ check: 'html_extraction_incomplete', category: 'crawl', scope: 'page', severity: 'warning' }),
@@ -72,12 +72,22 @@ describe('calculateHealthScore', () => {
     });
 
     expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
-      status: 'issues_found', failedChecks: 1, affectedPages: 2,
+      status: 'issues_found', failedChecks: 1, affectedPages: 1, penalty: 1.03125,
     });
     expect(score.modules.find((item) => item.module === 'crawlability_indexability')).toMatchObject({
-      status: 'issues_found', failedChecks: 1, affectedPages: 2,
+      status: 'not_tested', failedChecks: 0, penalty: 0,
     });
     expect(score.criticalIssues).toBe(0);
+  });
+
+  it('applies aggregate crawl errors proportionally instead of treating them as site-wide failures', () => {
+    const score = calculateHealthScore({
+      totalPages: 4,
+      results: [result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null, affectedRatio: 0.25 })],
+    });
+    expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
+      penalty: 1.03125, affectedPages: 1,
+    });
   });
 
   it('excludes audit completeness warnings from SEO module scoring', () => {

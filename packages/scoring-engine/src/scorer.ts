@@ -45,7 +45,7 @@ function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | 
     case 'crawl_page_errors':
       return 'http_status_availability';
     case 'crawl_blocked':
-      return 'crawlability_indexability';
+      return null;
     case 'crawl_skipped_urls':
     case 'html_extraction_incomplete':
       return null;
@@ -118,13 +118,21 @@ function scoreModule(
     );
     urls.forEach((url) => affectedUrls.add(url));
 
+    const explicitRatios = ruleResults
+      .map((result) => result.affectedRatio)
+      .filter((ratio): ratio is number => ratio !== undefined);
+    const explicitAffectedRatio = explicitRatios.length > 0
+      ? Math.max(...explicitRatios)
+      : undefined;
     const affectsWholeSite = ruleResults.some((result) => result.scope === 'site');
-    siteWideFailure ||= affectsWholeSite;
-    const affectedRatio = affectsWholeSite
-      ? 1
-      : totalPages > 0
-        ? clamp(urls.size / totalPages, 0, 1)
-        : (urls.size > 0 ? 1 : 0);
+    siteWideFailure ||= affectsWholeSite && explicitAffectedRatio === undefined;
+    const affectedRatio = explicitAffectedRatio !== undefined
+      ? clamp(explicitAffectedRatio, 0, 1)
+      : affectsWholeSite
+        ? 1
+        : totalPages > 0
+          ? clamp(urls.size / totalPages, 0, 1)
+          : (urls.size > 0 ? 1 : 0);
 
     penalty += weight * config.severityPenaltyFactors[severity] * affectedRatio;
   }
@@ -144,7 +152,10 @@ function scoreModule(
     insufficientDataChecks,
     skippedChecks,
     failedChecks,
-    affectedPages: siteWideFailure ? totalPages : affectedUrls.size,
+    affectedPages: siteWideFailure
+      ? totalPages
+      : Math.max(affectedUrls.size, Math.round(totalPages * [...failedByRule.values()]
+        .reduce((maximum, ruleResults) => Math.max(maximum, ...ruleResults.map((result) => result.affectedRatio ?? 0)), 0))),
     explanation: failedChecks > 0
       ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
       : incompleteChecks > 0

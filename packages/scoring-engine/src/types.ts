@@ -32,6 +32,8 @@ export interface ScoringCheckResult {
   url?: string | null;
   /** Explicit null excludes audit-quality diagnostics from SEO scoring. */
   scoringOwner?: ScoreModuleId | null;
+  /** Optional affected-page ratio for aggregate findings whose scope is site-level. */
+  affectedRatio?: number;
 }
 
 export interface ScoringConfig {

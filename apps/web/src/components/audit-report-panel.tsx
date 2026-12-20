@@ -6,6 +6,15 @@ type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
 
 interface AuditReportResponse {
   generatedAt: string;
+  audit: {
+    discoveredUrls: number;
+    crawledPages: number;
+    attemptedUrls?: number;
+    completedUrls?: number;
+    failedUrls?: number;
+    skippedUrls?: number;
+    httpErrorUrls?: number;
+  };
   summary: {
     totalChecks: number;
     passedChecks: number;
@@ -138,6 +147,15 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
             <ReportMetric label="Груп проблем" value={report.summary.findingGroups} />
             <ReportMetric label="Зачеплено сторінок" value={report.summary.affectedPages} />
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <ReportMetric label="Знайдено URL" value={report.audit.discoveredUrls} />
+            <ReportMetric label="Оброблено URL" value={report.audit.completedUrls ?? report.audit.attemptedUrls ?? 0} />
+            <ReportMetric label="HTML-сторінок" value={report.audit.crawledPages} />
+            <ReportMetric label="Помилки обробки" value={report.audit.failedUrls ?? 0} />
+            <ReportMetric label="HTTP 4xx/5xx" value={report.audit.httpErrorUrls ?? 0} />
+            <ReportMetric label="Пропущено URL" value={report.audit.skippedUrls ?? 0} />
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">

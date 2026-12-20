@@ -164,7 +164,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: result.severity,
       status: result.status,
       url: result.url,
-      ...(result.check === 'sitemap_truncated' ? { scoringOwner: null } : {}),
+      ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ? { scoringOwner: null } : {}),
+      ...(result.check === 'crawl_page_errors' ? {
+        affectedRatio: Math.min(
+          Number(result.evidence.failureCount ?? 0) / Math.max(audit.attemptedUrls ?? 0, 1),
+          1,
+        ),
+      } : {}),
     })),
   });
   const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore });

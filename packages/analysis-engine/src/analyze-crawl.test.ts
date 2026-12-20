@@ -175,6 +175,8 @@ describe('analyzeCrawlResult', () => {
       expect.objectContaining({ requestedUrl: 'https://example.com/offline', error: 'Connection reset' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_page_errors');
+    expect(result.report.healthScore.modules.find((module) => module.module === 'http_status_availability')?.penalty)
+      .toBeLessThan(15 * 0.275);
     expect(result.report.audit).toMatchObject({
       attemptedUrls: 3, completedUrls: 2, failedUrls: 1, skippedUrls: 0, httpErrorUrls: 1,
     });
@@ -258,6 +260,8 @@ describe('analyzeCrawlResult', () => {
       evidence: { reason: expect.stringContaining('robots.txt could not be verified') },
     });
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_blocked');
+    expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability'))
+      .toMatchObject({ status: 'not_tested', penalty: 0 });
   });
 
   it('detects X-Robots-Tag noindex on sitemap URLs', async () => {
