@@ -39,13 +39,15 @@ function statusForAbsence(
   textSensitive = false,
   metadataSensitive = false,
 ): CheckResult['status'] {
+  // Confirmed presence is conclusive even when unrelated parts of the document were truncated.
+  if (!absenceDetected) return 'passed';
   const traversalTruncated = metadataSensitive
     ? context.page.diagnostics.metadataTraversalTruncated
     : context.page.diagnostics.traversalTruncated;
   if (traversalTruncated || (textSensitive && context.page.diagnostics.textExtractionTruncated)) {
     return 'insufficient_data';
   }
-  return absenceDetected ? 'failed' : 'passed';
+  return 'failed';
 }
 
 export const CHECK_REGISTRY: readonly CheckDefinition[] = [

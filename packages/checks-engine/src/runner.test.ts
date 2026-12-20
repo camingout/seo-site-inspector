@@ -445,6 +445,27 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+  it('passes a confirmed main landmark even when unrelated DOM traversal is truncated', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { main: 1 },
+          landmarkCounts: { main: 1 },
+          nestingIssues: [],
+        },
+        diagnostics: { ...context.page.diagnostics, traversalTruncated: true },
+      },
+    }).find((item) => item.check === 'missing_main_landmark');
+
+    expect(result).toMatchObject({
+      status: 'passed',
+      severity: 'recommendation',
+      evidence: { mainCount: 1 },
+    });
+  });
+
   it('marks missing semantic landmarks inconclusive when DOM traversal is truncated', () => {
     const result = runPageChecks({
       ...context,
