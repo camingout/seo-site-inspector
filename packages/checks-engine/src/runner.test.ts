@@ -350,6 +350,7 @@ describe('Checks Engine registry and runner', () => {
     }).find((item) => item.check === 'heading_hierarchy');
     expect(result).toMatchObject({
       status: 'failed',
+      recommendation: 'Починайте структуру з H1, не пропускайте рівні (наприклад, не переходьте з H1 одразу до H3) та не залишайте порожні заголовки.',
       evidence: {
         startsBelowH1: true,
         emptyHeadingIndexes: [3],
