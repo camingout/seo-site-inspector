@@ -147,7 +147,7 @@ async function projectPage(
   const linkChunkSize = 500;
   for (let offset = 0; offset < parsed.links.length; offset += linkChunkSize) {
     const chunk = parsed.links.slice(offset, offset + linkChunkSize);
-    const values: unknown[] = [auditId, urlId];
+    const values: (string | number | boolean | null)[] = [auditId, urlId];
     const valueRows = chunk.map((link, index) => {
       const normalizedUrl = link.resolvedUrl ? normalizeUrl(link.resolvedUrl) : null;
       const row = [
