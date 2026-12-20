@@ -25,6 +25,8 @@ export interface SiteDiscoveryOptions {
 
 export interface SiteDiscoveryResult {
   robots: RobotsFetchResult;
+  /** Robots policies keyed by exact origin (scheme, host, and port). */
+  robotsByOrigin: Record<string, RobotsFetchResult>;
   sitemap: SitemapTreeResult;
   urls: SiteDiscoveryUrl[];
   crawlReady: boolean;
@@ -35,6 +37,7 @@ type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpF
 
 /**
  * Coordinates robots.txt and sitemap discovery without fetching page HTML.
+ * Each candidate is evaluated against the robots policy for its exact origin.
  * URLs with unknown robots policy are held back rather than crawled optimistically.
  */
 export async function discoverSiteUrls(
@@ -69,8 +72,6 @@ export async function discoverSiteUrls(
     } catch {
       continue;
     }
-    // Match initializeCrawl: sitemap entries outside the configured host/port
-    // boundary must not be presented as crawl candidates.
     if (!isWithinCrawlScope(url, startUrl, options.includeSubdomains ?? false)) continue;
     const current = candidates.get(url);
     if (current) {
@@ -84,17 +85,34 @@ export async function discoverSiteUrls(
     }
   }
 
+  const robotsByOrigin: Record<string, RobotsFetchResult> = {
+    [new URL(startUrl).origin]: robots,
+  };
+  const candidateUrls = [...candidates.keys()];
+  const origins = [...new Set(candidateUrls.map((url) => new URL(url).origin))];
+  await Promise.all(origins.map(async (origin) => {
+    if (robotsByOrigin[origin]) return;
+    const representativeUrl = candidateUrls.find((url) => new URL(url).origin === origin);
+    if (!representativeUrl) return;
+    robotsByOrigin[origin] = await fetchRobotsTxt({
+      startUrl: representativeUrl,
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
+    }, fetchDocument);
+  }));
+
   const urls: SiteDiscoveryUrl[] = [...candidates.entries()].map(([normalizedUrl, value]) => {
-    if (robots.status === 'forbidden') {
+    const originRobots = robotsByOrigin[new URL(normalizedUrl).origin]!;
+    if (originRobots.status === 'forbidden') {
       return { normalizedUrl, ...value, robotsStatus: 'blocked', robotsDecision: null };
     }
-    if (robots.status === 'unreachable') {
+    if (originRobots.status === 'unreachable') {
       return { normalizedUrl, ...value, robotsStatus: 'unknown', robotsDecision: null };
     }
-    if (robots.status === 'not_found' || robots.status === 'unavailable') {
+    if (originRobots.status === 'not_found' || originRobots.status === 'unavailable') {
       return { normalizedUrl, ...value, robotsStatus: 'allowed', robotsDecision: null };
     }
-    const decision = evaluateRobotsAccess(robots.parsed!, normalizedUrl, options.userAgent ?? 'SEO-Site-Inspector');
+    const decision = evaluateRobotsAccess(originRobots.parsed!, normalizedUrl, options.userAgent ?? 'SEO-Site-Inspector');
     return {
       normalizedUrl,
       ...value,
@@ -103,18 +121,14 @@ export async function discoverSiteUrls(
     };
   });
 
-  // RFC 9309 treats ordinary 4xx responses (except 429) as unavailable policy;
-  // crawling may proceed. 401/403 remain forbidden and 429/network/5xx pause.
-  const policyReadable = robots.status === 'available' || robots.status === 'not_found' || robots.status === 'unavailable';
   const hasAllowedUrls = urls.some((item) => item.robotsStatus === 'allowed');
-  const crawlReady = policyReadable && hasAllowedUrls;
-  const crawlBlockedReason = robots.status === 'forbidden'
-    ? 'robots.txt returned HTTP 401/403; crawling is blocked.'
-    : robots.status === 'unreachable'
-      ? 'robots.txt could not be verified; crawling is paused until the policy can be read.'
-      : policyReadable && !hasAllowedUrls
-        ? 'robots.txt disallows every discovered URL.'
-        : null;
+  const hasUnknownUrls = urls.some((item) => item.robotsStatus === 'unknown');
+  const crawlReady = hasAllowedUrls;
+  const crawlBlockedReason = !hasAllowedUrls
+    ? hasUnknownUrls
+      ? 'robots.txt could not be verified for one or more origins; crawling is paused until the policy can be read.'
+      : 'robots.txt disallows every discovered URL.'
+    : null;
 
-  return { robots, sitemap, urls, crawlReady, crawlBlockedReason };
+  return { robots, robotsByOrigin, sitemap, urls, crawlReady, crawlBlockedReason };
 }
