@@ -163,8 +163,8 @@ export async function initializeCrawl(
   // policy requests before the audit is rejected.
   if (mode !== 'crawl') {
     const sitemapUrlCount = countUniqueSitemapUrls(sitemap);
-    if (sitemapUrlCount > options.maxPages) {
-      throw new Error(`У sitemap знайдено ${sitemapUrlCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${options.maxPages} сторінок.`);
+    if (sitemapUrlCount > MAX_AUDIT_PAGES) {
+      throw new Error(`У sitemap знайдено ${sitemapUrlCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${MAX_AUDIT_PAGES} сторінок.`);
     }
   }
 
