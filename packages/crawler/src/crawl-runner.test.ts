@@ -352,10 +352,42 @@ describe('runCrawl', () => {
     );
 
     expect(result.pages).toHaveLength(1);
-    expect(result.queue.find((item) => item.url.endsWith('/private'))).toMatchObject({
-      status: 'skipped',
-      skipReason: expect.stringContaining('Blocked by robots.txt'),
-    });
+    expect(result.queue.some((item) => item.url.endsWith('/private'))).toBe(false);
+    expect(result.pages[0]?.parsed?.links).toEqual([
+      expect.objectContaining({ resolvedUrl: 'https://example.com/private', isInternal: true }),
+    ]);
+  });
+
+  it('fetches sitemap noindex pages but does not expand their outgoing links', async () => {
+    const calls: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/noindex</loc></url></urlset>',
+            'application/xml',
+          );
+        }
+        if (url === 'https://example.com/noindex') {
+          return response(url, 200,
+            '<html><head><meta name="robots" content="noindex,follow"></head><body><a href="/child">Child</a></body></html>',
+          );
+        }
+        return response(url, 200, '<html><body></body></html>');
+      },
+    );
+
+    const sitemapPage = result.pages.find((page) => page.requestedUrl === 'https://example.com/noindex');
+    expect(sitemapPage?.parsed?.metaRobots).toContain('noindex');
+    expect(sitemapPage?.parsed?.links).toEqual([
+      expect.objectContaining({ resolvedUrl: 'https://example.com/child', isInternal: true }),
+    ]);
+    expect(calls).toContain('https://example.com/noindex');
+    expect(calls).not.toContain('https://example.com/child');
+    expect(result.queue.some((item) => item.url.endsWith('/child'))).toBe(false);
   });
 });
 
