@@ -369,6 +369,21 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+  it('does not duplicate the missing H1 finding as a hierarchy violation', () => {
+    const results = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [
+        { level: 2, text: 'Section' },
+        { level: 3, text: 'Subsection' },
+      ] },
+    });
+    expect(results.find((item) => item.check === 'missing_h1')?.status).toBe('failed');
+    expect(results.find((item) => item.check === 'heading_hierarchy')).toMatchObject({
+      status: 'passed',
+      evidence: { startsBelowH1: false, levelJumps: [], emptyHeadingIndexes: [] },
+    });
+  });
+
   it('passes a consistent heading outline and marks truncated hierarchy data inconclusive', () => {
     const good = runPageChecks({
       ...context,

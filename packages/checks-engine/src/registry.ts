@@ -349,7 +349,8 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
           ? [{ from: previous.level, to: heading.level, previous: previous.text, current: heading.text }]
           : [];
       });
-      const startsBelowH1 = meaningful.length > 0 && meaningful[0]!.level > 1;
+      const hasH1 = meaningful.some((heading) => heading.level === 1);
+      const startsBelowH1 = hasH1 && meaningful.length > 0 && meaningful[0]!.level > 1;
       const issueDetected = emptyIndexes.length > 0 || levelJumps.length > 0 || startsBelowH1;
       const status = statusForDetectedIssue(context, issueDetected, true);
       return result(context, 'heading_hierarchy', 'headings', 'warning', status,
