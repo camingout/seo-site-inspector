@@ -335,8 +335,11 @@ export function parseHtmlPage(
         });
       }
       if (/^h[1-6]$/.test(tag)) {
-        for (const ancestorIndex of current.sectionAncestors) {
-          const section = sectionRecords[ancestorIndex];
+        // A heading belongs to its nearest section only. A nested section's
+        // heading must not make an otherwise unnamed outer section appear named.
+        const nearestSectionIndex = current.sectionAncestors.at(-1);
+        if (nearestSectionIndex !== undefined) {
+          const section = sectionRecords[nearestSectionIndex];
           if (section) section.hasHeading = true;
         }
       }
