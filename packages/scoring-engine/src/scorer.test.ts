@@ -273,6 +273,24 @@ describe('calculateHealthScore', () => {
     expect(score.overallScore).toBeNull();
   });
 
+  it('excludes semantic section heading recommendations from Health Score', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({
+          check: 'semantic_section_headings',
+          category: 'semantic structure',
+          severity: 'recommendation',
+          status: 'failed',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'semantic_structure')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'semantic_structure')?.penalty).toBe(0);
+    expect(score.overallScore).toBeNull();
+  });
+
   it('rejects non-finite and negative module weights', () => {
     expect(() => calculateHealthScore({
       totalPages: 1,
