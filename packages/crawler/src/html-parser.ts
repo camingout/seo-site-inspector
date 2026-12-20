@@ -81,6 +81,7 @@ export interface ParsedPage {
     metadataTraversalTruncated: boolean;
     maxDomDepth: number;
     nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
+    sectionsWithoutHeading: number;
   };
   diagnostics: {
     htmlParseErrors: HtmlParseDiagnostic[];
@@ -275,7 +276,7 @@ export function parseHtmlPage(
   if (baseStack.length > 0 && !baseElementSelected) baseTraversalTruncated = true;
 
   const baseUrl = baseHref ?? source.toString();
-  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[] }> = [{ node: document, depth: 0, ancestors: [] }];
+  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[] }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [] }];
   const metaValues: Array<{ key: string; value: string }> = [];
   const titleValues: string[] = [];
   const canonicalValues: string[] = [];
@@ -298,6 +299,7 @@ export function parseHtmlPage(
   const extractText = (node: HtmlNode) => textContent(node, () => { textExtractionTruncated = true; });
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
+  const sectionRecords: Array<{ hasHeading: boolean; hasAccessibleName: boolean }> = [];
 
   while (stack.length > 0) {
     const current = stack.pop()!;
@@ -315,6 +317,7 @@ export function parseHtmlPage(
     const tag = node.tagName?.toLowerCase();
     const attrs = attributes(node);
     const children = node.childNodes ?? [];
+    let sectionIndex: number | null = null;
 
     if (tag) {
       if (tag === 'head') headSeen = true;
@@ -324,6 +327,19 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
+      if (tag === 'section') {
+        sectionIndex = sectionRecords.length;
+        sectionRecords.push({
+          hasHeading: false,
+          hasAccessibleName: Boolean(attrs.get('aria-label')?.trim() || attrs.get('aria-labelledby')?.trim()),
+        });
+      }
+      if (/^h[1-6]$/.test(tag)) {
+        for (const ancestorIndex of current.sectionAncestors) {
+          const section = sectionRecords[ancestorIndex];
+          if (section) section.hasHeading = true;
+        }
+      }
       const isLandmarkElement = (LANDMARK_ELEMENTS as readonly string[]).includes(tag);
       const headerOrFooterIsScoped = (tag === 'header' || tag === 'footer')
         && current.ancestors.some((ancestor) =>
@@ -435,6 +451,7 @@ export function parseHtmlPage(
         node: child,
         depth: current.depth + 1,
         ancestors: tag ? [...current.ancestors, tag] : current.ancestors,
+        sectionAncestors: sectionIndex === null ? current.sectionAncestors : [...current.sectionAncestors, sectionIndex],
       });
     }
   }
@@ -473,6 +490,7 @@ export function parseHtmlPage(
       metadataTraversalTruncated: metadataTraversalTruncated || (!headSeen && traversalTruncated),
       maxDomDepth,
       nestingIssues,
+      sectionsWithoutHeading: sectionRecords.filter((section) => !section.hasHeading && !section.hasAccessibleName).length,
     },
     diagnostics: {
       htmlParseErrors: parseErrors,
