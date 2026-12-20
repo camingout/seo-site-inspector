@@ -62,7 +62,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const value = context.page.title?.trim() ?? '';
       const status = value ? 'passed' : statusForAbsence(context, true, false, true);
       return result(context, 'missing_title', 'metadata', 'error', status,
-        value ? 'Title is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки Title' : 'Відсутній Title',
+        value ? 'Title наявний' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки Title' : 'Відсутній Title',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний і змістовний заголовок сторінки.',
         { title: context.page.title });
     },
@@ -80,7 +80,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const value = context.page.metaDescription?.trim() ?? '';
       const status = value ? 'passed' : statusForAbsence(context, true, false, true);
       return result(context, 'missing_meta_description', 'metadata', 'warning', status,
-        value ? 'Meta description is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки meta description' : 'Відсутній meta description',
+        value ? 'Meta description наявний' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки meta description' : 'Відсутній meta description',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте унікальний опис сторінки.',
         { metaDescription: context.page.metaDescription });
     },
@@ -164,7 +164,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const h1 = context.page.headings.filter((heading) => heading.level === 1 && heading.text.trim());
       const status = h1.length ? 'passed' : statusForAbsence(context, true, true);
       return result(context, 'missing_h1', 'headings', 'warning', status,
-        h1.length ? 'H1 is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки H1' : 'Відсутній H1',
+        h1.length ? 'H1 наявний' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки H1' : 'Відсутній H1',
         h1.length ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте на сторінку основний заголовок H1.',
         { h1Count: h1.length });
     },
@@ -201,7 +201,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const value = context.page.canonical?.trim() ?? '';
       const status = value ? 'passed' : statusForAbsence(context, true, false, true);
       return result(context, 'missing_canonical', 'canonical', 'warning', status,
-        value ? 'Canonical is present' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки canonical' : 'Відсутній canonical',
+        value ? 'Canonical наявний' : status === 'insufficient_data' ? 'Недостатньо даних для перевірки canonical' : 'Відсутній canonical',
         value ? null : status === 'insufficient_data' ? 'Повторіть аналіз зі збільшеними лімітами витягування HTML.' : 'Додайте canonical URL або перевірте, чи його відсутність є навмисною.',
         { canonical: context.page.canonical });
     },
