@@ -115,7 +115,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       url: input.crawl.startUrl,
       message: 'Частину знайдених URL не включено до обходу',
       recommendation: 'Перегляньте причини пропуску. За потреби змініть правила robots.txt або збільште ліміти глибини й кількості сторінок.',
-      evidence: { skippedCount: totalSkippedUrls, skippedUrls, overflowInternalLinkCount, overflowInternalLinkSamples },
+      evidence: { skippedCount: skippedUrls.length, skippedUrls, overflowInternalLinkCount, overflowInternalLinkSamples },
       ruleVersion: '1.0',
     });
   }

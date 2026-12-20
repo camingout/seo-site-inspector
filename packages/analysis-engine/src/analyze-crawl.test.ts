@@ -222,14 +222,14 @@ describe('analyzeCrawlResult', () => {
       status: 'failed',
       scope: 'site',
       severity: 'warning',
-      evidence: { skippedCount: 1 },
+      evidence: { skippedCount: 0, overflowInternalLinkCount: 1 },
     });
     expect(finding?.evidence.overflowInternalLinkSamples).toEqual(expect.arrayContaining([
       expect.objectContaining({ url: 'https://example.com/deeper', reason: 'Maximum crawl depth reached' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_skipped_urls');
     expect(result.report.audit).toMatchObject({
-      attemptedUrls: 2, completedUrls: 2, failedUrls: 0, skippedUrls: 1, httpErrorUrls: 0,
+      attemptedUrls: 2, completedUrls: 2, failedUrls: 0, skippedUrls: 0, httpErrorUrls: 0,
     });
   });
 

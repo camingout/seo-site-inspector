@@ -204,7 +204,6 @@ export class UrlQueue {
       discovered: 0, queued: 0, processing: 0, completed: 0, skipped: 0, failed: 0,
     };
     for (const item of this.items.values()) result[item.status] += 1;
-    result.skipped += this.overflowInternalLinkCount;
     return result;
   }
 

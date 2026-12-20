@@ -103,7 +103,7 @@ describe('runCrawl', () => {
         : response(url, 200, `<html><body>${links}</body></html>`),
     );
     expect(result.queue).toHaveLength(1);
-    expect(result.counts.skipped).toBe(1_200);
+    expect(result.counts.skipped).toBe(0);
     expect(result.queueSnapshot.overflowInternalLinkCount).toBe(1_200);
     expect(result.queueSnapshot.overflowInternalLinkSamples).toHaveLength(100);
     expect(result.pages[0]?.parsed?.links).toHaveLength(1_200);

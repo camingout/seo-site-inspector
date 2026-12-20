@@ -66,12 +66,12 @@ describe('UrlQueue', () => {
       queue.enqueue(`https://example.com/category?filter=${index}`, 1, 'internal_link');
     }
     expect(queue.list()).toHaveLength(1);
-    expect(queue.counts()).toMatchObject({ completed: 0, queued: 1, skipped: 2_000 });
+    expect(queue.counts()).toMatchObject({ completed: 0, queued: 1, skipped: 0 });
     const snapshot = queue.snapshot();
     expect(snapshot.overflowInternalLinkCount).toBe(2_000);
     expect(snapshot.overflowInternalLinkSamples).toHaveLength(100);
     const restored = new UrlQueue({ maxPages: 1 }, snapshot);
-    expect(restored.counts().skipped).toBe(2_000);
+    expect(restored.counts().skipped).toBe(0);
     expect(restored.snapshot().overflowInternalLinkSamples).toHaveLength(100);
   });
 
