@@ -533,4 +533,61 @@ describe('PostgresAuditJobRepository', () => {
     }
   });
 
+
+  it.skipIf(!repository)('persists transport failures separately from HTTP error responses', async () => {
+    const projectionAuditId = '20000000-0000-4000-8000-000000000003';
+    await sql!.unsafe(
+      'INSERT INTO audits (id,project_id,start_url) VALUES ($1::uuid,$2::uuid,$3)',
+      [projectionAuditId, projectId, 'https://failure-projection.example/'],
+    );
+    const batch = {
+      kind: 'batch',
+      robots: { status: 'not_found', parsed: null },
+      userAgent: 'SEO-Site-Inspector',
+      changedQueueItems: [],
+      newDiscoverySources: [],
+      processedPages: [
+        {
+          requestedUrl: 'https://failure-projection.example/network-error',
+          finalUrl: null, depth: 0, status: null, contentType: null,
+          error: 'socket reset', skipReason: null, parsed: null,
+        },
+        {
+          requestedUrl: 'https://failure-projection.example/not-found',
+          finalUrl: 'https://failure-projection.example/not-found',
+          depth: 0, status: 404, contentType: 'text/html',
+          error: null, skipReason: null, parsed: null,
+        },
+      ],
+    };
+    try {
+      await sql!.begin(async (tx) => {
+        await projectCrawlOutput(
+          tx, projectionAuditId,
+          batch as unknown as import('./crawl-persistence.js').CrawlPersistenceOutput,
+          '2026-12-19T00:02:00.000Z',
+        );
+      });
+      const rows = await sql!.unsafe(
+        `SELECT normalized_url,crawl_status,failure_reason,http_status,fetched_at
+         FROM urls WHERE audit_id=$1::uuid ORDER BY normalized_url`,
+        [projectionAuditId],
+      );
+      expect(rows).toEqual([
+        {
+          normalized_url: 'https://failure-projection.example/network-error',
+          crawl_status: 'failed', failure_reason: 'socket reset',
+          http_status: null, fetched_at: expect.any(Date),
+        },
+        {
+          normalized_url: 'https://failure-projection.example/not-found',
+          crawl_status: 'completed', failure_reason: null,
+          http_status: 404, fetched_at: expect.any(Date),
+        },
+      ]);
+    } finally {
+      await sql!.unsafe('DELETE FROM audits WHERE id=$1::uuid', [projectionAuditId]);
+    }
+  });
+
 });
