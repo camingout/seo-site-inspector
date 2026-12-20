@@ -208,7 +208,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
       continue;
     }
 
-    const validStatus = page.status !== null && page.status >= 200 && page.status < 300;
+    const validStatus = page.status !== null && page.status >= 200 && page.status < 300 && ![204, 205, 206, 304].includes(page.status);
     const httpStatus: CheckResult['status'] = page.status === null ? 'insufficient_data' : validStatus ? 'passed' : 'failed';
     add(makeResult(
       'sitemap_url_http_status', 'page', entry.loc, page.status === null ? 'warning' : 'error', httpStatus,

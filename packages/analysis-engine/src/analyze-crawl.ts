@@ -44,6 +44,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   });
 
   const partialContentResponses = input.crawl.pages.filter((page) => page.status === 206);
+  const nonDocumentResponses = input.crawl.pages.filter((page) =>
+    page.status !== null && [204, 205, 304].includes(page.status),
+  );
   const crawlFailures = input.crawl.pages.flatMap((page) =>
     page.error !== null || (page.status !== null && page.status >= 400)
       ? [{
@@ -93,6 +96,28 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     });
   }
 
+  if (nonDocumentResponses.length > 0) {
+    addCrawlCheck({
+      check: 'crawl_non_document_responses',
+      category: 'crawl',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: input.crawl.startUrl,
+      message: 'Частина URL не повертає повний документ для аналізу',
+      recommendation: 'Переконайтеся, що сторінки повертають повне HTML-представлення. HTTP 204/205 не містять вмісту, а HTTP 304 без умовного кеш-запиту не надає документ для аналізу.',
+      evidence: {
+        responseCount: nonDocumentResponses.length,
+        urls: nonDocumentResponses.map((page) => ({
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+          status: page.status,
+        })),
+      },
+      ruleVersion: '1.0',
+    });
+  }
+
   if (crawlFailures.length > 0) {
     addCrawlCheck({
       check: 'crawl_page_errors',
@@ -134,6 +159,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const crawlIncomplete = pendingQueueCount > 0 ||
     crawlFailures.length > 0 ||
     partialContentResponses.length > 0 ||
+    nonDocumentResponses.length > 0 ||
     skippedUrls.length > 0 ||
     overflowInternalLinkCount > 0 ||
     input.crawl.crawlBlockedReason !== null ||

@@ -56,6 +56,36 @@ describe('runSitemapChecks URL normalization', () => {
     expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('passed');
   });
 
+  it.each([204, 205, 206, 304])('does not pass sitemap URL HTTP %i without a complete document', (status) => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/no-document', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/no-document',
+        finalUrl: 'https://example.com/no-document',
+        status,
+        redirectCount: 0,
+        error: null,
+        canonical: null,
+        metaRobots: null,
+        metadataAvailable: false,
+      }],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')).toMatchObject({
+      severity: 'error',
+      status: 'failed',
+      evidence: { status },
+    });
+    expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('insufficient_data');
+    expect(results.find((result) => result.check === 'sitemap_url_noindex')?.status).toBe('insufficient_data');
+  });
+
   it('does not classify a missing HTTP status as a confirmed sitemap URL failure', () => {
     const results = runSitemapChecks({
       siteUrl: 'https://example.com/',
