@@ -118,7 +118,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   ) => {
     const groups = new Map<string, string[]>();
     for (const page of pages) {
-      const value = page.page[field]?.trim().replace(/\\s+/g, ' ') ?? '';
+      const value = page.page[field]?.trim().replace(/\s+/g, ' ') ?? '';
       if (!value) continue;
       const key = value.toLocaleLowerCase();
       const urls = groups.get(key) ?? [];

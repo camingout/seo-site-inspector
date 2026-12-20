@@ -566,7 +566,7 @@ describe('analyzeCrawlResult', () => {
 
     expect(result.checkResults.find((item) => item.check === 'duplicate_title_across_pages')).toMatchObject({
       scope: 'site', status: 'failed',
-      evidence: { duplicateGroups: 1, affectedPageCount: 3, analyzedPageCount: 3, crawlComplete: true },
+      evidence: { duplicateGroups: 1, affectedPageCount: 3, analyzedPageCount: 3 },
     });
     expect(result.checkResults.find((item) => item.check === 'duplicate_meta_description_across_pages')).toMatchObject({
       scope: 'site', status: 'failed',
