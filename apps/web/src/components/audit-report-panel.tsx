@@ -62,6 +62,8 @@ interface AuditReportResponse {
     linkDetailsPage?: number;
     linkDetailsPageSize?: number;
     linkDetailsHasMore?: boolean;
+    sitemapWarningDetails?: Array<{ url: string; reason: string; sourceSitemap: string | null }>;
+    sitemapWarningDetailsTotal?: number;
     crawlDetails?: {
       skippedCount: number;
       skippedUrls: Array<{ url: string; reason: string }>;
@@ -219,6 +221,21 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 <p className="mt-3 text-xs text-slate-500">
                   {finding.occurrences} входжень · {finding.affectedUrlCount} URL
                 </p>
+                {finding.check === 'sitemap_invalid_lastmod' && (finding.sitemapWarningDetailsTotal ?? 0) > 0 ? (
+                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <p className="text-xs font-semibold text-slate-300">Некоректні значення lastmod</p>
+                    {finding.sitemapWarningDetails?.map((detail, detailIndex) => (
+                      <div key={detail.url + ':' + detailIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                        <p className="break-all text-xs text-sky-300">{detail.url}</p>
+                        <p className="text-xs text-amber-300">{detail.reason}</p>
+                        {detail.sourceSitemap ? <p className="break-all text-xs text-slate-500">Джерело: {detail.sourceSitemap}</p> : null}
+                      </div>
+                    ))}
+                    {(finding.sitemapWarningDetailsTotal ?? 0) > (finding.sitemapWarningDetails?.length ?? 0) ? (
+                      <p className="text-xs text-slate-500">Показано {finding.sitemapWarningDetails?.length ?? 0} із {finding.sitemapWarningDetailsTotal} попереджень.</p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {finding.linkDetails && (finding.linkDetails.length > 0 || (finding.linkDetailsTotal ?? 0) > 0) ? (
                   <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі внутрішніх посилань</p>
