@@ -644,12 +644,12 @@ describe('resumable crawl batches', () => {
     );
 
     expect(result.counts.completed).toBe(2);
-    expect(result.queue).toHaveLength(3);
-    expect(result.queue.filter((item) => item.status === 'skipped')).toHaveLength(1);
-    expect(result.queue.find((item) => item.url.endsWith('/two'))).toMatchObject({
-      status: 'skipped',
-      skipReason: 'Maximum page count reached',
-    });
+    expect(result.queue).toHaveLength(2);
+    expect(result.queue.some((item) => item.url.endsWith('/two'))).toBe(false);
+    expect(result.queueSnapshot.overflowInternalLinkCount).toBe(1);
+    expect(result.queueSnapshot.overflowInternalLinkSamples).toEqual([
+      expect.objectContaining({ url: 'https://example.com/two', reason: 'Maximum page count reached' }),
+    ]);
     expect(fetched).not.toContain('https://example.com/two');
   });
 
@@ -665,11 +665,11 @@ describe('resumable crawl batches', () => {
     );
 
     expect(result.counts.completed).toBe(1);
-    expect(result.queue.find((item) => item.url.endsWith('/child'))).toMatchObject({
-      status: 'skipped',
-      depth: 1,
-      skipReason: 'Maximum crawl depth reached',
-    });
+    expect(result.queue.some((item) => item.url.endsWith('/child'))).toBe(false);
+    expect(result.queueSnapshot.overflowInternalLinkCount).toBe(1);
+    expect(result.queueSnapshot.overflowInternalLinkSamples).toEqual([
+      expect.objectContaining({ url: 'https://example.com/child', depth: 1, reason: 'Maximum crawl depth reached' }),
+    ]);
     expect(fetched).not.toContain('https://example.com/child');
   });
 
