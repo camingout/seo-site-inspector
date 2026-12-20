@@ -170,7 +170,25 @@ implements AuditJobRepository<Payload, Output> {
       );
       const completed = completedRows[0];
       if (!completed) throw new Error('Audit job disappeared while completing its batch');
-      if (input.done) return mapJob<Payload>(completed);
+      if (input.done) {
+        // A different batch may have exhausted its retries while this batch
+        // was still running. Once the final active batch completes, close the
+        // audit as failed rather than leaving it permanently in "running".
+        await tx.unsafe(
+          `UPDATE audits AS a SET status='failed',completed_at=$1::timestamptz,
+            error_message=COALESCE(
+              (SELECT j.last_error FROM crawl_jobs j
+               WHERE j.audit_id=a.id AND j.status='failed'
+               ORDER BY j.batch_number LIMIT 1),
+              'A crawl batch exhausted its retry limit'
+            )
+           WHERE a.id=$2::uuid AND a.status='running'
+             AND EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status='failed')
+             AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id AND j.status IN ('queued','processing'))`,
+          [input.now, current.audit_id],
+        );
+        return mapJob<Payload>(completed);
+      }
       const nextRows = await tx.unsafe<CrawlJobRow[]>(
         'INSERT INTO crawl_jobs (id,audit_id,batch_number,status,payload,retry_count,max_attempts,available_at,created_at,updated_at) VALUES ($1::uuid,$2::uuid,$3,\'queued\',$4::text::jsonb,0,$5,$6::timestamptz,$6::timestamptz,$6::timestamptz) RETURNING *',
         [input.nextJobId!, current.audit_id, current.batch_number + 1, nextPayload, current.max_attempts, input.now],

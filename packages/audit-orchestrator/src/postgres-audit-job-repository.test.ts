@@ -62,6 +62,50 @@ describe('PostgresAuditJobRepository', () => {
     expect(rows[0]?.completed_at).not.toBeNull();
   });
 
+  it.skipIf(!repository)('marks the audit failed when the final active batch completes after an earlier batch failed', async () => {
+    const failedJobId = '30000000-0000-4000-8000-000000000012';
+    const finalJobId = '30000000-0000-4000-8000-000000000013';
+    await repository!.enqueue({
+      id: failedJobId, auditId, payload: {}, createdAt: baseTime, maxAttempts: 1,
+    });
+    await sql!.unsafe(
+      `INSERT INTO crawl_jobs
+       (id,audit_id,batch_number,status,payload,available_at,created_at,updated_at)
+       VALUES ($1::uuid,$2::uuid,2,'queued','{}'::jsonb,$3::timestamptz,$3::timestamptz,$3::timestamptz)`,
+      [finalJobId, auditId, baseTime],
+    );
+
+    const first = await repository!.claimNext({
+      workerId: 'multi-batch-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(first?.id).toBe(failedJobId);
+    await repository!.fail({
+      jobId: failedJobId, leaseToken: first!.leaseToken!,
+      now: '2026-12-19T00:00:02.000Z', error: 'First batch permanently failed',
+    });
+    const stillRunning = await sql!.unsafe(
+      'SELECT status FROM audits WHERE id=$1::uuid', [auditId],
+    );
+    expect(stillRunning[0]?.status).toBe('running');
+
+    const last = await repository!.claimNext({
+      workerId: 'multi-batch-worker', now: '2026-12-19T00:00:03.000Z', leaseMs: 10_000,
+    });
+    expect(last?.id).toBe(finalJobId);
+    await repository!.completeBatch({
+      jobId: finalJobId, leaseToken: last!.leaseToken!,
+      now: '2026-12-19T00:00:04.000Z', done: true,
+    });
+
+    const terminal = await sql!.unsafe(
+      'SELECT status,error_message,completed_at FROM audits WHERE id=$1::uuid', [auditId],
+    );
+    expect(terminal[0]).toMatchObject({
+      status: 'failed', error_message: 'First batch permanently failed',
+    });
+    expect(terminal[0]?.completed_at).not.toBeNull();
+  });
+
   it.skipIf(!repository)('persists output history and atomically creates the next batch', async () => {
     const firstId = '30000000-0000-4000-8000-000000000001';
     const secondId = '30000000-0000-4000-8000-000000000002';
