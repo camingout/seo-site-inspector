@@ -299,7 +299,7 @@ export function parseHtmlPage(
   const extractText = (node: HtmlNode) => textContent(node, () => { textExtractionTruncated = true; });
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
-  const sectionRecords: Array<{ hasHeading: boolean; ariaLabel?: string; ariaLabelledBy?: string }> = [];
+  const sectionRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
   const idNodes = new Map<string, HtmlNode>();
 
   while (stack.length > 0) {
