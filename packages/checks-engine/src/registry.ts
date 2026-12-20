@@ -490,7 +490,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
         .filter(Boolean);
       if (h1.length === 0) {
         const status = context.page.diagnostics.traversalTruncated ? 'insufficient_data' : 'skipped';
-        return result(context, 'h1_quality', 'headings', 'warning', status,
+        return result(context, 'h1_quality', 'headings', 'recommendation', status,
           status === 'insufficient_data'
             ? 'Недостатньо даних для евристичної оцінки H1'
             : 'Евристичну оцінку H1 пропущено: заголовок відсутній',
@@ -512,7 +512,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       }).filter((item) => item.reasons.length > 0);
       const issueDetected = assessments.length > 0;
       const status = statusForDetectedIssue(context, issueDetected, true);
-      return result(context, 'h1_quality', 'headings', 'warning', status,
+      return result(context, 'h1_quality', 'headings', 'recommendation', status,
         issueDetected
           ? 'H1 може бути недостатньо описовим або надто довгим'
           : status === 'insufficient_data'
