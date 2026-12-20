@@ -21,6 +21,7 @@ const context: CheckContext = {
       duplicateMetaDescriptions: 0,
       duplicateCanonicals: 0,
       duplicateH1: 0,
+      duplicateIds: 0,
     },
   },
 };

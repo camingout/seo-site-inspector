@@ -89,6 +89,7 @@ export interface ParsedPage {
     duplicateMetaDescriptions: number;
     duplicateCanonicals: number;
     duplicateH1: number;
+    duplicateIds: number;
     textExtractionTruncated: boolean;
   };
 }
