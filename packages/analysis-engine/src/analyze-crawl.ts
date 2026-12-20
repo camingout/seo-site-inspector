@@ -379,7 +379,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         ),
       } : {}),
       ...(result.check === 'sitemap_discovered_url_coverage' ? {
-        affectedRatio: Number(result.evidence.missingFromSitemapRatio ?? 0),
+        // A partial crawl is a biased sample: retain observed missing URLs as
+        // diagnostics, but do not turn the partial ratio into a Health Score penalty.
+        affectedRatio: result.evidence.coverageComplete === true
+          ? Number(result.evidence.missingFromSitemapRatio ?? 0)
+          : 0,
       } : {}),
     })),
   });
