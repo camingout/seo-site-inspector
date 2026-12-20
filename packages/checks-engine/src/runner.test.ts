@@ -208,8 +208,12 @@ describe('Checks Engine registry and runner', () => {
 
     expect(result).toMatchObject({
       status: 'failed',
+      message: 'На сторінці декілька заголовків H1',
       evidence: { h1Count: 1, duplicateCount: 1, headings: ['Main heading'] },
     });
+
+    const noDuplicates = runPageChecks(context).find((item) => item.check === 'multiple_h1');
+    expect(noDuplicates?.message).toBe('Знайдено один або жодного заголовка H1');
   });
 
   it('does not pass absence and duplicate checks when DOM traversal was truncated', () => {
