@@ -311,6 +311,60 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       );
     },
   },
+
+  {
+    id: 'h1_quality',
+    name: 'H1 quality heuristic',
+    description: 'Flags generic, unusually short, or unusually long H1 text without prescribing a statement or question format.',
+    category: 'headings',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const h1 = context.page.headings
+        .filter((heading) => heading.level === 1)
+        .map((heading) => heading.text.trim())
+        .filter(Boolean);
+      if (h1.length === 0) {
+        const status = context.page.diagnostics.traversalTruncated ? 'insufficient_data' : 'skipped';
+        return result(context, 'h1_quality', 'headings', 'warning', status,
+          status === 'insufficient_data'
+            ? 'Недостатньо даних для евристичної оцінки H1'
+            : 'Евристичну оцінку H1 пропущено: заголовок відсутній',
+          null,
+          { h1Count: 0, reasons: [] });
+      }
+
+      const genericLabels = new Set([
+        'home', 'homepage', 'welcome', 'welcome to our website',
+        'головна', 'головна сторінка', 'главная', 'главная страница',
+      ]);
+      const assessments = h1.map((text) => {
+        const normalized = text.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+        const reasons: string[] = [];
+        if (normalized.length <= 2) reasons.push('very_short');
+        if (normalized.length > 120) reasons.push('very_long');
+        if (genericLabels.has(normalized)) reasons.push('generic_label');
+        return { text, length: text.length, reasons };
+      }).filter((item) => item.reasons.length > 0);
+      const issueDetected = assessments.length > 0;
+      const status = statusForDetectedIssue(context, issueDetected, true);
+      return result(context, 'h1_quality', 'headings', 'warning', status,
+        issueDetected
+          ? 'H1 може бути недостатньо описовим або надто довгим'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для евристичної оцінки H1'
+            : 'H1 пройшов базову евристичну перевірку',
+        issueDetected
+          ? 'Сформулюйте H1 так, щоб він коротко й конкретно передавав тему сторінки. Запитальна форма цілком допустима.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень витягування HTML.'
+            : null,
+        { h1Count: h1.length, assessments },
+      );
+    },
+  },
 ];
 
 const registryById = new Map(CHECK_REGISTRY.map((check) => [check.id, check]));

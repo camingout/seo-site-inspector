@@ -251,6 +251,43 @@ describe('Checks Engine registry and runner', () => {
     expect(results.find((item) => item.check === 'multiple_h1')?.status).toBe('failed');
   });
 
+  it('accepts question-form H1 text and flags generic, very short, or very long headings', () => {
+    const question = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [{ level: 1, text: 'Як вибрати мотошколу в Києві?' }] },
+    }).find((item) => item.check === 'h1_quality');
+    expect(question?.status).toBe('passed');
+
+    const generic = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [{ level: 1, text: 'Головна сторінка' }] },
+    }).find((item) => item.check === 'h1_quality');
+    expect(generic).toMatchObject({ status: 'failed', evidence: { assessments: [{ reasons: ['generic_label'] }] } });
+
+    const short = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [{ level: 1, text: 'A' }] },
+    }).find((item) => item.check === 'h1_quality');
+    expect(short).toMatchObject({ status: 'failed', evidence: { assessments: [{ reasons: ['very_short'] }] } });
+
+    const long = runPageChecks({
+      ...context,
+      page: { ...context.page, headings: [{ level: 1, text: 'x'.repeat(121) }] },
+    }).find((item) => item.check === 'h1_quality');
+    expect(long).toMatchObject({ status: 'failed', evidence: { assessments: [{ reasons: ['very_long'] }] } });
+  });
+
+  it('skips H1 quality when H1 is absent and reports insufficient data when traversal is truncated', () => {
+    const absent = runPageChecks(context).find((item) => item.check === 'h1_quality');
+    expect(absent?.status).toBe('skipped');
+
+    const truncated = runPageChecks({
+      ...context,
+      page: { ...context.page, diagnostics: { ...context.page.diagnostics, traversalTruncated: true } },
+    }).find((item) => item.check === 'h1_quality');
+    expect(truncated?.status).toBe('insufficient_data');
+  });
+
   it('detects skipped heading levels, an outline that starts below H1, and empty headings', () => {
     const result = runPageChecks({
       ...context,
