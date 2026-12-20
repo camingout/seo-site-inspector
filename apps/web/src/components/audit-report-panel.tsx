@@ -217,8 +217,10 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                       <li key={url} className="break-all text-xs text-sky-300">{url}</li>
                     ))}
                   </ul>
-                  {report.sitemapCoverage.missingFromSitemapCount > report.sitemapCoverage.missingUrls.length || report.sitemapCoverage.missingUrlsTruncated ? (
-                    <p className="mt-2 text-xs text-slate-500">Показано до 100 прикладів URL.</p>
+                  {report.sitemapCoverage.missingFromSitemapCount > 10 || report.sitemapCoverage.missingUrlsTruncated ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Показано перші {Math.min(10, report.sitemapCoverage.missingUrls.length)} із {report.sitemapCoverage.missingFromSitemapCount} URL.
+                    </p>
                   ) : null}
                 </div>
               ) : null}
@@ -360,7 +362,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                     </div>
                     {finding.crawlDetails.skippedUrls.length > 0 ? (
                       <div>
-                        <p className="mb-1 text-xs font-medium text-slate-400">Пропущені URL</p>
+                        <p className="mb-1 text-xs font-medium text-slate-400">Приклади пропущених URL</p>
                         <ul className="space-y-1">
                           {finding.crawlDetails.skippedUrls.map((item, itemIndex) => (
                             <li key={item.url + ':' + itemIndex} className="text-xs">
@@ -369,6 +371,11 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                             </li>
                           ))}
                         </ul>
+                        {finding.crawlDetails.skippedCount > finding.crawlDetails.skippedUrls.length ? (
+                          <p className="mt-2 text-xs text-slate-500">
+                            Показано {finding.crawlDetails.skippedUrls.length} із {finding.crawlDetails.skippedCount} пропущених URL.
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                     {finding.crawlDetails.overflowInternalLinkSamples.length > 0 ? (
@@ -382,6 +389,11 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                             </li>
                           ))}
                         </ul>
+                        {finding.crawlDetails.overflowInternalLinkCount > finding.crawlDetails.overflowInternalLinkSamples.length ? (
+                          <p className="mt-2 text-xs text-slate-500">
+                            Показано {finding.crawlDetails.overflowInternalLinkSamples.length} прикладів із {finding.crawlDetails.overflowInternalLinkCount} входжень посилань.
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>
