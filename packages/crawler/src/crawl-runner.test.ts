@@ -455,7 +455,7 @@ describe('runCrawl', () => {
     ]);
   });
 
-  it('fetches sitemap noindex pages but does not expand their outgoing links', async () => {
+  it('follows links from noindex pages unless nofollow is also specified', async () => {
     const calls: string[] = [];
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined' },
@@ -473,18 +473,37 @@ describe('runCrawl', () => {
             '<html><head><meta name="robots" content="noindex follow"></head><body><a href="/child">Child</a></body></html>',
           );
         }
-        return response(url, 200, '<html><body></body></html>');
+        return response(url, 200, '<html><body><h1>Child</h1></body></html>');
       },
     );
 
-    const sitemapPage = result.pages.find((page) => page.requestedUrl === 'https://example.com/noindex');
-    expect(sitemapPage?.parsed?.metaRobots).toContain('noindex');
-    expect(sitemapPage?.parsed?.links).toEqual([
+    const noindexPage = result.pages.find((page) => page.requestedUrl === 'https://example.com/noindex');
+    expect(noindexPage?.parsed?.metaRobots).toContain('noindex');
+    expect(calls).toContain('https://example.com/noindex');
+    expect(calls).toContain('https://example.com/child');
+    expect(result.queue.find((item) => item.url.endsWith('/child'))).toMatchObject({ status: 'completed' });
+  });
+
+  it.each([
+    ['meta robots nofollow', '<meta name="robots" content="noindex, nofollow">'],
+    ['X-Robots-Tag nofollow', ''],
+  ])('does not follow links when %s is present', async (_label, meta) => {
+    const calls: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        const page = response(url, 200, `<html><head>${meta}</head><body><a href="/child">Child</a></body></html>`);
+        if (_label === 'X-Robots-Tag nofollow') page.headers['x-robots-tag'] = 'nofollow';
+        return page;
+      },
+    );
+
+    expect(calls).not.toContain('https://example.com/child');
+    expect(result.pages[0]?.parsed?.links).toEqual([
       expect.objectContaining({ resolvedUrl: 'https://example.com/child', isInternal: true }),
     ]);
-    expect(calls).toContain('https://example.com/noindex');
-    expect(calls).not.toContain('https://example.com/child');
-    expect(result.queue.some((item) => item.url.endsWith('/child'))).toBe(false);
   });
 });
 
