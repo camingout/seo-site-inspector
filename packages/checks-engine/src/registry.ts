@@ -370,7 +370,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
   {
     id: 'semantic_structure',
     name: 'Semantic structure',
-    description: 'Checks for a single main landmark and invalid nested main elements.',
+    description: 'Checks for duplicate or nested main landmarks.',
     category: 'semantic structure',
     scope: 'page',
     defaultEnabled: true,
@@ -387,19 +387,17 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const mainCount = structure.landmarkCounts.main ?? structure.elementCounts.main ?? 0;
       const nestedMain = structure.nestingIssues.filter((issue) => issue.code === 'nested-main');
       const confirmedIssue = mainCount > 1 || nestedMain.length > 0;
-      const missingMain = mainCount === 0;
-      const issueDetected = confirmedIssue || missingMain;
       const status = confirmedIssue
         ? 'failed'
-        : statusForAbsence(context, missingMain);
+        : statusForDetectedIssue(context, false);
       return result(context, 'semantic_structure', 'semantic structure', 'warning', status,
-        issueDetected
-          ? 'Некоректна семантична структура: очікується один елемент main без вкладених main'
+        confirmedIssue
+          ? 'Некоректна семантична структура: знайдено дублікати або вкладені main'
           : status === 'insufficient_data'
             ? 'Недостатньо даних для перевірки семантичної структури'
-            : 'Знайдено один коректний main landmark',
-        issueDetected
-          ? 'Додайте один основний елемент <main> для головного вмісту сторінки та приберіть дублікати або вкладені елементи main.'
+            : 'Не знайдено дубльованих або вкладених main',
+        confirmedIssue
+          ? 'Залиште один основний елемент main без вкладених main.'
           : status === 'insufficient_data'
             ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
             : null,
@@ -407,7 +405,39 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       );
     },
   },
-
+  {
+    id: 'missing_main_landmark',
+    name: 'Missing main landmark',
+    description: 'Recommends a main landmark for the primary page content.',
+    category: 'semantic structure',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'recommendation',
+    run: (context) => {
+      const structure = context.page.semanticStructure;
+      if (!structure) {
+        return result(context, 'missing_main_landmark', 'semantic structure', 'recommendation', 'insufficient_data',
+          'Недостатньо даних для перевірки основного landmark',
+          'Повторіть аналіз із доступними даними DOM.',
+          {});
+      }
+      const mainCount = structure.landmarkCounts.main ?? structure.elementCounts.main ?? 0;
+      const missingMain = mainCount === 0;
+      const status = statusForAbsence(context, missingMain);
+      return result(context, 'missing_main_landmark', 'semantic structure', 'recommendation', status,
+        missingMain
+          ? 'Не знайдено основний landmark main'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки основного landmark'
+            : 'Основний landmark main наявний',
+        missingMain
+          ? 'За можливості позначте головний вміст сторінки одним елементом main. Це семантична рекомендація, а не самостійна SEO-помилка.'
+          : null,
+        { mainCount },
+      );
+    },
+  },
 
   {
     id: 'semantic_section_headings',
