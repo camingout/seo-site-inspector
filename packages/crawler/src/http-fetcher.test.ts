@@ -64,6 +64,33 @@ describe('fetchHttpPage', () => {
     vi.mocked(httpsRequest).mockReset();
   });
 
+  it('decodes response text using the declared legacy charset', async () => {
+    const bytes = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]); // "Привет" in Windows-1251
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html; charset="windows-1251"' },
+        chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).toBe('Привет');
+  });
+
+  it('falls back to UTF-8 when the declared charset is unsupported', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html; charset=not-a-real-encoding' },
+        chunks: [Buffer.from('Привіт', 'utf8')],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).toBe('Привіт');
+  });
+
   it('destroys redirect responses instead of draining an unbounded body', () => {
     const destroy = vi.fn();
     const resume = vi.fn();

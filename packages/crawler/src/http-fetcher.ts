@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpRequest, type ClientRequest, type IncomingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { TextDecoder } from 'node:util';
 import { isWithinCrawlScope } from './url-scope.js';
 import { validateRedirectTarget } from './redirect-validation.js';
 import { validateCrawlTargetUrl, validateResolvedAddresses } from './target-validation.js';
@@ -71,6 +72,18 @@ interface RawResponse {
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function decodeResponseText(body: Buffer, contentType: string | string[] | undefined): string {
+  const header = Array.isArray(contentType) ? contentType.join(';') : contentType ?? '';
+  const charsetMatch = /(?:^|;)\\s*charset\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^;\\s]+))/i.exec(header);
+  const charset = charsetMatch?.[1] ?? charsetMatch?.[2] ?? charsetMatch?.[3] ?? 'utf-8';
+  try {
+    return new TextDecoder(charset.trim()).decode(body);
+  } catch {
+    // Invalid or unsupported labels must not make an otherwise readable page fail.
+    return new TextDecoder('utf-8').decode(body);
+  }
+}
 
 function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
@@ -308,7 +321,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
         status: response.status,
         headers: response.headers,
         body: response.body,
-        text: response.body.toString('utf8'),
+        text: decodeResponseText(response.body, response.headers['content-type']),
         redirectChain,
       };
     }
