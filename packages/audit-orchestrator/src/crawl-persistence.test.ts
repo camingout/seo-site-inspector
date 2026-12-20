@@ -133,6 +133,8 @@ describe('crawl persistence envelopes', () => {
         },
       ],
       newDiscoverySources: [{ url: 'https://example.com/about', source: 'internal_link' }],
+      overflowInternalLinkCount: 3,
+      overflowInternalLinkSamples: [{ url: 'https://example.com/overflow', depth: 1, reason: 'Maximum page count reached' }],
       robots: { status: 'not_found' }, robotsByOrigin: { 'https://blog.example.com': { status: 'unavailable' } }, userAgent: 'SEO-Site-Inspector',
     } as unknown as CrawlPersistenceOutput;
     const secondBatch = {
@@ -166,6 +168,10 @@ describe('crawl persistence envelopes', () => {
       'https://example.com/',
       'https://example.com/about',
     ]);
+    expect(restored.queueSnapshot).toMatchObject({
+      overflowInternalLinkCount: 3,
+      overflowInternalLinkSamples: [{ url: 'https://example.com/overflow', reason: 'Maximum page count reached' }],
+    });
     expect(restored.queueSnapshot.items).toMatchObject([
       { url: 'https://example.com/', status: 'completed', sources: ['start_url'] },
       { url: 'https://example.com/about', status: 'completed', sources: ['internal_link'] },

@@ -209,8 +209,14 @@ export class UrlQueue {
   }
 
   snapshot(): UrlQueueSnapshot {
-    return { version: 1, items: this.list(), overflowInternalLinkCount: this.overflowInternalLinkCount,
-      overflowInternalLinkSamples: this.overflowInternalLinkSamples.map((sample) => ({ ...sample })) };
+    return {
+      version: 1,
+      items: this.list(),
+      ...(this.overflowInternalLinkCount > 0 ? {
+        overflowInternalLinkCount: this.overflowInternalLinkCount,
+        overflowInternalLinkSamples: this.overflowInternalLinkSamples.map((sample) => ({ ...sample })),
+      } : {}),
+    };
   }
 
   /** Requeues interrupted work so a restored queue can resume safely. */

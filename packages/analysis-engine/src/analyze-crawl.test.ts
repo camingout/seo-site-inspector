@@ -195,16 +195,12 @@ describe('analyzeCrawlResult', () => {
       },
     );
 
-    // Robots-blocked links remain observable on the source page, but are not
-    // persisted as crawl-queue items; only crawl-limit skips appear in the queue.
-    expect(crawl.queue.filter((item) => item.status === 'skipped')).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          url: 'https://example.com/deeper',
-          skipReason: 'Maximum crawl depth reached',
-        }),
-      ]),
-    );
+    // Robots-blocked and depth-limited links remain observable without queue rows.
+    expect(crawl.queue.some((item) => item.url === 'https://example.com/deeper')).toBe(false);
+    expect(crawl.queueSnapshot.overflowInternalLinkCount).toBe(1);
+    expect(crawl.queueSnapshot.overflowInternalLinkSamples).toEqual([
+      expect.objectContaining({ url: 'https://example.com/deeper', reason: 'Maximum crawl depth reached' }),
+    ]);
     expect(crawl.queue.some((item) => item.url === 'https://example.com/private')).toBe(false);
     expect(crawl.pages.find((page) => page.requestedUrl === 'https://example.com/')?.parsed?.links)
       .toEqual(expect.arrayContaining([
@@ -228,7 +224,7 @@ describe('analyzeCrawlResult', () => {
       severity: 'warning',
       evidence: { skippedCount: 1 },
     });
-    expect(finding?.evidence.skippedUrls).toEqual(expect.arrayContaining([
+    expect(finding?.evidence.overflowInternalLinkSamples).toEqual(expect.arrayContaining([
       expect.objectContaining({ url: 'https://example.com/deeper', reason: 'Maximum crawl depth reached' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_skipped_urls');

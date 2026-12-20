@@ -46,8 +46,10 @@ export function toCrawlBatchPersistenceOutput(
     robots: batch.state.robots,
     ...(batch.state.robotsByOrigin ? { robotsByOrigin: batch.state.robotsByOrigin } : {}),
     userAgent: batch.state.options.userAgent,
-    overflowInternalLinkCount: batch.state.queueSnapshot.overflowInternalLinkCount ?? 0,
-    overflowInternalLinkSamples: batch.state.queueSnapshot.overflowInternalLinkSamples ?? [],
+    ...((batch.state.queueSnapshot?.overflowInternalLinkCount ?? 0) > 0 ? {
+      overflowInternalLinkCount: batch.state.queueSnapshot.overflowInternalLinkCount,
+      overflowInternalLinkSamples: batch.state.queueSnapshot.overflowInternalLinkSamples ?? [],
+    } : {}),
   };
 }
 
