@@ -406,12 +406,21 @@ export async function fetchSitemapTree(
     referenceGroups.set(reference.normalizedUrl, group);
   }
   result.duplicateReferences = [...referenceGroups.entries()]
-    .filter(([, references]) => references.length > 1 && references.some((reference) => reference.source !== 'sitemap_index'))
     .map(([normalizedUrl, references]) => ({
       normalizedUrl,
-      occurrenceCount: references.length,
-      sources: [...new Set(references.map((reference) => reference.source))].sort(),
-      sourceSitemaps: [...new Set(references.flatMap((reference) => reference.sourceSitemap ? [reference.sourceSitemap] : []))].sort(),
+      // The conventional /sitemap.xml probe is a fallback, not an explicit
+      // declaration. Do not report it as a duplicate when robots.txt or a
+      // configured sitemap independently declares the same address.
+      explicitReferences: references.filter((reference) =>
+        reference.source !== 'default' && reference.source !== 'sitemap_index'),
+    }))
+    .filter((group) => group.explicitReferences.length > 1)
+    .map(({ normalizedUrl, explicitReferences }) => ({
+      normalizedUrl,
+      occurrenceCount: explicitReferences.length,
+      sources: [...new Set(explicitReferences.map((reference) => reference.source))].sort(),
+      sourceSitemaps: [...new Set(explicitReferences.flatMap((reference) =>
+        reference.sourceSitemap ? [reference.sourceSitemap] : []))].sort(),
     }));
 
   const aliasesByFinalUrl = new Map<string, Set<string>>();

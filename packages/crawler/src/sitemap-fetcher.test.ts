@@ -664,10 +664,27 @@ describe('fetchSitemapTree', () => {
       { normalizedUrl: 'https://example.com/sitemap.xml', source: 'default', finalUrl: 'https://example.com/sitemap.xml' },
       { normalizedUrl: 'https://example.com/sitemap.xml', source: 'robots_txt', finalUrl: 'https://example.com/sitemap.xml' },
     ]);
+    // The default /sitemap.xml probe is only a fallback; robots.txt
+    // explicitly declaring that same URL is not a duplicate declaration.
+    expect(result.duplicateReferences).toEqual([]);
+  });
+
+  it('reports duplicate explicit sitemap declarations but excludes the default probe', async () => {
+    const result = await fetchSitemapTree(
+      {
+        startUrl: 'https://example.com/',
+        sitemapUrl: 'https://example.com/declared.xml',
+        sitemapUrls: ['https://example.com/declared.xml'],
+      },
+      async (url) => response(url, Buffer.from(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>',
+      )),
+    );
+
     expect(result.duplicateReferences).toEqual([{
-      normalizedUrl: 'https://example.com/sitemap.xml',
+      normalizedUrl: 'https://example.com/declared.xml',
       occurrenceCount: 2,
-      sources: ['default', 'robots_txt'],
+      sources: ['configured', 'robots_txt'],
       sourceSitemaps: [],
     }]);
   });
