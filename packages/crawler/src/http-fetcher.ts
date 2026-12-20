@@ -75,7 +75,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 function decodeResponseText(body: Buffer, contentType: string | string[] | undefined): string {
   const header = Array.isArray(contentType) ? contentType.join(';') : contentType ?? '';
-  const charsetMatch = /(?:^|;)\\s*charset\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^;\\s]+))/i.exec(header);
+  const charsetMatch = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(header);
   const charset = charsetMatch?.[1] ?? charsetMatch?.[2] ?? charsetMatch?.[3] ?? 'utf-8';
   try {
     return new TextDecoder(charset.trim()).decode(body);
