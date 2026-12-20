@@ -58,8 +58,10 @@ interface AuditReportResponse {
       robotsStatus: string | null;
       robotsMatchedRule: string | null;
     }>;
-    linkDetailsTruncated?: boolean;
-    linkDetailsOmittedCount?: number;
+    linkDetailsTotal?: number;
+    linkDetailsPage?: number;
+    linkDetailsPageSize?: number;
+    linkDetailsHasMore?: boolean;
     crawlDetails?: {
       skippedCount: number;
       skippedUrls: Array<{ url: string; reason: string }>;
@@ -103,6 +105,7 @@ function ReportMetric({ label, value }: { label: string; value: string | number 
 export default function AuditReportPanel({ auditId }: { auditId: string }) {
   const [severity, setSeverity] = useState<Severity | ''>('');
   const [page, setPage] = useState(1);
+  const [linkPage, setLinkPage] = useState(1);
   const [report, setReport] = useState<AuditReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
       setLoading(true);
       setError(null);
       try {
-        const query = new URLSearchParams({ page: String(page), pageSize: '20' });
+        const query = new URLSearchParams({ page: String(page), pageSize: '20', linkPage: String(linkPage) });
         if (severity) query.set('severity', severity);
         const response = await fetch(
           '/api/audits/' + encodeURIComponent(auditId) + '/report?' + query.toString(),
@@ -133,11 +136,12 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
     }
     void load();
     return () => controller.abort();
-  }, [auditId, page, severity]);
+  }, [auditId, page, severity, linkPage]);
 
   function changeSeverity(value: string) {
     setSeverity(value as Severity | '');
     setPage(1);
+    setLinkPage(1);
   }
 
   return (
@@ -230,7 +234,19 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                         {link.robotsMatchedRule ? <p className="text-xs text-amber-300">Правило robots.txt: {link.robotsMatchedRule}</p> : null}
                       </div>
                     ))}
-                    {finding.linkDetailsTruncated ? <p className="text-xs text-slate-500">Показано 20 джерел посилань; ще {finding.linkDetailsOmittedCount ?? 'частина'} не відображено. Перелік буде доповнено в наступній версії звіту.</p> : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                      <p className="text-xs text-slate-500">
+                        Джерела {finding.linkDetailsTotal === 0 ? 'відсутні' : ((linkPage - 1) * 20 + 1) + '–' + Math.min(linkPage * 20, finding.linkDetailsTotal)} із {finding.linkDetailsTotal ?? finding.linkDetails.length}
+                      </p>
+                      <div className="flex gap-2">
+                        <button type="button" disabled={linkPage <= 1 || loading}
+                          onClick={() => setLinkPage((current) => Math.max(1, current - 1))}
+                          className="rounded-md border border-slate-700 px-2 py-1 text-xs disabled:opacity-40">Попередні 20</button>
+                        <button type="button" disabled={!finding.linkDetailsHasMore || loading}
+                          onClick={() => setLinkPage((current) => current + 1)}
+                          className="rounded-md border border-slate-700 px-2 py-1 text-xs disabled:opacity-40">Наступні 20</button>
+                      </div>
+                    </div>
                   </div>
                 ) : null}
                 {finding.crawlDetails ? (

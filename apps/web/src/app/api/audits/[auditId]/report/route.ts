@@ -32,6 +32,16 @@ export async function GET(request: Request, context: {
   }
   const page = Number(pageValue);
   const pageSize = Number(pageSizeValue);
+  const linkPageValue = params.get('linkPage') ?? '1';
+  if (!/^\\d+$/.test(linkPageValue)) {
+    return Response.json({ error: 'Invalid link pagination parameter' }, { status: 400 });
+  }
+  const linkPage = Number(linkPageValue);
+  const linkPageSize = 20;
+  if (!Number.isSafeInteger(linkPage) || linkPage < 1 || linkPage > 10000) {
+    return Response.json({ error: 'Link pagination value is out of range' }, { status: 400 });
+  }
+  const linkOffset = (linkPage - 1) * linkPageSize;
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
     return Response.json({ error: 'Pagination values are out of range' }, { status: 400 });
   }
@@ -85,7 +95,7 @@ export async function GET(request: Request, context: {
         affectedUrls: finding.affectedUrls.slice(0, 5),
         ...(['internal_link_broken', 'internal_link_redirect', 'internal_link_target_blocked',
           'internal_link_not_crawled'].includes(finding.check) ? {
-          linkDetails: finding.evidence.slice(0, 20).map((item) => ({
+          linkDetails: finding.evidence.slice(linkOffset, linkOffset + linkPageSize).map((item) => ({
             sourceUrl: typeof item.evidence.sourceUrl === 'string' ? item.evidence.sourceUrl : null,
             targetUrl: typeof item.evidence.targetUrl === 'string' ? item.evidence.targetUrl : item.url,
             anchorTexts: Array.isArray(item.evidence.anchorTexts)
@@ -98,8 +108,10 @@ export async function GET(request: Request, context: {
             robotsStatus: typeof item.evidence.robotsStatus === 'string' ? item.evidence.robotsStatus : null,
             robotsMatchedRule: typeof item.evidence.robotsMatchedRule === 'string' ? item.evidence.robotsMatchedRule : null,
           })),
-          linkDetailsTruncated: finding.evidence.length > 20,
-          linkDetailsOmittedCount: Math.max(0, finding.evidence.length - 20),
+          linkDetailsTotal: finding.evidence.length,
+          linkDetailsPage: linkPage,
+          linkDetailsPageSize: linkPageSize,
+          linkDetailsHasMore: linkOffset + linkPageSize < finding.evidence.length,
         } : {}),
         ...(finding.check === 'crawl_skipped_urls' ? {
           crawlDetails: {
