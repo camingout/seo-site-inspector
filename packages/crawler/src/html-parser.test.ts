@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { parseHtmlPage } from './html-parser.js';
 
 describe('parseHtmlPage', () => {
+  it('uses image alt text as the text of an image-only anchor', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><a href="/home"><img src="/logo.png" alt="Return to homepage"></a></body></html>',
+      'https://example.com/',
+    );
+
+    expect(parsed.links.find((link) => link.linkKind === 'anchor')?.text).toBe('Return to homepage');
+  });
+
   it('classifies apex and www links as internal, but not arbitrary subdomains', () => {
     const parsed = parseHtmlPage(
       '<html><body><a href="https://www.example.com/about">WWW</a><a href="https://blog.example.com/post">Blog</a></body></html>',

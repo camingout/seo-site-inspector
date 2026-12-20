@@ -159,6 +159,34 @@ function textContent(node: HtmlNode, onTruncated?: () => void): string {
   return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
+function anchorTextContent(node: HtmlNode, onTruncated?: () => void): string {
+  const text = textContent(node, onTruncated);
+  if (text) return text;
+
+  // Image-only links use the image's alt text as their link text. Preserve it
+  // in link evidence rather than reporting an apparently empty anchor.
+  const alternatives: string[] = [];
+  const stack = [node];
+  let visited = 0;
+  while (stack.length > 0 && visited < 20_000) {
+    const current = stack.pop()!;
+    visited += 1;
+    if (current.tagName?.toLowerCase() === 'img') {
+      const alt = attributes(current).get('alt')?.trim();
+      if (alt) alternatives.push(alt);
+    }
+    const children = current.childNodes ?? [];
+    const availableSlots = Math.max(0, 20_000 - visited - stack.length);
+    if (children.length > availableSlots) onTruncated?.();
+    for (let index = Math.min(children.length, availableSlots) - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push(child);
+    }
+  }
+  if (stack.length > 0) onTruncated?.();
+  return alternatives.join(' ').replace(/\\s+/g, ' ').trim();
+}
+
 function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
   if (raw === null || raw === undefined) return null;
   try {
@@ -345,7 +373,7 @@ export function parseHtmlPage(
           links.push({
             href,
             resolvedUrl,
-            text: tag === 'a' ? extractText(node) : (attrs.get('alt') ?? ''),
+            text: tag === 'a' ? anchorTextContent(node, () => { textExtractionTruncated = true; }) : (attrs.get('alt') ?? ''),
             rel: (attrs.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean),
             hreflang: attrs.get('hreflang') ?? null,
             target: attrs.get('target') ?? null,
