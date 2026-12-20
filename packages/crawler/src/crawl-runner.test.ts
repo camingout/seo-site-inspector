@@ -484,6 +484,26 @@ describe('runCrawl', () => {
     expect(result.queue.find((item) => item.url.endsWith('/child'))).toMatchObject({ status: 'completed' });
   });
 
+  it('does not enqueue an individual link marked rel=nofollow', async () => {
+    const calls: string[] = [];
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        return response(url, 200,
+          '<html><body><a href="/nofollow" rel="nofollow">Do not follow</a><a href="/follow">Follow</a></body></html>');
+      },
+    );
+
+    expect(calls).not.toContain('https://example.com/nofollow');
+    expect(calls).toContain('https://example.com/follow');
+    expect(result.pages[0]?.parsed?.links).toEqual(expect.arrayContaining([
+      expect.objectContaining({ resolvedUrl: 'https://example.com/nofollow', rel: ['nofollow'] }),
+      expect.objectContaining({ resolvedUrl: 'https://example.com/follow', rel: [] }),
+    ]));
+  });
+
   it.each([
     ['meta robots nofollow', '<meta name="robots" content="noindex, nofollow">'],
     ['X-Robots-Tag nofollow', ''],
