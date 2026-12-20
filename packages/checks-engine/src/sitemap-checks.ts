@@ -10,6 +10,7 @@ export interface SitemapCheckContext {
     duplicateDocumentAliases?: Array<{ normalizedFinalUrl: string; requestedUrls: string[] }>;
     truncated?: boolean;
     failures: Array<{ url: string; reason: string; code: string }>;
+    warnings?: Array<{ url: string; reason: string; code: string }>;
     documents?: Array<{ url: string; finalUrl: string; redirectCount: number }>;
   } | null;
   pages: Array<{
@@ -124,6 +125,19 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     sitemap.failures.length > 0 ? 'Під час читання sitemap виявлено помилки' : 'Усі перевірені sitemap-документи прочитані без помилок',
     sitemap.failures.length > 0 ? 'Виправте недоступні або некоректні sitemap-документи та перевірте URL у деталях.' : null,
     { failureCount: sitemap.failures.length, failures: sitemap.failures },
+  ));
+
+  const invalidLastmod = (sitemap.warnings ?? []).filter((warning) => warning.code === 'invalid_lastmod');
+  add(makeResult(
+    'sitemap_invalid_lastmod', 'site', context.siteUrl, 'warning',
+    invalidLastmod.length > 0 ? 'failed' : sitemap.truncated === true ? 'insufficient_data' : 'passed',
+    invalidLastmod.length > 0
+      ? 'У sitemap знайдено некоректні значення lastmod'
+      : 'Некоректних значень lastmod у sitemap не знайдено',
+    invalidLastmod.length > 0
+      ? 'Виправте дати lastmod відповідно до формату W3C Datetime або вилучіть їх, якщо достовірну дату зміни визначити неможливо.'
+      : null,
+    { warningCount: invalidLastmod.length, warnings: invalidLastmod },
   ));
 
   for (const document of sitemap.documents ?? []) {
