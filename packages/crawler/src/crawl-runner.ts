@@ -73,6 +73,8 @@ export interface CrawlSessionState {
   version: 1;
   options: ResolvedCrawlOptions;
   robots: RobotsFetchResult;
+  /** Cached robots policies keyed by exact origin; optional for legacy persisted sessions. */
+  robotsByOrigin?: Record<string, RobotsFetchResult>;
   sitemap: SitemapTreeResult | null;
   pages: CrawledPageResult[];
   queueSnapshot: UrlQueueSnapshot;
@@ -457,6 +459,7 @@ export async function runCrawl(
     startUrl: state.options.startUrl,
     mode: state.options.mode,
     robots: state.robots,
+    robotsByOrigin: state.robotsByOrigin,
     sitemap: state.sitemap,
     pages: state.pages,
     queue: queue.list(),

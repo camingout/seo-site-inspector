@@ -15,7 +15,7 @@ export interface HttpFetcherOptions {
   maxBytes?: number;
   userAgent?: string;
   /** Returns a rejection reason when a redirect destination must not be fetched. */
-  validateRedirect?: (targetUrl: string) => string | null;
+  validateRedirect?: (targetUrl: string) => string | null | Promise<string | null>;
   /** Allows cross-authority redirects for RFC 9309 robots.txt retrieval only. */
   allowCrossOriginRedirects?: boolean;
 }
@@ -327,7 +327,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     if (!next.ok) {
       throw new HttpFetcherError(`Redirect rejected: ${next.reason}`, 'redirect_rejected', currentUrl);
     }
-    const policyRejection = options.validateRedirect?.(next.url);
+    const policyRejection = await options.validateRedirect?.(next.url);
     if (policyRejection) {
       throw new HttpFetcherError(`Redirect target rejected: ${policyRejection}`, 'redirect_rejected', next.url);
     }
