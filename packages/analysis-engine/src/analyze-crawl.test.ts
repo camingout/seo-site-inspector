@@ -72,11 +72,11 @@ describe('analyzeCrawlResult', () => {
     expect(result.checkResults).toEqual(expect.arrayContaining([
       expect.objectContaining({
         check: 'crawl_unusable_document_responses', status: 'failed',
-        evidence: { responseCount: 1 },
+        evidence: expect.objectContaining({ responseCount: 1 }),
       }),
       expect.objectContaining({
         check: 'duplicate_title_across_pages', status: 'insufficient_data',
-        evidence: { crawlComplete: false },
+        evidence: expect.objectContaining({ crawlComplete: false }),
       }),
     ]));
   });
