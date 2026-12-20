@@ -801,7 +801,7 @@ describe('analyzeCrawlResult', () => {
           return response(url, 200,
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
             '<url><loc>https://example.com/</loc></url>' +
-            '<url><loc>https://example.com/listed</loc></url>' +
+            '<url><loc>https://example.com/listed#section</loc></url>' +
             '</urlset>',
             'application/xml');
         }
