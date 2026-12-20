@@ -238,6 +238,30 @@ describe('PostgresAuditJobRepository', () => {
     expect(await repository!.getOutputHistory('20000000-0000-4000-8000-000000000099')).toEqual([]);
   });
 
+  it.skipIf(!repository)('rejects batch completion after the audit has entered a terminal state', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000014';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
+    const claimed = await repository!.claimNext({
+      workerId: 'terminal-audit-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(claimed?.id).toBe(jobId);
+    await sql!.unsafe(
+      "UPDATE audits SET status='completed',completed_at=$1::timestamptz WHERE id=$2::uuid",
+      ['2026-12-19T00:00:02.000Z', auditId],
+    );
+    await expect(repository!.completeBatch({
+      jobId, leaseToken: claimed!.leaseToken!,
+      now: '2026-12-19T00:00:03.000Z', done: false,
+      output: { kind: 'batch', processedPages: [], changedQueueItems: [], newDiscoverySources: [], robots: { status: 'not_found', parsed: null }, userAgent: 'SEO-Site-Inspector' },
+      nextPayload: { cursor: 1 }, nextJobId: '30000000-0000-4000-8000-000000000015',
+    })).rejects.toThrow('Audit no longer accepts crawl batch completion');
+    const jobs = await sql!.unsafe(
+      'SELECT batch_number,status FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
+      [auditId],
+    );
+    expect(jobs).toEqual([{ batch_number: 1, status: 'processing' }]);
+  });
+
   it.skipIf(!repository)('fences stale workers after an expired lease is reclaimed', async () => {
     const jobId = '30000000-0000-4000-8000-000000000003';
     await repository!.enqueue({ id: jobId, auditId, payload: { cursor: 0 }, createdAt: baseTime });

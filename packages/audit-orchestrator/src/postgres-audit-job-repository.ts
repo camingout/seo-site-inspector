@@ -161,6 +161,16 @@ implements AuditJobRepository<Payload, Output> {
       );
       const current = currentRows[0];
       if (!current) throw new Error('Audit job lease is no longer valid');
+      // Serialize batch completion against finalization and initialization.
+      // Without this audit-row lock, a continuation could be inserted after
+      // the finalizer had observed an all-completed history and committed.
+      const auditRows = await tx.unsafe<Array<{ status: string }>>(
+        'SELECT status FROM audits WHERE id=$1::uuid FOR UPDATE',
+        [current.audit_id],
+      );
+      if (!auditRows[0] || auditRows[0].status !== 'running') {
+        throw new Error('Audit no longer accepts crawl batch completion');
+      }
       if (input.output && typeof input.output === 'object' && (input.output as { kind?: unknown }).kind === 'batch') {
         await projectCrawlOutput(tx, current.audit_id, input.output as unknown as CrawlPersistenceOutput, input.now);
       }
