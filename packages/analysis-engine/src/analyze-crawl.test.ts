@@ -807,6 +807,55 @@ describe('analyzeCrawlResult', () => {
     },
   );
 
+  it.each([204, 205, 304])(
+    'does not treat HTTP %i without a page representation as a healthy internal link target',
+    async (status) => {
+      const crawl = await runCrawl(
+        { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+        async (url) => {
+          if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+          if (url === 'https://example.com/') {
+            return response(url, 200,
+              '<html><head><title>Home</title></head><body><a href="/empty">Empty destination</a></body></html>');
+          }
+          if (url === 'https://example.com/empty') return response(url, status, '', 'text/html');
+          throw new Error('Unexpected URL: ' + url);
+        },
+      );
+
+      const result = analyzeCrawlResult({
+        audit: {
+          id: 'audit-empty-response-' + status, siteUrl: 'https://example.com/',
+          startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+          totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+        },
+        generatedAt: '2026-12-18T00:02:00.000Z',
+        crawl,
+      });
+
+      expect(result.checkResults).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          check: 'internal_link_target_status',
+          severity: 'warning',
+          status: 'failed',
+          url: 'https://example.com/empty',
+          evidence: expect.objectContaining({ targetStatus: status }),
+        }),
+      ]));
+      expect(result.checkResults).not.toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          check: 'internal_link_redirect',
+          url: 'https://example.com/empty',
+        }),
+        expect.objectContaining({
+          check: 'internal_link_target_status',
+          status: 'passed',
+          url: 'https://example.com/empty',
+        }),
+      ]));
+    },
+  );
+
   it('marks cross-origin internal links unverified when the target robots policy is unreachable', async () => {
     const requested: string[] = [];
     const crawl = await runCrawl(

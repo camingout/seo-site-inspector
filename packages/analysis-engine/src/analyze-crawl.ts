@@ -279,6 +279,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       push('internal_link_broken', 'error', 'failed',
         'Внутрішнє посилання веде на сторінку з HTTP-помилкою або помилкою завантаження',
         'Виправте цільове посилання, відновіть сторінку або налаштуйте коректне перенаправлення.');
+    } else if (target && [204, 205, 304].includes(target.status)) {
+      push('internal_link_target_status', 'warning', 'failed',
+        `Внутрішнє посилання повертає HTTP ${target.status} без повного документа сторінки`,
+        'Переконайтеся, що URL сторінки повертає повний HTML-документ. HTTP 204/205 не містять представлення, а HTTP 304 без умовного запиту не надає вмісту для аналізу.');
     } else if (target && target.status !== null &&
         (target.redirectChain.length > 0 || (target.finalUrl !== null && target.finalUrl !== observation.targetUrl))) {
       push('internal_link_redirect', 'warning', 'failed',
