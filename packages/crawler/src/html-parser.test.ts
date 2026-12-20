@@ -40,6 +40,29 @@ describe('parseHtmlPage', () => {
     ]);
   });
 
+  it('excludes aria-hidden descendants from heading text and image alternatives', () => {
+    const result = parseHtmlPage(
+      '<h1><span aria-hidden="true">Decorative label</span><span>Visible heading</span></h1>' +
+        '<h2><img src="/hidden.svg" alt="Hidden label" aria-hidden="true"></h2>' +
+        '<h3><span aria-hidden="true"><img src="/hidden.svg" alt="Hidden label"></span><img src="/visible.svg" alt="Visible image label"></h3>',
+      'https://example.com/',
+    );
+
+    expect(result.headings).toEqual([
+      { level: 1, text: 'Visible heading' },
+      { level: 2, text: '' },
+      { level: 3, text: 'Visible image label' },
+    ]);
+  });
+
+  it('bounds image alternative traversal for headings with many descendants', () => {
+    const html = '<h1>' + '<span></span>'.repeat(25_000) + '</h1>';
+    const result = parseHtmlPage(html, 'https://example.com/');
+
+    expect(result.headings[0]?.text).toBe('');
+    expect(result.diagnostics.textExtractionTruncated).toBe(true);
+  });
+
   it('resolves multiple aria-labelledby references for headings in token order', () => {
     const result = parseHtmlPage(
       '<span id="first-label">First</span><span id="second-label">Second</span>' +
