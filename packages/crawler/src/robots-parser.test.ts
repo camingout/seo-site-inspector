@@ -21,12 +21,24 @@ describe('parseRobotsTxt', () => {
     expect(parsed.groups[1]?.crawlDelay).toBe(2.5);
   });
 
-  it('combines every matching specific user-agent group and ignores wildcard groups', () => {
+  it('selects the most-specific user-agent token and ignores broader partial matches', () => {
     const parsed = parseRobotsTxt([
       'User-agent: *',
       'Disallow: /',
       '',
       'User-agent: SEO',
+      'Disallow: /private',
+      '',
+      'User-agent: SEO-Site-Inspector',
+      'Allow: /private/open',
+    ].join('\n'));
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/private/secret').allowed).toBe(true);
+    expect(evaluateRobotsAccess(parsed, 'https://example.com/private/open').allowed).toBe(true);
+  });
+
+  it('combines repeated groups for the same most-specific user-agent token', () => {
+    const parsed = parseRobotsTxt([
+      'User-agent: SEO-Site-Inspector',
       'Disallow: /private',
       '',
       'User-agent: SEO-Site-Inspector',

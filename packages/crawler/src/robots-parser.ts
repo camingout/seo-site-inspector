@@ -145,14 +145,21 @@ export function evaluateRobotsAccess(
   }
 
   const token = userAgent.toLowerCase().trim();
-  const specificMatches = robots.groups.flatMap((group) => {
-    const agent = group.userAgents.find((candidate) =>
+  const matchingAgents = robots.groups.flatMap((group) =>
+    group.userAgents.filter((candidate) =>
       candidate !== '*' && candidate.length > 0 && token.includes(candidate),
-    );
-    return agent ? [{ group, agent }] : [];
-  });
-  const selected = specificMatches.length > 0
-    ? specificMatches
+    ),
+  );
+  const mostSpecificAgent = matchingAgents.reduce<string | null>(
+    (best, candidate) => best === null || candidate.length > best.length ? candidate : best,
+    null,
+  );
+  // RFC 9309 selects the most-specific product token, then combines groups
+  // that declare that same token. Broader partial matches must not override it.
+  const selected = mostSpecificAgent !== null
+    ? robots.groups
+      .filter((group) => group.userAgents.includes(mostSpecificAgent))
+      .map((group) => ({ group, agent: mostSpecificAgent }))
     : robots.groups
       .filter((group) => group.userAgents.includes('*'))
       .map((group) => ({ group, agent: '*' }));
