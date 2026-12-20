@@ -103,7 +103,14 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
 
   const overflowInternalLinkCount = input.crawl.queueSnapshot.overflowInternalLinkCount ?? 0;
   const overflowInternalLinkSamples = input.crawl.queueSnapshot.overflowInternalLinkSamples ?? [];
-  const crawlIncomplete = crawlFailures.length > 0 ||
+  // Analysis can be called independently of the durable finalizer. Treat any
+  // non-terminal queue item as incomplete so partial snapshots never produce
+  // a misleading "complete" sitemap coverage or cross-page comparison result.
+  const pendingQueueCount = input.crawl.queue.filter((item) =>
+    item.status === 'discovered' || item.status === 'queued' || item.status === 'processing',
+  ).length;
+  const crawlIncomplete = pendingQueueCount > 0 ||
+    crawlFailures.length > 0 ||
     skippedUrls.length > 0 ||
     overflowInternalLinkCount > 0 ||
     input.crawl.crawlBlockedReason !== null ||

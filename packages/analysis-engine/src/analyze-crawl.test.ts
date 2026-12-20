@@ -140,6 +140,41 @@ describe('analyzeCrawlResult', () => {
     )).toMatchObject({ status: 'failed', evidence: { metaRobots: 'noindex' } });
   });
 
+  it('marks sitemap coverage incomplete when the analysis input still has pending queue items', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>',
+            'application/xml');
+        }
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+    const partialCrawl = {
+      ...crawl,
+      queue: crawl.queue.map((item) => ({ ...item, status: 'queued' as const })),
+      counts: { ...crawl.counts, completed: 0, queued: crawl.queue.length },
+    };
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-partial-queue', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl: partialCrawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'sitemap_discovered_url_coverage'))
+      .toMatchObject({ status: 'insufficient_data', evidence: { coverageComplete: false } });
+    expect(result.checkResults.find((item) => item.check === 'duplicate_title_across_pages'))
+      .toMatchObject({ status: 'insufficient_data', evidence: { crawlComplete: false } });
+  });
+
   it('includes ordinary crawl HTTP and network failures in the audit report', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
