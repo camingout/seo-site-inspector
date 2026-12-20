@@ -207,6 +207,18 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(0);
   });
 
+  it('counts duplicate IDs by exact non-empty attribute value', () => {
+    const result = parseHtmlPage(
+      '<div id="same"></div><span id="same"></span><i id="same"></i>' +
+        '<p id=""></p><p id="foo"></p><p id=" foo "></p><p id="Foo"></p>',
+      'https://example.com/',
+    );
+
+    // IDs are compared as exact, case-sensitive attribute values. Empty IDs
+    // are ignored, while whitespace is not silently trimmed into another ID.
+    expect(result.diagnostics.duplicateIds).toBe(2);
+  });
+
   it('does not trust aria-labelledby references to duplicated IDs', () => {
     const result = parseHtmlPage(
       '<section aria-labelledby="duplicate-label"><p>Ambiguous reference</p></section>' +

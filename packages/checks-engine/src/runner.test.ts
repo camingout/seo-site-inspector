@@ -450,4 +450,33 @@ describe('Checks Engine registry and runner', () => {
     };
     expect(runPageChecks(complete).every((item) => item.status === 'passed')).toBe(true);
   });
+  it('reports duplicate IDs and treats missing diagnostics as incomplete data', () => {
+    const duplicate = runPageChecks({
+      ...context,
+      page: { ...context.page, diagnostics: { ...context.page.diagnostics, duplicateIds: 2 } },
+    });
+    expect(duplicate.find((item) => item.check === 'duplicate_ids')).toMatchObject({
+      status: 'failed',
+      severity: 'warning',
+      evidence: { duplicateIdCount: 2 },
+    });
+
+    const incomplete = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: {
+          ...context.page.diagnostics,
+          duplicateIds: undefined,
+          traversalTruncated: true,
+        },
+      },
+    });
+    expect(incomplete.find((item) => item.check === 'duplicate_ids')).toMatchObject({
+      status: 'insufficient_data',
+      evidence: { duplicateIdCount: null },
+    });
+  });
+
+
 });

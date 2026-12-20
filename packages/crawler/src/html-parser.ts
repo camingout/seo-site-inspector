@@ -330,8 +330,8 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
-      const elementId = attrs.get('id')?.trim();
-      if (elementId) {
+      const elementId = attrs.get('id');
+      if (elementId !== undefined && elementId.length > 0) {
         idCounts.set(elementId, (idCounts.get(elementId) ?? 0) + 1);
         if (!idNodes.has(elementId)) idNodes.set(elementId, node);
       }
