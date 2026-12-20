@@ -241,11 +241,13 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   const coverage = applicableWeight > 0
     ? round((testedWeight / applicableWeight) * 100)
     : 100;
-  const criticalIssues = input.results.filter(
-    (result) => resolveOwnerModule(result) != null
+  const criticalIssues = input.results.filter((result) => {
+    const ownerModule = resolveOwnerModule(result);
+    return ownerModule != null
+      && !notApplicable.has(ownerModule)
       && result.status === 'failed'
-      && result.severity === 'critical',
-  ).length;
+      && result.severity === 'critical';
+  }).length;
 
   return {
     version: config.version,

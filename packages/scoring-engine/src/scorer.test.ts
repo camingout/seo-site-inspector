@@ -218,6 +218,34 @@ describe('calculateHealthScore', () => {
     expect(score.overallScore).toBeNull();
   });
 
+  it('excludes critical findings from modules marked not applicable', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({
+          check: 'critical_canonical_issue',
+          category: 'canonical',
+          severity: 'critical',
+          status: 'failed',
+        }),
+        result({
+          check: 'critical_metadata_issue',
+          category: 'metadata',
+          severity: 'critical',
+          status: 'failed',
+        }),
+      ],
+      notApplicableModules: ['canonical'],
+    });
+
+    expect(score.modules.find((item) => item.module === 'canonical')).toMatchObject({
+      status: 'not_applicable',
+      score: null,
+      failedChecks: 0,
+    });
+    expect(score.criticalIssues).toBe(1);
+  });
+
   it('counts critical issues separately from the overall score', () => {
     const score = calculateHealthScore({
       totalPages: 1,
