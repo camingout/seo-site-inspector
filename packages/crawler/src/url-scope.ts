@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 /**
  * Enforces the crawler's host and port boundary. Subdomain inclusion is
  * explicit; suffix lookalikes (example.com.attacker.test) never match.
@@ -22,8 +24,10 @@ export function isWithinCrawlScope(
 
   const candidateHost = candidateUrl.hostname.toLowerCase().replace(/\.$/, '');
   const startHost = start.hostname.toLowerCase().replace(/\.$/, '');
+  const candidateIp = isIP(candidateHost.replace(/^\[|\]$/g, '')) !== 0;
+  const startIp = isIP(startHost.replace(/^\[|\]$/g, '')) !== 0;
   const hostMatches = candidateHost === startHost
-    || (includeSubdomains && candidateHost.endsWith(`.${startHost}`));
+    || (includeSubdomains && !startIp && !candidateIp && candidateHost.endsWith(`.${startHost}`));
 
   const effectivePort = (url: URL): string =>
     url.port || (url.protocol === 'https:' ? '443' : '80');
