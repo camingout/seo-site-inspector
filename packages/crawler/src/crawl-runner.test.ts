@@ -99,10 +99,10 @@ describe('runCrawl', () => {
       async (url) => {
         calls.push(url);
         if (url === 'https://example.com/robots.txt') {
-          return response(url, 200, 'User-agent: *\\nAllow: /', 'text/plain');
+          return response(url, 200, 'User-agent: *\nAllow: /', 'text/plain');
         }
         if (url === 'https://blog.example.com/robots.txt') {
-          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+          return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         }
         if (url === 'https://example.com/') {
           return response(url, 200, '<html><body><a href="https://blog.example.com/private">Private</a></body></html>');
