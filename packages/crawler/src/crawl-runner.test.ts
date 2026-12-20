@@ -282,6 +282,39 @@ describe('runCrawl', () => {
     expect(result.pages[0]?.error).toContain('Simulated redirect blocked');
   });
 
+  it('checks included-subdomain redirect destinations against that origin robots policy', async () => {
+    const calls: string[] = [];
+    let redirectRejection: string | null = null;
+    const fetcher = async (url: string, options: import('./http-fetcher.js').HttpFetcherOptions) => {
+      calls.push(url);
+      if (url === 'https://example.com/robots.txt') {
+        return response(url, 200, 'User-agent: *\\nAllow: /', 'text/plain');
+      }
+      if (url === 'https://blog.example.com/robots.txt') {
+        return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+      }
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><body><a href="/old">Old</a></body></html>');
+      }
+      if (url === 'https://example.com/old') {
+        redirectRejection = await options.validateRedirect?.('https://blog.example.com/private') ?? null;
+        throw new Error('Simulated redirect rejected by destination robots policy');
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', includeSubdomains: true },
+      fetcher,
+    );
+
+    expect(calls).toContain('https://blog.example.com/robots.txt');
+    expect(calls).not.toContain('https://blog.example.com/private');
+    expect(redirectRejection).toContain('Blocked by robots.txt rule: Disallow: /private');
+    expect(result.pages.find((page) => page.requestedUrl === 'https://example.com/old')?.error)
+      .toContain('Simulated redirect rejected');
+  });
+
   it('respects robots disallow rules for discovered internal links', async () => {
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
