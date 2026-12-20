@@ -165,20 +165,42 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     const page = pageByUrl.get(url);
     const skipped = skippedByUrl.get(url);
     if (!page) {
+      const skipReason = skipped?.reason ?? '';
+      const blockedByRule = skipReason.startsWith('Blocked by robots.txt rule:');
+      const robotsForbidden = skipReason.startsWith('robots.txt returned HTTP 401/403');
+      const robotsUnreachable = skipReason.startsWith('robots.txt could not be verified');
+      const status: CheckResult['status'] = blockedByRule || robotsForbidden
+        ? 'failed'
+        : 'insufficient_data';
+      const message = blockedByRule
+        ? 'URL із sitemap не проскановано через правило robots.txt'
+        : robotsForbidden
+          ? 'Не вдалося перевірити URL із sitemap: robots.txt повернув HTTP 401/403'
+          : robotsUnreachable
+            ? 'Не вдалося перевірити URL із sitemap: robots.txt недоступний'
+            : skipped
+              ? 'URL із sitemap не перевірено через обмеження аудиту'
+              : 'Немає результату обходу для URL із sitemap';
+      const recommendation = blockedByRule
+        ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.'
+        : robotsForbidden
+          ? 'Перевірте доступ до robots.txt та налаштування авторизації. Аудит не обходив сторінку, оскільки політику доступу не вдалося прочитати.'
+          : robotsUnreachable
+            ? 'Відновіть доступність robots.txt (мережа, DNS, TLS або серверна помилка) і повторіть аудит. Заборону обходу не можна ні підтвердити, ні спростувати.'
+            : skipped
+              ? 'Перевірте причину пропуску та за потреби зменште кількість URL у sitemap або змініть параметри аудиту.'
+              : null;
       add(makeResult(
-        'sitemap_url_fetchability', 'page', entry.loc, 'warning',
-        skipped?.reason.startsWith('Blocked by robots.txt rule:') ? 'failed' : 'insufficient_data',
-        skipped?.reason.startsWith('Blocked by robots.txt rule:')
-          ? 'URL із sitemap не проскановано через правило robots.txt'
-          : skipped
-            ? 'URL із sitemap не перевірено через обмеження аудиту'
-            : 'Немає результату обходу для URL із sitemap',
-        skipped?.reason.startsWith('Blocked by robots.txt rule:')
-          ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.'
-          : skipped
-            ? 'Залиште в sitemap потрібні для перевірки URL у межах загального ліміту 500 сторінок і повторіть аудит.'
-            : null,
-        { sourceSitemap: entry.sourceSitemap, skipReason: skipped?.reason ?? null },
+        'sitemap_url_fetchability', 'page', entry.loc, 'warning', status,
+        message, recommendation,
+        {
+          sourceSitemap: entry.sourceSitemap,
+          skipReason: skipped?.reason ?? null,
+          skipClassification: blockedByRule ? 'robots_disallow'
+            : robotsForbidden ? 'robots_forbidden'
+              : robotsUnreachable ? 'robots_unreachable'
+                : skipped ? 'audit_limit_or_policy' : 'not_observed',
+        },
       ));
       continue;
     }
