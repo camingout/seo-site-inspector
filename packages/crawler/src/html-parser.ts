@@ -184,7 +184,7 @@ function anchorTextContent(node: HtmlNode, onTruncated?: () => void): string {
     }
   }
   if (stack.length > 0) onTruncated?.();
-  return alternatives.join(' ').replace(/\\s+/g, ' ').trim();
+  return alternatives.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function resolveWebUrl(raw: string | null | undefined, baseUrl: string): string | null {
