@@ -175,7 +175,9 @@ export function parseSitemap(xml: string): ParsedSitemap {
       }
       const rawLoc = currentEntry.loc.trim();
       const lastmod = currentEntry.lastmod.trim();
-      if (lastmod && !isValidW3cDateTime(lastmod)) {
+      if (currentEntry.lastmodCount > 0 && !lastmod) {
+        invalidLastmod.push({ rawLoc: rawLoc || null, value: '' });
+      } else if (lastmod && !isValidW3cDateTime(lastmod)) {
         invalidLastmod.push({ rawLoc: rawLoc || null, value: lastmod });
       }
       if (!rawLoc) {
