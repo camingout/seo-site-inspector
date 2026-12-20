@@ -452,7 +452,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     scope: 'page',
     defaultEnabled: true,
     version: '1.0',
-    severity: 'warning',
+    severity: 'recommendation',
     run: (context) => {
       const h1 = context.page.headings
         .filter((heading) => heading.level === 1)

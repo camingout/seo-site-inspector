@@ -238,6 +238,23 @@ describe('calculateHealthScore', () => {
     expect(score.coverage).toBe(0);
   });
 
+  it('excludes the H1 quality heuristic from Health Score penalties', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({
+          check: 'h1_quality',
+          category: 'headings',
+          severity: 'recommendation',
+          status: 'failed',
+        }),
+      ],
+    });
+    expect(score.modules.find((item) => item.module === 'headings')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'headings')?.penalty).toBe(0);
+    expect(score.overallScore).toBeNull();
+  });
+
   it('rejects non-finite and negative module weights', () => {
     expect(() => calculateHealthScore({
       totalPages: 1,

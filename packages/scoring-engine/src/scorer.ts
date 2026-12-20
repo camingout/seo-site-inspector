@@ -45,6 +45,7 @@ function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | 
     // Advisory metadata quality heuristics are visible in reports but do not change Health Score.
     case 'title_quality':
     case 'meta_description_quality':
+    case 'h1_quality':
       return null;
     case 'crawl_page_errors':
       return 'http_status_availability';
