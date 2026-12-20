@@ -173,6 +173,15 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('identifies sections without a heading or accessible name', () => {
+    const result = parseHtmlPage(
+      '<section><p>Unnamed</p></section><section aria-label="Features"><p>Named</p></section><section><h2>Benefits</h2></section><section aria-labelledby="external-heading"><p>Referenced</p></section>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
+  });
+
   it('counts header and footer as landmarks only outside sectioning content', () => {
     const result = parseHtmlPage(
       '<header>Site header</header><main><article><header>Article header</header><footer>Article footer</footer></article><section><header>Section header</header><footer>Section footer</footer></section></main><footer>Site footer</footer>',
