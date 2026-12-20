@@ -148,16 +148,35 @@ describe('UrlQueue', () => {
     queue.enqueue('https://example.com/a', 1, 'internal_link');
     queue.enqueue('https://example.com/root', 0, 'start_url');
 
-    const batch = queue.claimBatch(2);
-    expect(batch.map((item) => item.url)).toEqual([
+    const firstBatch = queue.claimBatch(2);
+    expect(firstBatch.map((item) => item.url)).toEqual([
       'https://example.com/root',
-      'https://example.com/a',
     ]);
-    expect(batch.every((item) => item.status === 'processing')).toBe(true);
-    expect(queue.counts()).toMatchObject({ processing: 2, queued: 2 });
-    expect(queue.claimBatch(10)).toHaveLength(2);
+    expect(firstBatch.every((item) => item.status === 'processing')).toBe(true);
+    expect(queue.counts()).toMatchObject({ processing: 1, queued: 3 });
+
+    queue.complete('https://example.com/root');
+    const secondBatch = queue.claimBatch(10);
+    expect(secondBatch.map((item) => item.url)).toEqual([
+      'https://example.com/a',
+      'https://example.com/b',
+    ]);
+    expect(queue.counts()).toMatchObject({ completed: 1, processing: 2, queued: 1 });
     expect(queue.claimBatch(1)).toHaveLength(0);
     vi.useRealTimers();
+  });
+
+  it('does not claim deeper URLs while a shallower frontier remains queued', () => {
+    const queue = new UrlQueue();
+    queue.enqueue('https://example.com/deep', 2, 'internal_link');
+    queue.enqueue('https://example.com/shallow-a', 1, 'internal_link');
+    queue.enqueue('https://example.com/shallow-b', 1, 'internal_link');
+
+    expect(queue.claimBatch(10).map((item) => item.url)).toEqual([
+      'https://example.com/shallow-a',
+      'https://example.com/shallow-b',
+    ]);
+    expect(queue.get('https://example.com/deep')).toMatchObject({ status: 'queued', depth: 2 });
   });
 
   it('rejects invalid batch claim limits', () => {

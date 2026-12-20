@@ -131,9 +131,14 @@ export class UrlQueue {
       throw new RangeError('Batch limit must be an integer between 1 and 1000.');
     }
 
-    const candidates = [...this.items.values()]
-      .filter((item) => item.status === 'queued')
-      .sort((a, b) => a.depth - b.depth || a.discoveredAt - b.discoveredAt || a.url.localeCompare(b.url))
+    const queued = [...this.items.values()].filter((item) => item.status === 'queued');
+    const minimumDepth = queued.reduce((minimum, item) => Math.min(minimum, item.depth), Number.POSITIVE_INFINITY);
+    // Drain one depth level at a time. Otherwise a fast deeper worker can finish
+    // before a slower shallower page discovers a shorter path to the same URL,
+    // causing its outgoing links to inherit an unnecessarily deep depth.
+    const candidates = queued
+      .filter((item) => item.depth === minimumDepth)
+      .sort((a, b) => a.discoveredAt - b.discoveredAt || a.url.localeCompare(b.url))
       .slice(0, limit);
 
     const now = Date.now();
