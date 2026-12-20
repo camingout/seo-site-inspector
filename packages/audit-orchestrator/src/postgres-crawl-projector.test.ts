@@ -19,6 +19,10 @@ describe('projectCrawlOutput', () => {
     requestedUrl: string;
     status: number | null;
     error: string | null;
+    finalUrl?: string | null;
+    contentType?: string | null;
+    redirectChain?: Array<{ from: string; to: string; status: number }>;
+    parsed?: unknown;
   }) {
     const statements: Array<{ query: string; parameters: unknown[] }> = [];
     const unsafe = vi.fn(async (query: string, parameters: unknown[] = []) => {
@@ -32,11 +36,11 @@ describe('projectCrawlOutput', () => {
       kind: 'batch',
       processedPages: [{
         ...page,
-        finalUrl: null,
+        finalUrl: page.finalUrl ?? null,
         depth: 0,
-        contentType: null,
-        redirectChain: [],
-        parsed: null,
+        contentType: page.contentType ?? null,
+        redirectChain: page.redirectChain ?? [],
+        parsed: page.parsed ?? null,
         skipReason: null,
       }],
       changedQueueItems: [],
@@ -66,6 +70,32 @@ describe('projectCrawlOutput', () => {
     expect(upsert?.parameters).toContain('failed');
     expect(upsert?.parameters).toContain('socket reset');
     expect(httpUpdate?.parameters[0]).toBeNull();
+  });
+
+  it('persists the complete redirect chain with the page snapshot response metadata', async () => {
+    const redirectChain = [
+      { from: 'http://example.com/page', to: 'https://example.com/page', status: 301 },
+      { from: 'https://example.com/page', to: 'https://www.example.com/page', status: 302 },
+    ];
+    const statements = await projectPageResult({
+      requestedUrl: 'http://example.com/page',
+      finalUrl: 'https://www.example.com/page',
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      error: null,
+      redirectChain,
+      parsed: {
+        title: 'Page', metaDescription: null, canonical: null, metaRobots: null, htmlLang: 'en',
+        headings: [], hreflang: [], openGraph: {}, twitterMetadata: {}, jsonLd: [],
+        semanticStructure: {}, images: [], links: [],
+      },
+    });
+    const snapshot = statements.find(({ query }) => query.includes('INSERT INTO page_snapshots'));
+    expect(snapshot).toBeDefined();
+    expect(JSON.parse(String(snapshot?.parameters[14]))).toEqual({
+      xRobotsTag: null,
+      redirectChain,
+    });
   });
 
   it('persists an HTTP 404 as a completed fetch with its response status', async () => {

@@ -145,7 +145,10 @@ async function projectPage(
     [auditId,urlId,parsed.title,parsed.metaDescription,parsed.canonical,parsed.metaRobots,parsed.htmlLang,
       JSON.stringify(parsed.headings),JSON.stringify(parsed.hreflang),JSON.stringify(parsed.openGraph),
       JSON.stringify(parsed.twitterMetadata),JSON.stringify(parsed.jsonLd),JSON.stringify(parsed.semanticStructure),
-      JSON.stringify(parsed.images),JSON.stringify({ xRobotsTag: page.xRobotsTag ?? null }),now],
+      JSON.stringify(parsed.images),JSON.stringify({
+        xRobotsTag: page.xRobotsTag ?? null,
+        redirectChain: page.redirectChain,
+      }),now],
   );
 
   await tx.unsafe('DELETE FROM links WHERE audit_id=$1::uuid AND source_url_id=$2::uuid', [auditId,urlId]);
