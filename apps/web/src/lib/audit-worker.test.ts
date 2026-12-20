@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { createPostgresClient } from '@seo-inspector/database';
-import { recoverUninitializedAudits, resolveSafeCrawlBatchSize } from './audit-worker.js';
+import { initializeCrawl, validateSitemapPageLimit, type CrawlSessionState } from '@seo-inspector/crawler';
+import { initializeRecoveredCrawl, recoverUninitializedAudits, resolveSafeCrawlBatchSize } from './audit-worker.js';
+
+vi.mock('@seo-inspector/crawler', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@seo-inspector/crawler')>();
+  return {
+    ...actual,
+    initializeCrawl: vi.fn(),
+    validateSitemapPageLimit: vi.fn(),
+  };
+});
 
 describe('recoverUninitializedAudits', () => {
   it('skips an audit when another worker wins the atomic recovery claim', async () => {
@@ -20,6 +30,30 @@ describe('recoverUninitializedAudits', () => {
     expect(unsafe).toHaveBeenCalledTimes(2);
     expect(unsafe.mock.calls[1]?.[0]).toContain('RETURNING id');
     expect(unsafe.mock.calls[1]?.[0]).toContain("initialization_attempted_at < now() - interval '15 minutes'");
+  });
+});
+
+describe('initializeRecoveredCrawl', () => {
+  it('validates the recovered sitemap against the product page limit', async () => {
+    const sitemap = { entries: [] };
+    const state = { sitemap } as unknown as CrawlSessionState;
+    vi.mocked(initializeCrawl).mockResolvedValue(state);
+
+    await expect(initializeRecoveredCrawl({ startUrl: 'https://example.com/' })).resolves.toBe(state);
+
+    expect(initializeCrawl).toHaveBeenCalledWith({ startUrl: 'https://example.com/' });
+    expect(validateSitemapPageLimit).toHaveBeenCalledWith(sitemap);
+  });
+
+  it('propagates sitemap validation failures instead of enqueueing an oversized audit', async () => {
+    const state = { sitemap: { entries: [] } } as unknown as CrawlSessionState;
+    vi.mocked(initializeCrawl).mockResolvedValue(state);
+    vi.mocked(validateSitemapPageLimit).mockImplementation(() => {
+      throw new Error('sitemap exceeds 500 pages');
+    });
+
+    await expect(initializeRecoveredCrawl({ startUrl: 'https://example.com/' }))
+      .rejects.toThrow('sitemap exceeds 500 pages');
   });
 });
 
