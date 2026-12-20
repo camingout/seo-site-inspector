@@ -181,14 +181,17 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
             : skipped
               ? 'URL із sitemap не перевірено через обмеження аудиту'
               : 'Немає результату обходу для URL із sitemap';
+      const pageLimitReached = skipReason === 'Maximum page count reached';
       const recommendation = blockedByRule
         ? 'Перевірте правило robots.txt та вирішіть, чи має ця сторінка бути доступною для сканування.'
         : robotsForbidden
           ? 'Перевірте доступ до robots.txt та налаштування авторизації. Аудит не обходив сторінку, оскільки політику доступу не вдалося прочитати.'
           : robotsUnreachable
             ? 'Відновіть доступність robots.txt (мережа, DNS, TLS або серверна помилка) і повторіть аудит. Заборону обходу не можна ні підтвердити, ні спростувати.'
-            : skipped
-              ? 'Перевірте причину пропуску та за потреби зменште кількість URL у sitemap або змініть параметри аудиту.'
+            : pageLimitReached
+              ? 'Скоротіть sitemap до 500 або менше сторінок, залишивши найважливіші URL для цього аудиту, і запустіть перевірку повторно.'
+              : skipped
+                ? 'Перевірте причину пропуску та за потреби зменште кількість URL у sitemap або змініть параметри аудиту.'
               : null;
       add(makeResult(
         'sitemap_url_fetchability', 'page', entry.loc, 'warning', status,
