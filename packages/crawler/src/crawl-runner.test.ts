@@ -288,10 +288,10 @@ describe('runCrawl', () => {
     const fetcher = async (url: string, options: import('./http-fetcher.js').HttpFetcherOptions) => {
       calls.push(url);
       if (url === 'https://example.com/robots.txt') {
-        return response(url, 200, 'User-agent: *\\nAllow: /', 'text/plain');
+        return response(url, 200, 'User-agent: *\nAllow: /', 'text/plain');
       }
       if (url === 'https://blog.example.com/robots.txt') {
-        return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+        return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
       }
       if (url === 'https://example.com/') {
         return response(url, 200, '<html><body><a href="/old">Old</a></body></html>');
