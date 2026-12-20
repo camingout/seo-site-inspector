@@ -458,4 +458,72 @@ describe('crawl persistence envelopes', () => {
     );
   });
 
+
+  it('preserves transport failure details when restoring a failed page', () => {
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: validOptions,
+        robots: { status: 'not_found' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: {
+          version: 1,
+          items: [{
+            url: 'https://example.com/',
+            depth: 0,
+            status: 'queued',
+            sources: ['start_url'],
+            discoveredAt: 1,
+            updatedAt: 1,
+            attempts: 0,
+          }],
+        },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+
+    const failedPage = {
+      requestedUrl: 'https://example.com/',
+      finalUrl: null,
+      depth: 0,
+      status: null,
+      contentType: null,
+      redirectChain: [],
+      parsed: null,
+      error: 'socket reset',
+      skipReason: null,
+    };
+    const failedQueueItem = {
+      url: 'https://example.com/',
+      depth: 0,
+      status: 'failed',
+      sources: ['start_url'],
+      discoveredAt: 1,
+      updatedAt: 2,
+      attempts: 1,
+      failureReason: 'socket reset',
+    };
+    const batch = {
+      kind: 'batch',
+      processedPages: [failedPage],
+      changedQueueItems: [failedQueueItem],
+      newDiscoverySources: [],
+      robots: { status: 'not_found' },
+      userAgent: validOptions.userAgent,
+    } as unknown as CrawlPersistenceOutput;
+
+    const restored = restoreCrawlSessionState([initial, batch]);
+
+    expect(restored.pages).toEqual([failedPage]);
+    expect(restored.queueSnapshot.items).toContainEqual(failedQueueItem);
+    expect(toCrawlRunnerResult(restored).pages[0]).toMatchObject({
+      requestedUrl: 'https://example.com/',
+      status: null,
+      error: 'socket reset',
+    });
+    expect(toCrawlRunnerResult(restored).counts.failed).toBe(1);
+  });
+
 });
