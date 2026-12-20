@@ -403,6 +403,9 @@ export async function processCrawlBatch(
 
         if (mode !== 'sitemap' && !pageDisallowsFollowing) for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
+          // A link-level rel="nofollow" applies to this edge even when the
+          // source document itself allows following other links.
+          if (link.rel.includes('nofollow')) continue;
           if (!link.resolvedUrl || !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
 
           // Check the cached policy before queue admission. Disallowed or unverifiable
