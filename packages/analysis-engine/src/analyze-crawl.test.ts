@@ -50,6 +50,37 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
+  it.each([
+    { status: 302, contentType: 'text/html', label: '3xx without a followed redirect' },
+    { status: 200, contentType: 'application/pdf', label: 'successful non-HTML response' },
+  ])('marks $label as incomplete page evidence', async ({ status, contentType }) => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, status, 'not an analyzable HTML document', contentType),
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-unusable-document', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'crawl_unusable_document_responses', status: 'failed',
+        evidence: { responseCount: 1 },
+      }),
+      expect.objectContaining({
+        check: 'duplicate_title_across_pages', status: 'insufficient_data',
+        evidence: { crawlComplete: false },
+      }),
+    ]));
+  });
+
   it('feeds crawled HTML into checks, scoring and report generation', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },

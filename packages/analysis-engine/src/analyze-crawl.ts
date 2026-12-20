@@ -47,6 +47,17 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const nonDocumentResponses = input.crawl.pages.filter((page) =>
     page.status !== null && [204, 205, 304].includes(page.status),
   );
+  // A completed HTTP exchange is not necessarily a usable page document.
+  // Redirect statuses without a followed Location and successful non-HTML
+  // responses cannot contribute page-level SEO evidence.
+  const unusableDocumentResponses = input.crawl.pages.filter((page) => {
+    if (page.status === null || [204, 205, 206, 304].includes(page.status)) return false;
+    const isUnfollowedRedirect = page.status >= 300 && page.status < 400;
+    const mediaType = (page.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+    const isSuccessfulNonHtml = page.status >= 200 && page.status < 300 && !isHtml;
+    return isUnfollowedRedirect || isSuccessfulNonHtml;
+  });
   const crawlFailures = input.crawl.pages.flatMap((page) =>
     page.error !== null || (page.status !== null && page.status >= 400)
       ? [{
@@ -118,6 +129,29 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     });
   }
 
+  if (unusableDocumentResponses.length > 0) {
+    addCrawlCheck({
+      check: 'crawl_unusable_document_responses',
+      category: 'crawl',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: input.crawl.startUrl,
+      message: 'Частина успішних HTTP-відповідей не містить документа, придатного для SEO-аналізу',
+      recommendation: 'Перевірте 3xx-відповіді без коректного Location та переконайтеся, що URL сторінок повертають HTML, а не файли чи інші типи ресурсів.',
+      evidence: {
+        responseCount: unusableDocumentResponses.length,
+        urls: unusableDocumentResponses.map((page) => ({
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+          status: page.status,
+          contentType: page.contentType,
+        })),
+      },
+      ruleVersion: '1.0',
+    });
+  }
+
   if (crawlFailures.length > 0) {
     addCrawlCheck({
       check: 'crawl_page_errors',
@@ -160,6 +194,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     crawlFailures.length > 0 ||
     partialContentResponses.length > 0 ||
     nonDocumentResponses.length > 0 ||
+    unusableDocumentResponses.length > 0 ||
     skippedUrls.length > 0 ||
     overflowInternalLinkCount > 0 ||
     input.crawl.crawlBlockedReason !== null ||
