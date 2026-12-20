@@ -130,11 +130,11 @@ export class UrlQueue {
 
   skip(url: string, reason: string): UrlQueueItem {
     const item = this.items.get(normalizeUrl(url));
-    if (!item || item.status === 'completed' || item.status === 'processing') {
+    if (!item || item.status === 'completed') {
       throw new Error(`URL cannot be skipped in its current state: ${url}`);
     }
     const skipReason = this.validateReason(reason, 'Skip reason');
-    if (['queued', 'failed'].includes(item.status)) this.acceptedCount -= 1;
+    if (['queued', 'processing', 'failed'].includes(item.status)) this.acceptedCount -= 1;
     item.status = 'skipped';
     delete item.failureReason;
     item.skipReason = skipReason;

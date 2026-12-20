@@ -85,6 +85,19 @@ describe('UrlQueue', () => {
     expect(restored.enqueue('https://example.com/e').status).toBe('skipped');
   });
 
+  it('releases page capacity when a claimed URL is skipped by a late robots-policy check', () => {
+    const queue = new UrlQueue({ maxPages: 1 });
+    queue.enqueue('https://example.com/a');
+    queue.claim();
+
+    expect(queue.skip('https://example.com/a', 'Blocked by robots.txt rule: /private')).toMatchObject({
+      status: 'skipped',
+      skipReason: 'Blocked by robots.txt rule: /private',
+    });
+    expect(queue.enqueue('https://example.com/b')).toMatchObject({ status: 'queued' });
+    expect(queue.counts()).toMatchObject({ skipped: 1, queued: 1, processing: 0 });
+  });
+
   it('enforces depth and page limits with explicit skip reasons', () => {
     const queue = new UrlQueue({ maxPages: 1, maxDepth: 2 });
     expect(queue.enqueue('https://example.com/deep', 3).skipReason).toBe('Maximum crawl depth reached');
