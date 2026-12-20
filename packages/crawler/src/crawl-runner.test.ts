@@ -314,6 +314,27 @@ describe('runCrawl', () => {
     expect(result.crawlBlockedReason).toBeNull();
   });
 
+  it('does not report a global robots block when a sitemap seed on another origin is crawlable', async () => {
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'sitemap', includeSubdomains: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 503, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.example.com/page</loc></url></urlset>',
+            'application/xml',
+          );
+        }
+        if (url === 'https://www.example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://www.example.com/page') return response(url, 200, '<html><body></body></html>');
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    );
+
+    expect(result.pages.map((page) => page.requestedUrl)).toEqual(['https://www.example.com/page']);
+    expect(result.crawlBlockedReason).toBeNull();
+  });
+
   it('checks redirect destinations against the parsed robots policy', async () => {
     let redirectReason: string | null | undefined;
     const fetcher = async (url: string, options: import('./http-fetcher.js').HttpFetcherOptions) => {
