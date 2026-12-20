@@ -90,6 +90,7 @@ export interface ParsedPage {
     duplicateCanonicals: number;
     duplicateH1: number;
     duplicateIds: number;
+    duplicateIdSamples: Array<{ id: string; count: number }>;
     textExtractionTruncated: boolean;
   };
 }
@@ -524,6 +525,10 @@ export function parseHtmlPage(
       duplicateCanonicals: Math.max(0, canonicalDeclarationCount - 1),
       duplicateH1: Math.max(0, headings.filter((heading) => heading.level === 1 && heading.text.trim()).length - 1),
       duplicateIds: [...idCounts.values()].reduce((total, count) => total + Math.max(0, count - 1), 0),
+      duplicateIdSamples: [...idCounts.entries()]
+        .filter(([, count]) => count > 1)
+        .slice(0, 100)
+        .map(([id, count]) => ({ id, count })),
       textExtractionTruncated,
     },
   };
