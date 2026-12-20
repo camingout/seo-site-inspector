@@ -30,6 +30,32 @@ describe('runSitemapChecks URL normalization', () => {
   });
 
 
+  it('matches sitemap and crawled URLs after hostname, default-port, and fragment normalization', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'HTTPS://EXAMPLE.COM:443/products#details', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [{
+        requestedUrl: 'https://example.com/products',
+        finalUrl: 'https://example.com/products',
+        status: 200,
+        redirectCount: 0,
+        error: null,
+        canonical: 'https://example.com/products',
+        metaRobots: null,
+      }],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_url_fetchability')).toBeUndefined();
+    expect(results.find((result) => result.check === 'sitemap_url_http_status')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_url_redirect')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_url_canonical_mismatch')?.status).toBe('passed');
+  });
+
   it('does not classify a missing HTTP status as a confirmed sitemap URL failure', () => {
     const results = runSitemapChecks({
       siteUrl: 'https://example.com/',
