@@ -51,6 +51,45 @@ describe('Checks Engine registry and runner', () => {
     expect(results.find((item) => item.check === 'missing_canonical')?.status).toBe('failed');
   });
 
+  it('provides advisory quality checks for title and meta description', () => {
+    const good = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        title: 'Мотошкола у Києві — навчання',
+        metaDescription: 'Практичне навчання їзди на мотоциклі у Києві з досвідченими інструкторами.',
+      },
+    });
+    expect(good.find((item) => item.check === 'title_quality')?.status).toBe('passed');
+    expect(good.find((item) => item.check === 'meta_description_quality')?.status).toBe('passed');
+
+    const poor = runPageChecks({
+      ...context,
+      page: { ...context.page, title: 'Головна', metaDescription: 'Welcome' },
+    });
+    expect(poor.find((item) => item.check === 'title_quality')).toMatchObject({
+      status: 'failed', severity: 'recommendation',
+      evidence: { reasons: ['unusually_short', 'generic_label'] },
+    });
+    expect(poor.find((item) => item.check === 'meta_description_quality')).toMatchObject({
+      status: 'failed', severity: 'recommendation',
+      evidence: { reasons: ['unusually_short', 'generic_label'] },
+    });
+  });
+
+  it('does not penalize absent metadata twice and respects incomplete head extraction', () => {
+    const absent = runPageChecks(context);
+    expect(absent.find((item) => item.check === 'title_quality')?.status).toBe('skipped');
+    expect(absent.find((item) => item.check === 'meta_description_quality')?.status).toBe('skipped');
+
+    const truncated = runPageChecks({
+      ...context,
+      page: { ...context.page, diagnostics: { ...context.page.diagnostics, metadataTraversalTruncated: true } },
+    });
+    expect(truncated.find((item) => item.check === 'title_quality')?.status).toBe('insufficient_data');
+    expect(truncated.find((item) => item.check === 'meta_description_quality')?.status).toBe('insufficient_data');
+  });
+
   it('reports duplicate metadata and canonical declarations from parser diagnostics', () => {
     const duplicateContext: CheckContext = {
       ...context,

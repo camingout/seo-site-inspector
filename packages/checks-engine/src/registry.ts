@@ -86,6 +86,72 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     },
   },
   {
+    id: 'title_quality',
+    name: 'Title quality heuristic',
+    description: 'Suggests reviewing unusually short, long, or generic title text; length is advisory, not a ranking threshold.',
+    category: 'metadata',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'recommendation',
+    run: (context) => {
+      const value = context.page.title?.replace(/\\s+/g, ' ').trim() ?? '';
+      if (!value) {
+        const status = context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'skipped';
+        return result(context, 'title_quality', 'metadata', 'recommendation', status,
+          status === 'insufficient_data' ? 'Недостатньо даних для оцінки Title' : 'Оцінку якості Title пропущено: значення відсутнє',
+          null, { title: context.page.title, length: 0, reasons: [] });
+      }
+      const normalized = value.toLocaleLowerCase();
+      const genericLabels = new Set([
+        'home', 'homepage', 'welcome', 'welcome to our website',
+        'головна', 'головна сторінка', 'главная', 'главная страница',
+      ]);
+      const reasons: string[] = [];
+      if (value.length < 15) reasons.push('unusually_short');
+      if (value.length > 70) reasons.push('unusually_long');
+      if (genericLabels.has(normalized)) reasons.push('generic_label');
+      const status = reasons.length ? 'failed' : 'passed';
+      return result(context, 'title_quality', 'metadata', 'recommendation', status,
+        reasons.length ? 'Title варто переглянути: він може бути надто коротким, довгим або шаблонним' : 'Title пройшов базову евристичну перевірку',
+        reasons.length ? 'Зробіть Title конкретним і зрозумілим. Орієнтовна довжина — лише підказка: оцінюйте також зміст і відображення у пошуку.' : null,
+        { title: value, length: value.length, reasons });
+    },
+  },
+  {
+    id: 'meta_description_quality',
+    name: 'Meta description quality heuristic',
+    description: 'Suggests reviewing unusually short, long, or generic descriptions; length is advisory, not a ranking threshold.',
+    category: 'metadata',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'recommendation',
+    run: (context) => {
+      const value = context.page.metaDescription?.replace(/\\s+/g, ' ').trim() ?? '';
+      if (!value) {
+        const status = context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'skipped';
+        return result(context, 'meta_description_quality', 'metadata', 'recommendation', status,
+          status === 'insufficient_data' ? 'Недостатньо даних для оцінки meta description' : 'Оцінку якості meta description пропущено: значення відсутнє',
+          null, { metaDescription: context.page.metaDescription, length: 0, reasons: [] });
+      }
+      const normalized = value.toLocaleLowerCase();
+      const genericLabels = new Set([
+        'home', 'homepage', 'welcome', 'welcome to our website',
+        'головна', 'головна сторінка', 'главная', 'главная страница',
+      ]);
+      const reasons: string[] = [];
+      if (value.length < 50) reasons.push('unusually_short');
+      if (value.length > 160) reasons.push('unusually_long');
+      if (genericLabels.has(normalized)) reasons.push('generic_label');
+      const status = reasons.length ? 'failed' : 'passed';
+      return result(context, 'meta_description_quality', 'metadata', 'recommendation', status,
+        reasons.length ? 'Meta description варто переглянути: опис може бути надто коротким, довгим або шаблонним' : 'Meta description пройшов базову евристичну перевірку',
+        reasons.length ? 'Додайте конкретний опис змісту сторінки. Довжина — орієнтир, а не жорстка вимога пошукової системи.' : null,
+        { metaDescription: value, length: value.length, reasons });
+    },
+  },
+  {
     id: 'missing_h1',
     name: 'Missing H1',
     description: 'Checks whether the page has at least one non-empty H1 heading.',
