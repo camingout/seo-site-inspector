@@ -81,6 +81,20 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     }))
     .sort(compareFindings);
 
+  const sitemapCoverageResult = checkResults.find((result) => result.check === 'sitemap_discovered_url_coverage');
+  const sitemapCoverage = sitemapCoverageResult ? {
+    status: sitemapCoverageResult.status,
+    discoveredUrlCount: Number(sitemapCoverageResult.evidence.discoveredUrlCount ?? 0),
+    inSitemapCount: Number(sitemapCoverageResult.evidence.inSitemapCount ?? 0),
+    missingFromSitemapCount: Number(sitemapCoverageResult.evidence.missingFromSitemapCount ?? 0),
+    missingFromSitemapPercent: Number(sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0),
+    missingUrls: Array.isArray(sitemapCoverageResult.evidence.missingUrls)
+      ? sitemapCoverageResult.evidence.missingUrls.filter((url): url is string => typeof url === 'string').slice(0, 100)
+      : [],
+    missingUrlsTruncated: sitemapCoverageResult.evidence.missingUrlsTruncated === true,
+    coverageComplete: sitemapCoverageResult.evidence.coverageComplete === true,
+  } : null;
+
   const recommendations = findings
     .filter((finding) => finding.recommendation !== null)
     .map((finding) => ({
@@ -104,6 +118,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       affectedPages: affectedPages.size,
     },
     healthScore,
+    sitemapCoverage,
     findings,
     recommendations,
   };
