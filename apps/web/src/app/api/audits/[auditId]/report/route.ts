@@ -113,6 +113,24 @@ export async function GET(request: Request, context: {
           linkDetailsPageSize: linkPageSize,
           linkDetailsHasMore: linkOffset + linkPageSize < finding.evidence.length,
         } : {}),
+        ...(finding.check === 'sitemap_invalid_lastmod' ? {
+          sitemapWarningDetails: finding.evidence.flatMap((item) => {
+            const warnings = Array.isArray(item.evidence.warnings) ? item.evidence.warnings : [];
+            return warnings.filter((warning): warning is { url: string; reason: string; sourceSitemap?: string } =>
+              typeof warning === 'object' && warning !== null &&
+              typeof (warning as { url?: unknown }).url === 'string' &&
+              typeof (warning as { reason?: unknown }).reason === 'string',
+            );
+          }).slice(0, 20).map((warning) => ({
+            url: warning.url,
+            reason: warning.reason,
+            sourceSitemap: warning.sourceSitemap ?? null,
+          })),
+          sitemapWarningDetailsTotal: finding.evidence.reduce((total, item) => {
+            const warnings = Array.isArray(item.evidence.warnings) ? item.evidence.warnings : [];
+            return total + warnings.length;
+          }, 0),
+        } : {}),
         ...(finding.check === 'crawl_skipped_urls' ? {
           crawlDetails: {
             skippedCount: Number(finding.evidence[0]?.evidence.skippedCount ?? 0),
