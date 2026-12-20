@@ -95,7 +95,19 @@ describe('checkDomainVersions', () => {
     expect(result.issues.join(' ')).toContain('змінює шлях або query-параметри');
   });
 
+  it('blocks readiness when path and query preservation cannot be verified', async () => {
+    const probe = vi.fn(async (url: string) => {
+      if (url.includes(markerPath)) throw new Error('Connection reset');
+      const parsed = new URL(url);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(false);
+    expect(result.issues.join(' ')).toContain('не вдалося підтвердити збереження шляху');
+  });
+
   it('rejects invalid primary addresses', async () => {
     await expect(checkDomainVersions(primary, 'http://example.com/')).rejects.toThrow('лише https://');
+    await expect(checkDomainVersions(primary, 'https://example.com/' + 'a'.repeat(2_050))).rejects.toThrow('2048 символів');
   });
 });

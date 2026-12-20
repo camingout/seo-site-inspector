@@ -45,6 +45,7 @@ function normalizeDomainInput(input: string): { domain: string; startUrl: string
 
 function normalizePrimary(input: string | undefined, domain: string): string | null {
   if (!input) return null;
+  if (input.length > 2_048) throw new Error('Основна адреса не може перевищувати 2048 символів.');
   let parsed: URL;
   try {
     parsed = new URL(input);
@@ -183,7 +184,7 @@ export async function checkDomainVersions(
       if (item.pathPreserved === false) {
         issues.push(item.url + ': перенаправлення змінює шлях або query-параметри URL.');
       } else if (item.pathProbeError) {
-        warnings.push(item.url + ': не вдалося окремо перевірити збереження шляху й query-параметрів.');
+        issues.push(item.url + ': не вдалося підтвердити збереження шляху й query-параметрів (' + item.pathProbeError + '). Повтори перевірку після усунення проблеми.');
       }
       if (item.url !== selectedPrimary && item.finalUrl && originUrl(item.finalUrl) !== selectedPrimary) {
         issues.push(item.url + ' завершується на ' + originUrl(item.finalUrl) + ', а не на обраній основній адресі.');

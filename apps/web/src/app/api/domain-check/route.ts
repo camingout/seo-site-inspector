@@ -18,8 +18,9 @@ export async function POST(request: Request): Promise<Response> {
       typeof (body as Record<string, unknown>).siteUrl !== 'string' ||
       ((body as Record<string, unknown>).siteUrl as string).length > 2_048 ||
       ((body as Record<string, unknown>).primaryUrl !== undefined &&
-        typeof (body as Record<string, unknown>).primaryUrl !== 'string')) {
-    return Response.json({ error: 'siteUrl and optional primaryUrl must be strings' }, { status: 400 });
+        (typeof (body as Record<string, unknown>).primaryUrl !== 'string' ||
+          ((body as Record<string, unknown>).primaryUrl as string).length > 2_048))) {
+    return Response.json({ error: 'siteUrl and optional primaryUrl must be strings no longer than 2048 characters' }, { status: 400 });
   }
   try {
     const result = await checkDomainVersions(
