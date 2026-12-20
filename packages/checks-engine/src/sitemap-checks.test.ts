@@ -205,6 +205,56 @@ describe('runSitemapChecks URL normalization', () => {
     expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url.endsWith('/limit-skipped'))?.recommendation).not.toContain('Збільште ліміти');
   });
 
+  it('distinguishes robots disallow, forbidden and unreachable policies from audit limits', () => {
+    const reasons = [
+      {
+        url: 'https://example.com/disallowed',
+        reason: 'Blocked by robots.txt rule: Disallow: /disallowed',
+        status: 'failed',
+        classification: 'robots_disallow',
+      },
+      {
+        url: 'https://example.com/forbidden',
+        reason: 'robots.txt returned HTTP 401/403; page crawling is blocked.',
+        status: 'failed',
+        classification: 'robots_forbidden',
+      },
+      {
+        url: 'https://example.com/unreachable',
+        reason: 'robots.txt could not be verified; page crawling is paused.',
+        status: 'insufficient_data',
+        classification: 'robots_unreachable',
+      },
+      {
+        url: 'https://example.com/limit',
+        reason: 'Maximum page count reached',
+        status: 'insufficient_data',
+        classification: 'audit_limit_or_policy',
+      },
+    ] as const;
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: reasons.map(({ url }) => ({ loc: url, sourceSitemap: 'https://example.com/sitemap.xml' })),
+        duplicateEntries: [],
+        failures: [],
+      },
+      pages: [],
+      skippedUrls: reasons.map(({ url, reason }) => ({ url, reason })),
+    });
+    for (const expected of reasons) {
+      expect(results.find((result) => result.check === 'sitemap_url_fetchability' && result.url === expected.url))
+        .toMatchObject({
+          status: expected.status,
+          evidence: { skipClassification: expected.classification, skipReason: expected.reason },
+        });
+    }
+    expect(results.find((result) => result.url.endsWith('/forbidden'))?.message)
+      .toContain('HTTP 401/403');
+    expect(results.find((result) => result.url.endsWith('/unreachable'))?.recommendation)
+      .toContain('не можна ні підтвердити, ні спростувати');
+  });
+
   it('classifies sitemap decoding and content failures as errors', () => {
     const seriousCodes = ['unsupported_content', 'decompression_failed', 'decompressed_too_large'];
     for (const code of seriousCodes) {
