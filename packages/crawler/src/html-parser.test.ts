@@ -269,6 +269,27 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(0);
   });
 
+  it('does not treat an empty heading as a section heading', () => {
+    const result = parseHtmlPage(
+      '<section><h2></h2><p>Section content</p></section>' +
+        '<section><h2>   </h2><p>Another section</p></section>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(2);
+  });
+
+  it('uses the accessible name of a heading when deciding whether a section is named', () => {
+    const result = parseHtmlPage(
+      '<section><h2 aria-label="Accessible section name"></h2></section>' +
+        '<section><h2><img src="/heading.png" alt="Image heading"></h2></section>' +
+        '<section><h2 aria-hidden="true">Hidden name</h2></section>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
+  });
+
   it('counts duplicate IDs by exact non-empty attribute value', () => {
     const result = parseHtmlPage(
       '<div id="same"></div><span id="same"></span><i id="same"></i>' +

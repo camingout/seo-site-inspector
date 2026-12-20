@@ -365,6 +365,7 @@ export function parseHtmlPage(
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
   const sectionRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
+  const headingSectionIndexes: Array<number | undefined> = [];
   const idNodes = new Map<string, HtmlNode>();
   const idCounts = new Map<string, number>();
 
@@ -408,13 +409,9 @@ export function parseHtmlPage(
         });
       }
       if (/^h[1-6]$/.test(tag)) {
-        // A heading belongs to its nearest section only. A nested section's
-        // heading must not make an otherwise unnamed outer section appear named.
-        const nearestSectionIndex = current.sectionAncestors.at(-1);
-        if (nearestSectionIndex !== undefined) {
-          const section = sectionRecords[nearestSectionIndex];
-          if (section) section.hasHeading = true;
-        }
+        // Resolve heading names after traversal so empty headings do not name sections.
+        // Associate each heading with its nearest section, never an outer ancestor.
+        headingSectionIndexes.push(current.sectionAncestors.at(-1));
       }
       const isLandmarkElement = (LANDMARK_ELEMENTS as readonly string[]).includes(tag);
       const headerOrFooterIsScoped = (tag === 'header' || tag === 'footer')
@@ -557,6 +554,13 @@ export function parseHtmlPage(
       accessibleText = imageAlternativeText(node, () => { textExtractionTruncated = true; });
     }
     heading.text = accessibleText;
+    if (accessibleText.trim()) {
+      const sectionIndex = headingSectionIndexes[index];
+      if (sectionIndex !== undefined) {
+        const section = sectionRecords[sectionIndex];
+        if (section) section.hasHeading = true;
+      }
+    }
   }
 
   const sectionsWithoutHeading = sectionRecords.filter((section) => {
@@ -567,7 +571,7 @@ export function parseHtmlPage(
       .filter((id) => (idCounts.get(id) ?? 0) === 1)
       .map((id) => idNodes.get(id))
       .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
-      .map((referencedNode) => extractText(referencedNode))
+      .map((referencedNode) => accessibleTextContent(referencedNode, () => { textExtractionTruncated = true; }))
       .filter(Boolean)
       .join(' ');
     return !referencedText;
