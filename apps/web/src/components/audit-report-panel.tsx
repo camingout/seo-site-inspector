@@ -37,6 +37,16 @@ interface AuditReportResponse {
     }>;
   };
   severityCounts: Record<Severity, number>;
+  sitemapCoverage: {
+    status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
+    discoveredUrlCount: number;
+    inSitemapCount: number;
+    missingFromSitemapCount: number;
+    missingFromSitemapPercent: number;
+    missingUrls: string[];
+    missingUrlsTruncated: boolean;
+    coverageComplete: boolean;
+  } | null;
   findings: Array<{
     check: string;
     category: string;
@@ -176,6 +186,36 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             <ReportMetric label="HTTP 4xx/5xx" value={report.audit.httpErrorUrls ?? 0} />
             <ReportMetric label="Пропущено URL" value={report.audit.skippedUrls ?? 0} />
           </div>
+
+          {report.sitemapCoverage ? (
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-semibold">Покриття sitemap</h4>
+                <span className="text-xs text-slate-500">
+                  {report.sitemapCoverage.coverageComplete ? 'Повний обхід' : 'Неповні дані'}
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div><p className="text-xs text-slate-500">Виявлено URL</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapCoverage.discoveredUrlCount}</p></div>
+                <div><p className="text-xs text-slate-500">Є в sitemap</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapCoverage.inSitemapCount}</p></div>
+                <div><p className="text-xs text-slate-500">Відсутні</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapCoverage.missingFromSitemapCount}</p></div>
+                <div><p className="text-xs text-slate-500">Частка відсутніх</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapCoverage.missingFromSitemapPercent.toFixed(1)}%</p></div>
+              </div>
+              {report.sitemapCoverage.missingUrls.length > 0 ? (
+                <div className="mt-3 border-t border-slate-800 pt-3">
+                  <p className="mb-2 text-xs font-medium text-slate-400">URL, яких немає в sitemap</p>
+                  <ul className="space-y-1">
+                    {report.sitemapCoverage.missingUrls.slice(0, 10).map((url) => (
+                      <li key={url} className="break-all text-xs text-sky-300">{url}</li>
+                    ))}
+                  </ul>
+                  {report.sitemapCoverage.missingFromSitemapCount > report.sitemapCoverage.missingUrls.length || report.sitemapCoverage.missingUrlsTruncated ? (
+                    <p className="mt-2 text-xs text-slate-500">Показано до 100 прикладів URL.</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {(Object.keys(severityLabels) as Severity[]).map((item) => (
