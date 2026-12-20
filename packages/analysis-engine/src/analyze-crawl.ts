@@ -1,4 +1,4 @@
-import { evaluateRobotsAccess, type CrawlRunnerResult } from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, normalizeUrl, type CrawlRunnerResult } from '@seo-inspector/crawler';
 import { runSitemapChecks, type CheckResult, type CheckRunOptions } from '@seo-inspector/checks-engine';
 import { generateSeoAuditReport, type ReportAuditMetadata } from '@seo-inspector/report-engine';
 import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleId } from '@seo-inspector/scoring-engine';
@@ -279,9 +279,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     // in that case the percentage is still useful, but explicitly incomplete.
     const normalizeCoverageUrl = (value: string): string | null => {
       try {
-        const url = new URL(value);
-        url.hash = '';
-        return url.toString();
+        return normalizeUrl(value);
       } catch {
         return null;
       }
