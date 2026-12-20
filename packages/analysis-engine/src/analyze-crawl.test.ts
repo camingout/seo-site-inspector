@@ -733,7 +733,7 @@ describe('analyzeCrawlResult', () => {
       { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1, userAgent: 'CustomAuditBot' },
       async (url) => {
         if (url.endsWith('/robots.txt')) return response(url, 200,
-          'User-agent: *\\nAllow: /\\nUser-agent: CustomAuditBot\\nDisallow: /private', 'text/plain');
+          'User-agent: *\nAllow: /\nUser-agent: CustomAuditBot\nDisallow: /private', 'text/plain');
         if (url === 'https://example.com/') return response(url, 200,
           '<html><head><title>Home</title></head><body><a href="/private">Private</a></body></html>');
         throw new Error('A URL disallowed for CustomAuditBot must not be fetched.');
