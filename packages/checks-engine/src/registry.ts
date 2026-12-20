@@ -290,8 +290,12 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       }
       const mainCount = structure.landmarkCounts.main ?? structure.elementCounts.main ?? 0;
       const nestedMain = structure.nestingIssues.filter((issue) => issue.code === 'nested-main');
-      const issueDetected = mainCount !== 1 || nestedMain.length > 0;
-      const status = statusForDetectedIssue(context, issueDetected);
+      const confirmedIssue = mainCount > 1 || nestedMain.length > 0;
+      const missingMain = mainCount === 0;
+      const issueDetected = confirmedIssue || missingMain;
+      const status = confirmedIssue
+        ? 'failed'
+        : statusForAbsence(context, missingMain);
       return result(context, 'semantic_structure', 'semantic structure', 'warning', status,
         issueDetected
           ? 'Некоректна семантична структура: очікується один елемент main без вкладених main'
