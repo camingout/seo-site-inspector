@@ -22,6 +22,35 @@ describe('parseHtmlPage', () => {
   });
 
 
+
+  it('extracts accessible names for image-only and ARIA-labelled headings', () => {
+    const result = parseHtmlPage(
+      '<h1><img src="/logo.svg" alt="Motorcycle school"></h1>' +
+        '<h2 aria-label="Our services"><span aria-hidden="true">+</span></h2>' +
+        '<h3 id="heading-label">Training options</h3>' +
+        '<h4 aria-labelledby="heading-label">Visible fallback</h4>',
+      'https://example.com/',
+    );
+
+    expect(result.headings).toEqual([
+      { level: 1, text: 'Motorcycle school' },
+      { level: 2, text: 'Our services' },
+      { level: 3, text: 'Training options' },
+      { level: 4, text: 'Training options' },
+    ]);
+  });
+
+  it('does not use ambiguous duplicate IDs to name an ARIA-labelled heading', () => {
+    const result = parseHtmlPage(
+      '<span id="label">First label</span><span id="label">Second label</span>' +
+        '<h1 aria-labelledby="label"></h1>',
+      'https://example.com/',
+    );
+
+    expect(result.headings[0]?.text).toBe('');
+    expect(result.diagnostics.duplicateH1).toBe(0);
+  });
+
   it('extracts metadata, headings, canonical and document language', () => {
     const result = parseHtmlPage(
       '<!doctype html><html lang="uk"><head><title> Головна </title><meta name="description" content="Опис"><meta name="robots" content="index,follow"><link rel="canonical" href="/home"></head><body><h1>Привіт</h1><h2>Розділ</h2></body></html>',

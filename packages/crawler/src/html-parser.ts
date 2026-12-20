@@ -285,6 +285,7 @@ export function parseHtmlPage(
   let canonicalDeclarationCount = 0;
   let metaDescriptionDeclarationCount = 0;
   const headings: ParsedHeading[] = [];
+  const headingNodes: HtmlNode[] = [];
   const links: ParsedLink[] = [];
   const hreflang: ParsedPage['hreflang'] = [];
   const jsonLd: ParsedJsonLd[] = [];
@@ -417,7 +418,8 @@ export function parseHtmlPage(
           });
         }
       } else if (/^h[1-6]$/.test(tag)) {
-        headings.push({ level: Number(tag[1]), text: extractText(node) });
+        headings.push({ level: Number(tag[1]), text: '' });
+        headingNodes.push(node);
       } else if (tag === 'img') {
         const srcAttribute = attrs.get('src');
         const src = srcAttribute?.trim() ? srcAttribute : attrs.get('data-src') ?? srcAttribute ?? '';
@@ -467,6 +469,45 @@ export function parseHtmlPage(
         sectionAncestors: sectionIndex === null ? current.sectionAncestors : [...current.sectionAncestors, sectionIndex],
       });
     }
+  }
+
+  // Use the heading's accessible name rather than raw descendant text alone.
+  // This keeps image-only and ARIA-labelled headings from being misclassified as empty.
+  for (let index = 0; index < headingNodes.length; index += 1) {
+    const node = headingNodes[index];
+    const heading = headings[index];
+    if (!node || !heading) continue;
+    const attrs = attributes(node);
+    let accessibleText = '';
+    const labelledBy = attrs.get('aria-labelledby');
+    if (labelledBy) {
+      accessibleText = labelledBy.trim().split(/\\s+/)
+        .filter((id) => (idCounts.get(id) ?? 0) === 1)
+        .map((id) => idNodes.get(id))
+        .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
+        .map((referencedNode) => extractText(referencedNode))
+        .filter(Boolean)
+        .join(' ');
+    }
+    accessibleText ||= attrs.get('aria-label')?.trim() ?? '';
+    accessibleText ||= extractText(node);
+    if (!accessibleText) {
+      const alternatives: string[] = [];
+      const imageStack = [...(node.childNodes ?? [])];
+      let visitedImages = 0;
+      while (imageStack.length > 0 && visitedImages < 20_000) {
+        const current = imageStack.pop()!;
+        visitedImages += 1;
+        if (current.tagName?.toLowerCase() === 'img') {
+          const alt = attributes(current).get('alt')?.trim();
+          if (alt) alternatives.push(alt);
+        }
+        for (const child of current.childNodes ?? []) imageStack.push(child);
+      }
+      if (imageStack.length > 0) textExtractionTruncated = true;
+      accessibleText = alternatives.join(' ').replace(/\\s+/g, ' ').trim();
+    }
+    heading.text = accessibleText;
   }
 
   const sectionsWithoutHeading = sectionRecords.filter((section) => {
