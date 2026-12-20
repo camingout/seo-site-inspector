@@ -656,7 +656,7 @@ describe('analyzeCrawlResult', () => {
         }
         return response(url, 200,
           '<html><head><title>Home page</title></head><body>' +
-          '<a href="/broken">Broken</a><a href="/broken">Broken again</a>' +
+          '<a href="/broken">Broken\n    page</a><a href="/broken">Broken again</a>' +
           '<a href="/redirect">Redirect</a><a href="/private">Private</a></body></html>');
       },
     );
@@ -674,7 +674,7 @@ describe('analyzeCrawlResult', () => {
     expect(requested.some((url) => url === 'https://example.com/private')).toBe(false);
     expect(result.checkResults).toEqual(expect.arrayContaining([
       expect.objectContaining({ check: 'internal_link_broken', status: 'failed', url: 'https://example.com/broken',
-        evidence: expect.objectContaining({ sourceUrl: 'https://example.com/', occurrences: 2 }) }),
+        evidence: expect.objectContaining({ sourceUrl: 'https://example.com/', occurrences: 2, anchorTexts: ['Broken page', 'Broken again'] }) }),
       expect.objectContaining({ check: 'internal_link_redirect', status: 'failed', url: 'https://example.com/redirect' }),
       expect.objectContaining({ check: 'internal_link_target_blocked', status: 'failed', url: 'https://example.com/private' }),
     ]));

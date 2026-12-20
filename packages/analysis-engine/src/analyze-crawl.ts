@@ -198,7 +198,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       try { targetUrl = new URL(link.resolvedUrl).toString(); } catch { continue; }
       const key = JSON.stringify([source.requestedUrl, targetUrl]);
       const existing = linkObservations.get(key);
-      const anchor = link.text.trim().replace(/\\s+/g, ' ').slice(0, 300);
+      const anchor = link.text.trim().replace(/\s+/g, ' ').slice(0, 300);
       if (existing) {
         existing.occurrences += 1;
         if (anchor && !existing.anchorTexts.includes(anchor) && existing.anchorTexts.length < 5) existing.anchorTexts.push(anchor);
