@@ -245,6 +245,10 @@ export async function initializeCrawl(
     }
   }
 
+  // A blocked policy on the start origin must not label the whole crawl as
+  // blocked when another in-scope origin has at least one crawlable seed.
+  if (queue.counts().queued > 0) crawlBlockedReason = null;
+
   if (
     robots.status === 'available' &&
     seedUrls.size > 0 &&
