@@ -163,6 +163,13 @@ describe('UrlQueue', () => {
     ]);
     expect(queue.counts()).toMatchObject({ completed: 1, processing: 2, queued: 1 });
     expect(queue.claimBatch(1)).toHaveLength(0);
+
+    queue.complete('https://example.com/a');
+    expect(queue.claimBatch(1)).toHaveLength(0);
+    queue.complete('https://example.com/b');
+    expect(queue.claimBatch(1).map((item) => item.url)).toEqual([
+      'https://example.com/deep',
+    ]);
     vi.useRealTimers();
   });
 

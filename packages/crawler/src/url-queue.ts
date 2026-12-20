@@ -133,9 +133,13 @@ export class UrlQueue {
 
     const queued = [...this.items.values()].filter((item) => item.status === 'queued');
     const minimumDepth = queued.reduce((minimum, item) => Math.min(minimum, item.depth), Number.POSITIVE_INFINITY);
-    // Drain one depth level at a time. Otherwise a fast deeper worker can finish
-    // before a slower shallower page discovers a shorter path to the same URL,
-    // causing its outgoing links to inherit an unnecessarily deep depth.
+    // Do not advance while a shallower worker is still running: it may discover
+    // a shorter path to a URL already waiting at a deeper level.
+    if ([...this.items.values()].some((item) =>
+      item.status === 'processing' && item.depth < minimumDepth,
+    )) return [];
+    // Drain one depth level at a time to keep discovered depths independent of
+    // response timing and worker concurrency.
     const candidates = queued
       .filter((item) => item.depth === minimumDepth)
       .sort((a, b) => a.discoveredAt - b.discoveredAt || a.url.localeCompare(b.url))
