@@ -141,10 +141,10 @@ describe('discoverSiteUrls', () => {
       async (url) => {
         calls.push(url);
         if (url === 'https://example.com/robots.txt') {
-          return response(url, 200, 'User-agent: *\\nDisallow: /private');
+          return response(url, 200, 'User-agent: *\nDisallow: /private');
         }
         if (url === 'https://www.example.com/robots.txt') {
-          return response(url, 200, 'User-agent: *\\nAllow: /private');
+          return response(url, 200, 'User-agent: *\nAllow: /private');
         }
         if (url === 'https://example.com/sitemap.xml') {
           return response(url, 200,
