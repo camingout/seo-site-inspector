@@ -58,6 +58,33 @@ describe('sitemap page limit', () => {
   );
 
 
+  it('continues initialization with valid entries when one nested sitemap fails', async () => {
+    const calls: string[] = [];
+    const index = `<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/good.xml</loc></sitemap><sitemap><loc>https://example.com/missing.xml</loc></sitemap></sitemapindex>`;
+    const child = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/available-page</loc></url></urlset>`;
+
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        calls.push(url);
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, index, 'application/xml');
+        if (url === 'https://example.com/good.xml') return response(url, 200, child, 'application/xml');
+        if (url === 'https://example.com/missing.xml') return response(url, 404, '', 'text/plain');
+        throw new Error(`Unexpected initialization request: ${url}`);
+      },
+    );
+
+    expect(state.sitemap?.entries.map((entry) => entry.loc)).toContain('https://example.com/available-page');
+    expect(state.sitemap?.failures).toEqual(expect.arrayContaining([
+      expect.objectContaining({ url: 'https://example.com/missing.xml', code: 'http_error' }),
+    ]));
+    expect(state.queueSnapshot.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ url: 'https://example.com/available-page', status: 'queued' }),
+    ]));
+    expect(calls).toContain('https://example.com/missing.xml');
+  });
+
   it('keeps every sitemap URL inside the page cap when the start URL is not listed', async () => {
     const entries = Array.from({ length: 500 }, (_, i) =>
       `<url><loc>https://example.com/sitemap-page-${i}</loc></url>`,
