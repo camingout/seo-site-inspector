@@ -36,7 +36,7 @@ describe('sitemap page limit', () => {
     async (mode) => {
       const calls: string[] = [];
       const entries = Array.from({ length: 501 }, (_, i) =>
-        `<url><loc>https://sub${i}.example.com/page</loc></url>`,
+        `<url><loc>https://example.com/page-${i}</loc></url>`,
       ).join('');
       const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
@@ -109,7 +109,7 @@ describe('runCrawl', () => {
     expect(result.pages[0]?.parsed?.links).toHaveLength(1_200);
   });
 
-  it('classifies included subdomain links as internal and crawls them', async () => {
+  it('classifies www links as internal and crawls them', async () => {
     const calls: string[] = [];
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', includeSubdomains: true },
@@ -117,9 +117,9 @@ describe('runCrawl', () => {
         calls.push(url);
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url === 'https://example.com/') {
-          return response(url, 200, '<html><body><a href="https://blog.example.com/article">Article</a></body></html>');
+          return response(url, 200, '<html><body><a href="https://www.example.com/article">Article</a></body></html>');
         }
-        if (url === 'https://blog.example.com/article') {
+        if (url === 'https://www.example.com/article') {
           return response(url, 200, '<html><body><h1>Article</h1></body></html>');
         }
         return response(url, 404, '', 'text/plain');
@@ -128,14 +128,14 @@ describe('runCrawl', () => {
 
     const home = result.pages.find((page) => page.requestedUrl === 'https://example.com/');
     expect(home?.parsed?.links[0]).toMatchObject({
-      resolvedUrl: 'https://blog.example.com/article',
+      resolvedUrl: 'https://www.example.com/article',
       isInternal: true,
     });
-    expect(calls).toContain('https://blog.example.com/article');
+    expect(calls).toContain('https://www.example.com/article');
     expect(result.counts.completed).toBe(2);
   });
 
-  it('applies a distinct robots policy to an included subdomain', async () => {
+  it('applies a distinct robots policy to the www origin', async () => {
     const calls: string[] = [];
     const result = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', includeSubdomains: true },
@@ -144,25 +144,25 @@ describe('runCrawl', () => {
         if (url === 'https://example.com/robots.txt') {
           return response(url, 200, 'User-agent: *\nAllow: /', 'text/plain');
         }
-        if (url === 'https://blog.example.com/robots.txt') {
+        if (url === 'https://www.example.com/robots.txt') {
           return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         }
         if (url === 'https://example.com/') {
-          return response(url, 200, '<html><body><a href="https://blog.example.com/private">Private</a></body></html>');
+          return response(url, 200, '<html><body><a href="https://www.example.com/private">Private</a></body></html>');
         }
         throw new Error(`Disallowed page must not be fetched: ${url}`);
       },
     );
 
-    expect(calls).toContain('https://blog.example.com/robots.txt');
-    expect(calls).not.toContain('https://blog.example.com/private');
+    expect(calls).toContain('https://www.example.com/robots.txt');
+    expect(calls).not.toContain('https://www.example.com/private');
     // Robots-blocked links stay in page observations but never enter the crawl queue.
-    expect(result.queue.some((item) => item.url === 'https://blog.example.com/private')).toBe(false);
+    expect(result.queue.some((item) => item.url === 'https://www.example.com/private')).toBe(false);
     expect(result.pages.find((page) => page.requestedUrl === 'https://example.com/')?.parsed?.links)
       .toEqual(expect.arrayContaining([
-        expect.objectContaining({ resolvedUrl: 'https://blog.example.com/private', isInternal: true }),
+        expect.objectContaining({ resolvedUrl: 'https://www.example.com/private', isInternal: true }),
       ]));
-    expect(result.robotsByOrigin?.['https://blog.example.com']?.status).toBe('available');
+    expect(result.robotsByOrigin?.['https://www.example.com']?.status).toBe('available');
   });
 
   it('does not enqueue link elements used for resources or SEO metadata', async () => {
@@ -327,7 +327,7 @@ describe('runCrawl', () => {
     expect(result.pages[0]?.error).toContain('Simulated redirect blocked');
   });
 
-  it('checks included-subdomain redirect destinations against that origin robots policy', async () => {
+  it('checks www redirect destinations against that origin robots policy', async () => {
     const calls: string[] = [];
     let redirectRejection: string | null = null;
     const fetcher = async (url: string, options: import('./http-fetcher.js').HttpFetcherOptions) => {
@@ -335,14 +335,14 @@ describe('runCrawl', () => {
       if (url === 'https://example.com/robots.txt') {
         return response(url, 200, 'User-agent: *\nAllow: /', 'text/plain');
       }
-      if (url === 'https://blog.example.com/robots.txt') {
+      if (url === 'https://www.example.com/robots.txt') {
         return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
       }
       if (url === 'https://example.com/') {
         return response(url, 200, '<html><body><a href="/old">Old</a></body></html>');
       }
       if (url === 'https://example.com/old') {
-        redirectRejection = await options.validateRedirect?.('https://blog.example.com/private') ?? null;
+        redirectRejection = await options.validateRedirect?.('https://www.example.com/private') ?? null;
         throw new Error('Simulated redirect rejected by destination robots policy');
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -353,8 +353,8 @@ describe('runCrawl', () => {
       fetcher,
     );
 
-    expect(calls).toContain('https://blog.example.com/robots.txt');
-    expect(calls).not.toContain('https://blog.example.com/private');
+    expect(calls).toContain('https://www.example.com/robots.txt');
+    expect(calls).not.toContain('https://www.example.com/private');
     expect(redirectRejection).toContain('Blocked by robots.txt rule: Disallow: /private');
     expect(result.pages.find((page) => page.requestedUrl === 'https://example.com/old')?.error)
       .toContain('Simulated redirect rejected');

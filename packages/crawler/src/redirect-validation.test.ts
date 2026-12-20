@@ -74,10 +74,14 @@ describe('validateRedirectTarget', () => {
     });
   });
 
-  it('supports explicitly enabled subdomains', () => {
-    expect(validateRedirectTarget('https://shop.example.com/', start, start, true)).toMatchObject({
+  it('allows the www variant but rejects arbitrary subdomains', () => {
+    expect(validateRedirectTarget('https://www.example.com/', start, start, true)).toMatchObject({
       ok: true,
-      hostname: 'shop.example.com',
+      hostname: 'www.example.com',
+    });
+    expect(validateRedirectTarget('https://shop.example.com/', start, start, true)).toMatchObject({
+      ok: false,
+      reason: 'redirect_outside_crawl_scope',
     });
   });
 });
