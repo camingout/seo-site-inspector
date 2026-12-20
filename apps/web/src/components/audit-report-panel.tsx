@@ -332,6 +332,25 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                     ) : null}
                   </div>
                 ) : null}
+                {finding.sitemapWarningDetails && finding.sitemapWarningDetails.length > 0 ? (
+                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <p className="text-xs font-semibold text-slate-300">
+                      Некоректні значення lastmod у sitemap ({finding.sitemapWarningDetailsTotal ?? finding.sitemapWarningDetails.length})
+                    </p>
+                    {finding.sitemapWarningDetails.map((warning, warningIndex) => (
+                      <div key={warning.url + ':' + warningIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                        <p className="break-all text-xs text-sky-300">{warning.url}</p>
+                        <p className="text-xs text-amber-300">{warning.reason}</p>
+                        {warning.sourceSitemap ? <p className="break-all text-xs text-slate-500">Файл sitemap: {warning.sourceSitemap}</p> : null}
+                      </div>
+                    ))}
+                    {(finding.sitemapWarningDetailsTotal ?? finding.sitemapWarningDetails.length) > finding.sitemapWarningDetails.length ? (
+                      <p className="text-xs text-slate-500">
+                        Показано {finding.sitemapWarningDetails.length} із {finding.sitemapWarningDetailsTotal} попереджень.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {finding.sitemapFetchFailureDetails ? (
                   <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                     <p className="text-xs font-semibold text-slate-300">Помилки читання sitemap ({finding.sitemapFetchFailureDetails.failureCount})</p>
