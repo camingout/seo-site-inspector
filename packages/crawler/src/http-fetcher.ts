@@ -73,12 +73,44 @@ interface RawResponse {
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+function responseCharset(contentType: string | string[] | undefined): string | undefined {
+  const header = Array.isArray(contentType) ? contentType.join(';') : contentType ?? '';
+  const match = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(header);
+  return (match?.[1] ?? match?.[2] ?? match?.[3])?.trim();
+}
+
+function htmlMetaCharset(body: Buffer): string | undefined {
+  // The HTML encoding prescan is limited to the first 1024 bytes.
+  const prefix = body.subarray(0, 1024).toString('latin1');
+  for (const tag of prefix.match(/<meta\b[^>]*>/gi) ?? []) {
+    const direct = /\bcharset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s/>;]+))/i.exec(tag);
+    if (direct) return (direct[1] ?? direct[2] ?? direct[3])?.trim();
+
+    const hasPragma = /\bhttp-equiv\s*=\s*(?:"content-type"|'content-type'|content-type)/i.test(tag);
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    if (hasPragma && content) {
+      const match = /\bcharset\s*=\s*([^;\s]+)/i.exec(content[1] ?? content[2] ?? '');
+      if (match?.[1]) return match[1].trim();
+    }
+  }
+  return undefined;
+}
+
 function decodeResponseText(body: Buffer, contentType: string | string[] | undefined): string {
   const header = Array.isArray(contentType) ? contentType.join(';') : contentType ?? '';
-  const charsetMatch = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(header);
-  const charset = charsetMatch?.[1] ?? charsetMatch?.[2] ?? charsetMatch?.[3] ?? 'utf-8';
+  const mediaType = header.split(';', 1)[0]?.trim().toLowerCase();
+  const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+
+  // A Unicode BOM is authoritative; otherwise the HTTP charset takes precedence over
+  // an in-document declaration. Meta sniffing is only valid for HTML documents.
+  let charset: string | undefined;
+  if (body.length >= 3 && body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) charset = 'utf-8';
+  else if (body.length >= 2 && body[0] === 0xff && body[1] === 0xfe) charset = 'utf-16le';
+  else if (body.length >= 2 && body[0] === 0xfe && body[1] === 0xff) charset = 'utf-16be';
+  else charset = responseCharset(contentType) ?? (isHtml ? htmlMetaCharset(body) : undefined) ?? 'utf-8';
+
   try {
-    return new TextDecoder(charset.trim()).decode(body);
+    return new TextDecoder(charset).decode(body);
   } catch {
     // Invalid or unsupported labels must not make an otherwise readable page fail.
     return new TextDecoder('utf-8').decode(body);

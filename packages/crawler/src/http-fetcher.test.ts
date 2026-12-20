@@ -91,6 +91,67 @@ describe('fetchHttpPage', () => {
     expect(result.text).toBe('Привіт');
   });
 
+  it('uses a meta charset declaration when an HTML response has no HTTP charset', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<html><head><meta charset="windows-1251"></head><body>', 'ascii'),
+      Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
+    ]);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html' }, chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).toContain('Привет');
+  });
+
+  it('prefers the HTTP charset over a conflicting HTML meta charset', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<meta charset="windows-1251">', 'ascii'),
+      Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
+    ]);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html; charset=utf-8' }, chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).not.toContain('Привет');
+  });
+
+  it('uses a UTF-8 BOM when no HTTP charset is declared', async () => {
+    const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('Привіт', 'utf8')]);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/html' }, chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).toBe('Привіт');
+  });
+
+  it('does not use an HTML meta charset for non-HTML responses', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<meta charset="windows-1251">', 'ascii'),
+      Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]),
+    ]);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        headers: { 'content-type': 'text/plain' }, chunks: [bytes],
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' });
+    expect(result.text).not.toContain('Привет');
+  });
+
   it('destroys redirect responses instead of draining an unbounded body', () => {
     const destroy = vi.fn();
     const resume = vi.fn();
