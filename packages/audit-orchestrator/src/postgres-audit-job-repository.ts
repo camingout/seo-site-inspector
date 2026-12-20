@@ -112,7 +112,7 @@ implements AuditJobRepository<Payload, Output> {
     const leaseToken = globalThis.crypto.randomUUID();
     return this.client.begin(async (tx) => {
       await tx.unsafe(
-        'UPDATE crawl_jobs SET status=\'failed\',last_error=COALESCE(last_error,$1),lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2::timestamptz WHERE status=\'processing\' AND lease_expires_at <= $2::timestamptz AND retry_count >= max_attempts',
+        'UPDATE crawl_jobs AS j SET status=\'failed\',last_error=COALESCE(last_error,$1),lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,updated_at=$2::timestamptz WHERE j.status=\'processing\' AND j.lease_expires_at <= $2::timestamptz AND j.retry_count >= j.max_attempts AND EXISTS (SELECT 1 FROM audits a WHERE a.id=j.audit_id AND a.status=\'running\')',
         ['Worker lease expired after maximum attempts', input.now],
       );
       await tx.unsafe(

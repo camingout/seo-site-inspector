@@ -295,6 +295,25 @@ describe('PostgresAuditJobRepository', () => {
     });
   });
 
+  it.skipIf(!repository)('does not expire processing jobs after the audit enters a terminal state', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000019';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime, maxAttempts: 1 });
+    const claimed = await repository!.claimNext({
+      workerId: 'terminal-expiry-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 1_000,
+    });
+    expect(claimed).toMatchObject({ id: jobId, status: 'processing', attempts: 1 });
+    await sql!.unsafe(
+      "UPDATE audits SET status='failed',completed_at=$1::timestamptz WHERE id=$2::uuid",
+      ['2026-12-19T00:00:02.000Z', auditId],
+    );
+    expect(await repository!.claimNext({
+      workerId: 'another-worker', now: '2026-12-19T00:00:03.000Z', leaseMs: 1_000,
+    })).toBeNull();
+    expect(await repository!.get(jobId)).toMatchObject({
+      status: 'processing', leaseToken: claimed!.leaseToken, leaseOwner: 'terminal-expiry-worker',
+    });
+  });
+
   it.skipIf(!repository)('does not renew a processing lease after the audit enters a terminal state', async () => {
     const jobId = '30000000-0000-4000-8000-000000000017';
     await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
