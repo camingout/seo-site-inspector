@@ -23,6 +23,7 @@ export interface CheckContext {
       duplicateCanonicals: number;
       duplicateH1: number;
       duplicateIds?: number;
+      duplicateIdSamples?: Array<{ id: string; count: number }>;
       htmlParseErrorCount?: number;
       traversalTruncated?: boolean;
       metadataTraversalTruncated?: boolean;
