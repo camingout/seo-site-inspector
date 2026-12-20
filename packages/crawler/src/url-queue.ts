@@ -28,6 +28,7 @@ export class UrlQueue {
   private readonly items = new Map<string, UrlQueueItem>();
   private readonly maxPages: number;
   private readonly maxDepth: number;
+  private acceptedCount = 0;
 
   constructor(options: UrlQueueOptions = {}, snapshot?: UrlQueueSnapshot) {
     this.maxPages = this.validateLimit(options.maxPages ?? 500, 1, 100_000, 'maxPages');
@@ -83,6 +84,7 @@ export class UrlQueue {
     } else {
       stored.status = 'queued';
       delete stored.skipReason;
+      this.acceptedCount += 1;
       stored.updatedAt = Date.now();
     }
     return this.copy(stored);
@@ -132,6 +134,7 @@ export class UrlQueue {
       throw new Error(`URL cannot be skipped in its current state: ${url}`);
     }
     const skipReason = this.validateReason(reason, 'Skip reason');
+    if (['queued', 'failed'].includes(item.status)) this.acceptedCount -= 1;
     item.status = 'skipped';
     delete item.failureReason;
     item.skipReason = skipReason;
@@ -189,11 +192,9 @@ export class UrlQueue {
     // Failed URLs still consumed a crawl attempt and must not free capacity
     // for an unlimited stream of new failing URLs. Exclude the current item so
     // retrying that same URL can reuse its already-reserved slot.
-    const accepted = [...this.items.values()].filter((candidate) =>
-      candidate !== item &&
-      ['queued', 'processing', 'completed', 'failed'].includes(candidate.status),
-    ).length;
-    if (accepted >= this.maxPages) return 'Maximum page count reached';
+    // Keep this check O(1): discovery can contain tens of thousands of links
+    // even though only maxPages URLs may be crawled.
+    if (this.acceptedCount >= this.maxPages) return 'Maximum page count reached';
     return null;
   }
 
@@ -242,10 +243,10 @@ export class UrlQueue {
       }
       this.items.set(key, this.copy(candidate));
     }
-    const accepted = [...this.items.values()].filter((item) =>
+    this.acceptedCount = [...this.items.values()].filter((item) =>
       ['queued', 'processing', 'completed', 'failed'].includes(item.status),
     ).length;
-    if (accepted > this.maxPages) throw new Error('URL queue snapshot exceeds maxPages');
+    if (this.acceptedCount > this.maxPages) throw new Error('URL queue snapshot exceeds maxPages');
   }
 
   private validateLimit(value: number, min: number, max: number, name: string): number {
