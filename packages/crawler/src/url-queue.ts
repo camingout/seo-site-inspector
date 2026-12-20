@@ -144,7 +144,9 @@ export class UrlQueue {
 
   retry(url: string): UrlQueueItem {
     const item = this.require(url, 'failed');
-    const reason = this.skipReason(item);
+    // A failed item already owns a page-cap slot; retrying it must reuse that
+    // reservation rather than competing with itself for another slot.
+    const reason = this.skipReason(item, true);
     item.status = reason ? 'skipped' : 'queued';
     if (reason) item.skipReason = reason;
     else delete item.skipReason;
@@ -187,14 +189,15 @@ export class UrlQueue {
     return recovered;
   }
 
-  private skipReason(item: UrlQueueItem): string | null {
+  private skipReason(item: UrlQueueItem, reusingReservedSlot = false): string | null {
     if (item.depth > this.maxDepth) return 'Maximum crawl depth reached';
     // Failed URLs still consumed a crawl attempt and must not free capacity
     // for an unlimited stream of new failing URLs. Exclude the current item so
     // retrying that same URL can reuse its already-reserved slot.
     // Keep this check O(1): discovery can contain tens of thousands of links
     // even though only maxPages URLs may be crawled.
-    if (this.acceptedCount >= this.maxPages) return 'Maximum page count reached';
+    const acceptedWithoutCurrentReservation = this.acceptedCount - (reusingReservedSlot ? 1 : 0);
+    if (acceptedWithoutCurrentReservation >= this.maxPages) return 'Maximum page count reached';
     return null;
   }
 
