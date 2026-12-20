@@ -684,6 +684,50 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.healthScore.modules.find((module) => module.module === 'internal_links')?.penalty)
       .toBeGreaterThan(0);
   });
+  it('marks cross-origin internal links unverified when the target robots policy is unreachable', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', includeSubdomains: true },
+      async (url) => {
+        requested.push(url);
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://www.example.com/robots.txt') return response(url, 503, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home</title></head><body><a href="https://www.example.com/private">Private area</a></body></html>');
+        }
+        throw new Error('The target page must not be fetched when its robots policy is unreachable.');
+      },
+    );
+
+    expect(crawl.robotsByOrigin?.['https://www.example.com']?.status).toBe('unreachable');
+    expect(requested).not.toContain('https://www.example.com/private');
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-internal-link-robots-unreachable', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'internal_link_target_unverified',
+        severity: 'notice',
+        status: 'insufficient_data',
+        url: 'https://www.example.com/private',
+        evidence: expect.objectContaining({
+          robotsStatus: 'unreachable',
+          robotsAllowed: null,
+          sourceUrl: 'https://example.com/',
+        }),
+      }),
+    ]));
+  });
+
   it('recognizes whitespace-separated noindex directives on a source page', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
