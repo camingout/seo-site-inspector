@@ -81,6 +81,46 @@ describe('analyzeCrawlResult', () => {
     ]));
   });
 
+  it('matches fragment links to their normalized crawled page', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home</title></head><body><a href="/page#details">Details</a></body></html>');
+        }
+        if (url === 'https://example.com/page') {
+          return response(url, 200,
+            '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
+        }
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-fragment-link', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'internal_link_target_status',
+        status: 'passed',
+        url: 'https://example.com/page',
+      }),
+    ]));
+    expect(result.checkResults).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'internal_link_not_crawled',
+        url: 'https://example.com/page',
+      }),
+    ]));
+  });
+
   it('feeds crawled HTML into checks, scoring and report generation', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },

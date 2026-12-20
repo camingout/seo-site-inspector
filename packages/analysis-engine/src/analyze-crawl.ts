@@ -286,7 +286,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     for (const link of source.parsed.links) {
       if (!link.isInternal || !link.resolvedUrl || (link.linkKind !== 'anchor' && link.linkKind !== 'area')) continue;
       let targetUrl: string;
-      try { targetUrl = new URL(link.resolvedUrl).toString(); } catch { continue; }
+      try { targetUrl = normalizeUrl(link.resolvedUrl); } catch { continue; }
       const key = JSON.stringify([source.requestedUrl, targetUrl]);
       const existing = linkObservations.get(key);
       const anchor = link.text.trim().replace(/\s+/g, ' ').slice(0, 300);
