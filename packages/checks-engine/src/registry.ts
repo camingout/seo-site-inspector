@@ -378,6 +378,42 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     },
   },
 
+
+  {
+    id: 'semantic_section_headings',
+    name: 'Semantic section headings',
+    description: 'Suggests adding a heading or accessible name to section elements.',
+    category: 'semantic structure',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'recommendation',
+    run: (context) => {
+      const structure = context.page.semanticStructure;
+      if (!structure || structure.sectionsWithoutHeading === undefined) {
+        return result(context, 'semantic_section_headings', 'semantic structure', 'recommendation', 'insufficient_data',
+          'Недостатньо даних для перевірки заголовків section',
+          'Повторіть аналіз із повним витягуванням DOM.',
+          {});
+      }
+      const count = structure.sectionsWithoutHeading;
+      const status = statusForDetectedIssue(context, count > 0);
+      return result(context, 'semantic_section_headings', 'semantic structure', 'recommendation', status,
+        count > 0
+          ? 'Знайдено section без заголовка або доступної назви'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки семантичних секцій'
+            : 'Усі section мають заголовок або доступну назву',
+        count > 0
+          ? 'Додайте до section змістовний заголовок або aria-label/aria-labelledby. Якщо контейнер не є окремим тематичним розділом, використайте звичайний div.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
+            : null,
+        { sectionsWithoutHeading: count, sectionCount: structure.elementCounts.section ?? 0 },
+      );
+    },
+  },
+
   {
     id: 'h1_quality',
     name: 'H1 quality heuristic',
