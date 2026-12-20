@@ -462,7 +462,7 @@ describe('Checks Engine registry and runner', () => {
     expect(duplicate.find((item) => item.check === 'duplicate_ids')).toMatchObject({
       status: 'failed',
       severity: 'warning',
-      evidence: { duplicateIdCount: 2 },
+      evidence: { duplicateIdCount: 2, duplicateIds: [{ id: 'content', count: 3 }, { id: 'menu', count: 2 }] },
     });
 
     const incomplete = runPageChecks({
