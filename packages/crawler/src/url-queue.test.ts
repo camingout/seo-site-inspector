@@ -76,7 +76,7 @@ describe('UrlQueue', () => {
     queue.skip('https://example.com/a', 'excluded by policy');
     expect(queue.enqueue('https://example.com/c').status).toBe('queued');
 
-    queue.claim();
+    queue.claimBatch(2);
     queue.fail('https://example.com/b', 'temporary');
     queue.skip('https://example.com/b', 'excluded after failure');
     expect(queue.enqueue('https://example.com/d').status).toBe('queued');
