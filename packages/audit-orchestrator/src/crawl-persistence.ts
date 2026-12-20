@@ -1,4 +1,4 @@
-import { MAX_AUDIT_PAGES, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem } from '@seo-inspector/crawler';
+import { MAX_AUDIT_PAGES, normalizeUrl, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -84,6 +84,30 @@ function isQueueItem(value: unknown): value is UrlQueueItem {
   }
 }
 
+function validatePageQueueConsistency(
+  pages: readonly CrawlSessionState['pages'][number][],
+  queueItems: readonly UrlQueueItem[],
+): void {
+  const queueByUrl = new Map(queueItems.map((item) => [item.url, item]));
+  const seen = new Set<string>();
+  for (const page of pages) {
+    let requestedUrl: string;
+    try {
+      requestedUrl = normalizeUrl(page.requestedUrl);
+    } catch {
+      throw new Error('Persisted page has an invalid requested URL');
+    }
+    if (requestedUrl !== page.requestedUrl || seen.has(requestedUrl)) {
+      throw new Error('Persisted pages contain a non-normalized or duplicate requested URL');
+    }
+    seen.add(requestedUrl);
+    const queueItem = queueByUrl.get(requestedUrl);
+    if (!queueItem || !['completed', 'failed'].includes(queueItem.status) || queueItem.depth !== page.depth) {
+      throw new Error('Persisted page result does not match a completed or failed queue item');
+    }
+  }
+}
+
 function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][number] {
   return isRecord(value) &&
     typeof value.requestedUrl === 'string' &&
@@ -136,9 +160,11 @@ export function restoreCrawlSessionState(
     throw new Error('Invalid crawl initialization queue snapshot');
   }
 
+  const initialPages = initialState.pages as CrawlSessionState['pages'];
+  validatePageQueueConsistency(initialPages, validatedQueueSnapshot.items);
   let state: CrawlSessionState = {
     ...(initialState as unknown as CrawlSessionState),
-    pages: initialState.pages.map((page) => ({ ...page })),
+    pages: initialPages.map((page) => ({ ...page })),
     queueSnapshot: validatedQueueSnapshot,
   };
 
@@ -167,6 +193,14 @@ export function restoreCrawlSessionState(
     }
     const output = rawOutput as unknown as CrawlBatchPersistenceOutput;
 
+    const batchPageUrls = new Set<string>();
+    for (const page of output.processedPages) {
+      if (batchPageUrls.has(page.requestedUrl)) {
+        throw new Error('Crawl batch contains duplicate page results');
+      }
+      batchPageUrls.add(page.requestedUrl);
+    }
+
     const pages = new Map(state.pages.map((page) => [page.requestedUrl, page]));
     for (const page of output.processedPages) {
       pages.set(page.requestedUrl, { ...page });
@@ -187,17 +221,21 @@ export function restoreCrawlSessionState(
       if (!item.sources.includes(discovery.source)) item.sources.push(discovery.source);
     }
 
+    const nextPages = [...pages.values()].sort((a, b) =>
+      a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl),
+    );
+    const nextQueueItems = [...queueItems.values()];
+    validatePageQueueConsistency(nextPages, nextQueueItems);
+
     state = {
       ...state,
       ...(output.robotsByOrigin ? {
         robotsByOrigin: { ...(state.robotsByOrigin ?? {}), ...output.robotsByOrigin },
       } : {}),
-      pages: [...pages.values()].sort((a, b) =>
-        a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl),
-      ),
+      pages: nextPages,
       queueSnapshot: {
         version: 1,
-        items: [...queueItems.values()],
+        items: nextQueueItems,
       },
     };
   }

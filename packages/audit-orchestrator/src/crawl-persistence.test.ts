@@ -235,6 +235,70 @@ describe('crawl persistence envelopes', () => {
     ])).toThrow('initialization may appear only once');
   });
 
+  it('rejects batch page results that are orphaned, duplicated, or inconsistent with the queue', () => {
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: validOptions,
+        robots: { status: 'not_found' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: { version: 1, items: [{
+          url: 'https://example.com/',
+          depth: 0,
+          status: 'queued',
+          sources: ['start_url'],
+          discoveredAt: 1,
+          updatedAt: 1,
+          attempts: 0,
+        }] },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+    const page = {
+      requestedUrl: 'https://example.com/',
+      finalUrl: 'https://example.com/',
+      depth: 0,
+      status: 200,
+      contentType: 'text/html',
+      redirectChain: [],
+      parsed: null,
+      error: null,
+      skipReason: null,
+    };
+    const completedItem = {
+      url: 'https://example.com/',
+      depth: 0,
+      status: 'completed',
+      sources: ['start_url'],
+      discoveredAt: 1,
+      updatedAt: 2,
+      attempts: 1,
+    };
+    const batch = (processedPages: unknown[], changedQueueItems: unknown[]) => ({
+      kind: 'batch',
+      processedPages,
+      changedQueueItems,
+      newDiscoverySources: [],
+      robots: { status: 'not_found' },
+      userAgent: validOptions.userAgent,
+    }) as unknown as CrawlPersistenceOutput;
+
+    expect(() => restoreCrawlSessionState([
+      initial,
+      batch([page], [{ ...completedItem, url: 'https://example.com/other' }]),
+    ])).toThrow('does not match a completed or failed queue item');
+    expect(() => restoreCrawlSessionState([
+      initial,
+      batch([{ ...page, depth: 1 }], [completedItem]),
+    ])).toThrow('does not match a completed or failed queue item');
+    expect(() => restoreCrawlSessionState([
+      initial,
+      batch([page, page], [completedItem]),
+    ])).toThrow('duplicate page results');
+  });
+
   it('rejects a persistence history without an initialization envelope at its start', () => {
     expect(() => restoreCrawlSessionState([])).toThrow('must begin with initialization');
     expect(() => restoreCrawlSessionState([
