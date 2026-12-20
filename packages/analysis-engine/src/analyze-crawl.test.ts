@@ -195,18 +195,21 @@ describe('analyzeCrawlResult', () => {
       },
     );
 
+    // Robots-blocked links remain observable on the source page, but are not
+    // persisted as crawl-queue items; only crawl-limit skips appear in the queue.
     expect(crawl.queue.filter((item) => item.status === 'skipped')).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          url: 'https://example.com/private',
-          skipReason: expect.stringContaining('Blocked by robots.txt rule'),
-        }),
         expect.objectContaining({
           url: 'https://example.com/deeper',
           skipReason: 'Maximum crawl depth reached',
         }),
       ]),
     );
+    expect(crawl.queue.some((item) => item.url === 'https://example.com/private')).toBe(false);
+    expect(crawl.pages.find((page) => page.requestedUrl === 'https://example.com/')?.parsed?.links)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ resolvedUrl: 'https://example.com/private', isInternal: true }),
+      ]));
 
     const result = analyzeCrawlResult({
       audit: {
@@ -223,15 +226,14 @@ describe('analyzeCrawlResult', () => {
       status: 'failed',
       scope: 'site',
       severity: 'warning',
-      evidence: { skippedCount: 2 },
+      evidence: { skippedCount: 1 },
     });
     expect(finding?.evidence.skippedUrls).toEqual(expect.arrayContaining([
-      expect.objectContaining({ url: 'https://example.com/private' }),
       expect.objectContaining({ url: 'https://example.com/deeper', reason: 'Maximum crawl depth reached' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_skipped_urls');
     expect(result.report.audit).toMatchObject({
-      attemptedUrls: 2, completedUrls: 2, failedUrls: 0, skippedUrls: 2, httpErrorUrls: 0,
+      attemptedUrls: 2, completedUrls: 2, failedUrls: 0, skippedUrls: 1, httpErrorUrls: 0,
     });
   });
 

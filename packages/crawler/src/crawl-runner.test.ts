@@ -139,10 +139,12 @@ describe('runCrawl', () => {
 
     expect(calls).toContain('https://blog.example.com/robots.txt');
     expect(calls).not.toContain('https://blog.example.com/private');
-    expect(result.queue.find((item) => item.url === 'https://blog.example.com/private')).toMatchObject({
-      status: 'skipped',
-      skipReason: expect.stringContaining('Blocked by robots.txt'),
-    });
+    // Robots-blocked links stay in page observations but never enter the crawl queue.
+    expect(result.queue.some((item) => item.url === 'https://blog.example.com/private')).toBe(false);
+    expect(result.pages.find((page) => page.requestedUrl === 'https://example.com/')?.parsed?.links)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ resolvedUrl: 'https://blog.example.com/private', isInternal: true }),
+      ]));
     expect(result.robotsByOrigin?.['https://blog.example.com']?.status).toBe('available');
   });
 
