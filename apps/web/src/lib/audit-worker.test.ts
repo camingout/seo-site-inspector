@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { createPostgresClient } from '@seo-inspector/database';
-import { initializeCrawl, validateSitemapPageLimit, type CrawlSessionState } from '@seo-inspector/crawler';
+import { initializeCrawl, validateSitemapPageLimit, SitemapPageLimitError, type CrawlSessionState } from '@seo-inspector/crawler';
 import { initializeRecoveredCrawl, recoverUninitializedAudits, resolveSafeCrawlBatchSize } from './audit-worker.js';
 
 vi.mock('@seo-inspector/crawler', async (importOriginal) => {
@@ -54,6 +54,32 @@ describe('initializeRecoveredCrawl', () => {
 
     await expect(initializeRecoveredCrawl({ startUrl: 'https://example.com/' }))
       .rejects.toThrow('sitemap exceeds 500 pages');
+  });
+
+  it('fails a recovered audit permanently when its sitemap exceeds the product page limit', async () => {
+    const unsafe = vi.fn()
+      .mockResolvedValueOnce([{
+        id: '21000000-0000-4000-8000-000000000002',
+        start_url: 'https://recovery.example/',
+        mode: 'combined',
+        configuration: {},
+        created_at: '2026-12-19T00:00:00.000Z',
+      }])
+      .mockResolvedValueOnce([{ id: '21000000-0000-4000-8000-000000000002' }])
+      .mockResolvedValueOnce([]);
+    const client = { unsafe } as unknown as ReturnType<typeof createPostgresClient>;
+    const state = { sitemap: { entries: [] } } as unknown as CrawlSessionState;
+    vi.mocked(initializeCrawl).mockResolvedValue(state);
+    vi.mocked(validateSitemapPageLimit).mockImplementation(() => {
+      throw new SitemapPageLimitError(501);
+    });
+
+    await expect(recoverUninitializedAudits(client)).resolves.toBe(0);
+
+    expect(unsafe).toHaveBeenCalledTimes(3);
+    expect(unsafe.mock.calls[2]?.[0]).toContain("status='failed'");
+    expect(unsafe.mock.calls[2]?.[0]).toContain('completed_at=now()');
+    expect(unsafe.mock.calls[2]?.[1]?.[0]).toContain('501');
   });
 });
 

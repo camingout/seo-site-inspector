@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { createPostgresClient } from '@seo-inspector/database';
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import { initializeCrawl, normalizeUrl, processCrawlBatch, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type CrawlRunnerOptions } from '@seo-inspector/crawler';
+import { initializeCrawl, normalizeUrl, processCrawlBatch, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type CrawlRunnerOptions, SitemapPageLimitError } from '@seo-inspector/crawler';
 import { enqueueCrawlSession } from '@seo-inspector/audit-orchestrator';
 import { parseCreateAuditRequest } from './audit-request.js';
 
@@ -119,8 +119,17 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
       await enqueueCrawlSession(repository, { auditId: row.id, crawlOptions, initialize: initializeRecoveredCrawl });
       recovered += 1;
     } catch (error) {
-      // Initialization may fail transiently (for example, a temporary network
-      // error). Keep the audit queued so a later worker invocation can retry it.
+      if (error instanceof SitemapPageLimitError) {
+        // This is a deterministic product-limit violation, not a transient
+        // discovery failure. Retrying the same sitemap cannot make this audit valid.
+        await client.unsafe(
+          "UPDATE audits SET status='failed',completed_at=now(),error_message=$1 WHERE id=$2::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)",
+          [errorMessage(error), row.id],
+        );
+        continue;
+      }
+      // Network and other potentially transient initialization failures remain
+      // queued so a later worker invocation can retry them.
       console.warn('Unable to recover queued audit; it will be retried', {
         auditId: row.id,
         error: errorMessage(error),

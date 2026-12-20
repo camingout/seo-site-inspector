@@ -10,6 +10,13 @@ import type { DiscoverySource } from './discovery.js';
 
 export const MAX_AUDIT_PAGES = 500;
 
+export class SitemapPageLimitError extends Error {
+  constructor(pageCount: number, maxPages = MAX_AUDIT_PAGES) {
+    super(`У sitemap знайдено ${pageCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${maxPages} сторінок.`);
+    this.name = 'SitemapPageLimitError';
+  }
+}
+
 export type CrawlMode = 'combined' | 'sitemap' | 'crawl';
 
 export interface CrawlRunnerOptions {
@@ -127,7 +134,7 @@ export function validateSitemapPageLimit(
 
   const uniqueUrls = countUniqueSitemapUrls(sitemap);
   if (uniqueUrls > maxPages) {
-    throw new Error(`У sitemap знайдено ${uniqueUrls} унікальних сторінок. Максимальний розмір сайту для аудиту — ${maxPages} сторінок.`);
+    throw new SitemapPageLimitError(uniqueUrls, maxPages);
   }
 }
 
@@ -163,7 +170,7 @@ export async function initializeCrawl(
   // policy requests before the audit is rejected.
   const sitemapUrlCount = countUniqueSitemapUrls(sitemap);
   if (sitemapUrlCount > MAX_AUDIT_PAGES) {
-    throw new Error(`У sitemap знайдено ${sitemapUrlCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${MAX_AUDIT_PAGES} сторінок.`);
+    throw new SitemapPageLimitError(sitemapUrlCount);
   }
 
   const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, input.snapshot);
