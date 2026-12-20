@@ -377,7 +377,7 @@ export async function processCrawlBatch(
       const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
       let parsed: ParsedPage | null = null;
 
-      if (!isDuplicateFinalUrl && response.status >= 200 && response.status < 300 && isHtml) {
+      if (!isDuplicateFinalUrl && response.status >= 200 && response.status < 300 && response.status !== 206 && isHtml) {
         const parsedPage = parseHtmlPage(response.text, response.finalUrl);
         parsed = {
           ...parsedPage,
@@ -431,8 +431,10 @@ export async function processCrawlBatch(
         error: null,
         skipReason: isDuplicateFinalUrl
           ? 'Final URL was already processed from another requested URL.'
-          : response.status >= 200 && response.status < 300 && !isHtml
-            ? 'Response is not HTML; document was not parsed.'
+          : response.status === 206
+            ? 'HTTP 206 Partial Content; response is incomplete and was not parsed.'
+            : response.status >= 200 && response.status < 300 && !isHtml
+              ? 'Response is not HTML; document was not parsed.'
             : null,
       };
       pages.push(pageResult);

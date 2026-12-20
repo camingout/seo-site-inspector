@@ -9,6 +9,47 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
 }
 
 describe('analyzeCrawlResult', () => {
+  it('does not treat HTTP 206 Partial Content as a complete HTML page', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 206, '<html><head><title>Partial</title></head><body><h1>Partial</h1></body></html>'),
+    );
+
+    expect(crawl.pages).toHaveLength(1);
+    expect(crawl.pages[0]).toMatchObject({
+      status: 206,
+      parsed: null,
+      skipReason: 'HTTP 206 Partial Content; response is incomplete and was not parsed.',
+    });
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-partial-content',
+        siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z',
+        completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.report.audit.crawledPages).toBe(0);
+    expect(result.checkResults).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'crawl_partial_content_responses',
+        category: 'crawl',
+        severity: 'warning',
+        status: 'failed',
+        evidence: expect.objectContaining({ responseCount: 1 }),
+      }),
+    ]));
+  });
+
   it('feeds crawled HTML into checks, scoring and report generation', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },

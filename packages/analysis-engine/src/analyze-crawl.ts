@@ -43,6 +43,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     ...(input.scoringConfig === undefined ? {} : { scoringConfig: input.scoringConfig }),
   });
 
+  const partialContentResponses = input.crawl.pages.filter((page) => page.status === 206);
   const crawlFailures = input.crawl.pages.flatMap((page) =>
     page.error !== null || (page.status !== null && page.status >= 400)
       ? [{
@@ -70,6 +71,27 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     if (enabledChecks !== null && !enabledChecks.has(check.check)) return;
     if (!disabledChecks.has(check.check)) crawlChecks.push(check);
   };
+
+  if (partialContentResponses.length > 0) {
+    addCrawlCheck({
+      check: 'crawl_partial_content_responses',
+      category: 'crawl',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: input.crawl.startUrl,
+      message: 'Частина URL повертає HTTP 206 Partial Content замість повної відповіді',
+      recommendation: 'Перевірте серверну конфігурацію: звичайний GET без Range має повертати повне представлення сторінки. Часткові відповіді не аналізуються як повноцінні HTML-сторінки.',
+      evidence: {
+        responseCount: partialContentResponses.length,
+        urls: partialContentResponses.map((page) => ({
+          requestedUrl: page.requestedUrl,
+          finalUrl: page.finalUrl,
+        })),
+      },
+      ruleVersion: '1.0',
+    });
+  }
 
   if (crawlFailures.length > 0) {
     addCrawlCheck({
@@ -111,6 +133,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   ).length;
   const crawlIncomplete = pendingQueueCount > 0 ||
     crawlFailures.length > 0 ||
+    partialContentResponses.length > 0 ||
     skippedUrls.length > 0 ||
     overflowInternalLinkCount > 0 ||
     input.crawl.crawlBlockedReason !== null ||
@@ -265,6 +288,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       push('internal_link_redirect', 'warning', 'failed',
         'Внутрішнє посилання повертає HTTP 3xx, але кінцеву адресу перенаправлення не вдалося підтвердити',
         'Перевірте конфігурацію перенаправлення: додайте коректний Location або замініть посилання на кінцеву URL-адресу.');
+    } else if (target?.status === 206) {
+      push('internal_link_target_status', 'warning', 'failed',
+        'Внутрішнє посилання повертає HTTP 206 Partial Content замість повної сторінки',
+        'Перевірте конфігурацію сервера та переконайтеся, що URL без заголовка Range повертає повну сторінку зі статусом HTTP 200.');
     } else if (target && target.status !== null && target.status >= 200 && target.status < 300) {
       push('internal_link_target_status', 'notice', 'passed',
         'Внутрішнє посилання веде на доступну сторінку без перенаправлення',
