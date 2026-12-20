@@ -64,6 +64,10 @@ describe('Checks Engine registry and runner', () => {
     });
     expect(good.find((item) => item.check === 'title_quality')?.status).toBe('passed');
     expect(good.find((item) => item.check === 'meta_description_quality')?.status).toBe('passed');
+    expect(good.find((item) => item.check === 'missing_title')?.message).toBe('Title наявний');
+    expect(good.find((item) => item.check === 'missing_meta_description')?.message).toBe('Meta description наявний');
+    expect(good.find((item) => item.check === 'missing_h1')?.message).toBe('H1 наявний');
+    expect(good.find((item) => item.check === 'missing_canonical')?.message).toBe('Canonical наявний');
 
     const poor = runPageChecks({
       ...context,
