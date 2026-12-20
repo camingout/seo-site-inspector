@@ -217,6 +217,7 @@ describe('parseHtmlPage', () => {
     // IDs are compared as exact, case-sensitive attribute values. Empty IDs
     // are ignored, while whitespace is not silently trimmed into another ID.
     expect(result.diagnostics.duplicateIds).toBe(2);
+    expect(result.diagnostics.duplicateIdSamples).toEqual([{ id: 'same', count: 3 }]);
   });
 
   it('does not trust aria-labelledby references to duplicated IDs', () => {
