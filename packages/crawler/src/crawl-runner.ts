@@ -110,6 +110,12 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
   };
 }
 
+function countUniqueSitemapUrls(sitemap: SitemapTreeResult): number {
+  const uniqueUrls = new Set<string>();
+  for (const entry of sitemap.entries) uniqueUrls.add(normalizeUrl(entry.loc));
+  return uniqueUrls.size;
+}
+
 /** Validates that a complete sitemap tree is available and within the product page limit. */
 export function validateSitemapPageLimit(
   sitemap: SitemapTreeResult,
@@ -119,10 +125,9 @@ export function validateSitemapPageLimit(
     throw new Error('Не вдалося повністю перевірити sitemap. Переконайтеся, що файл sitemap.xml доступний і всі вкладені sitemap завантажуються.');
   }
 
-  const uniqueUrls = new Set<string>();
-  for (const entry of sitemap.entries) uniqueUrls.add(normalizeUrl(entry.loc));
-  if (uniqueUrls.size > maxPages) {
-    throw new Error(`У sitemap знайдено ${uniqueUrls.size} унікальних сторінок. Максимальний розмір сайту для аудиту — ${maxPages} сторінок.`);
+  const uniqueUrls = countUniqueSitemapUrls(sitemap);
+  if (uniqueUrls > maxPages) {
+    throw new Error(`У sitemap знайдено ${uniqueUrls} унікальних сторінок. Максимальний розмір сайту для аудиту — ${maxPages} сторінок.`);
   }
 }
 
@@ -152,6 +157,16 @@ export async function initializeCrawl(
       ? { sitemapUrls: robots.sitemapUrls }
       : {}),
   }, fetchDocument);
+
+  // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
+  // A large sitemap with many included subdomains must not trigger thousands of
+  // policy requests before the audit is rejected.
+  if (mode !== 'crawl') {
+    const sitemapUrlCount = countUniqueSitemapUrls(sitemap);
+    if (sitemapUrlCount > options.maxPages) {
+      throw new Error(`У sitemap знайдено ${sitemapUrlCount} унікальних сторінок. Максимальний розмір сайту для аудиту — ${options.maxPages} сторінок.`);
+    }
+  }
 
   const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, input.snapshot);
   if (input.snapshot) queue.recoverInterrupted();
