@@ -43,6 +43,8 @@ export interface CrawlRunnerResult {
   startUrl: string;
   mode: CrawlMode;
   robots: RobotsFetchResult;
+  /** Policy per exact origin (scheme, host, and port). */
+  robotsByOrigin?: Record<string, RobotsFetchResult>;
   sitemap: SitemapTreeResult | null;
   pages: CrawledPageResult[];
   queue: UrlQueueItem[];
@@ -133,6 +135,7 @@ export async function initializeCrawl(
   const options = resolveOptions(input);
   const { startUrl, mode, includeSubdomains, timeoutMs, userAgent } = options;
   const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent }, fetchDocument);
+  const robotsByOrigin: Record<string, RobotsFetchResult> = { [new URL(startUrl).origin]: robots };
   const sitemap = await fetchSitemapTree({
     startUrl,
     includeSubdomains,
@@ -176,6 +179,14 @@ export async function initializeCrawl(
     crawlBlockedReason = 'robots.txt returned HTTP 401/403; page crawling is blocked.';
   }
 
+  // Robots policy is scoped to an exact origin, not the root site.
+  for (const url of seedUrls.keys()) {
+    const origin = new URL(url).origin;
+    if (!robotsByOrigin[origin]) {
+      robotsByOrigin[origin] = await fetchRobotsTxt({ startUrl: url, timeoutMs, userAgent }, fetchDocument);
+    }
+  }
+
   let robotsAllowedSeedCount = 0;
   let robotsBlockedSeedCount = 0;
   for (const [url, seed] of seedUrls) {
@@ -184,8 +195,9 @@ export async function initializeCrawl(
     const item = queue.enqueue(url, seed.depth, firstSource);
     for (const source of seed.sources.slice(1)) queue.discover(url, seed.depth, source);
 
-    const robotsDecision = robots.status === 'available' && robots.parsed
-      ? evaluateRobotsAccess(robots.parsed, url, userAgent)
+    const originRobots = robotsByOrigin[new URL(url).origin]!;
+    const robotsDecision = originRobots.status === 'available' && originRobots.parsed
+      ? evaluateRobotsAccess(originRobots.parsed, url, userAgent)
       : null;
     if (robotsDecision) {
       if (robotsDecision.allowed) robotsAllowedSeedCount += 1;
@@ -193,8 +205,10 @@ export async function initializeCrawl(
     }
 
     if (item.status !== 'queued') continue;
-    if (robots.status === 'unreachable' || robots.status === 'forbidden') {
-      queue.skip(url, crawlBlockedReason!);
+    if (originRobots.status === 'unreachable' || originRobots.status === 'forbidden') {
+      queue.skip(url, originRobots.status === 'forbidden'
+        ? 'robots.txt returned HTTP 401/403; page crawling is blocked.'
+        : 'robots.txt could not be verified; page crawling is paused.');
     } else if (robotsDecision && !robotsDecision.allowed) {
       queue.skip(url, `Blocked by robots.txt rule: ${robotsDecision.matchedRule ?? 'disallow'}`);
     }
@@ -213,6 +227,7 @@ export async function initializeCrawl(
     version: 1,
     options,
     robots,
+    robotsByOrigin,
     sitemap,
     pages: [],
     queueSnapshot: queue.snapshot(),
@@ -241,6 +256,31 @@ export async function processCrawlBatch(
   const beforeQueue = state.queueSnapshot;
   const claimed = queue.claimBatch(batchSize);
   const pages = [...state.pages];
+  const robotsByOrigin: Record<string, RobotsFetchResult> = {
+    [new URL(startUrl).origin]: state.robots,
+    ...(state.robotsByOrigin ?? {}),
+  };
+  const policyPromises = new Map<string, Promise<RobotsFetchResult>>();
+  const ensureOriginRobots = (url: string): Promise<RobotsFetchResult> => {
+    const origin = new URL(url).origin;
+    if (robotsByOrigin[origin]) return Promise.resolve(robotsByOrigin[origin]!);
+    const pending = policyPromises.get(origin);
+    if (pending) return pending;
+    const request = fetchRobotsTxt({ startUrl: url, timeoutMs: options.timeoutMs, userAgent }, fetchDocument)
+      .then((policy) => { robotsByOrigin[origin] = policy; return policy; })
+      .finally(() => policyPromises.delete(origin));
+    policyPromises.set(origin, request);
+    return request;
+  };
+  const robotsRejection = (policy: RobotsFetchResult, url: string): string | null => {
+    if (policy.status === 'forbidden') return 'robots.txt returned HTTP 401/403; page crawling is blocked.';
+    if (policy.status === 'unreachable') return 'robots.txt could not be verified; page crawling is paused.';
+    if (policy.status === 'available' && policy.parsed) {
+      const decision = evaluateRobotsAccess(policy.parsed, url, userAgent);
+      if (!decision.allowed) return 'Blocked by robots.txt rule: ' + (decision.matchedRule ?? 'disallow');
+    }
+    return null;
+  };
   const processedPages: CrawledPageResult[] = [];
   // Persisted page results make redirect-target deduplication work across batches.
   const processedFinalUrls = new Set(pages.flatMap((page) => page.finalUrl ? [page.finalUrl] : []));
@@ -270,6 +310,9 @@ export async function processCrawlBatch(
         return;
       }
 
+      const itemRobots = await ensureOriginRobots(item.url);
+      const itemRejection = robotsRejection(itemRobots, item.url);
+      if (itemRejection) { queue.skip(item.url, itemRejection); return; }
       const response = await fetchDocument(item.url, {
         startUrl,
         includeSubdomains,
@@ -277,12 +320,10 @@ export async function processCrawlBatch(
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxHtmlBytes,
         userAgent,
-        ...(state.robots.status === 'available' && state.robots.parsed
-          ? { validateRedirect: (targetUrl: string) => {
-              const decision = evaluateRobotsAccess(state.robots.parsed!, targetUrl, userAgent);
-              return decision.allowed ? null : `Blocked by robots.txt rule: ${decision.matchedRule ?? 'disallow'}`;
-            } }
-          : {}),
+        validateRedirect: async (targetUrl: string) => {
+          const targetRobots = await ensureOriginRobots(targetUrl);
+          return robotsRejection(targetRobots, targetUrl);
+        },
       });
       const isDuplicateFinalUrl = processedFinalUrls.has(response.finalUrl);
       processedFinalUrls.add(response.finalUrl);
@@ -308,12 +349,9 @@ export async function processCrawlBatch(
           if (!link.resolvedUrl || !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
           const discovered = queue.enqueue(link.resolvedUrl, item.depth + 1, 'internal_link');
           if (discovered.status !== 'queued') continue;
-          if (state.robots.status === 'available' && state.robots.parsed) {
-            const decision = evaluateRobotsAccess(state.robots.parsed, discovered.url, userAgent);
-            if (!decision.allowed) queue.skip(discovered.url, `Blocked by robots.txt rule: ${decision.matchedRule ?? 'disallow'}`);
-          } else if (state.robots.status !== 'not_found' && state.robots.status !== 'unavailable') {
-            queue.skip(discovered.url, 'Robots policy is unavailable; crawling is paused.');
-          }
+          const discoveredRobots = await ensureOriginRobots(discovered.url);
+          const rejection = robotsRejection(discoveredRobots, discovered.url);
+          if (rejection) queue.skip(discovered.url, rejection);
         }
       }
 
@@ -385,6 +423,7 @@ export async function processCrawlBatch(
   const counts = queue.counts();
   const nextState: CrawlSessionState = {
     ...state,
+    robotsByOrigin,
     pages,
     queueSnapshot: nextQueueSnapshot,
   };
