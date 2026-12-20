@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+import { checkDomainVersions } from './domain-version-check.js';
+import { HttpFetcherError, type HttpFetchResult } from '@seo-inspector/crawler';
+
+function response(url: string, finalUrl: string, status = 200, redirects: HttpFetchResult['redirectChain'] = []): HttpFetchResult {
+  return { requestedUrl: url, finalUrl, status, headers: {}, body: Buffer.alloc(0), text: '', redirectChain: redirects };
+}
+
+const primary = 'https://example.com/';
+const markerPath = '/__seo_site_inspector_redirect_check__';
+const markerQuery = '?__seo_inspector=1';
+
+function redirectResponse(url: string, status = 301): HttpFetchResult {
+  const source = new URL(url);
+  const target = new URL('https://example.com/');
+  target.pathname = source.pathname;
+  target.search = source.search;
+  return response(url, target.toString(), 200, [{ from: url, to: target.toString(), status }]);
+}
+
+describe('checkDomainVersions', () => {
+  it('detects two independently accessible hosts and asks for a primary choice', async () => {
+    const probe = vi.fn(async (url: string) => response(url, url));
+    const result = await checkDomainVersions(primary, undefined, probe);
+    expect(probe).toHaveBeenCalledTimes(8);
+    expect(result.duplicateHosts).toBe(true);
+    expect(result.requiresPrimaryChoice).toBe(true);
+    expect(result.ready).toBe(false);
+    expect(result.issues.join(' ')).toContain('незалежно повертають 200 OK');
+  });
+
+  it('accepts variants permanently converging on one HTTPS host with path and query preserved', async () => {
+    const probe = vi.fn(async (url: string) => {
+      const parsed = new URL(url);
+      if (parsed.origin === 'https://example.com') return response(url, url);
+      return redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(true);
+    expect(result.duplicateHosts).toBe(false);
+    expect(result.probes.every((item) => item.pathPreserved)).toBe(true);
+    expect(result.issues).toEqual([]);
+    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerPath), expect.any(String));
+    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerQuery), expect.any(String));
+  });
+
+  it('does not misclassify an unreachable www host as duplicate content', async () => {
+    const probe = vi.fn(async (url: string) => {
+      if (url.includes('www.')) throw new Error('DNS resolution failed');
+      const parsed = new URL(url);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.duplicateHosts).toBe(false);
+    expect(result.warnings.some((warning) => warning.includes('окрема проблема доступності'))).toBe(true);
+    expect(result.ready).toBe(true);
+  });
+
+  it('rejects temporary redirects even when they reach the selected host', async () => {
+    const probe = vi.fn(async (url: string) => {
+      const parsed = new URL(url);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url, 302);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(false);
+    expect(result.issues.join(' ')).toContain('тимчасове перенаправлення');
+  });
+
+  it('rejects a primary host that does not return 200', async () => {
+    const probe = vi.fn(async (url: string) => response(url, url, url.startsWith(primary) ? 503 : 404));
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(false);
+    expect(result.issues.join(' ')).toContain('не повертає 200 OK');
+  });
+
+  it('blocks redirect loops instead of treating them as an unreachable alternate host', async () => {
+    const probe = vi.fn(async (url: string) => {
+      if (url.includes('www.')) throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', url);
+      const parsed = new URL(url);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(false);
+    expect(result.issues.join(' ')).toContain('цикл або некоректне перенаправлення');
+  });
+
+  it('rejects redirects that discard the requested path or query', async () => {
+    const probe = vi.fn(async (url: string) => {
+      if (url.includes(markerPath)) return response(url, primary);
+      const parsed = new URL(url);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(false);
+    expect(result.issues.join(' ')).toContain('змінює шлях або query-параметри');
+  });
+
+  it('rejects invalid primary addresses', async () => {
+    await expect(checkDomainVersions(primary, 'http://example.com/')).rejects.toThrow('лише https://');
+  });
+});

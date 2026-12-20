@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { findActiveAuditId } from '@/lib/audit-history';
+import { type DomainVersionCheck } from '@/lib/domain-version-check';
 import AuditReportPanel from './audit-report-panel';
 import AuditUrlInventory from './audit-url-inventory';
 
@@ -88,10 +89,24 @@ function Metric({ label, value, detail }: { label: string; value: number; detail
   );
 }
 
+function htaccessSnippet(primaryUrl: string, domain: string): string {
+  const primaryHost = new URL(primaryUrl).hostname;
+  const alternateHost = primaryHost === domain ? 'www.' + domain : domain;
+  const escapedHost = alternateHost.replaceAll('.', '\\.');
+  return [
+    'RewriteEngine On',
+    'RewriteCond %{HTTPS} !=on [OR]',
+    'RewriteCond %{HTTP_HOST} ^' + escapedHost + '$ [NC]',
+    'RewriteRule ^ ' + primaryUrl.replace(/\/$/, '') + '%{REQUEST_URI} [R=301,L]',
+  ].join('\n');
+}
+
 export default function AuditWorkspace() {
   const [siteUrl, setSiteUrl] = useState('');
   const [mode, setMode] = useState<'combined' | 'sitemap' | 'crawl'>('combined');
-  const [includeSubdomains, setIncludeSubdomains] = useState(false);
+  const [domainCheck, setDomainCheck] = useState<DomainVersionCheck | null>(null);
+  const [primaryUrl, setPrimaryUrl] = useState('');
+  const [checkingDomain, setCheckingDomain] = useState(false);
   const [auditId, setAuditId] = useState<string | null>(null);
   const [history, setHistory] = useState<AuditHistoryResponse | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
@@ -192,41 +207,51 @@ export default function AuditWorkspace() {
     };
   }, [auditId, refreshAudit]);
 
+  async function checkDomain(primary = primaryUrl) {
+    setError(null);
+    setCheckingDomain(true);
+    try {
+      const response = await fetch('/api/domain-check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ siteUrl: siteUrl.trim(), ...(primary ? { primaryUrl: primary } : {}) }),
+      });
+      const payload = await response.json() as DomainVersionCheck | { error?: string };
+      if (!response.ok || !('probes' in payload)) {
+        throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося перевірити адреси сайту');
+      }
+      setDomainCheck(payload);
+      setPrimaryUrl(payload.primaryUrl ?? payload.suggestedPrimaryUrl ?? '');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не вдалося перевірити адреси сайту');
+    } finally {
+      setCheckingDomain(false);
+    }
+  }
+
   async function submitAudit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setAudit(null);
-    setAuditId(null);
+    if (!siteUrl.trim()) { setError('Вкажи адресу сайту.'); return; }
+    await checkDomain('');
+  }
 
-    const normalizedUrl = siteUrl.trim();
-    if (!normalizedUrl) {
-      setError('Вкажи адресу сайту.');
-      return;
-    }
-    setSubmitting(true);
+  async function startAudit() {
+    const selectedPrimary = domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
+    if (!domainCheck?.ready || !selectedPrimary) return;
+    setError(null); setAudit(null); setAuditId(null); setSubmitting(true);
     try {
       const response = await fetch('/api/audits', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          siteUrl: normalizedUrl,
-          mode,
-          includeSubdomains,
-        }),
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ siteUrl: selectedPrimary, primaryUrl: selectedPrimary, mode }),
       });
       const payload = await response.json() as { auditId?: string; error?: string; status?: string };
-      if (!response.ok || !payload.auditId) {
-        throw new Error(payload.error ?? 'Не вдалося створити аудит');
-      }
-      setAuditId(payload.auditId);
-      setSiteUrl(normalizedUrl);
-      setHistoryPage(1);
+      if (!response.ok || !payload.auditId) throw new Error(payload.error ?? 'Не вдалося створити аудит');
+      setAuditId(payload.auditId); setSiteUrl(selectedPrimary); setDomainCheck(null); setHistoryPage(1);
       void refreshHistory(1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
-    } finally {
-      setSubmitting(false);
-    }
+    } finally { setSubmitting(false); }
   }
 
   async function retryAudit(id: string) {
@@ -277,7 +302,7 @@ export default function AuditWorkspace() {
               type="url"
               required
               value={siteUrl}
-              onChange={(event) => setSiteUrl(event.target.value)}
+              onChange={(event) => { setSiteUrl(event.target.value); setDomainCheck(null); setPrimaryUrl(''); }}
               placeholder="https://example.com"
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
             />
@@ -303,34 +328,66 @@ export default function AuditWorkspace() {
             Аудит підтримує сайти із sitemap до 500 унікальних сторінок.
           </p>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-            <input
-              type="checkbox"
-              checked={includeSubdomains}
-              onChange={(event) => setIncludeSubdomains(event.target.checked)}
-              className="mt-1 size-4 accent-sky-500"
-            />
-            <span>
-              <span className="block text-sm font-medium text-slate-200">Включати піддомени</span>
-              <span className="mt-1 block text-xs leading-5 text-slate-500">
-                Дозволити обхід піддоменів основного домену.
-              </span>
-            </span>
-          </label>
-
           {error ? (
             <p role="alert" className="rounded-xl border border-rose-900/70 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
               {error}
             </p>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={submitting || retrying || isActive}
-            className="flex w-full items-center justify-center rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : 'Почати аудит'}
+          {domainCheck ? (
+            <div className="space-y-4 rounded-xl border border-slate-700 bg-slate-950/70 p-4">
+              <div>
+                <h3 className="font-semibold text-slate-100">Перевірка основної адреси</h3>
+                <p className="mt-2 text-sm leading-6 text-slate-400">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
+              </div>
+              <div className="space-y-2">
+                {domainCheck.probes.map((probe) => (
+                  <div key={probe.url} className="rounded-lg border border-slate-800 px-3 py-2 text-xs">
+                    <p className="break-all font-medium text-slate-200">{probe.url}</p>
+                    <p className={probe.error ? 'mt-1 text-amber-300' : 'mt-1 text-slate-400'}>
+                      {probe.error ? 'Не вдалося перевірити' : 'HTTP ' + probe.status}
+                      {probe.finalUrl ? ' · Фінальна адреса: ' + probe.finalUrl : ''}
+                    </p>
+                    {probe.redirectChain.length ? <p className="mt-1 break-all text-slate-500">Перенаправлення: {probe.redirectChain.map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
+                    <p className="mt-1 text-slate-500">
+                      Шлях і query-параметри: {probe.pathPreserved === true ? 'збережено' : probe.pathPreserved === false ? 'змінено' : 'не перевірено'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              {domainCheck.duplicateHosts || !domainCheck.suggestedPrimaryUrl || !domainCheck.ready ? (
+                <div>
+                  <label htmlFor="primary-url" className="mb-2 block text-sm font-medium text-slate-300">Основна адреса сайту</label>
+                  <select id="primary-url" value={primaryUrl} onChange={(event) => setPrimaryUrl(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none focus:border-sky-500">
+                    <option value="">Обери основну адресу</option>
+                    <option value={'https://' + domainCheck.domain + '/'}>{'https://' + domainCheck.domain}</option>
+                    <option value={'https://www.' + domainCheck.domain + '/'}>{'https://www.' + domainCheck.domain}</option>
+                  </select>
+                </div>
+              ) : null}
+              {domainCheck.issues.map((issue) => <p key={issue} className="text-sm text-rose-300">• {issue}</p>)}
+              {domainCheck.warnings.map((warning) => <p key={warning} className="text-sm text-amber-300">• {warning}</p>)}
+              {!domainCheck.ready && primaryUrl ? (
+                <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <p className="text-sm font-medium text-slate-200">Приклад правила для Apache (.htaccess)</p>
+                  <pre className="overflow-x-auto whitespace-pre rounded-lg bg-slate-950 p-3 text-xs leading-5 text-sky-200">{htaccessSnippet(primaryUrl, domainCheck.domain)}</pre>
+                  <p className="text-xs leading-5 text-slate-500">Додай правило до наявного .htaccess перед правилами CMS, не замінюючи весь файл. Переконайся, що mod_rewrite увімкнений. Для Nginx, CDN або проксі потрібне відповідне правило. Не вставляй приклад без адаптації; перевір відсутність циклів і збереження шляхів та параметрів URL.</p>
+                </div>
+              ) : null}
+              {domainCheck.ready ? <p className="text-sm font-medium text-emerald-300">Основну адресу підтверджено. {domainCheck.warnings.length ? 'Недоступні варіанти залишилися окремими попередженнями.' : 'Перевірені альтернативи ведуть на неї постійними перенаправленнями.'}</p> : null}
+              <button type="button" onClick={() => void checkDomain(primaryUrl)} disabled={checkingDomain || !primaryUrl} className="w-full rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50">
+                {checkingDomain ? 'Перевіряємо чотири адреси…' : 'Перевірити ще раз'}
+              </button>
+            </div>
+          ) : null}
+          <button type="submit" disabled={checkingDomain || submitting || retrying || isActive} className="flex w-full items-center justify-center rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
+            {checkingDomain ? 'Перевіряємо адреси…' : isActive ? 'Аудит уже виконується' : 'Перевірити адреси сайту'}
           </button>
+          {domainCheck?.ready ? (
+            <button type="button" onClick={() => void startAudit()} disabled={submitting || checkingDomain || isActive} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50">
+              {submitting ? 'Створюємо аудит…' : 'Почати SEO-аудит'}
+            </button>
+          ) : null}
         </form>
       </section>
 

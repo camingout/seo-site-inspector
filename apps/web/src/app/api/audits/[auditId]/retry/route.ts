@@ -9,6 +9,7 @@ import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode
 
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
+import { checkDomainVersions } from '@/lib/domain-version-check';
 import { isAuditId } from '@/lib/audit-progress';
 
 export const runtime = 'nodejs';
@@ -147,6 +148,16 @@ export async function POST(
     if ('httpStatus' in retry) return Response.json({ error: retry.error }, { status: retry.httpStatus });
     if (retry.reused === true) {
       return Response.json({ auditId: retry.auditId, status: retry.status, reused: true }, { status: 200 });
+    }
+
+    const retryPrimaryUrl = new URL(retry.crawlOptions.startUrl).origin + '/';
+    const domainCheck = await checkDomainVersions(retryPrimaryUrl, retryPrimaryUrl);
+    if (!domainCheck.ready) {
+      await client.unsafe('DELETE FROM audits WHERE id=$1::uuid AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)', [retry.auditId]);
+      return Response.json({
+        error: 'Повторний аудит зупинено: перевірка основної адреси більше не проходить. Перевір налаштування домену та створи новий аудит.',
+        domainCheck,
+      }, { status: 409 });
     }
 
     let initialState: CrawlSessionState;

@@ -9,6 +9,23 @@ describe('create audit request validation', () => {
     });
   });
 
+  it('accepts an explicitly selected primary HTTPS URL', () => {
+    expect(parseCreateAuditRequest({
+      siteUrl: 'https://example.com',
+      primaryUrl: 'https://www.example.com/',
+    })).toMatchObject({
+      ok: true,
+      value: { primaryUrl: 'https://www.example.com/' },
+    });
+  });
+
+  it('rejects a non-string primary URL', () => {
+    expect(parseCreateAuditRequest({ siteUrl: 'https://example.com', primaryUrl: 42 })).toMatchObject({
+      ok: false,
+      error: 'primaryUrl must be a URL',
+    });
+  });
+
   it('accepts bounded crawl settings', () => {
     expect(parseCreateAuditRequest({
       siteUrl: 'https://example.com',

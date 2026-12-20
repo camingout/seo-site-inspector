@@ -8,6 +8,7 @@ import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
 
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
+import { checkDomainVersions } from '@/lib/domain-version-check';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
 
 export const runtime = 'nodejs';
@@ -53,6 +54,20 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return Response.json({ error: 'siteUrl is not a valid crawl target URL' }, { status: 400 });
   }
+
+  let domainCheck: Awaited<ReturnType<typeof checkDomainVersions>>;
+  try {
+    domainCheck = await checkDomainVersions(siteUrl, parsed.value.primaryUrl);
+  } catch (error) {
+    return Response.json({ error: errorMessage(error) }, { status: 422 });
+  }
+  if (!domainCheck.ready) {
+    return Response.json({
+      error: 'Перевірка основної адреси не пройдена. Виправ перенаправлення та перевір ще раз.',
+      domainCheck,
+    }, { status: 409 });
+  }
+  siteUrl = domainCheck.primaryUrl ?? domainCheck.suggestedPrimaryUrl ?? siteUrl;
 
   const mode: CrawlMode = parsed.value.mode;
   const crawlOptions = {

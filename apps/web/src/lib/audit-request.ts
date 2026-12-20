@@ -2,6 +2,7 @@ export type RequestedAuditMode = 'combined' | 'sitemap' | 'crawl';
 
 export interface CreateAuditRequest {
   siteUrl: string;
+  primaryUrl?: string;
   mode: RequestedAuditMode;
   includeSubdomains: boolean;
   maxPages?: number;
@@ -51,6 +52,10 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
     return { ok: false, error: 'siteUrl must use HTTP or HTTPS and must not contain credentials' };
   }
 
+  if (value.primaryUrl !== undefined && (typeof value.primaryUrl !== 'string' || value.primaryUrl.length > 2_048)) {
+    return { ok: false, error: 'primaryUrl must be a URL no longer than 2048 characters' };
+  }
+
   const mode = value.mode ?? 'combined';
   if (mode !== 'combined' && mode !== 'sitemap' && mode !== 'crawl') {
     return { ok: false, error: 'mode must be combined, sitemap, or crawl' };
@@ -76,6 +81,7 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
     ok: true,
     value: {
       siteUrl: value.siteUrl.trim(),
+      ...(typeof value.primaryUrl === 'string' ? { primaryUrl: value.primaryUrl.trim() } : {}),
       mode,
       includeSubdomains: value.includeSubdomains ?? false,
       ...(value.maxPages !== undefined ? { maxPages: value.maxPages as number } : {}),
