@@ -311,19 +311,21 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     severity: 'warning',
     run: (context) => {
       const count = context.page.diagnostics.duplicateIds;
-      const status = statusForDetectedIssue(context, count > 0, false, true);
+      const status = count === undefined
+        ? 'insufficient_data'
+        : statusForDetectedIssue(context, count > 0, false, true);
       return result(context, 'duplicate_ids', 'semantic structure', 'warning', status,
-        count > 0
+        count !== undefined && count > 0
           ? 'На сторінці знайдено дубльовані HTML id'
           : status === 'insufficient_data'
             ? 'Недостатньо даних для перевірки унікальності HTML id'
             : 'Усі HTML id унікальні',
-        count > 0
+        count !== undefined && count > 0
           ? 'Зробіть кожен атрибут id унікальним у межах документа. Дублікати можуть порушувати роботу фрагментних посилань, CSS та ARIA.'
           : status === 'insufficient_data'
             ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
             : null,
-        { duplicateIdCount: count },
+        { duplicateIdCount: count ?? null },
       );
     },
   },
