@@ -95,6 +95,7 @@ export class PostgresPageObservationRepository {
     }
     const storedPolicy = parseJson(row.fetch_policy);
     const policyMatches = storedPolicy.userAgent === input.fetchPolicy.userAgent &&
+      storedPolicy.parserVersion === input.fetchPolicy.parserVersion &&
       storedPolicy.redirectPolicyVersion === input.fetchPolicy.redirectPolicyVersion &&
       storedPolicy.maxRedirects === input.fetchPolicy.maxRedirects &&
       storedPolicy.requestHeadersFingerprint === input.fetchPolicy.requestHeadersFingerprint &&
