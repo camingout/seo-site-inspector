@@ -184,4 +184,48 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+
+  it('lets Express and Full reference one audit-scoped HTTP observation', async () => {
+    const { projectId, auditId } = await createAudit();
+    const cacheKey = 'shared-observation-' + randomUUID();
+    try {
+      const express = await repository!.createOrGetSession({ auditId, kind: 'express' });
+      const full = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      await sql!.unsafe(
+        `INSERT INTO page_observations
+          (cache_key,audit_id,requested_url,fetch_policy,status,response,completed_at)
+         VALUES ($1,$2::uuid,$3,'{}'::jsonb,'ready','{"status":200,"html":"<title>Shared</title>"}'::jsonb,now())`,
+        [cacheKey, auditId, 'https://shared.example/'],
+      );
+
+      for (const session of [express, full]) {
+        await repository!.upsertPage({
+          auditId, sessionId: session.id,
+          normalizedUrl: 'https://shared.example/',
+          requestedUrl: 'https://shared.example/',
+          depth: 0, queueStatus: 'completed',
+          discoverySources: ['start_url'],
+          observationCacheKey: cacheKey,
+        });
+      }
+
+      const references = await sql!.unsafe(
+        `SELECT session_id,observation_cache_key
+         FROM crawl_session_pages
+         WHERE audit_id=$1::uuid AND normalized_url='https://shared.example/'
+         ORDER BY session_id`,
+        [auditId],
+      );
+      const observations = await sql!.unsafe(
+        'SELECT cache_key FROM page_observations WHERE audit_id=$1::uuid AND cache_key=$2',
+        [auditId, cacheKey],
+      );
+      expect(references).toHaveLength(2);
+      expect(references.map((row) => row.observation_cache_key)).toEqual([cacheKey, cacheKey]);
+      expect(observations).toHaveLength(1);
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
 });
