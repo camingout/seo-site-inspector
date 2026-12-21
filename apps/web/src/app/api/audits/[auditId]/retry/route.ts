@@ -135,8 +135,8 @@ export async function POST(
       const newAuditId = randomUUID();
       const createdAt = new Date().toISOString();
       await tx.unsafe(
-        'INSERT INTO audits (id,project_id,start_url,mode,status,configuration,retry_of_audit_id,created_at) ' +
-        "VALUES ($1::uuid,$2::uuid,$3,$4::audit_mode,'queued',$5::jsonb,$6::uuid,$7::timestamptz)",
+        'INSERT INTO audits (id,project_id,start_url,mode,status,configuration,retry_of_audit_id,created_at,initialization_attempted_at) ' +
+        "VALUES ($1::uuid,$2::uuid,$3,$4::audit_mode,'queued',$5::jsonb,$6::uuid,$7::timestamptz,$7::timestamptz)",
         [
           newAuditId, source.project_id, siteUrl, databaseMode(parsed.value.mode),
           JSON.stringify(crawlOptions), sourceAuditId, createdAt,
