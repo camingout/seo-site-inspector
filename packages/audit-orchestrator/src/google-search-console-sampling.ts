@@ -45,13 +45,14 @@ export function isUrlWithinGoogleSearchConsoleProperty(urlValue: string, propert
   let url: URL;
   try { url = new URL(urlValue); } catch { return false; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) return false;
-  if (!isValidGoogleSearchConsoleProperty(propertyValue)) return false;
-  if (propertyValue.startsWith('sc-domain:')) {
-    const domain = normalizeDomainProperty(propertyValue.trim());
+  const normalizedPropertyValue = propertyValue.trim();
+  if (!isValidGoogleSearchConsoleProperty(normalizedPropertyValue)) return false;
+  if (normalizedPropertyValue.startsWith('sc-domain:')) {
+    const domain = normalizeDomainProperty(normalizedPropertyValue);
     const host = url.hostname.toLowerCase();
     return domain !== null && (host === domain || host.endsWith('.' + domain));
   }
-  const property = new URL(propertyValue.trim());
+  const property = new URL(normalizedPropertyValue);
   return url.origin === property.origin && url.pathname.startsWith(property.pathname);
 }
 

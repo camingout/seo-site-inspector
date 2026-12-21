@@ -58,6 +58,7 @@ export async function inspectGoogleUrlSample(
       !isValidGoogleSearchConsoleProperty(sample.siteUrl)) {
     throw new GoogleSearchConsoleError('invalid_input', 'A valid Search Console property and URL inspection sample are required.');
   }
+  const siteUrl = sample.siteUrl.trim();
   if (sample.urls.length > GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT) {
     throw new RangeError('A Google inspection sample cannot exceed 50 URLs.');
   }
@@ -72,7 +73,7 @@ export async function inspectGoogleUrlSample(
     try {
       const result = await inspectGoogleIndexedUrl({
         inspectionUrl,
-        siteUrl: sample.siteUrl,
+        siteUrl,
         accessToken: input.accessToken.trim(),
         ...(input.languageCode ? { languageCode: input.languageCode } : {}),
       }, fetcher);
@@ -92,7 +93,7 @@ export async function inspectGoogleUrlSample(
   }
 
   return {
-    siteUrl: sample.siteUrl,
+    siteUrl,
     selectedUrlCount: sample.urls.length,
     attemptedUrlCount,
     inspectedUrlCount: results.length,
