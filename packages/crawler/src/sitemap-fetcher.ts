@@ -265,9 +265,15 @@ export async function fetchSitemapTree(
         }
         if (!scheduledThisRound) break;
       }
-      if (pending.length === 0) break;
-      if (childCandidateParents.some((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)) {
-        recordDocumentLimit(childCandidates.get(childCandidateParents.find((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)!)?.[0] ?? start, childCandidateParents.find((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)!);
+      const remainingParent = childCandidateParents.find((parent) => (childCandidates.get(parent)?.length ?? 0) > 0);
+      if (pending.length === 0) {
+        if (remainingParent) {
+          recordDocumentLimit(childCandidates.get(remainingParent)?.[0] ?? start, remainingParent);
+        }
+        break;
+      }
+      if (remainingParent) {
+        recordDocumentLimit(childCandidates.get(remainingParent)?.[0] ?? start, remainingParent);
       }
     }
     if (Date.now() >= deadlineAt) {

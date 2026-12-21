@@ -134,6 +134,38 @@ describe('fetchSitemapTree', () => {
     expect(result.failures).toEqual([]);
   });
 
+  it('samples child sitemaps fairly across multiple declared sitemap indexes', async () => {
+    const fetched: string[] = [];
+    const docs = new Map([
+      ['https://example.com/sitemap.xml', '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/a-1.xml</loc></sitemap><sitemap><loc>https://example.com/a-2.xml</loc></sitemap></sitemapindex>'],
+      ['https://example.com/extra-index.xml', '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/b-1.xml</loc></sitemap><sitemap><loc>https://example.com/b-2.xml</loc></sitemap></sitemapindex>'],
+      ['https://example.com/a-1.xml', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a-one</loc></url></urlset>'],
+      ['https://example.com/b-1.xml', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/b-one</loc></url></urlset>'],
+    ]);
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/extra-index.xml'], maxDocuments: 4 },
+      async (url) => {
+        fetched.push(url);
+        const xml = docs.get(url);
+        if (!xml) throw new Error('unexpected sitemap request');
+        return response(url, Buffer.from(xml));
+      },
+    );
+
+    expect(fetched).toEqual([
+      'https://example.com/sitemap.xml',
+      'https://example.com/extra-index.xml',
+      'https://example.com/a-1.xml',
+      'https://example.com/b-1.xml',
+    ]);
+    expect(result.entries.map((entry) => entry.loc)).toEqual([
+      'https://example.com/a-one',
+      'https://example.com/b-one',
+    ]);
+    expect(result.truncated).toBe(true);
+    expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
+  });
+
   it('hard-caps sitemap index expansion even when callers request hundreds of documents', async () => {
     const indexUrl = 'https://example.com/sitemap.xml';
     const childUrls = Array.from({ length: 500 }, (_, index) => `https://example.com/sitemap-${index}.xml`);
