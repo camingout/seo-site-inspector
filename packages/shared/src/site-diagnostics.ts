@@ -119,9 +119,9 @@ export function deriveSiteDiagnosticInsights(
   // explicit FAIL verdict. NEUTRAL/PARTIAL/null verdicts are not evidence
   // that the sample is absent from Google's index.
   const googleSampleIsConclusive = google !== undefined &&
-    (google.inspections.length === 0 ||
-      (google.inspections.length === google.checkedUrlCount &&
-        google.inspections.every((inspection) => inspection.verdict === 'FAIL')));
+    google.inspections.length > 0 &&
+    google.inspections.length === google.checkedUrlCount &&
+    google.inspections.every((inspection) => inspection.verdict === 'FAIL');
 
   if (google?.status === 'available' && googleSampleIsConclusive &&
       google.checkedUrlCount !== null && google.checkedUrlCount > 0 && google.indexedUrlCount === 0) {

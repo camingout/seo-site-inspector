@@ -19,10 +19,22 @@ describe('site diagnostics', () => {
     expect(deriveSiteDiagnosticInsights(signals, at)).toEqual([]);
   });
 
-  it('reports zero confirmed Google URLs without claiming the whole site is not indexed', () => {
+  it('does not infer zero indexation when inspection evidence is missing', () => {
     const signal = googlePresenceSignalSchema.parse({
       kind: 'google_presence', status: 'available', checkedAt: at, source: 'sampled-query', note: null,
       checkedUrlCount: 8, indexedUrlCount: 0, evidenceUrls: [], inspections: [],
+    });
+    expect(deriveSiteDiagnosticInsights([signal], at)).toEqual([]);
+  });
+
+  it('reports zero confirmed Google URLs when every inspected URL explicitly fails', () => {
+    const signal = googlePresenceSignalSchema.parse({
+      kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null,
+      checkedUrlCount: 2, indexedUrlCount: 0, evidenceUrls: [],
+      inspections: ['https://example.com/', 'https://example.com/about'].map((url) => ({
+        url, verdict: 'FAIL', coverageState: 'Crawled - currently not indexed',
+        lastCrawlTime: null, googleCanonical: null, userCanonical: null, referringSitemaps: [],
+      })),
     });
     const insights = deriveSiteDiagnosticInsights([signal], at);
     expect(insights).toHaveLength(1);
@@ -63,10 +75,7 @@ describe('site diagnostics', () => {
       { kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null, checkedUrlCount: 4, indexedUrlCount: 0, evidenceUrls: [], inspections: [] },
       { kind: 'sitemap_freshness', status: 'available', checkedAt: at, source: 'crawler', note: null, documentCount: 1, totalUrlCount: 20, validLastmodCount: 12, newestLastmodAt: at, oldestLastmodAt: at, fetchedAt: at },
     ], at);
-    expect(insights.map((item) => item.code)).toEqual([
-      'google_presence_not_confirmed',
-      'sitemap_does_not_confirm_indexing',
-    ]);
+    expect(insights).toEqual([]);
   });
 
   it('flags a domain expiration within 30 days and avoids expired-date assumptions', () => {
