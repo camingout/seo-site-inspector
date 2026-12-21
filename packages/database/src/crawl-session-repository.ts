@@ -157,11 +157,7 @@ export class PostgresCrawlSessionRepository {
       if (!session || !['queued', 'running'].includes(session.status)) {
         throw new Error('Crawl session is missing or no longer accepts jobs');
       }
-      const existing = await tx.unsafe<JobRow[]>(
-        'SELECT * FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number LIMIT 1',
-        [input.sessionId],
-      );
-      // A retry of the initial enqueue is idempotent; later batches have unique caller IDs.
+      // A retry of an enqueue is idempotent; later batches have unique caller IDs.
       const next = await tx.unsafe<Array<{ batch_number: number }>>(
         'SELECT COALESCE(MAX(batch_number),0)+1 AS batch_number FROM crawl_session_jobs WHERE session_id=$1::uuid',
         [input.sessionId],
@@ -206,6 +202,15 @@ export class PostgresCrawlSessionRepository {
          FROM audit_crawl_sessions s
          WHERE s.id=j.session_id AND s.status IN ('queued','running') AND j.status='processing'
            AND j.lease_expires_at <= $1::timestamptz AND j.retry_count >= j.max_attempts`,
+        [input.now],
+      );
+      await tx.unsafe(
+        `UPDATE audit_crawl_sessions s SET status='failed',
+          error_message=COALESCE(s.error_message,'Crawl worker lease expired after maximum attempts'),
+          completed_at=$1::timestamptz,updated_at=$1::timestamptz
+         WHERE s.status IN ('queued','running')
+           AND EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status='failed')
+           AND NOT EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status IN ('queued','processing'))`,
         [input.now],
       );
       const candidates = await tx.unsafe<JobRow[]>(
@@ -294,7 +299,15 @@ export class PostgresCrawlSessionRepository {
         );
         if ((remaining[0]?.count ?? 0) === 0) {
           await tx.unsafe(
-            "UPDATE audit_crawl_sessions SET status='completed',completed_at=$1::timestamptz,updated_at=$1::timestamptz WHERE id=$2::uuid AND status='running'",
+            `UPDATE audit_crawl_sessions SET
+              status=CASE WHEN EXISTS (
+                SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=$2::uuid AND j.status='failed'
+              ) THEN 'failed'::crawl_session_status ELSE 'completed'::crawl_session_status END,
+              error_message=CASE WHEN EXISTS (
+                SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=$2::uuid AND j.status='failed'
+              ) THEN COALESCE(error_message,'One or more crawl batches failed') ELSE error_message END,
+              completed_at=$1::timestamptz,updated_at=$1::timestamptz
+             WHERE id=$2::uuid AND status='running'`,
             [input.now, current.session_id],
           );
         }
