@@ -16,8 +16,9 @@
     "@seo-inspector/analysis-engine": "workspace:*",
     "@seo-inspector/crawler": "workspace:*",
     "@seo-inspector/database": "workspace:*",
-    "postgres": "^3.4.7",
-    "@seo-inspector/report-engine": "workspace:*"
+    "@seo-inspector/report-engine": "workspace:*",
+    "@seo-inspector/shared": "workspace:*",
+    "postgres": "^3.4.7"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
