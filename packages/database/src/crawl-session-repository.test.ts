@@ -39,6 +39,14 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       expect(expressJob.batchNumber).toBe(1);
       expect(fullJob.batchNumber).toBe(1);
       expect(expressJob.sessionId).not.toBe(fullJob.sessionId);
+      const claimedFull = await repository!.claimNextJob({
+        workerId: 'full-only-worker', now: new Date(Date.now() + 1_000).toISOString(),
+        leaseMs: 10_000, kind: 'full',
+      });
+      expect(claimedFull).toMatchObject({ id: fullJob.id, sessionId: full.id });
+      expect(await repository!.getJob(fullJob.id)).toMatchObject({
+        id: fullJob.id, createdAt: expect.any(String), startedAt: expect.any(String),
+      });
     } finally {
       await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
     }
@@ -71,6 +79,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       expect(next.map((row) => row.batch_number)).toEqual([1, 2]);
       expect(next[0]).toMatchObject({ status: 'completed', output: [{ visited: 1 }] });
       expect(next[1]).toMatchObject({ status: 'queued' });
+      expect(await repository!.getOutputHistory(session.id)).toEqual([{ visited: 1 }]);
     } finally {
       await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
     }
