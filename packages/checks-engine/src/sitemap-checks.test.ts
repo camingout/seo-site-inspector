@@ -581,4 +581,28 @@ describe('runSitemapChecks URL normalization', () => {
     });
   });
 
+
+  it('does not classify deliberately out-of-scope sitemap URLs as fetch errors', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [{ loc: 'https://example.com/', sourceSitemap: 'https://example.com/sitemap.xml' }],
+        duplicateEntries: [],
+        failures: [{
+          url: 'https://blog.example.com/foreign',
+          reason: 'Sitemap page URL is outside the configured crawl scope',
+          code: 'outside_scope',
+        }],
+        truncated: false,
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_fetch_errors')).toMatchObject({
+      status: 'passed',
+      evidence: { failureCount: 0, ignoredOutOfScopeCount: 1, failures: [] },
+    });
+  });
+
 });
