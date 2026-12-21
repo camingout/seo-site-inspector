@@ -31,6 +31,14 @@ export const crawlJobStatusEnum = pgEnum('crawl_job_status', [
   'completed',
   'failed',
 ]);
+export const crawlSessionKindEnum = pgEnum('crawl_session_kind', ['express', 'full']);
+export const crawlSessionStatusEnum = pgEnum('crawl_session_status', [
+  'queued',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+]);
 export const urlSourceEnum = pgEnum('url_source', ['start_url', 'sitemap', 'internal_link']);
 export const sitemapEntryStatusEnum = pgEnum('sitemap_entry_status', [
   'valid',
@@ -229,6 +237,135 @@ export const pageObservations = pgTable(
           AND ${table.completedAt} IS NOT NULL)
       )`,
     ),
+  ],
+);
+
+
+/**
+ * Independent Express and Full crawl lifecycles. Existing crawl_jobs remain
+ * untouched during the compatibility phase; session jobs use their own sequence.
+ */
+export const auditCrawlSessions = pgTable(
+  'audit_crawl_sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    auditId: uuid('audit_id').notNull().references(() => audits.id, { onDelete: 'cascade' }),
+    kind: crawlSessionKindEnum('kind').notNull(),
+    status: crawlSessionStatusEnum('status').notNull().default('queued'),
+    configuration: jsonb('configuration').$type<Record<string, unknown>>().notNull().default({}),
+    progress: jsonb('progress').$type<Record<string, unknown>>().notNull().default({}),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    errorMessage: text('error_message'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('audit_crawl_sessions_audit_kind_uidx').on(table.auditId, table.kind),
+    uniqueIndex('audit_crawl_sessions_audit_id_uidx').on(table.auditId, table.id),
+    index('audit_crawl_sessions_status_idx').on(table.status, table.updatedAt),
+  ],
+);
+
+export const crawlSessionJobs = pgTable(
+  'crawl_session_jobs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sessionId: uuid('session_id').notNull().references(() => auditCrawlSessions.id, { onDelete: 'cascade' }),
+    batchNumber: integer('batch_number').notNull(),
+    status: crawlJobStatusEnum('status').notNull().default('queued'),
+    retryCount: integer('retry_count').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    output: jsonb('output').$type<unknown[]>().notNull().default([]),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull().defaultNow(),
+    leaseToken: uuid('lease_token'),
+    leaseOwner: text('lease_owner'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('crawl_session_jobs_session_batch_uidx').on(table.sessionId, table.batchNumber),
+    index('crawl_session_jobs_status_idx').on(table.status),
+    index('crawl_session_jobs_queued_claim_idx')
+      .on(table.availableAt, table.createdAt)
+      .where(sql`${table.status} = 'queued'`),
+    index('crawl_session_jobs_expired_lease_idx')
+      .on(table.leaseExpiresAt)
+      .where(sql`${table.status} = 'processing'`),
+    check('crawl_session_jobs_batch_number_positive', sql`${table.batchNumber} > 0`),
+    check('crawl_session_jobs_max_attempts_positive', sql`${table.maxAttempts} > 0`),
+    check(
+      'crawl_session_jobs_retry_count_within_max_attempts',
+      sql`${table.retryCount} <= ${table.maxAttempts}`,
+    ),
+    check(
+      'crawl_session_jobs_lease_matches_processing_status',
+      sql`(
+        (${table.status} = 'processing' AND ${table.leaseToken} IS NOT NULL
+          AND ${table.leaseOwner} IS NOT NULL AND ${table.leaseExpiresAt} IS NOT NULL)
+        OR
+        (${table.status} <> 'processing' AND ${table.leaseToken} IS NULL
+          AND ${table.leaseOwner} IS NULL AND ${table.leaseExpiresAt} IS NULL)
+      )`,
+    ),
+    check(
+      'crawl_session_jobs_counters_nonnegative',
+      sql`${table.retryCount} >= 0`,
+    ),
+  ],
+);
+
+export const crawlSessionPages = pgTable(
+  'crawl_session_pages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sessionId: uuid('session_id').notNull().references(() => auditCrawlSessions.id, { onDelete: 'cascade' }),
+    normalizedUrl: text('normalized_url').notNull(),
+    requestedUrl: text('requested_url').notNull(),
+    observationCacheKey: text('observation_cache_key').references(() => pageObservations.cacheKey, { onDelete: 'set null' }),
+    depth: integer('depth').notNull().default(0),
+    queueStatus: crawlStatusEnum('queue_status').notNull().default('discovered'),
+    discoverySources: jsonb('discovery_sources').$type<unknown[]>().notNull().default([]),
+    robotsAllowed: boolean('robots_allowed'),
+    robotsCheckedAt: timestamp('robots_checked_at', { withTimezone: true }),
+    robotsMatchedRule: text('robots_matched_rule'),
+    skipReason: text('skip_reason'),
+    failureReason: text('failure_reason'),
+    discoveredAt: createdAt(),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('crawl_session_pages_session_normalized_uidx').on(table.sessionId, table.normalizedUrl),
+    index('crawl_session_pages_session_status_idx').on(table.sessionId, table.queueStatus),
+    index('crawl_session_pages_observation_idx').on(table.observationCacheKey),
+    check('crawl_session_pages_depth_nonnegative', sql`${table.depth} >= 0`),
+  ],
+);
+
+export const auditProvisionalReports = pgTable(
+  'audit_provisional_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    auditId: uuid('audit_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    schemaVersion: text('schema_version').notNull(),
+    report: jsonb('report').$type<Record<string, unknown>>().notNull(),
+    generatedAt: timestamp('generated_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'audit_provisional_reports_audit_session_fk',
+      columns: [table.auditId, table.sessionId],
+      foreignColumns: [auditCrawlSessions.auditId, auditCrawlSessions.id],
+    }).onDelete('cascade'),
+    uniqueIndex('audit_provisional_reports_audit_session_uidx').on(table.auditId, table.sessionId),
+    index('audit_provisional_reports_audit_generated_idx').on(table.auditId, table.generatedAt),
   ],
 );
 
