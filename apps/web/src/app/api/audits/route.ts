@@ -84,7 +84,7 @@ export async function POST(request: Request): Promise<Response> {
   let initialState: CrawlSessionState;
   try {
     initialState = await initializeCrawl(crawlOptions);
-    if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap);
+    if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
   } catch (error) {
     return Response.json({ error: errorMessage(error) }, { status: 422 });
   }

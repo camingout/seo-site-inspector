@@ -126,9 +126,18 @@ function hasNoFollowDirective(value: string | null | undefined): boolean {
   });
 }
 
-function countUniqueSitemapUrls(sitemap: SitemapTreeResult): number {
+function countUniqueSitemapUrls(sitemap: SitemapTreeResult, startUrl?: string): number {
   const uniqueUrls = new Set<string>();
-  for (const entry of sitemap.entries) uniqueUrls.add(normalizeUrl(entry.loc));
+  for (const entry of sitemap.entries) {
+    try {
+      const url = normalizeUrl(entry.loc);
+      // The product page cap applies to pages this crawler can actually visit.
+      // Sitemap entries on arbitrary subdomains or external hosts are out of scope.
+      if (!startUrl || isWithinCrawlScope(url, startUrl)) uniqueUrls.add(url);
+    } catch {
+      // Invalid sitemap locations are retained as sitemap diagnostics, not crawl candidates.
+    }
+  }
   return uniqueUrls.size;
 }
 
@@ -136,6 +145,7 @@ function countUniqueSitemapUrls(sitemap: SitemapTreeResult): number {
 export function validateSitemapPageLimit(
   sitemap: SitemapTreeResult,
   maxPages = MAX_AUDIT_PAGES,
+  startUrl?: string,
 ): void {
   // A partially readable sitemap still provides useful URLs for the audit.
   // Preserve its failures as report evidence; only an absent or truncated tree
@@ -144,7 +154,7 @@ export function validateSitemapPageLimit(
     throw new Error('Не вдалося повністю перевірити sitemap. Переконайтеся, що файл sitemap.xml доступний і всі вкладені sitemap завантажуються.');
   }
 
-  const uniqueUrls = countUniqueSitemapUrls(sitemap);
+  const uniqueUrls = countUniqueSitemapUrls(sitemap, startUrl);
   if (uniqueUrls > maxPages) {
     throw new SitemapPageLimitError(uniqueUrls, maxPages);
   }
@@ -180,7 +190,7 @@ export async function initializeCrawl(
   // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
   // A large sitemap with many included subdomains must not trigger thousands of
   // policy requests before the audit is rejected.
-  const sitemapUrlCount = countUniqueSitemapUrls(sitemap);
+  const sitemapUrlCount = countUniqueSitemapUrls(sitemap, startUrl);
   if (sitemapUrlCount > MAX_AUDIT_PAGES) {
     throw new SitemapPageLimitError(sitemapUrlCount);
   }

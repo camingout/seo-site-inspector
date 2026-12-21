@@ -31,6 +31,19 @@ describe('sitemap page limit', () => {
   it('rejects 501 unique sitemap URLs', () => {
     expect(() => validateSitemapPageLimit(sitemap(Array.from({ length: 501 }, (_, i) => `https://example.com/${i}`)))).toThrow('501');
   });
+
+  it('applies the sitemap page cap only to URLs inside the allowed host scope', () => {
+    const urls = [
+      ...Array.from({ length: 500 }, (_, i) => `https://example.com/page-${i}`),
+      'https://blog.example.com/out-of-scope',
+      'https://external.test/out-of-scope',
+    ];
+    expect(() => validateSitemapPageLimit(sitemap(urls), 500, 'https://example.com/')).not.toThrow();
+    expect(() => validateSitemapPageLimit(sitemap([
+      ...urls,
+      'https://www.example.com/in-scope-501',
+    ]), 500, 'https://example.com/')).toThrow('501');
+  });
   it.each(['combined', 'crawl'] as const)(
     'rejects an oversized sitemap in %s mode before fetching robots policies for seed origins',
     async (mode) => {
@@ -57,6 +70,28 @@ describe('sitemap page limit', () => {
     },
   );
 
+
+  it('does not reject a sitemap for entries outside the allowed crawl scope', async () => {
+    const entries = [
+      '<url><loc>https://example.com/in-scope</loc></url>',
+      ...Array.from({ length: 501 }, (_, i) =>
+        `<url><loc>https://blog.example.com/out-of-scope-${i}</loc></url>`,
+      ),
+    ].join('');
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
+
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+        throw new Error(`Unexpected request during initialization: ${url}`);
+      },
+    );
+
+    expect(state.queueSnapshot.items.map((item) => item.url)).toContain('https://example.com/in-scope');
+    expect(state.queueSnapshot.items.some((item) => item.url.startsWith('https://blog.example.com/'))).toBe(false);
+  });
 
   it('continues initialization with valid entries when one nested sitemap fails', async () => {
     const calls: string[] = [];
