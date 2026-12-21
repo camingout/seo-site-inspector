@@ -407,30 +407,35 @@ describe('PostgresAuditJobRepository', () => {
 
   it.skipIf(!repository)('retries failed work and stops after the configured maximum attempts', async () => {
     const jobId = '30000000-0000-4000-8000-000000000007';
-    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime, maxAttempts: 2 });
+    // claimNext is intentionally global; use a uniquely early availability window
+    // so unrelated integration tests cannot be selected by the same worker query.
+    const retryBase = '2000-01-01T00:00:00.000Z';
+    await repository!.enqueue({
+      id: jobId, auditId, payload: {}, createdAt: baseTime, availableAt: retryBase, maxAttempts: 2,
+    });
     const first = await repository!.claimNext({
-      workerId: 'retry-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+      workerId: 'retry-worker', now: '2000-01-01T00:00:01.000Z', leaseMs: 10_000,
     });
     expect(first).toMatchObject({ id: jobId, attempts: 1, status: 'processing' });
     const queued = await repository!.fail({
-      jobId, leaseToken: first!.leaseToken!, now: '2026-12-19T00:00:02.000Z',
-      retryAt: '2026-12-19T00:00:05.000Z', error: 'Temporary upstream failure',
+      jobId, leaseToken: first!.leaseToken!, now: '2000-01-01T00:00:02.000Z',
+      retryAt: '2000-01-01T00:00:05.000Z', error: 'Temporary upstream failure',
     });
     expect(queued).toMatchObject({ status: 'queued', attempts: 1, lastError: 'Temporary upstream failure' });
     expect(await repository!.claimNext({
-      workerId: 'retry-worker', now: '2026-12-19T00:00:04.000Z', leaseMs: 10_000,
+      workerId: 'retry-worker', now: '2000-01-01T00:00:04.000Z', leaseMs: 10_000,
     })).toBeNull();
     const second = await repository!.claimNext({
-      workerId: 'retry-worker', now: '2026-12-19T00:00:05.000Z', leaseMs: 10_000,
+      workerId: 'retry-worker', now: '2000-01-01T00:00:05.000Z', leaseMs: 10_000,
     });
     expect(second).toMatchObject({ id: jobId, attempts: 2, status: 'processing' });
     const failed = await repository!.fail({
-      jobId, leaseToken: second!.leaseToken!, now: '2026-12-19T00:00:06.000Z',
+      jobId, leaseToken: second!.leaseToken!, now: '2000-01-01T00:00:06.000Z',
       error: 'Retry limit reached',
     });
     expect(failed).toMatchObject({ status: 'failed', attempts: 2, lastError: 'Retry limit reached' });
     expect(await repository!.claimNext({
-      workerId: 'retry-worker', now: '2026-12-19T00:00:07.000Z', leaseMs: 10_000,
+      workerId: 'retry-worker', now: '2000-01-01T00:00:07.000Z', leaseMs: 10_000,
     })).toBeNull();
   });
 
