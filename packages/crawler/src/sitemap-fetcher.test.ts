@@ -571,7 +571,7 @@ describe('fetchSitemapTree', () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
       async (url) => url.endsWith('/sitemap.xml')
-        ? response(url, 404)
+        ? { ...response(url, Buffer.alloc(0)), status: 404 }
         : response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'),
     );
 
@@ -583,7 +583,7 @@ describe('fetchSitemapTree', () => {
   it('keeps the default sitemap 404 when every robots-declared alternative fails', async () => {
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
-      async (url) => response(url, 404),
+      async (url) => ({ ...response(url, Buffer.alloc(0)), status: 404 }),
     );
 
     expect(result.failures).toHaveLength(2);
