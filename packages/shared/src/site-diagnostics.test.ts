@@ -12,7 +12,7 @@ describe('site diagnostics', () => {
     const signals = [
       { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', note: null, checkedUrlCount: null, indexedUrlCount: null },
       { kind: 'domain_registration', status: 'inconclusive', checkedAt: at, source: 'rdap', note: null, registered: null, expirationAt: null, registrar: null },
-      { kind: 'sitemap_freshness', status: 'unavailable', checkedAt: at, source: 'sitemap', documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
+      { kind: 'sitemap_freshness', status: 'unavailable', checkedAt: at, source: 'sitemap', note: null, documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
     ];
     expect(signals.map((signal) => siteDiagnosticSignalSchema.parse(signal))).toHaveLength(3);
     expect(deriveSiteDiagnosticInsights(signals, at)).toEqual([]);
