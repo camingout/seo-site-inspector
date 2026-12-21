@@ -26,7 +26,31 @@ interface AuditProgressRow {
   failed_batches: number;
   valid_sitemap_entries: number;
   invalid_sitemap_entries: number;
-  has_report: boolean;
+  has_final_report: boolean;
+  has_sessions: boolean;
+  has_provisional_report: boolean;
+  provisional_generated_at: Date | string | null;
+}
+
+interface SessionProgressRow {
+  id: string;
+  kind: 'express' | 'full';
+  status: string;
+  started_at: Date | string | null;
+  completed_at: Date | string | null;
+  error_message: string | null;
+  total_urls: number;
+  completed_urls: number;
+  skipped_urls: number;
+  failed_urls: number;
+  discovered_urls: number;
+  queued_urls: number;
+  processing_urls: number;
+  total_batches: number;
+  completed_batches: number;
+  queued_batches: number;
+  processing_batches: number;
+  failed_batches: number;
 }
 
 function toIso(value: Date | string | null): string | null {
@@ -36,10 +60,39 @@ function toIso(value: Date | string | null): string | null {
   return date.toISOString();
 }
 
-/**
- * Returns aggregate progress for one audit. Counts are read from the normalized
- * URL/job tables, so newly discovered URLs are reflected on every poll.
- */
+function sessionPayload(session: SessionProgressRow | undefined) {
+  if (!session) return null;
+  return {
+    id: session.id,
+    status: session.status,
+    startedAt: toIso(session.started_at),
+    completedAt: toIso(session.completed_at),
+    error: session.error_message,
+    progress: calculateAuditProgress(session.status, {
+      total: session.total_urls,
+      completed: session.completed_urls,
+      skipped: session.skipped_urls,
+      failed: session.failed_urls,
+    }),
+    urls: {
+      completed: session.completed_urls,
+      skipped: session.skipped_urls,
+      failed: session.failed_urls,
+      discovered: session.discovered_urls,
+      queued: session.queued_urls,
+      processing: session.processing_urls,
+    },
+    batches: {
+      total: session.total_batches,
+      completed: session.completed_batches,
+      queued: session.queued_batches,
+      processing: session.processing_batches,
+      failed: session.failed_batches,
+    },
+  };
+}
+
+/** Returns legacy-compatible and independent Express/Full session progress. */
 export async function GET(
   _request: Request,
   context: { params: Promise<{ auditId: string }> },
@@ -74,7 +127,11 @@ export async function GET(
         COALESCE(j.failed_batches, 0)::int AS failed_batches,
         COALESCE(s.valid_entries, 0)::int AS valid_sitemap_entries,
         COALESCE(s.invalid_entries, 0)::int AS invalid_sitemap_entries,
-        EXISTS (SELECT 1 FROM audit_reports r WHERE r.audit_id = a.id) AS has_report
+        EXISTS (SELECT 1 FROM audit_reports r WHERE r.audit_id = a.id) AS has_final_report,
+        EXISTS (SELECT 1 FROM audit_crawl_sessions cs WHERE cs.audit_id = a.id) AS has_sessions,
+        EXISTS (SELECT 1 FROM audit_provisional_reports pr WHERE pr.audit_id = a.id) AS has_provisional_report,
+        (SELECT pr.generated_at FROM audit_provisional_reports pr
+          WHERE pr.audit_id = a.id ORDER BY pr.generated_at DESC LIMIT 1) AS provisional_generated_at
       FROM audits a
       LEFT JOIN LATERAL (
         SELECT
@@ -110,44 +167,120 @@ export async function GET(
     const audit = rows[0];
     if (!audit) return Response.json({ error: 'Audit not found' }, { status: 404 });
 
-    const progress = calculateAuditProgress(audit.status, {
-      total: audit.total_urls,
-      completed: audit.completed_urls,
-      skipped: audit.skipped_urls,
-      failed: audit.failed_urls,
-    });
+    const sessionRows = audit.has_sessions
+      ? await client.unsafe<SessionProgressRow[]>(
+        `SELECT
+          cs.id,
+          cs.kind::text AS kind,
+          cs.status::text AS status,
+          cs.started_at,
+          cs.completed_at,
+          cs.error_message,
+          COALESCE(p.total_urls, 0)::int AS total_urls,
+          COALESCE(p.completed_urls, 0)::int AS completed_urls,
+          COALESCE(p.skipped_urls, 0)::int AS skipped_urls,
+          COALESCE(p.failed_urls, 0)::int AS failed_urls,
+          COALESCE(p.discovered_urls, 0)::int AS discovered_urls,
+          COALESCE(p.queued_urls, 0)::int AS queued_urls,
+          COALESCE(p.processing_urls, 0)::int AS processing_urls,
+          COALESCE(j.total_batches, 0)::int AS total_batches,
+          COALESCE(j.completed_batches, 0)::int AS completed_batches,
+          COALESCE(j.queued_batches, 0)::int AS queued_batches,
+          COALESCE(j.processing_batches, 0)::int AS processing_batches,
+          COALESCE(j.failed_batches, 0)::int AS failed_batches
+        FROM audit_crawl_sessions cs
+        LEFT JOIN LATERAL (
+          SELECT
+            COUNT(*) AS total_urls,
+            COUNT(*) FILTER (WHERE queue_status = 'completed') AS completed_urls,
+            COUNT(*) FILTER (WHERE queue_status = 'skipped') AS skipped_urls,
+            COUNT(*) FILTER (WHERE queue_status = 'failed') AS failed_urls,
+            COUNT(*) FILTER (WHERE queue_status = 'discovered') AS discovered_urls,
+            COUNT(*) FILTER (WHERE queue_status = 'queued') AS queued_urls,
+            COUNT(*) FILTER (WHERE queue_status = 'processing') AS processing_urls
+          FROM crawl_session_pages WHERE session_id = cs.id
+        ) p ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT
+            COUNT(*) AS total_batches,
+            COUNT(*) FILTER (WHERE status = 'completed') AS completed_batches,
+            COUNT(*) FILTER (WHERE status = 'queued') AS queued_batches,
+            COUNT(*) FILTER (WHERE status = 'processing') AS processing_batches,
+            COUNT(*) FILTER (WHERE status = 'failed') AS failed_batches
+          FROM crawl_session_jobs WHERE session_id = cs.id
+        ) j ON TRUE
+        WHERE cs.audit_id = $1::uuid
+        ORDER BY CASE cs.kind WHEN 'full' THEN 0 ELSE 1 END`,
+        [auditId],
+      )
+      : [];
+
+    const express = sessionRows.find((session) => session.kind === 'express');
+    const full = sessionRows.find((session) => session.kind === 'full');
+    const primarySession = full ?? express;
+    const hasSessions = sessionRows.length > 0;
+    const status = full
+      ? full.status === 'completed'
+        ? audit.has_final_report ? 'completed' : 'running'
+        : full.status
+      : audit.status;
+    const counts = hasSessions && primarySession
+      ? {
+          total: primarySession.total_urls,
+          completed: primarySession.completed_urls,
+          skipped: primarySession.skipped_urls,
+          failed: primarySession.failed_urls,
+        }
+      : {
+          total: audit.total_urls,
+          completed: audit.completed_urls,
+          skipped: audit.skipped_urls,
+          failed: audit.failed_urls,
+        };
+    const progress = calculateAuditProgress(status, counts);
+    const reportKind = audit.has_final_report
+      ? 'final_full'
+      : audit.has_provisional_report ? 'provisional_express' : null;
 
     return Response.json({
       audit: {
         id: audit.id,
         siteUrl: audit.start_url,
         mode: audit.mode,
-        status: audit.status,
+        status,
         createdAt: toIso(audit.created_at),
         startedAt: toIso(audit.started_at),
-        completedAt: toIso(audit.completed_at),
+        completedAt: status === 'completed' ? toIso(audit.completed_at) : null,
       },
       progress,
       urls: {
-        completed: audit.completed_urls,
-        skipped: audit.skipped_urls,
-        failed: audit.failed_urls,
-        discovered: audit.discovered_urls,
-        queued: audit.queued_urls,
-        processing: audit.processing_urls,
+        completed: counts.completed,
+        skipped: counts.skipped,
+        failed: counts.failed,
+        discovered: hasSessions && primarySession ? primarySession.discovered_urls : audit.discovered_urls,
+        queued: hasSessions && primarySession ? primarySession.queued_urls : audit.queued_urls,
+        processing: hasSessions && primarySession ? primarySession.processing_urls : audit.processing_urls,
       },
       batches: {
-        total: audit.total_batches,
-        completed: audit.completed_batches,
-        queued: audit.queued_batches,
-        processing: audit.processing_batches,
-        failed: audit.failed_batches,
+        total: hasSessions && primarySession ? primarySession.total_batches : audit.total_batches,
+        completed: hasSessions && primarySession ? primarySession.completed_batches : audit.completed_batches,
+        queued: hasSessions && primarySession ? primarySession.queued_batches : audit.queued_batches,
+        processing: hasSessions && primarySession ? primarySession.processing_batches : audit.processing_batches,
+        failed: hasSessions && primarySession ? primarySession.failed_batches : audit.failed_batches,
       },
+      sessions: hasSessions ? {
+        express: sessionPayload(express),
+        full: sessionPayload(full),
+      } : null,
       sitemap: {
         validEntries: audit.valid_sitemap_entries,
         invalidEntries: audit.invalid_sitemap_entries,
       },
-      hasReport: audit.has_report,
+      hasReport: reportKind !== null,
+      reportKind,
+      reportGeneratedAt: reportKind === 'final_full'
+        ? toIso(audit.completed_at)
+        : toIso(audit.provisional_generated_at),
     });
   } catch {
     return Response.json({ error: 'Unable to read audit progress' }, { status: 500 });
