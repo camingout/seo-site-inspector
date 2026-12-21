@@ -60,6 +60,9 @@ export async function inspectGoogleUrlSample(
     throw new GoogleSearchConsoleError('invalid_input', 'A valid Search Console property and URL inspection sample are required.');
   }
   const siteUrl = sample.siteUrl.trim();
+  if (sample.urls.length === 0) {
+    throw new GoogleSearchConsoleError('invalid_input', 'The URL inspection sample must contain at least one URL.');
+  }
   if (!Number.isInteger(sample.maxUrls) || sample.maxUrls < 1 ||
       sample.maxUrls > GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT ||
       sample.urls.length > sample.maxUrls) {
