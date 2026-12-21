@@ -2,7 +2,7 @@ import { createPostgresClient } from '@seo-inspector/database';
 import type { SeoAuditReport } from '@seo-inspector/report-engine';
 
 import { isAuditId } from '@/lib/audit-progress';
-import { getSitemapFindingDetails, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
+import { getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
 
 export const runtime = 'nodejs';
 
@@ -99,8 +99,7 @@ export async function GET(request: Request, context: {
           sitemapDetails: getSitemapFindingDetails(finding).slice(0, 50),
           sitemapDetailsTotal: getSitemapFindingDetails(finding).length,
         } : {}),
-        ...(['internal_link_broken', 'internal_link_redirect', 'internal_link_target_blocked',
-          'internal_link_not_crawled'].includes(finding.check) ? {
+        ...(isInternalLinkFinding(finding.check) ? {
           linkDetails: finding.evidence.slice(linkOffset, linkOffset + linkPageSize).map((item) => ({
             sourceUrl: typeof item.evidence.sourceUrl === 'string' ? item.evidence.sourceUrl : null,
             targetUrl: typeof item.evidence.targetUrl === 'string' ? item.evidence.targetUrl : item.url,

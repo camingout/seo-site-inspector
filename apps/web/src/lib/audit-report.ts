@@ -61,6 +61,17 @@ export function getSitemapFindingDetails(finding: ReportFinding): SitemapFinding
   return details;
 }
 
+export function isInternalLinkFinding(check: string): boolean {
+  return [
+    'internal_link_broken',
+    'internal_link_redirect',
+    'internal_link_target_blocked',
+    'internal_link_target_unverified',
+    'internal_link_target_status',
+    'internal_link_not_crawled',
+  ].includes(check);
+}
+
 export interface ReportFindingPage {
   findings: ReportFinding[];
   page: number;

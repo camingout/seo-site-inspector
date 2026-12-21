@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportFinding } from '@seo-inspector/report-engine';
-import { getSitemapFindingDetails, isReportSeverity, paginateReportFindings } from './audit-report.js';
+import { getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
 
 function finding(check: string, severity: ReportFinding['severity']): ReportFinding {
   return {
@@ -55,6 +55,22 @@ describe('audit report pagination', () => {
   it('recognizes only supported severity values', () => {
     expect(isReportSeverity('critical')).toBe(true);
     expect(isReportSeverity('urgent')).toBe(false);
+  });
+});
+
+describe('internal link finding evidence', () => {
+  it('exposes detail rows for every internal-link diagnostic category', () => {
+    for (const check of [
+      'internal_link_broken',
+      'internal_link_redirect',
+      'internal_link_target_blocked',
+      'internal_link_target_unverified',
+      'internal_link_target_status',
+      'internal_link_not_crawled',
+    ]) {
+      expect(isInternalLinkFinding(check), check).toBe(true);
+    }
+    expect(isInternalLinkFinding('sitemap_duplicate_urls')).toBe(false);
   });
 });
 
