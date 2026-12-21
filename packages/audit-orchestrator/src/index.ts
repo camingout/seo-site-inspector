@@ -46,5 +46,7 @@ export type {
 } from './types.js';
 export { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';
 export { PostgresCrawlSessionFinalizer } from './postgres-crawl-session-finalizer.js';
+export { collectSiteDiagnostics } from './site-diagnostics.js';
+export type { CollectSiteDiagnosticsInput, SiteDiagnosticsCollector } from './site-diagnostics.js';
 export { runPostgresAuditWorkerOnce } from './postgres-audit-worker.js';
 export type { PostgresAuditWorkerOptions } from './postgres-audit-worker.js';

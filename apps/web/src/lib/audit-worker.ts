@@ -3,7 +3,7 @@ import { PostgresPageObservationRepository, type createPostgresClient } from '@s
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import { initializeCrawl, normalizeUrl, processCrawlBatch, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type CrawlRunnerOptions, SitemapPageLimitError } from '@seo-inspector/crawler';
-import { enqueueCrawlSession, createAuditScopedPageFetcher } from '@seo-inspector/audit-orchestrator';
+import { enqueueCrawlSession, createAuditScopedPageFetcher, collectSiteDiagnostics } from '@seo-inspector/audit-orchestrator';
 import { parseCreateAuditRequest } from './audit-request.js';
 import { resolveSafeCrawlBatchSize } from './crawl-batch-config.js';
 
@@ -152,7 +152,7 @@ export async function executeAuditWorkerOnce(
     leaseMs: 120_000,
     heartbeatIntervalMs: 30_000,
   });
-  const finalizer = new PostgresAuditFinalizer(client);
+  const finalizer = new PostgresAuditFinalizer(client, collectSiteDiagnostics);
   const outcome = await runPostgresAuditWorkerOnce({
     runner,
     finalizer,

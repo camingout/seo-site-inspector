@@ -3,6 +3,8 @@ import type { Sql } from 'postgres';
 import { analyzeCrawlResult, type AuditAnalysisResult } from '@seo-inspector/analysis-engine';
 import { normalizeUrl, type CrawlSessionState } from '@seo-inspector/crawler';
 import type { SeoAuditReport } from '@seo-inspector/report-engine';
+import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
+import type { SiteDiagnosticsCollector } from './site-diagnostics.js';
 import { restoreCrawlSessionState, toCrawlRunnerResult, type CrawlPersistenceOutput } from './crawl-persistence.js';
 
 interface AuditRow {
@@ -97,7 +99,10 @@ function asReport(value: SeoAuditReport | string): SeoAuditReport {
  * is revalidated before all report rows and the terminal status are committed.
  */
 export class PostgresAuditFinalizer {
-  constructor(private readonly client: Sql) {}
+  constructor(
+    private readonly client: Sql,
+    private readonly collectDiagnostics?: SiteDiagnosticsCollector,
+  ) {}
 
   async finalizeReadyAudits(
     generatedAt = new Date().toISOString(),
@@ -214,6 +219,19 @@ export class PostgresAuditFinalizer {
       crawl,
     });
 
+    const diagnostics = this.collectDiagnostics ? await this.collectDiagnostics({
+      siteUrl: audit.start_url,
+      generatedAt: timestamp,
+      ...(analysis.report.sitemapProfile ? { sitemapProfile: analysis.report.sitemapProfile } : {}),
+    }) : undefined;
+    const report: SeoAuditReport = diagnostics ? {
+      ...analysis.report,
+      siteDiagnostics: siteDiagnosticsSchema.parse({
+        ...diagnostics,
+        insights: deriveSiteDiagnosticInsights(diagnostics.signals, timestamp),
+      }),
+    } : analysis.report;
+
     return this.client.begin(async (tx) => {
       const lockedRows = await tx.unsafe<AuditRow[]>(
         'SELECT id,start_url,status,started_at,created_at FROM audits WHERE id=$1::uuid FOR UPDATE',
@@ -304,7 +322,7 @@ export class PostgresAuditFinalizer {
         );
       }
 
-      const score = analysis.report.healthScore;
+      const score = report.healthScore;
       await tx.unsafe(
         'INSERT INTO health_scores ' +
         '(id,audit_id,check_run_id,scoring_version,overall_score,coverage,applicable_weight,tested_weight,critical_issues,configuration) ' +
@@ -332,7 +350,7 @@ export class PostgresAuditFinalizer {
 
       await tx.unsafe(
         'INSERT INTO audit_reports (audit_id,schema_version,report,generated_at) VALUES ($1::uuid,$2,$3::jsonb,$4::timestamptz)',
-        [auditId, analysis.report.schemaVersion, JSON.stringify(analysis.report), timestamp],
+        [auditId, analysis.report.schemaVersion, JSON.stringify(report), timestamp],
       );
       await tx.unsafe(
         "UPDATE audits SET status='completed',completed_at=$1::timestamptz,error_message=NULL " +

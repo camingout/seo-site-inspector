@@ -2,7 +2,8 @@ import { analyzeCrawlResult } from '@seo-inspector/analysis-engine';
 import { PostgresCrawlSessionRepository } from '@seo-inspector/database';
 import type { Sql, TransactionSql } from 'postgres';
 import type { SeoAuditReport } from '@seo-inspector/report-engine';
-import { deriveAuditLifecycle } from '@seo-inspector/shared';
+import { deriveAuditLifecycle, deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
+import type { SiteDiagnosticsCollector } from './site-diagnostics.js';
 import { toCrawlRunnerResult, restoreCrawlSessionState, type CrawlPersistenceOutput } from './crawl-persistence.js';
 
 interface AuditRow {
@@ -89,7 +90,10 @@ async function reconcileLifecycle(tx: TransactionSql, auditId: string, now: stri
 export class PostgresCrawlSessionFinalizer {
   private readonly sessions: PostgresCrawlSessionRepository;
 
-  constructor(private readonly client: Sql) {
+  constructor(
+    private readonly client: Sql,
+    private readonly collectDiagnostics?: SiteDiagnosticsCollector,
+  ) {
     this.sessions = new PostgresCrawlSessionRepository(client);
   }
 
@@ -131,7 +135,7 @@ export class PostgresCrawlSessionFinalizer {
     );
     const audit = audits[0];
     if (!audit) throw new Error('Audit does not exist');
-    const report = analyzeCrawlResult({
+    const analysis = analyzeCrawlResult({
       audit: {
         id: audit.id,
         siteUrl: audit.start_url,
@@ -143,7 +147,19 @@ export class PostgresCrawlSessionFinalizer {
       },
       generatedAt: timestamp,
       crawl,
-    }).report;
+    });
+    const diagnostics = this.collectDiagnostics ? await this.collectDiagnostics({
+      siteUrl: audit.start_url,
+      generatedAt: timestamp,
+      ...(analysis.report.sitemapProfile ? { sitemapProfile: analysis.report.sitemapProfile } : {}),
+    }) : undefined;
+    const report: SeoAuditReport = diagnostics ? {
+      ...analysis.report,
+      siteDiagnostics: siteDiagnosticsSchema.parse({
+        ...diagnostics,
+        insights: deriveSiteDiagnosticInsights(diagnostics.signals, timestamp),
+      }),
+    } : analysis.report;
 
     const persisted = await this.client.begin(async (tx) => {
       const lockedAudits = await tx.unsafe<AuditRow[]>(

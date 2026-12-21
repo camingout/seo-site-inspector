@@ -7,6 +7,7 @@ import {
   createAuditScopedPageFetcher,
   PostgresAuditFinalizer,
   PostgresCrawlSessionFinalizer,
+  collectSiteDiagnostics,
 } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import type { CrawlBatchResult, CrawlSessionState, HttpFetcherOptions, HttpFetchResult } from '@seo-inspector/crawler';
@@ -85,8 +86,8 @@ export async function executeCrawlSessionWorkersOnce(
   const expressOutcome = await runQueue(expressRunner, 'express');
   const fullOutcome = await runQueue(fullRunner, 'full');
 
-  const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client);
-  const fullFinalizer = new PostgresAuditFinalizer(client);
+  const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client, collectSiteDiagnostics);
+  const fullFinalizer = new PostgresAuditFinalizer(client, collectSiteDiagnostics);
   const ready = await client.unsafe<Array<{ id: string; audit_id: string; kind: 'express' | 'full' }>>(
     `SELECT s.id,s.audit_id,s.kind
      FROM audit_crawl_sessions s
