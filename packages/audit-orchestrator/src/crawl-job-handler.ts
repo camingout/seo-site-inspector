@@ -5,6 +5,8 @@ import {
   type CrawlBatchResult,
   type CrawlRunnerOptions,
   type CrawlSessionState,
+  type HttpFetcherOptions,
+  type HttpFetchResult,
 } from '@seo-inspector/crawler';
 import type { AuditJob, AuditJobRepository, AuditBatchHandler } from './job-types.js';
 import {
@@ -18,7 +20,10 @@ export interface CrawlBatchHandlerOptions {
   processBatch?: (
     state: CrawlSessionState,
     batchSize: number,
+    fetchDocument?: (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>,
   ) => Promise<CrawlBatchResult>;
+  fetchDocumentForAudit?: (auditId: string) =>
+    (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
 }
 
 /**
@@ -32,11 +37,13 @@ export function createCrawlBatchHandler(
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1_000) {
     throw new RangeError('batchSize must be an integer between 1 and 1000');
   }
-  const processBatch = options.processBatch ?? ((state, size) => processCrawlBatch(state, size));
+  const processBatch = options.processBatch ?? ((state, size, fetchDocument) =>
+    processCrawlBatch(state, size, fetchDocument));
 
   return async ({ job, renewLease }) => {
     await renewLease();
-    const batch = await processBatch(job.payload, batchSize);
+    const fetchDocument = options.fetchDocumentForAudit?.(job.auditId);
+    const batch = await processBatch(job.payload, batchSize, fetchDocument);
     return {
       done: !batch.hasMore,
       output: toCrawlBatchPersistenceOutput(batch),
