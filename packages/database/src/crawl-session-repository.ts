@@ -227,6 +227,89 @@ export class PostgresCrawlSessionRepository {
     });
   }
 
+  /** Creates the session and its first durable job in one transaction. */
+  async enqueueInitialSessionJob(input: {
+    auditId: string; kind: CrawlSessionKind; jobId: string;
+    payload: Record<string, unknown>; initialOutput: unknown;
+    configuration?: Record<string, unknown>; maxAttempts?: number;
+    availableAt?: string; createdAt?: string;
+  }): Promise<{ session: CrawlSession; job: CrawlSessionJob }> {
+    const createdAt = input.createdAt ?? new Date().toISOString();
+    const availableAt = input.availableAt ?? createdAt;
+    validTime(createdAt, 'createdAt');
+    validTime(availableAt, 'availableAt');
+    const maxAttempts = input.maxAttempts ?? 3;
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100) {
+      throw new RangeError('maxAttempts must be between 1 and 100');
+    }
+    const configuration = json(input.configuration ?? {}, 'configuration');
+    const payload = json(input.payload, 'payload');
+    const initialOutput = json([input.initialOutput], 'initialOutput');
+    return this.client.begin(async (tx) => {
+      const audits = await tx.unsafe<Array<{ status: string }>>(
+        'SELECT status FROM audits WHERE id=$1::uuid FOR UPDATE', [input.auditId],
+      );
+      if (!audits[0] || !['queued', 'running'].includes(audits[0].status)) {
+        throw new Error('Audit is missing or no longer accepts crawl sessions');
+      }
+      await tx.unsafe(
+        `INSERT INTO audit_crawl_sessions (audit_id,kind,status,configuration,created_at,updated_at)
+         VALUES ($1::uuid,$2,'queued',$3::text::jsonb,$4::timestamptz,$4::timestamptz)
+         ON CONFLICT (audit_id,kind) DO NOTHING`,
+        [input.auditId, input.kind, configuration, createdAt],
+      );
+      const sessionRows = await tx.unsafe<SessionRow[]>(
+        'SELECT * FROM audit_crawl_sessions WHERE audit_id=$1::uuid AND kind=$2 FOR UPDATE',
+        [input.auditId, input.kind],
+      );
+      const session = sessionRows[0];
+      if (!session || !['queued', 'running'].includes(session.status)) {
+        throw new Error('Crawl session is missing or no longer accepts jobs');
+      }
+      const existingRows = await tx.unsafe<JobRow[]>(
+        'SELECT * FROM crawl_session_jobs WHERE session_id=$1::uuid AND batch_number=1 LIMIT 1 FOR UPDATE',
+        [session.id],
+      );
+      let job = existingRows[0];
+      if (job) {
+        if (json(parseJson(job.payload), 'existing payload') !== payload ||
+            json(parseJson(job.output), 'existing output') !== initialOutput) {
+          throw new Error('Crawl session was already initialized with different input');
+        }
+      } else {
+        const inserted = await tx.unsafe<JobRow[]>(
+          `INSERT INTO crawl_session_jobs
+            (id,session_id,batch_number,status,payload,output,retry_count,max_attempts,available_at,created_at,updated_at)
+           VALUES ($1::uuid,$2::uuid,1,'queued',$3::text::jsonb,$4::text::jsonb,0,$5,$6::timestamptz,$7::timestamptz,$7::timestamptz)
+           RETURNING *`,
+          [input.jobId, session.id, payload, initialOutput, maxAttempts, availableAt, createdAt],
+        );
+        job = inserted[0];
+        if (!job) throw new Error('Initial crawl session job was not persisted');
+        if (this.outputWriter) {
+          await this.outputWriter(tx, input.auditId, session.id, input.initialOutput, createdAt);
+        }
+      }
+      if (session.status === 'queued') {
+        await tx.unsafe(
+          `UPDATE audit_crawl_sessions SET status='running',
+            started_at=COALESCE(started_at,$1::timestamptz),updated_at=$1::timestamptz
+           WHERE id=$2::uuid`,
+          [createdAt, session.id],
+        );
+      }
+      await tx.unsafe(
+        `UPDATE audits SET status='running',started_at=COALESCE(started_at,$1::timestamptz)
+         WHERE id=$2::uuid AND status='queued'`,
+        [createdAt, input.auditId],
+      );
+      const refreshedSession = await tx.unsafe<SessionRow[]>(
+        'SELECT * FROM audit_crawl_sessions WHERE id=$1::uuid', [session.id],
+      );
+      return { session: mapSession(refreshedSession[0]!), job: mapJob(job) };
+    });
+  }
+
   async enqueueJob(input: {
     id: string; sessionId: string; payload: Record<string, unknown>;
     maxAttempts?: number; availableAt?: string; createdAt?: string; initialOutput?: unknown;
