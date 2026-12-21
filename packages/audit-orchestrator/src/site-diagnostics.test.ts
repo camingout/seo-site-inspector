@@ -74,7 +74,9 @@ describe('collectSiteDiagnostics', () => {
       .toBe('2026-12-21T12:00:00.000Z');
     expect(second.signals.find((signal) => signal.kind === 'domain_registration')?.checkedAt)
       .toBe('2026-12-21T13:00:00.000Z');
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    // The IANA bootstrap is already cached by the preceding test; this
+    // audit should perform one RDAP request, and the second audit none.
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('maps successful GSC batch results into Google Presence evidence without counting failed requests', async () => {
