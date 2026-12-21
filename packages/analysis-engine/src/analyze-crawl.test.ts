@@ -1117,6 +1117,47 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty).toBe(0);
   });
 
+
+  it('keeps sitemap coverage complete when foreign-host entries are excluded by crawl scope', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+            '<url><loc>https://example.com/</loc></url>' +
+            '<url><loc>https://blog.example.com/foreign</loc></url>' +
+            '</urlset>',
+            'application/xml');
+        }
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap-out-of-scope', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(crawl.sitemap?.failures).toEqual([
+      expect.objectContaining({ code: 'outside_scope', url: 'https://blog.example.com/foreign' }),
+    ]);
+    expect(result.checkResults.find((item) => item.check === 'sitemap_fetch_errors')).toMatchObject({
+      status: 'passed',
+      evidence: { failureCount: 0, ignoredOutOfScopeCount: 1 },
+    });
+    expect(result.checkResults.find((item) => item.check === 'sitemap_discovered_url_coverage')).toMatchObject({
+      status: 'passed',
+      evidence: { coverageComplete: true, discoveredUrlCount: 1, missingFromSitemapCount: 0 },
+    });
+  });
+
   it('reports the percentage of discovered queue URLs missing from the sitemap', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
