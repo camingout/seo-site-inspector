@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const pageFetchPolicySchema = z.object({
   userAgent: z.string().min(1),
+  parserVersion: z.string().min(1),
   redirectPolicyVersion: z.string().min(1),
   maxRedirects: z.number().int().nonnegative(),
   requestHeadersFingerprint: z.string().min(1),
@@ -31,6 +32,7 @@ export function createPageObservationCacheKey(input: PageObservationCacheKeyInpu
     parsed.auditId,
     parsed.normalizedRequestedUrl,
     policy.userAgent,
+    policy.parserVersion,
     policy.redirectPolicyVersion,
     policy.maxRedirects,
     policy.requestHeadersFingerprint,
