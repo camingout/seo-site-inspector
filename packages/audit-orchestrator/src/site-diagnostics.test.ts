@@ -52,7 +52,7 @@ describe('collectSiteDiagnostics', () => {
   it('returns an unavailable RDAP signal instead of failing report generation when the provider errors', async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error('network unavailable'));
     const result = await collectSiteDiagnostics({
-      siteUrl: 'https://rdap-failure-unique.net/',
+      siteUrl: 'https://rdap-failure-unique.com/',
       generatedAt: '2026-12-21T12:00:00.000Z',
     }, fetcher);
 
