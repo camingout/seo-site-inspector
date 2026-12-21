@@ -140,6 +140,54 @@ describe('PostgresCrawlSessionFinalizer', () => {
     });
   });
 
+
+  it.skipIf(!sql)('keeps the final Full report authoritative when Express finalization is replayed late', async () => {
+    const fullFinalizer = new PostgresAuditFinalizer(sql!);
+    const fullState = {
+      ...state,
+      options: { ...state.options, maxPages: 500, maxDepth: 5 },
+      auditScope: undefined,
+    };
+    await sql!.unsafe(
+      `INSERT INTO audit_crawl_sessions
+       (id,audit_id,kind,status,configuration,started_at,completed_at)
+       VALUES ($1::uuid,$2::uuid,'full','completed','{}'::jsonb,$3::timestamptz,$4::timestamptz)`,
+      [fullSessionId, auditId, startedAt, generatedAt],
+    );
+    await sql!.unsafe(
+      `INSERT INTO crawl_session_jobs
+       (id,session_id,batch_number,status,payload,output,available_at,created_at,updated_at,completed_at)
+       VALUES ($1::uuid,$2::uuid,1,'completed','{}'::jsonb,$3::jsonb,$4::timestamptz,$4::timestamptz,$4::timestamptz,$4::timestamptz)`,
+      [fullJobId, fullSessionId, JSON.stringify([{ kind: 'initialization', state: fullState }]), startedAt],
+    );
+
+    const provisional = await finalizer!.finalizeExpress(auditId, generatedAt);
+    const running = await sql!.unsafe('SELECT status FROM audits WHERE id=$1::uuid', [auditId]);
+    expect(running[0]?.status).toBe('running');
+
+    const fullReport = await fullFinalizer.finalizeFullSession(auditId, fullSessionId, generatedAt);
+    expect(fullReport).not.toEqual(provisional);
+
+    // Simulate an Express finalization retry arriving after Full has committed.
+    const lateProvisional = await finalizer!.finalizeExpress(auditId, '2026-12-21T00:07:00.000Z');
+    expect(lateProvisional).toEqual(provisional);
+
+    const rows = await sql!.unsafe(
+      `SELECT a.status,
+        (SELECT count(*)::int FROM audit_provisional_reports WHERE audit_id=a.id) AS provisional_reports,
+        (SELECT count(*)::int FROM audit_reports WHERE audit_id=a.id) AS final_reports,
+        (SELECT report FROM audit_reports WHERE audit_id=a.id) AS final_report,
+        (SELECT report FROM audit_provisional_reports WHERE audit_id=a.id) AS provisional_report
+       FROM audits a WHERE a.id=$1::uuid`,
+      [auditId],
+    );
+    expect(rows[0]?.status).toBe('completed');
+    expect(rows[0]?.provisional_reports).toBe(1);
+    expect(rows[0]?.final_reports).toBe(1);
+    expect(rows[0]?.final_report).toEqual(fullReport);
+    expect(rows[0]?.provisional_report).toEqual(provisional);
+  });
+
   it.skipIf(!finalizer)('refuses to finalize an Express session before all jobs complete', async () => {
     await sql!.unsafe("UPDATE crawl_session_jobs SET status='queued',completed_at=NULL WHERE id=$1::uuid", [jobId]);
     await expect(finalizer!.finalizeExpress(auditId, generatedAt)).rejects.toThrow(
