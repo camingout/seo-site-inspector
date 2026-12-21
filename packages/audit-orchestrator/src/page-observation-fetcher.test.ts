@@ -41,7 +41,8 @@ describe('createAuditScopedPageFetcher', () => {
         return true;
       }),
       abandon: vi.fn(async () => true),
-    } as unknown as Pick<PostgresPageObservationRepository, 'claim' | 'complete' | 'abandon'>;
+      renew: vi.fn(async () => true),
+    } as unknown as Pick<PostgresPageObservationRepository, 'claim' | 'complete' | 'abandon' | 'renew'>;
     const fetchDocument = vi.fn(async (url: string) => response(url));
     const fetchPage = createAuditScopedPageFetcher({
       auditId: 'audit-cache-test',
@@ -65,6 +66,7 @@ describe('createAuditScopedPageFetcher', () => {
       claim: vi.fn(),
       complete: vi.fn(),
       abandon: vi.fn(),
+      renew: vi.fn(),
     } as unknown as Pick<PostgresPageObservationRepository, 'claim' | 'complete' | 'abandon'>;
     const fetchDocument = vi.fn(async (url: string) => response(url));
     const fetchPage = createAuditScopedPageFetcher({
