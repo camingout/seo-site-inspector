@@ -1207,6 +1207,49 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((finding) => finding.check)).toContain('sitemap_discovered_url_coverage');
   });
 
+  it('treats every explicitly bounded Express scope as incomplete for sitemap coverage scoring', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/') {
+          return response(url, 200, '<html><head><title>Home</title></head><body><a href="/about">About</a></body></html>');
+        }
+        return response(url, 200, '<html><head><title>About</title></head><body><h1>About</h1></body></html>');
+      },
+    );
+    const boundedCrawl = {
+      ...crawl,
+      auditScope: {
+        kind: 'express' as const,
+        reason: 'sitemap_inventory_incomplete' as const,
+        maxPages: 25 as const,
+        maxDepth: 1 as const,
+        selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order' as const,
+        message: 'Bounded Express test scope',
+      },
+    };
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-express-coverage', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl: boundedCrawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'sitemap_discovered_url_coverage'))
+      .toMatchObject({ status: 'failed', evidence: { coverageComplete: false } });
+    expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty).toBe(0);
+  });
+
   it('preserves the Express Audit scope in the generated report metadata', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/' },
