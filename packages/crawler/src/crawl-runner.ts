@@ -41,6 +41,8 @@ export interface CrawlRunnerOptions {
   maxRedirects?: number;
   userAgent?: string;
   snapshot?: UrlQueueSnapshot;
+  /** Disable the Express scope when initializing the independent Full session. */
+  allowExpressFallback?: boolean;
 }
 
 export interface CrawledPageResult {
@@ -238,7 +240,7 @@ export async function initializeCrawl(
     sitemap.failures.length > 0 &&
     sitemap.failures.every((failure) => failure.code === 'http_error' && failure.reason === 'HTTP status 404');
   const missingDiscovery = robots.status === 'not_found' && sitemapConfirmedMissing;
-  const useExpressFallback = mode === 'combined' &&
+  const useExpressFallback = input.allowExpressFallback !== false && mode === 'combined' &&
     (missingDiscovery || sitemapInventoryIncomplete);
   const expressReason: ExpressAuditScope['reason'] = missingDiscovery
     ? 'robots_missing_and_sitemap_missing'
