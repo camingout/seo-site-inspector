@@ -1,4 +1,7 @@
-import type { PostgresCrawlSessionRepository, CrawlSessionKind, CrawlSessionJob } from '@seo-inspector/database';
+import { PostgresCrawlSessionRepository, type CrawlSessionKind, type CrawlSessionJob } from '@seo-inspector/database';
+import type { Sql } from 'postgres';
+import { projectCrawlOutput } from './postgres-crawl-projector.js';
+import type { CrawlPersistenceOutput } from './crawl-persistence.js';
 import type {
   AuditJob, AuditJobRepository, ClaimAuditJobInput, CompleteAuditJobInput,
   EnqueueAuditJobInput, FailAuditJobInput, RenewAuditJobLeaseInput,
@@ -100,4 +103,29 @@ implements AuditJobRepository<Payload, Output> {
     const job = await this.sessions.getJob(jobId);
     return job ? mapJob<Payload>(this.sessions, job) : null;
   }
+}
+
+
+/**
+ * Creates the session repository with an atomic projection hook. The session
+ * job output log, legacy normalized audit facts, and session page inventory
+ * are committed or rolled back together by the repository transaction.
+ */
+export function createPostgresCrawlSessionRepository(client: Sql): PostgresCrawlSessionRepository {
+  return new PostgresCrawlSessionRepository(client, async (tx, auditId, sessionId, value, now) => {
+    if (
+      typeof value !== 'object' || value === null ||
+      !('kind' in value) ||
+      (value.kind !== 'initialization' && value.kind !== 'batch')
+    ) {
+      throw new TypeError('Crawl session output must be a valid initialization or batch envelope');
+    }
+    await projectCrawlOutput(
+      tx,
+      auditId,
+      value as CrawlPersistenceOutput,
+      now,
+      sessionId,
+    );
+  });
 }
