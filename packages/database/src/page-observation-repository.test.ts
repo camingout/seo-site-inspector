@@ -76,6 +76,31 @@ describe.skipIf(!repository)('PostgresPageObservationRepository', () => {
     }
   });
 
+  it('rejects cache-key reuse for a different URL or fetch policy', async () => {
+    const { projectId, auditId } = await createAudit();
+    const cacheKey = 'observation:' + auditId + ':collision';
+
+    try {
+      expect(await repository!.claim({
+        cacheKey, auditId, requestedUrl: 'https://example.test/original', fetchPolicy: policy,
+        leaseToken: randomUUID(), now: '2026-12-21T10:00:00.000Z', leaseMs: 30_000,
+      })).toMatchObject({ action: 'fetch' });
+
+      await expect(repository!.claim({
+        cacheKey, auditId, requestedUrl: 'https://example.test/other', fetchPolicy: policy,
+        leaseToken: randomUUID(), now: '2026-12-21T10:00:01.000Z', leaseMs: 30_000,
+      })).rejects.toThrow('different requested URL');
+
+      await expect(repository!.claim({
+        cacheKey, auditId, requestedUrl: 'https://example.test/original',
+        fetchPolicy: { ...policy, userAgent: 'DifferentBot/1.0' },
+        leaseToken: randomUUID(), now: '2026-12-21T10:00:02.000Z', leaseMs: 30_000,
+      })).rejects.toThrow('incompatible fetch policy');
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
   it('reclaims expired leases and rejects completion from the stale worker', async () => {
     const { projectId, auditId } = await createAudit();
     const cacheKey = 'observation:' + auditId + ':stale';
