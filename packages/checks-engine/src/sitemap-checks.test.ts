@@ -606,3 +606,63 @@ describe('runSitemapChecks URL normalization', () => {
   });
 
 });
+
+
+describe('runSitemapChecks partial sitemap inventory', () => {
+  it('does not pass empty duplicate and lastmod checks when a child sitemap failed', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        duplicateReferences: [],
+        duplicateDocumentAliases: [],
+        failures: [{
+          url: 'https://example.com/sitemaps/child.xml',
+          reason: 'Child sitemap returned HTTP 503',
+          code: 'http_error',
+        }],
+        warnings: [],
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+
+    for (const check of [
+      'sitemap_duplicate_urls',
+      'sitemap_duplicate_documents',
+      'sitemap_duplicate_references',
+      'sitemap_document_aliases',
+      'sitemap_invalid_lastmod',
+    ]) {
+      expect(results.find((result) => result.check === check)?.status).toBe('insufficient_data');
+    }
+    expect(results.find((result) => result.check === 'sitemap_fetch_errors')?.status).toBe('failed');
+  });
+
+  it('still passes duplicate checks when only out-of-scope sitemap references were ignored', () => {
+    const results = runSitemapChecks({
+      siteUrl: 'https://example.com/',
+      sitemap: {
+        entries: [],
+        duplicateEntries: [],
+        duplicateSitemaps: [],
+        duplicateReferences: [],
+        duplicateDocumentAliases: [],
+        failures: [{
+          url: 'https://other.example/sitemap.xml',
+          reason: 'Outside configured host scope',
+          code: 'outside_scope',
+        }],
+        warnings: [],
+      },
+      pages: [],
+      skippedUrls: [],
+    });
+
+    expect(results.find((result) => result.check === 'sitemap_duplicate_urls')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_invalid_lastmod')?.status).toBe('passed');
+    expect(results.find((result) => result.check === 'sitemap_fetch_errors')?.status).toBe('passed');
+  });
+});
