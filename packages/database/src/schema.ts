@@ -351,7 +351,7 @@ export const crawlSessionPages = pgTable(
       name: 'crawl_session_pages_audit_observation_fk',
       columns: [table.auditId, table.observationCacheKey],
       foreignColumns: [pageObservations.auditId, pageObservations.cacheKey],
-    }).onDelete('set null'),
+    }).onDelete('restrict'),
     uniqueIndex('crawl_session_pages_session_normalized_uidx').on(table.sessionId, table.normalizedUrl),
     index('crawl_session_pages_session_status_idx').on(table.sessionId, table.queueStatus),
     index('crawl_session_pages_observation_idx').on(table.observationCacheKey),
