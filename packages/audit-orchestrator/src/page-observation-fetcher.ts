@@ -28,11 +28,19 @@ interface StoredHttpResponse {
 }
 
 function serializeResponse(response: HttpFetchResult): StoredHttpResponse {
+  // Persist only response metadata consumed by the crawler. In particular,
+  // never retain unrelated headers such as Set-Cookie in the shared cache.
+  const headers: HttpFetchResult['headers'] = {};
+  const contentType = response.headers['content-type'];
+  const xRobotsTag = response.headers['x-robots-tag'];
+  if (contentType !== undefined) headers['content-type'] = contentType;
+  if (xRobotsTag !== undefined) headers['x-robots-tag'] = xRobotsTag;
+
   return {
     requestedUrl: response.requestedUrl,
     finalUrl: response.finalUrl,
     status: response.status,
-    headers: response.headers,
+    headers,
     parsedPage: response.parsedPage ?? null,
     redirectChain: response.redirectChain,
   };
