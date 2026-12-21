@@ -260,9 +260,7 @@ describe('sitemap page limit', () => {
 
     expect(state.auditScope).toBeUndefined();
     expect(state.sitemap?.documents.map((document) => document.url)).toContain('https://example.com/custom-sitemap.xml');
-    expect(state.sitemap?.failures).toEqual([
-      expect.objectContaining({ url: 'https://example.com/sitemap.xml', code: 'http_error', reason: 'HTTP status 404' }),
-    ]);
+    expect(state.sitemap?.failures).toEqual([]);
     expect(state.queueSnapshot.items.map((item) => item.url)).toContain('https://example.com/from-custom-sitemap');
   });
 
