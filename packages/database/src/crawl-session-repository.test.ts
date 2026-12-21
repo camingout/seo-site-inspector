@@ -89,6 +89,55 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+  it('reclaims an expired lease and fences the stale worker token', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      const job = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+      });
+      const first = await repository!.claimNextJob({
+        workerId: 'first-worker',
+        now: '2100-01-01T00:00:01.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(first).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
+      const second = await repository!.claimNextJob({
+        workerId: 'recovery-worker',
+        now: '2100-01-01T00:00:12.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(second).toMatchObject({
+        id: job.id, status: 'processing', attempts: 2, leaseOwner: 'recovery-worker',
+      });
+      expect(second!.leaseToken).not.toBe(first!.leaseToken);
+
+      await expect(repository!.completeJob({
+        jobId: job.id,
+        leaseToken: first!.leaseToken!,
+        now: '2100-01-01T00:00:13.000Z',
+        done: true,
+        output: { worker: 'stale' },
+      })).rejects.toThrow('lease is no longer valid');
+
+      await repository!.completeJob({
+        jobId: job.id,
+        leaseToken: second!.leaseToken!,
+        now: '2100-01-01T00:00:13.000Z',
+        done: true,
+        output: { worker: 'recovery' },
+      });
+      expect(await repository!.getJob(job.id)).toMatchObject({
+        status: 'completed', attempts: 2, output: [{ worker: 'recovery' }],
+      });
+      expect(await repository!.getSession(session.id)).toMatchObject({ status: 'completed' });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
   it('upserts session page provenance and refuses cross-audit observations', async () => {
     const { projectId, auditId } = await createAudit();
     const other = await createAudit();
