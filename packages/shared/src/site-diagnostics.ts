@@ -39,6 +39,12 @@ export const googlePresenceSignalSchema = z.object({
   if (signal.inspections.length > 0 && signal.checkedUrlCount !== null && signal.checkedUrlCount !== signal.inspections.length) {
     context.addIssue({ code: 'custom', message: 'Checked URL count must match successful URL inspection results.' });
   }
+  if (signal.inspections.length > 0 && signal.indexedUrlCount !== null) {
+    const passCount = signal.inspections.filter((inspection) => inspection.verdict === 'PASS').length;
+    if (signal.indexedUrlCount !== passCount) {
+      context.addIssue({ code: 'custom', message: 'Indexed URL count must match URL inspection results with a PASS verdict.' });
+    }
+  }
   if (signal.checkedUrlCount !== null && signal.indexedUrlCount !== null && signal.indexedUrlCount > signal.checkedUrlCount) {
     context.addIssue({ code: 'custom', message: 'Indexed URL count cannot exceed checked URL count.' });
   }

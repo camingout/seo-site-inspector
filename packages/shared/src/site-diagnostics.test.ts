@@ -97,4 +97,15 @@ describe('site diagnostics', () => {
       checkedUrlCount: 2, indexedUrlCount: 3,
     })).toThrow();
   });
+
+  it('rejects indexed counts that disagree with successful inspection verdicts', () => {
+    expect(() => googlePresenceSignalSchema.parse({
+      kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null,
+      checkedUrlCount: 2, indexedUrlCount: 2, evidenceUrls: [],
+      inspections: ['https://example.com/', 'https://example.com/about'].map((url, index) => ({
+        url, verdict: index === 0 ? 'PASS' : 'FAIL', coverageState: 'Unknown',
+        lastCrawlTime: null, googleCanonical: null, userCanonical: null, referringSitemaps: [],
+      })),
+    })).toThrow();
+  });
 });
