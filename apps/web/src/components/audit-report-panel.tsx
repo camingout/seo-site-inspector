@@ -224,7 +224,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             <ReportMetric label="Health Score" value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
             <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
             <ReportMetric label="Критичні спрацювання" value={report.healthScore.criticalIssues} />
-            <ReportMetric label="Груп проблем" value={report.summary.findingGroups} />
+            <ReportMetric label="Груп результатів" value={report.summary.findingGroups} />
             <ReportMetric label="Зачеплено сторінок" value={report.summary.affectedPages} />
           </div>
 
@@ -311,7 +311,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <h4 className="font-semibold">Знайдені проблеми</h4>
+            <h4 className="font-semibold">Результати перевірок</h4>
             <label className="flex items-center gap-2 text-sm text-slate-400">
               Критичність
               <select
@@ -330,7 +330,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
           <div className="mt-4 space-y-3">
             {report.findings.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">
-                За вибраним рівнем критичності проблем не знайдено.
+                За вибраним рівнем критичності результатів немає.
               </p>
             ) : report.findings.map((finding, index) => (
               <article key={finding.check + ':' + index} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
@@ -343,7 +343,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 <h5 className="mt-3 font-medium text-slate-100">{finding.message}</h5>
                 {finding.recommendation ? <p className="mt-2 text-sm leading-6 text-slate-400">{finding.recommendation}</p> : null}
                 <p className="mt-3 text-xs text-slate-500">
-                  {finding.occurrences} входжень · {finding.affectedUrlCount} URL
+                  {finding.occurrences} спрацювань · {finding.affectedUrlCount} URL
                 </p>
                 {finding.sitemapDetails && finding.sitemapDetails.length > 0 ? (
                   <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
