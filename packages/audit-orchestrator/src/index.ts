@@ -15,7 +15,7 @@ export type {
 export { AuditOrchestrator } from './orchestrator.js';
 export { AuditJobRunner } from './job-runner.js';
 export { PostgresAuditJobRepository } from './postgres-audit-job-repository.js';
-export { PostgresCrawlSessionJobRepository } from './postgres-crawl-session-job-repository.js';
+export { PostgresCrawlSessionJobRepository, createPostgresCrawlSessionRepository } from './postgres-crawl-session-job-repository.js';
 export { InMemoryAuditJobRepository } from './in-memory-audit-job-repository.js';
 export type {
   AuditBatchContext,
