@@ -244,7 +244,7 @@ async function projectSessionPages(
     for (const item of state.queueSnapshot.items as QueueItem[]) {
       await upsertSessionPage(tx,auditId,sessionId,{
         url:item.url,depth:item.depth,status:item.status,sources:item.sources,
-        robots:state.robots,robotsByOrigin:state.robotsByOrigin,userAgent:state.options.userAgent,
+        robots:state.robots,...(state.robotsByOrigin ? {robotsByOrigin:state.robotsByOrigin} : {}),userAgent:state.options.userAgent,
         ...(item.skipReason ? {skipReason:item.skipReason} : {}),
         ...(item.failureReason ? {failureReason:item.failureReason} : {}),
       },now);
@@ -257,7 +257,7 @@ async function projectSessionPages(
   for (const item of batch.changedQueueItems as QueueItem[]) {
     await upsertSessionPage(tx,auditId,sessionId,{
       url:item.url,depth:item.depth,status:item.status,sources:item.sources,
-      robots:batch.robots,robotsByOrigin:batch.robotsByOrigin,userAgent:batch.userAgent,
+      robots:batch.robots,...(batch.robotsByOrigin ? {robotsByOrigin:batch.robotsByOrigin} : {}),userAgent:batch.userAgent,
       ...(item.skipReason ? {skipReason:item.skipReason} : {}),
       ...(item.failureReason ? {failureReason:item.failureReason} : {}),
     },now);
@@ -271,7 +271,7 @@ async function projectSessionPages(
     await upsertSessionPage(tx,auditId,sessionId,{
       url:normalizedUrl,requestedUrl:page.requestedUrl,depth:page.depth,status,
       sources:queueItem?.sources ?? [],
-      robots:batch.robots,robotsByOrigin:batch.robotsByOrigin,userAgent:batch.userAgent,
+      robots:batch.robots,...(batch.robotsByOrigin ? {robotsByOrigin:batch.robotsByOrigin} : {}),userAgent:batch.userAgent,
       ...(page.skipReason ? {skipReason:page.skipReason} : {}),
       ...(page.error ? {failureReason:page.error} : {}),
       fetchedAt:page.status !== null || page.error ? now : null,
