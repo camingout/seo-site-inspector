@@ -1065,7 +1065,7 @@ describe('analyzeCrawlResult', () => {
     });
     expect(result.checkResults.find((item) =>
       item.check === 'internal_link_not_crawled' && item.url === 'https://example.com/child',
-    )?.recommendation).toContain('nofollow-сторінки');
+    )?.recommendation).toContain('сторінці з nofollow');
   });
 
 
