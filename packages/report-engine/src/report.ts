@@ -1,4 +1,5 @@
 import type { CheckResult } from '@seo-inspector/checks-engine';
+import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
 import type { GenerateReportInput, ReportFinding, SeoAuditReport } from './types.js';
 
 const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
@@ -47,8 +48,6 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
-    // These link-scoped results are actionable diagnostics, not confirmed
-    // failures. Keep them visible without changing failedChecks or scoring.
     const isInformationalLinkFinding = result.scope === 'link' &&
       result.status === 'insufficient_data' &&
       ['internal_link_not_crawled', 'internal_link_target_unverified'].includes(result.check);
@@ -59,8 +58,6 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     if (existing) {
       existing.occurrences += 1;
       if (!existing.affectedUrls.includes(result.url)) existing.affectedUrls.push(result.url);
-      // A URL identifies the affected target, not an individual observation.
-      // Preserve every observation so multiple source pages and anchors survive grouping.
       existing.evidence.push({ url: result.url, evidence: result.evidence });
     } else {
       grouped.set(key, {
@@ -109,6 +106,13 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       affectedUrls: finding.affectedUrls,
     }));
 
+  const siteDiagnostics = input.siteDiagnostics
+    ? siteDiagnosticsSchema.parse({
+      ...input.siteDiagnostics,
+      insights: deriveSiteDiagnosticInsights(input.siteDiagnostics.signals, generatedAt),
+    })
+    : undefined;
+
   return {
     schemaVersion: '1.0',
     generatedAt,
@@ -125,6 +129,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     healthScore,
     sitemapCoverage,
     ...(input.sitemapProfile ? { sitemapProfile: input.sitemapProfile } : {}),
+    ...(siteDiagnostics ? { siteDiagnostics } : {}),
     findings,
     recommendations,
   };

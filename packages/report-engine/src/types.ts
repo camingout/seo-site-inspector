@@ -1,5 +1,6 @@
 import type { CheckResult } from '@seo-inspector/checks-engine';
 import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
+import type { SiteDiagnostics } from '@seo-inspector/shared';
 
 export interface ReportAuditMetadata {
   id: string;
@@ -55,6 +56,8 @@ export interface GenerateReportInput {
   checkResults: CheckResult[];
   healthScore: HealthScoreResult;
   sitemapProfile?: SitemapProfile;
+  /** Independent diagnostic observations; never used by the technical scorer. */
+  siteDiagnostics?: SiteDiagnostics;
 }
 
 export interface ReportFindingEvidence {
@@ -104,6 +107,8 @@ export interface SeoAuditReport {
   sitemapCoverage: SitemapCoverageSummary | null;
   /** Descriptive sitemap inventory metadata; never contributes to Health Score. */
   sitemapProfile?: SitemapProfile;
+  /** Cross-source diagnostics, intentionally separate from technical findings and score. */
+  siteDiagnostics?: SiteDiagnostics;
   findings: ReportFinding[];
   recommendations: Array<{
     check: string;

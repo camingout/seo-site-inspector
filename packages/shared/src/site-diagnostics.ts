@@ -1,0 +1,145 @@
+import { z } from 'zod';
+
+export const diagnosticCollectionStatusSchema = z.enum([
+  'available',
+  'unavailable',
+  'inconclusive',
+]);
+export type DiagnosticCollectionStatus = z.infer<typeof diagnosticCollectionStatusSchema>;
+
+const diagnosticBase = {
+  status: diagnosticCollectionStatusSchema,
+  checkedAt: z.string().datetime({ offset: true }),
+  source: z.string().min(1),
+  note: z.string().nullable().default(null),
+};
+
+export const googlePresenceSignalSchema = z.object({
+  kind: z.literal('google_presence'),
+  ...diagnosticBase,
+  checkedUrlCount: z.number().int().nonnegative().nullable(),
+  indexedUrlCount: z.number().int().nonnegative().nullable(),
+  evidenceUrls: z.array(z.string().url()).default([]),
+}).superRefine((signal, context) => {
+  if (signal.status === 'available' && (signal.checkedUrlCount === null || signal.indexedUrlCount === null)) {
+    context.addIssue({ code: 'custom', message: 'Available Google Presence data requires checked and indexed URL counts.' });
+  }
+  if (signal.checkedUrlCount !== null && signal.indexedUrlCount !== null && signal.indexedUrlCount > signal.checkedUrlCount) {
+    context.addIssue({ code: 'custom', message: 'Indexed URL count cannot exceed checked URL count.' });
+  }
+});
+export type GooglePresenceSignal = z.infer<typeof googlePresenceSignalSchema>;
+
+export const domainRegistrationSignalSchema = z.object({
+  kind: z.literal('domain_registration'),
+  ...diagnosticBase,
+  registered: z.boolean().nullable(),
+  expirationAt: z.string().datetime({ offset: true }).nullable(),
+  registrar: z.string().nullable(),
+});
+export type DomainRegistrationSignal = z.infer<typeof domainRegistrationSignalSchema>;
+
+export const sitemapFreshnessSignalSchema = z.object({
+  kind: z.literal('sitemap_freshness'),
+  ...diagnosticBase,
+  documentCount: z.number().int().nonnegative().nullable(),
+  totalUrlCount: z.number().int().nonnegative().nullable(),
+  validLastmodCount: z.number().int().nonnegative().nullable(),
+  newestLastmodAt: z.string().datetime({ offset: true }).nullable(),
+  oldestLastmodAt: z.string().datetime({ offset: true }).nullable(),
+  fetchedAt: z.string().datetime({ offset: true }).nullable(),
+}).superRefine((signal, context) => {
+  if (signal.validLastmodCount !== null && signal.totalUrlCount !== null && signal.validLastmodCount > signal.totalUrlCount) {
+    context.addIssue({ code: 'custom', message: 'Valid lastmod count cannot exceed sitemap URL count.' });
+  }
+});
+export type SitemapFreshnessSignal = z.infer<typeof sitemapFreshnessSignalSchema>;
+
+export const siteDiagnosticSignalSchema = z.discriminatedUnion('kind', [
+  googlePresenceSignalSchema,
+  domainRegistrationSignalSchema,
+  sitemapFreshnessSignalSchema,
+]);
+export type SiteDiagnosticSignal = z.infer<typeof siteDiagnosticSignalSchema>;
+
+export const siteDiagnosticInsightSchema = z.object({
+  code: z.string().min(1),
+  severity: z.enum(['info', 'warning']),
+  confidence: z.enum(['low', 'medium', 'high']),
+  message: z.string().min(1),
+  evidence: z.array(z.string().min(1)),
+});
+export type SiteDiagnosticInsight = z.infer<typeof siteDiagnosticInsightSchema>;
+
+export const siteDiagnosticsSchema = z.object({
+  generatedAt: z.string().datetime({ offset: true }),
+  signals: z.array(siteDiagnosticSignalSchema),
+  insights: z.array(siteDiagnosticInsightSchema),
+});
+export type SiteDiagnostics = z.infer<typeof siteDiagnosticsSchema>;
+
+/**
+ * Derives cautious cross-signal observations from already collected facts.
+ * No network access, indexing verdicts, or technical Health Score changes occur here.
+ */
+export function deriveSiteDiagnosticInsights(
+  signals: SiteDiagnosticSignal[],
+  generatedAt: string,
+): SiteDiagnosticInsight[] {
+  const at = Date.parse(generatedAt);
+  if (!Number.isFinite(at)) throw new RangeError('generatedAt must be a valid ISO timestamp');
+
+  const byKind = new Map(signals.map((signal) => [signal.kind, signal]));
+  const insights: SiteDiagnosticInsight[] = [];
+  const google = byKind.get('google_presence');
+  const sitemap = byKind.get('sitemap_freshness');
+  const domain = byKind.get('domain_registration');
+
+  if (google?.status === 'available' && google.checkedUrlCount !== null &&
+      google.checkedUrlCount > 0 && google.indexedUrlCount === 0) {
+    insights.push({
+      code: 'google_presence_not_confirmed',
+      severity: 'warning',
+      confidence: 'medium',
+      message: 'Для перевіреної вибірки не знайдено підтверджених проіндексованих URL. Це не доводить, що весь сайт відсутній у Google.',
+      evidence: [`Перевірено URL: ${google.checkedUrlCount}`, `Підтверджено в індексі: ${google.indexedUrlCount}`, `Джерело: ${google.source}`],
+    });
+  }
+
+  if (google?.status === 'available' && google.indexedUrlCount === 0 &&
+      sitemap?.status === 'available' && (sitemap.totalUrlCount ?? 0) > 0) {
+    insights.push({
+      code: 'sitemap_does_not_confirm_indexing',
+      severity: 'info',
+      confidence: 'low',
+      message: 'Наявність URL у sitemap сама по собі не підтверджує їх індексацію в Google.',
+      evidence: [`URL у sitemap: ${sitemap.totalUrlCount}`, `Підтверджено в індексі у вибірці: ${google.indexedUrlCount}`],
+    });
+  }
+
+  if (domain?.status === 'available' && domain.registered === true && domain.expirationAt) {
+    const daysUntilExpiration = (Date.parse(domain.expirationAt) - at) / 86_400_000;
+    if (daysUntilExpiration >= 0 && daysUntilExpiration <= 30) {
+      insights.push({
+        code: 'domain_expiration_approaching',
+        severity: 'warning',
+        confidence: 'medium',
+        message: 'За даними RDAP, до зазначеної дати завершення реєстрації домену залишилося не більше 30 днів. Перевірте продовження у реєстратора.',
+        evidence: [`Дата завершення: ${domain.expirationAt}`, `Джерело: ${domain.source}`],
+      });
+    }
+  }
+
+  if (sitemap?.status === 'available' && sitemap.totalUrlCount !== null &&
+      sitemap.totalUrlCount > 0 && sitemap.validLastmodCount === 0) {
+    insights.push({
+      code: 'sitemap_without_valid_lastmod',
+      severity: 'info',
+      confidence: 'high',
+      message: 'У перевірених URL sitemap не знайдено валідних значень lastmod. Це обмежує сигнали про дату зміни, але не доводить застарілість контенту.',
+      evidence: [`URL у sitemap: ${sitemap.totalUrlCount}`, `Валідних lastmod: ${sitemap.validLastmodCount}`],
+    });
+  }
+
+  return insights;
+}

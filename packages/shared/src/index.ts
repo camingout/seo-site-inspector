@@ -29,3 +29,22 @@ export type {
   PageObservationCacheKeyInput,
   PageObservationLease,
 } from './page-observation.js';
+export {
+  deriveSiteDiagnosticInsights,
+  diagnosticCollectionStatusSchema,
+  domainRegistrationSignalSchema,
+  googlePresenceSignalSchema,
+  siteDiagnosticInsightSchema,
+  siteDiagnosticSignalSchema,
+  siteDiagnosticsSchema,
+  sitemapFreshnessSignalSchema,
+} from './site-diagnostics.js';
+export type {
+  DiagnosticCollectionStatus,
+  DomainRegistrationSignal,
+  GooglePresenceSignal,
+  SiteDiagnosticInsight,
+  SiteDiagnosticSignal,
+  SiteDiagnostics,
+  SitemapFreshnessSignal,
+} from './site-diagnostics.js';

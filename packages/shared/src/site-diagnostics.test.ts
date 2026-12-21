@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import {
+  deriveSiteDiagnosticInsights,
+  googlePresenceSignalSchema,
+  siteDiagnosticSignalSchema,
+} from './site-diagnostics.js';
+
+const at = '2026-12-21T10:00:00.000Z';
+
+describe('site diagnostics', () => {
+  it('does not turn unavailable or inconclusive sources into negative facts', () => {
+    const signals = [
+      { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', checkedUrlCount: null, indexedUrlCount: null },
+      { kind: 'domain_registration', status: 'inconclusive', checkedAt: at, source: 'rdap', registered: null, expirationAt: null, registrar: null },
+      { kind: 'sitemap_freshness', status: 'unavailable', checkedAt: at, source: 'sitemap', documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
+    ];
+    expect(signals.map((signal) => siteDiagnosticSignalSchema.parse(signal))).toHaveLength(3);
+    expect(deriveSiteDiagnosticInsights(signals, at)).toEqual([]);
+  });
+
+  it('reports zero confirmed Google URLs without claiming the whole site is not indexed', () => {
+    const signal = googlePresenceSignalSchema.parse({
+      kind: 'google_presence', status: 'available', checkedAt: at, source: 'sampled-query',
+      checkedUrlCount: 8, indexedUrlCount: 0, evidenceUrls: [],
+    });
+    const insights = deriveSiteDiagnosticInsights([signal], at);
+    expect(insights).toHaveLength(1);
+    expect(insights[0]).toMatchObject({
+      code: 'google_presence_not_confirmed',
+      severity: 'warning',
+      confidence: 'medium',
+    });
+    expect(insights[0]?.message).toContain('не доводить');
+  });
+
+  it('correlates Google sample and sitemap without treating sitemap URLs as indexed', () => {
+    const insights = deriveSiteDiagnosticInsights([
+      { kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', checkedUrlCount: 4, indexedUrlCount: 0 },
+      { kind: 'sitemap_freshness', status: 'available', checkedAt: at, source: 'crawler', documentCount: 1, totalUrlCount: 20, validLastmodCount: 12, newestLastmodAt: at, oldestLastmodAt: at, fetchedAt: at },
+    ], at);
+    expect(insights.map((item) => item.code)).toEqual([
+      'google_presence_not_confirmed',
+      'sitemap_does_not_confirm_indexing',
+    ]);
+  });
+
+  it('flags a domain expiration within 30 days and avoids expired-date assumptions', () => {
+    const domain = { kind: 'domain_registration' as const, status: 'available' as const, checkedAt: at, source: 'rdap', registered: true, expirationAt: '2027-01-05T00:00:00.000Z', registrar: 'Example Registrar' };
+    expect(deriveSiteDiagnosticInsights([domain], at)[0]?.code).toBe('domain_expiration_approaching');
+    expect(deriveSiteDiagnosticInsights([{ ...domain, expirationAt: '2026-12-20T00:00:00.000Z' }], at)).toEqual([]);
+  });
+
+  it('notes absent lastmod without calling content stale', () => {
+    const signal = { kind: 'sitemap_freshness' as const, status: 'available' as const, checkedAt: at, source: 'crawler', documentCount: 1, totalUrlCount: 15, validLastmodCount: 0, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: at };
+    const insight = deriveSiteDiagnosticInsights([signal], at)[0];
+    expect(insight?.code).toBe('sitemap_without_valid_lastmod');
+    expect(insight?.message).toContain('не доводить застарілість');
+  });
+
+  it('rejects inconsistent source counts', () => {
+    expect(() => googlePresenceSignalSchema.parse({
+      kind: 'google_presence', status: 'available', checkedAt: at, source: 'search',
+      checkedUrlCount: 2, indexedUrlCount: 3,
+    })).toThrow();
+  });
+});
