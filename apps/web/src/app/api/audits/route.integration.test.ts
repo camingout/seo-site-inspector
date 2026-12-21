@@ -202,9 +202,11 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
 
         const workerOptions = { processBatch: mocks.processCrawlBatch };
         const firstBatchWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        // Runner outcomes describe the just-completed job; the repository
+        // independently queues the next batch when the session still has work.
         expect(firstBatchWorker).toMatchObject({
-          express: 'queued',
-          full: 'queued',
+          express: 'completed',
+          full: 'completed',
           provisionalReports: 0,
           finalReports: 0,
         });
@@ -213,7 +215,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         const provisionalWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(provisionalWorker).toMatchObject({
           express: 'completed',
-          full: 'queued',
+          full: 'completed',
           provisionalReports: 1,
           finalReports: 0,
         });
