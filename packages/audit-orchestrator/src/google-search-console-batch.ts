@@ -72,7 +72,7 @@ export async function inspectGoogleUrlSample(
         inspectionUrl,
         siteUrl: sample.siteUrl,
         accessToken: input.accessToken.trim(),
-        languageCode: input.languageCode,
+        ...(input.languageCode ? { languageCode: input.languageCode } : {}),
       }, fetcher);
       results.push(result);
     } catch (error) {
