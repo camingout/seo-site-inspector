@@ -4,6 +4,10 @@ export interface AuditHistoryQuery {
   offset: number;
 }
 
+export function isLatestAuditHistoryRequest(requestId: number, latestRequestId: number): boolean {
+  return requestId === latestRequestId;
+}
+
 export interface RecoverableAudit {
   id: string;
   status: string;

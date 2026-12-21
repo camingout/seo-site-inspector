@@ -112,6 +112,7 @@ export default function AuditWorkspace() {
   const [historyPage, setHistoryPage] = useState(1);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const historyRequestId = useRef(0);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -119,11 +120,13 @@ export default function AuditWorkspace() {
   const domainCheckRequestId = useRef(0);
 
   const refreshHistory = useCallback(async (page: number) => {
+    const requestId = ++historyRequestId.current;
     try {
       const response = await fetch('/api/audits/history?page=' + page + '&pageSize=10', {
         cache: 'no-store',
       });
       const payload = await response.json() as AuditHistoryResponse | { error?: string };
+      if (requestId !== historyRequestId.current) return;
       if (!response.ok) {
         throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
       }
@@ -132,13 +135,15 @@ export default function AuditWorkspace() {
       setHistory(historyPayload);
       setAuditId((current) => current ?? findActiveAuditId(historyPayload.audits));
     } catch (cause) {
+      if (requestId !== historyRequestId.current) return;
       setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
     } finally {
-      setHistoryLoading(false);
+      if (requestId === historyRequestId.current) setHistoryLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    const requestId = ++historyRequestId.current;
     const controller = new AbortController();
     const loadHistory = async () => {
       try {
@@ -147,24 +152,27 @@ export default function AuditWorkspace() {
           signal: controller.signal,
         });
         const payload = await response.json() as AuditHistoryResponse | { error?: string };
+        if (controller.signal.aborted || requestId !== historyRequestId.current) return;
         if (!response.ok) {
           throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
         }
-        if (controller.signal.aborted) return;
         setHistoryError(null);
         const historyPayload = payload as AuditHistoryResponse;
         setHistory(historyPayload);
         setAuditId((current) => current ?? findActiveAuditId(historyPayload.audits));
       } catch (cause) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || requestId !== historyRequestId.current) return;
         setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
       } finally {
-        if (!controller.signal.aborted) setHistoryLoading(false);
+        if (!controller.signal.aborted && requestId === historyRequestId.current) setHistoryLoading(false);
       }
     };
 
     void loadHistory();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (requestId === historyRequestId.current) historyRequestId.current += 1;
+    };
   }, [historyPage]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
