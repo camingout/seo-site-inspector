@@ -24,7 +24,7 @@ describe('report site diagnostics', () => {
         generatedAt: '2026-12-21T10:02:00.000Z',
         signals: [{
           kind: 'google_presence', status: 'available', checkedAt: '2026-12-21T10:00:00.000Z',
-          source: 'sampled-query', note: null, checkedUrlCount: 5, indexedUrlCount: 0, evidenceUrls: [],
+          source: 'sampled-query', note: null, checkedUrlCount: 5, indexedUrlCount: 0, evidenceUrls: [], inspections: [],
         }],
         insights: [],
       },
