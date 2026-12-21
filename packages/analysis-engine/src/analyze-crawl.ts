@@ -202,6 +202,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     input.crawl.crawlBlockedReason !== null ||
     Boolean(input.crawl.sitemap?.truncated) ||
     Boolean(input.crawl.sitemap?.failures.some((failure) => failure.code !== 'outside_scope')) ||
+    Boolean(input.crawl.auditScope) ||
     pages.some((page) => page.page.diagnostics.metadataTraversalTruncated);
 
   const addCrossPageDuplicateCheck = (
