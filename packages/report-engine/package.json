@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
@@ -12,7 +14,11 @@
   },
   "dependencies": {
     "@seo-inspector/checks-engine": "workspace:*",
-    "@seo-inspector/scoring-engine": "workspace:*"
+    "@seo-inspector/scoring-engine": "workspace:*",
+    "@seo-inspector/shared": "workspace:*"
   },
-  "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.0.8" }
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.8"
+  }
 }
