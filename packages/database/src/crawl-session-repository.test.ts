@@ -428,8 +428,8 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         [now, express.id],
       );
       await repository!.reconcileAuditLifecycle(auditId, now);
-      let audit = await sql!.unsafe<Array<{ status: string }>>(
-        'SELECT status::text AS status FROM audits WHERE id=$1::uuid', [auditId],
+      let audit = await sql!.unsafe<Array<{ status: string; completed_at: Date | string | null }>>(
+        'SELECT status::text AS status,completed_at FROM audits WHERE id=$1::uuid', [auditId],
       );
       expect(audit[0]?.status).toBe('running');
 
@@ -438,8 +438,8 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         [now, full.id],
       );
       await repository!.reconcileAuditLifecycle(auditId, now);
-      audit = await sql!.unsafe<Array<{ status: string }>>(
-        'SELECT status::text AS status FROM audits WHERE id=$1::uuid', [auditId],
+      audit = await sql!.unsafe<Array<{ status: string; completed_at: Date | string | null }>>(
+        'SELECT status::text AS status,completed_at FROM audits WHERE id=$1::uuid', [auditId],
       );
       expect(audit[0]?.status).toBe('running');
 
