@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   checkDomainVersions: vi.fn(),
   initializeCrawl: vi.fn(),
   processCrawlBatch: vi.fn(),
+  executeCrawlSessionWorkersOnce: vi.fn(),
 }));
 
 vi.mock('@/lib/domain-version-check', () => ({
@@ -28,22 +29,13 @@ vi.mock('@seo-inspector/crawler', async (importOriginal) => {
   };
 });
 
-vi.mock('@/lib/session-audit-worker', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/session-audit-worker')>();
-  return {
-    ...actual,
-    executeCrawlSessionWorkersOnce: (
-      client: Parameters<typeof actual.executeCrawlSessionWorkersOnce>[0],
-    ) => actual.executeCrawlSessionWorkersOnce(client, {
-      processBatch: mocks.processCrawlBatch,
-    }),
-  };
-});
+vi.mock('@/lib/session-audit-worker', () => ({
+  executeCrawlSessionWorkersOnce: mocks.executeCrawlSessionWorkersOnce,
+}));
 
 import { POST } from './route.js';
 import { GET as getProgress } from './[auditId]/route.js';
 import { GET as getReport } from './[auditId]/report/route.js';
-import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
 
 function createState(startUrl: string, express: boolean): CrawlSessionState {
   const maxPages = express ? 25 : 500;
@@ -179,6 +171,13 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         createState(options.startUrl, options.allowExpressFallback !== false));
       mocks.processCrawlBatch.mockImplementation(async (state: CrawlSessionState) =>
         nextBatch(state));
+      // Simulate a transient immediate-worker deferral; the durable queues must
+      // remain resumable and complete on the next scheduled worker invocations.
+      mocks.executeCrawlSessionWorkersOnce.mockResolvedValue('deferred');
+
+      const actualWorker = await vi.importActual<typeof import('@/lib/session-audit-worker')>(
+        '@/lib/session-audit-worker',
+      );
 
       let auditId: string | undefined;
       try {
@@ -186,11 +185,12 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         const createdPayload = await created.json() as {
           auditId: string;
           status: string;
-          worker: { express: string; full: string };
+          worker: 'deferred' | { express: string; full: string };
         };
         expect(created.status).toBe(202);
         expect(createdPayload.status).toBe('running');
-        expect(createdPayload.worker).toMatchObject({ express: 'queued', full: 'queued' });
+        expect(createdPayload.worker).toBe('deferred');
+        expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledTimes(1);
         const createdAuditId = createdPayload.auditId;
         auditId = createdAuditId;
 
@@ -200,8 +200,17 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         );
         expect(projects[0]?.id).toBeTruthy();
 
+        const workerOptions = { processBatch: mocks.processCrawlBatch };
+        const firstBatchWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(firstBatchWorker).toMatchObject({
+          express: 'queued',
+          full: 'queued',
+          provisionalReports: 0,
+          finalReports: 0,
+        });
+
         // Express finishes its second durable batch; Full still has depth-2 work.
-        const provisionalWorker = await executeCrawlSessionWorkersOnce(database);
+        const provisionalWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(provisionalWorker).toMatchObject({
           express: 'completed',
           full: 'queued',
@@ -234,7 +243,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         expect(provisionalPayload.reportKind).toBe('provisional_express');
 
         // The last Full batch completes; finalization must supersede the provisional report.
-        const finalWorker = await executeCrawlSessionWorkersOnce(database);
+        const finalWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(finalWorker).toMatchObject({
           express: 'idle',
           full: 'completed',
