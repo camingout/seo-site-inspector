@@ -901,4 +901,14 @@ describe('HTTP response and transport failure handling', () => {
   });
 });
 
+
+  it('reports a confirmed page-limit breach even when the sitemap sample is truncated', () => {
+    const partial = sitemap(Array.from({ length: 501 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
+    expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow(SitemapPageLimitError);
+  });
+
+  it('does not claim a page-limit breach when a truncated sample contains at most 500 in-scope URLs', () => {
+    const partial = sitemap(Array.from({ length: 500 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
+    expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow('Не вдалося повністю перевірити sitemap');
+  });
 });
