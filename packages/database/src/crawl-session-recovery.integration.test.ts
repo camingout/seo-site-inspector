@@ -218,6 +218,29 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
         leaseOwner: 'worker-retry-second',
       });
 
+      const persistedLease = await sql!.unsafe<Array<{
+        status: string;
+        lease_token: string | null;
+        lease_owner: string | null;
+        lease_expires_at: Date | string | null;
+        retry_count: number;
+        max_attempts: number;
+      }>>(
+        `SELECT status::text AS status,lease_token,lease_owner,lease_expires_at,retry_count,max_attempts
+         FROM crawl_session_jobs WHERE id=$1::uuid`,
+        [initialized.job.id],
+      );
+      expect(secondClaim?.leaseExpiresAt).toBe('2026-01-02T00:00:15.000Z');
+      expect(persistedLease[0]).toMatchObject({
+        status: 'processing',
+        lease_token: secondClaim!.leaseToken,
+        lease_owner: 'worker-retry-second',
+        retry_count: 2,
+        max_attempts: 2,
+      });
+      expect(new Date(persistedLease[0]!.lease_expires_at!).toISOString())
+        .toBe('2026-01-02T00:00:15.000Z');
+
       const failed = await repository.failJob({
         jobId: initialized.job.id,
         leaseToken: secondClaim!.leaseToken!,
