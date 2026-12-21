@@ -8,6 +8,7 @@ describe('collectSiteDiagnostics', () => {
         services: [[['com'], ['https://rdap.example.test/v1/']]],
       }), { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
+        objectClassName: 'domain',
         events: [{ eventAction: 'expiration', eventDate: '2027-01-10T00:00:00.000Z' }],
         entities: [{
           roles: ['registrar'],
