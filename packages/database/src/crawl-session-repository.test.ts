@@ -394,6 +394,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         initialOutput: { kind: 'initialization', marker: 'persisted' },
       });
       const claimed = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'projection-failure-worker',
         now: '2100-01-01T00:00:01.000Z',
         leaseMs: 60_000,
