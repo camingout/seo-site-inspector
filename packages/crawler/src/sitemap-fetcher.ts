@@ -9,6 +9,7 @@ export interface SitemapFetchOptions {
   sitemapUrl?: string;
   sitemapUrls?: string[];
   includeSubdomains?: boolean;
+  /** Requested document budget; values above the hard safety ceiling of 12 are capped. */
   maxDocuments?: number;
   /** Maximum page URLs and child sitemap references retained per tree, with separate caps. */
   maxEntries?: number;
