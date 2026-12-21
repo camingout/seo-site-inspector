@@ -55,7 +55,9 @@ export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile 
     }
   }
 
-  const fetchFailureCount = sitemap.failures.length;
+  // Out-of-scope references are intentionally ignored by this crawler. They do
+  // not make the in-scope sitemap inventory incomplete and are not fetch failures.
+  const fetchFailureCount = sitemap.failures.filter((failure) => failure.code !== 'outside_scope').length;
   return {
     inventory: !sitemap.truncated && fetchFailureCount === 0 ? 'complete' : 'partial',
     sampledUrlCount: entries.length,
