@@ -35,7 +35,7 @@ export interface CrawlSessionJob {
   completedAt: string | null;
 }
 export type CrawlSessionOutputWriter = (
-  tx: TransactionSql, auditId: string, output: unknown, now: string,
+  tx: TransactionSql, auditId: string, sessionId: string, output: unknown, now: string,
 ) => Promise<void>;
 
 interface SessionRow {
@@ -220,7 +220,7 @@ export class PostgresCrawlSessionRepository {
         return mapJob(duplicate[0]);
       }
       if (input.initialOutput !== undefined && this.outputWriter) {
-        await this.outputWriter(tx, session.audit_id, input.initialOutput, createdAt);
+        await this.outputWriter(tx, session.audit_id, input.sessionId, input.initialOutput, createdAt);
       }
       if (session.status === 'queued') {
         await tx.unsafe(
@@ -321,7 +321,7 @@ export class PostgresCrawlSessionRepository {
       const session = sessionRows[0];
       if (!session || session.status !== 'running') throw new Error('Crawl session no longer accepts job completion');
       if (input.output !== undefined && this.outputWriter) {
-        await this.outputWriter(tx, session.audit_id, input.output, input.now);
+        await this.outputWriter(tx, session.audit_id, current.session_id, input.output, input.now);
       }
       const completedRows = await tx.unsafe<JobRow[]>(
         `UPDATE crawl_session_jobs SET status='completed',
