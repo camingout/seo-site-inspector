@@ -10,7 +10,8 @@ describe('isWithinCrawlScope', () => {
   it('treats only the www variant as the same site', () => {
     expect(isWithinCrawlScope('https://www.example.com/page', 'https://example.com/')).toBe(true);
     expect(isWithinCrawlScope('https://example.com/page', 'https://www.example.com/')).toBe(true);
-    expect(isWithinCrawlScope('https://www.shop.example.com/page', 'https://shop.example.com/')).toBe(true);
+    expect(isWithinCrawlScope('https://www.shop.example.com/page', 'https://example.com/')).toBe(false);
+    expect(isWithinCrawlScope('https://shop.example.com/page', 'https://www.example.com/')).toBe(false);
   });
 
   it('rejects arbitrary subdomains and suffix lookalikes even when legacy inclusion is enabled', () => {
