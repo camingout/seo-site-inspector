@@ -572,7 +572,7 @@ describe('fetchSitemapTree', () => {
       { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
       async (url) => url.endsWith('/sitemap.xml')
         ? { ...response(url, Buffer.alloc(0)), status: 404 }
-        : response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'),
+        : response(url, Buffer.from('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>')),
     );
 
     expect(result.documents.map((document) => document.url)).toEqual(['https://example.com/custom.xml']);
