@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CrawlSessionState } from '@seo-inspector/crawler';
 import type { PostgresCrawlSessionRepository } from '@seo-inspector/database';
-import { PostgresCrawlSessionJobRepository } from './postgres-crawl-session-job-repository.js';
+import { createPostgresCrawlSessionJobRepositories, PostgresCrawlSessionJobRepository } from './postgres-crawl-session-job-repository.js';
 
 const initialState = {
   version: 1,
@@ -61,5 +61,19 @@ describe('PostgresCrawlSessionJobRepository recovery', () => {
     await expect(repository.restoreState('session-full')).rejects.toThrow(
       'Crawl persistence history must begin with initialization',
     );
+  });
+});
+
+
+describe('createPostgresCrawlSessionJobRepositories', () => {
+  it('creates separate Express and Full queue adapters over one session store', () => {
+    const sessions = {} as PostgresCrawlSessionRepository;
+    const queues = createPostgresCrawlSessionJobRepositories(sessions);
+
+    expect(queues.express).toBeInstanceOf(PostgresCrawlSessionJobRepository);
+    expect(queues.full).toBeInstanceOf(PostgresCrawlSessionJobRepository);
+    expect(queues.express).not.toBe(queues.full);
+    expect((queues.express as unknown as { kind: string }).kind).toBe('express');
+    expect((queues.full as unknown as { kind: string }).kind).toBe('full');
   });
 });
