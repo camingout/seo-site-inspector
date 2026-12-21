@@ -76,12 +76,13 @@ describe('database schema', () => {
     );
     expect(getTableConfig(crawlSessionPages).columns.map((column) => column.name)).toEqual(
       expect.arrayContaining([
-        'session_id', 'normalized_url', 'requested_url', 'observation_cache_key',
+        'audit_id', 'session_id', 'normalized_url', 'requested_url', 'observation_cache_key',
         'depth', 'queue_status', 'discovery_sources', 'robots_allowed',
       ]),
     );
     expect(getTableConfig(crawlSessionPages).foreignKeys.map((entry) => entry.getName())).toContain(
-      'crawl_session_pages_observation_cache_key_page_observations_cache_key_fk',
+      'crawl_session_pages_audit_session_fk',
+      'crawl_session_pages_audit_observation_fk',
     );
     expect(getTableConfig(auditProvisionalReports).indexes.map((entry) => entry.config.name)).toContain(
       'audit_provisional_reports_audit_session_uidx',
@@ -90,6 +91,10 @@ describe('database schema', () => {
       'crawl_jobs_audit_batch_uidx',
     );
     expect(getTableConfig(pageObservations).name).toBe('page_observations');
+    expect(getTableConfig(pageObservations).indexes.map((entry) => entry.config.name)).toContain(
+      'page_observations_audit_cache_uidx',
+    );
+
   });
 
   it('stores robots evaluation independently from crawl status', () => {
