@@ -24,8 +24,12 @@ vi.mock('@seo-inspector/audit-orchestrator', () => ({
   createPostgresCrawlSessionJobRepositories: mocks.createPostgresCrawlSessionJobRepositories,
   createPostgresCrawlSessionRepository: mocks.createPostgresCrawlSessionRepository,
   createAuditScopedPageFetcher: vi.fn(() => vi.fn()),
-  PostgresAuditFinalizer: vi.fn().mockImplementation(() => ({ finalizeFullSession: vi.fn() })),
-  PostgresCrawlSessionFinalizer: vi.fn().mockImplementation(() => ({ finalizeExpress: vi.fn() })),
+  PostgresAuditFinalizer: class {
+    finalizeFullSession = vi.fn();
+  },
+  PostgresCrawlSessionFinalizer: class {
+    finalizeExpress = vi.fn();
+  },
 }));
 
 vi.mock('@seo-inspector/crawler', () => ({
