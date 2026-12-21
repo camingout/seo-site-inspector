@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { createPostgresClient } from '@seo-inspector/database';
+import { PostgresPageObservationRepository, type createPostgresClient } from '@seo-inspector/database';
 import { AuditJobRunner, createCrawlBatchHandler, PostgresAuditFinalizer, PostgresAuditJobRepository, runPostgresAuditWorkerOnce } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import { initializeCrawl, normalizeUrl, processCrawlBatch, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type CrawlRunnerOptions, SitemapPageLimitError } from '@seo-inspector/crawler';
-import { enqueueCrawlSession } from '@seo-inspector/audit-orchestrator';
+import { enqueueCrawlSession, createAuditScopedPageFetcher } from '@seo-inspector/audit-orchestrator';
 import { parseCreateAuditRequest } from './audit-request.js';
 
 function positiveInteger(value: string | undefined, fallback: number, maximum: number): number {
@@ -147,17 +147,23 @@ export async function executeAuditWorkerOnce(
 ): Promise<{ status: string }> {
   await recoverUninitializedAudits(client);
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
+  const pageObservationRepository = new PostgresPageObservationRepository(client);
   const runner = new AuditJobRunner<CrawlSessionState, CrawlPersistenceOutput>({
     repository,
     processBatch: createCrawlBatchHandler({
       batchSize: positiveInteger(process.env.CRAWL_BATCH_SIZE, 25, 250),
-      processBatch: (state, configuredBatchSize) => processCrawlBatch(
+      fetchDocumentForAudit: (auditId) => createAuditScopedPageFetcher({
+        auditId,
+        repository: pageObservationRepository,
+      }),
+      processBatch: (state, configuredBatchSize, fetchDocument) => processCrawlBatch(
         state,
         resolveSafeCrawlBatchSize(
           configuredBatchSize,
           state.options.concurrency,
           state.options.timeoutMs,
         ),
+        fetchDocument,
       ),
     }),
     workerId: `vercel-${randomUUID()}`,
