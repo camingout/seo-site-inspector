@@ -37,6 +37,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       });
 
       const firstClaim = await repository.claimNextJob({
+        sessionId: initialized.session.id,
         workerId: 'worker-before-crash',
         now: '2026-01-01T00:00:01.000Z',
         leaseMs: 1_000,
@@ -57,6 +58,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       );
 
       const recoveredClaim = await repository.claimNextJob({
+        sessionId: initialized.session.id,
         workerId: 'worker-after-restart',
         now: '2026-01-01T00:00:02.000Z',
         leaseMs: 1_000,
@@ -74,6 +76,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       await expect(repository.renewJobLease({
         jobId: initialized.job.id,
         leaseToken: staleLeaseToken,
+        sessionId: initialized.session.id,
         workerId: 'worker-before-crash',
         now: '2026-01-01T00:00:02.100Z',
         leaseMs: 1_000,
@@ -90,6 +93,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       const renewed = await repository.renewJobLease({
         jobId: initialized.job.id,
         leaseToken: recoveredClaim!.leaseToken!,
+        sessionId: initialized.session.id,
         workerId: 'worker-after-restart',
         now: '2026-01-01T00:00:02.100Z',
         leaseMs: 2_000,
@@ -97,6 +101,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       expect(renewed.leaseExpiresAt).toBe('2026-01-01T00:00:04.100Z');
 
       const competingClaimAfterRenewal = await repository.claimNextJob({
+        sessionId: initialized.session.id,
         workerId: 'worker-third',
         now: '2026-01-01T00:00:03.000Z',
         leaseMs: 1_000,
@@ -170,6 +175,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       });
 
       const firstClaim = await repository.claimNextJob({
+        sessionId: initialized.session.id,
         workerId: 'worker-retry-first',
         now: '2026-01-02T00:00:01.000Z',
         leaseMs: 10_000,
@@ -192,6 +198,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       });
 
       const tooEarly = await repository.claimNextJob({
+        sessionId: initialized.session.id,
         workerId: 'worker-retry-early',
         now: '2026-01-02T00:00:04.999Z',
         leaseMs: 10_000,
@@ -200,6 +207,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       expect(tooEarly).toBeNull();
 
       const secondClaim = await repository.claimNextJob({
+        sessionId: initialized.session.id,
         workerId: 'worker-retry-second',
         now: '2026-01-02T00:00:05.000Z',
         leaseMs: 10_000,

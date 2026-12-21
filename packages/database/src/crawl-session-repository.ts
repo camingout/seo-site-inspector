@@ -385,7 +385,7 @@ export class PostgresCrawlSessionRepository {
   }
 
   async claimNextJob(input: {
-    workerId: string; now: string; leaseMs: number; kind?: CrawlSessionKind;
+    workerId: string; now: string; leaseMs: number; kind?: CrawlSessionKind; sessionId?: string;
   }): Promise<CrawlSessionJob | null> {
     validTime(input.now, 'now');
     if (!input.workerId.trim()) throw new TypeError('workerId must be non-empty');
@@ -419,8 +419,9 @@ export class PostgresCrawlSessionRepository {
          WHERE ((j.status='queued' AND j.available_at <= $1::timestamptz)
             OR (j.status='processing' AND j.lease_expires_at <= $1::timestamptz AND j.retry_count < j.max_attempts))
            AND ($2::crawl_session_kind IS NULL OR s.kind=$2::crawl_session_kind)
+           AND ($3::uuid IS NULL OR j.session_id=$3::uuid)
          ORDER BY j.available_at,j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`,
-        [input.now, input.kind ?? null],
+        [input.now, input.kind ?? null, input.sessionId ?? null],
       );
       const candidate = candidates[0];
       if (!candidate) return null;

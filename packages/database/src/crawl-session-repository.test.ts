@@ -44,6 +44,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         { kind: 'initialization', marker: 'full-session' },
       ]);
       const claimedFull = await repository!.claimNextJob({
+        sessionId: full.id,
         workerId: 'full-only-worker', now: new Date(Date.now() + 1_000).toISOString(),
         leaseMs: 10_000, kind: 'full',
       });
@@ -65,6 +66,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         createdAt: '2001-01-01T00:00:00.000Z', availableAt: '2001-01-01T00:00:00.000Z',
       });
       const claimed = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'session-worker', now: '2001-01-01T00:00:01.000Z', leaseMs: 10_000,
       });
       expect(claimed).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
@@ -97,6 +99,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
       });
       const first = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'first-worker',
         now: '2100-01-01T00:00:01.000Z',
         leaseMs: 10_000,
@@ -104,6 +107,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
       expect(first).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
       const second = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'recovery-worker',
         now: '2100-01-01T00:00:12.000Z',
         leaseMs: 10_000,
@@ -147,6 +151,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
 
       const first = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'first-worker',
         now: '2100-01-01T00:00:01.000Z',
         leaseMs: 10_000,
@@ -155,6 +160,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       expect(first).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
 
       const second = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'recovery-worker',
         now: '2100-01-01T00:00:12.000Z',
         leaseMs: 10_000,
@@ -163,6 +169,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       expect(second).toMatchObject({ id: job.id, status: 'processing', attempts: 2 });
 
       const noMoreJobs = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'final-worker',
         now: '2100-01-01T00:00:23.000Z',
         leaseMs: 10_000,
@@ -207,12 +214,14 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
 
       const first = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'first-worker', now: '2100-01-01T00:00:01.000Z',
         leaseMs: 10_000, kind: 'full',
       });
       expect(first).toMatchObject({ id: firstJob.id, status: 'processing', attempts: 1 });
 
       const second = await repository!.claimNextJob({
+        sessionId: session.id,
         workerId: 'second-worker', now: '2100-01-01T00:00:12.000Z',
         leaseMs: 10_000, kind: 'full',
       });
