@@ -166,7 +166,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
         payload: { cursor: 'retry-test' },
         initialOutput: { page: 'https://retry-test.example/' },
         maxAttempts: 2,
-        createdAt: '2026--02T00:00:00.000Z',
+        createdAt: '2026-01-02T00:00:00.000Z',
       });
 
       const firstClaim = await repository.claimNextJob({
