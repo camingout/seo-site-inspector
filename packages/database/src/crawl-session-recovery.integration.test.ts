@@ -96,6 +96,14 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       });
       expect(renewed.leaseExpiresAt).toBe('2026-01-01T00:00:04.100Z');
 
+      const competingClaimAfterRenewal = await repository.claimNextJob({
+        workerId: 'worker-third',
+        now: '2026-01-01T00:00:03.000Z',
+        leaseMs: 1_000,
+        kind: 'full',
+      });
+      expect(competingClaimAfterRenewal).toBeNull();
+
       const completed = await repository.completeJob({
         jobId: initialized.job.id,
         leaseToken: recoveredClaim!.leaseToken!,
