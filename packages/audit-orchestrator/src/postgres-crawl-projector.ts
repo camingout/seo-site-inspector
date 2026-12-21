@@ -7,7 +7,7 @@ type QueueItem = {
   skipReason?: string; failureReason?: string; sources: string[];
 };
 type Page = {
-  requestedUrl: string; finalUrl: string | null; depth: number; status: number | null;
+  requestedUrl: string; finalUrl: string | null; depth: number; status: number | null; observationCacheKey?: string;
   contentType: string | null; xRobotsTag?: string | null; parsed: null | {
     title: string | null; metaDescription: string | null; canonical: string | null; metaRobots: string | null;
     htmlLang: string | null; headings: unknown[]; hreflang: unknown[]; openGraph: Record<string, unknown>;
@@ -203,7 +203,7 @@ async function upsertSessionPage(
     status: QueueItem['status']; sources?: string[];
     robots: CrawlSessionState['robots']; robotsByOrigin?: RobotsPoliciesByOrigin;
     userAgent: string; skipReason?: string; failureReason?: string;
-    fetchedAt?: string | null;
+    fetchedAt?: string | null; observationCacheKey?: string;
   },
   now: string,
 ): Promise<void> {
@@ -230,6 +230,13 @@ async function upsertSessionPage(
       JSON.stringify(input.sources ?? []),decision.allowed,now,decision.matchedRule,
       input.skipReason ?? null,input.failureReason ?? null,input.fetchedAt ?? null],
   );
+  if (input.observationCacheKey) {
+    await tx.unsafe(
+      `UPDATE crawl_session_pages SET observation_cache_key=$1
+       WHERE audit_id=$2::uuid AND session_id=$3::uuid AND normalized_url=$4`,
+      [input.observationCacheKey,auditId,sessionId,normalizedUrl],
+    );
+  }
 }
 
 async function projectSessionPages(
@@ -275,6 +282,7 @@ async function projectSessionPages(
       ...(page.skipReason ? {skipReason:page.skipReason} : {}),
       ...(page.error ? {failureReason:page.error} : {}),
       fetchedAt:page.status !== null || page.error ? now : null,
+      ...(page.observationCacheKey ? {observationCacheKey:page.observationCacheKey} : {}),
     },now);
   }
 }
