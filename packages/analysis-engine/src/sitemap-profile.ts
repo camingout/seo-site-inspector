@@ -7,20 +7,31 @@ import type { SitemapProfile } from '@seo-inspector/report-engine';
  */
 export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile {
   const entries = sitemap.entries;
-  const validLastmodCount = entries.filter((entry) => typeof entry.lastmod === 'string' && entry.lastmod.length > 0).length;
   const urlsetDocuments = new Set(
     sitemap.documents.filter((document) => document.type === 'urlset').map((document) => document.url),
   );
-  // A sitemap index lastmod describes a child sitemap document, not a page URL.
-  const invalidLastmodCount = sitemap.warnings.filter((warning) =>
-    warning.code === 'invalid_lastmod' &&
-    warning.sourceSitemap !== undefined &&
-    urlsetDocuments.has(warning.sourceSitemap),
-  ).length;
+  // Invalid page-level values are tracked by the parser. Index-level lastmod
+  // warnings describe child sitemap documents and must not affect page counts.
+  const invalidLastmodUrls = new Set(
+    sitemap.warnings
+      .filter((warning) =>
+        warning.code === 'invalid_lastmod' &&
+        warning.sourceSitemap !== undefined &&
+        urlsetDocuments.has(warning.sourceSitemap),
+      )
+      .map((warning) => warning.url),
+  );
+  const validLastmodEntries = entries.filter((entry) =>
+    typeof entry.lastmod === 'string' &&
+    entry.lastmod.length > 0 &&
+    !invalidLastmodUrls.has(entry.loc) &&
+    Number.isFinite(Date.parse(entry.lastmod)),
+  );
+  const validLastmodCount = validLastmodEntries.length;
+  const invalidLastmodCount = invalidLastmodUrls.size;
   const missingLastmodCount = Math.max(0, entries.length - validLastmodCount - invalidLastmodCount);
-  const lastmodTimestamps = entries.flatMap((entry) => {
-    if (!entry.lastmod) return [];
-    const timestamp = Date.parse(entry.lastmod);
+  const lastmodTimestamps = validLastmodEntries.flatMap((entry) => {
+    const timestamp = Date.parse(entry.lastmod as string);
     return Number.isFinite(timestamp) ? [timestamp] : [];
   });
   const oldestLastmod = lastmodTimestamps.length ? Math.min(...lastmodTimestamps) : null;

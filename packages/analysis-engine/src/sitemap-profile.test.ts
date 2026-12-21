@@ -28,6 +28,31 @@ describe('buildSitemapProfile', () => {
     });
   });
 
+  it('excludes parser-identified invalid page lastmod values from valid coverage and date range', () => {
+    const profile = buildSitemapProfile(sitemap({
+      entries: [
+        { loc: 'https://example.com/uk/a', lastmod: '2026-12-01', sourceSitemap: 'https://example.com/sitemap.xml' },
+        { loc: 'https://example.com/uk/b', lastmod: 'not-a-date', sourceSitemap: 'https://example.com/sitemap.xml' },
+        { loc: 'https://example.com/uk/c', sourceSitemap: 'https://example.com/sitemap.xml' },
+      ],
+      warnings: [{
+        url: 'https://example.com/uk/b',
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        reason: 'Invalid lastmod value',
+        code: 'invalid_lastmod',
+      }],
+    }));
+
+    expect(profile.lastmod).toEqual({
+      validCount: 1,
+      invalidCount: 1,
+      missingCount: 1,
+      validCoveragePercent: 33.3,
+      oldestAt: '2026-12-01T00:00:00.000Z',
+      newestAt: '2026-12-01T00:00:00.000Z',
+    });
+  });
+
   it('does not count invalid lastmod values from sitemap indexes as page lastmod warnings', () => {
     const profile = buildSitemapProfile(sitemap({
       documents: [
