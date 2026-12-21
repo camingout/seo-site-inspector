@@ -9,6 +9,7 @@ export const runtime = 'nodejs';
 interface ReportRow {
   status: string;
   report: SeoAuditReport | string | null;
+  report_kind: 'final_full' | 'provisional_express' | null;
 }
 
 function parseReport(value: SeoAuditReport | string): SeoAuditReport {
@@ -50,8 +51,15 @@ export async function GET(request: Request, context: {
   const client = createPostgresClient();
   try {
     const rows = await client.unsafe<ReportRow[]>(
-      'SELECT a.status::text AS status, r.report FROM audits a ' +
-      'LEFT JOIN audit_reports r ON r.audit_id = a.id WHERE a.id = $1::uuid LIMIT 1',
+      'SELECT a.status::text AS status, ' +
+      'COALESCE(r.report, provisional.report) AS report, ' +
+      "CASE WHEN r.report IS NOT NULL THEN 'final_full' " +
+      "WHEN provisional.report IS NOT NULL THEN 'provisional_express' ELSE NULL END AS report_kind " +
+      'FROM audits a ' +
+      'LEFT JOIN audit_reports r ON r.audit_id = a.id ' +
+      'LEFT JOIN LATERAL (SELECT report FROM audit_provisional_reports ' +
+      'WHERE audit_id = a.id ORDER BY generated_at DESC LIMIT 1) provisional ON TRUE ' +
+      'WHERE a.id = $1::uuid LIMIT 1',
       [auditId],
     );
     const row = rows[0];
@@ -74,6 +82,7 @@ export async function GET(request: Request, context: {
 
     return Response.json({
       audit: report.audit,
+      reportKind: row.report_kind,
       generatedAt: report.generatedAt,
       schemaVersion: report.schemaVersion,
       summary: report.summary,
