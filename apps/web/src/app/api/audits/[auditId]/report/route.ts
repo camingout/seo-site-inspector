@@ -32,16 +32,12 @@ export async function GET(request: Request, context: {
   }
   const page = Number(pageValue);
   const pageSize = Number(pageSizeValue);
-  const linkPageValue = params.get('linkPage') ?? '1';
-  if (!/^\d+$/.test(linkPageValue)) {
-    return Response.json({ error: 'Invalid link pagination parameter' }, { status: 400 });
-  }
-  const linkPage = Number(linkPageValue);
   const linkPageSize = 20;
-  if (!Number.isSafeInteger(linkPage) || linkPage < 1 || linkPage > 10000) {
-    return Response.json({ error: 'Link pagination value is out of range' }, { status: 400 });
+  for (const [key, value] of params.entries()) {
+    if (key.startsWith('linkPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
+      return Response.json({ error: 'Link pagination value is out of range' }, { status: 400 });
+    }
   }
-  const linkOffset = (linkPage - 1) * linkPageSize;
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
     return Response.json({ error: 'Pagination values are out of range' }, { status: 400 });
   }
@@ -84,7 +80,10 @@ export async function GET(request: Request, context: {
       healthScore: report.healthScore,
       sitemapCoverage: report.sitemapCoverage,
       severityCounts,
-      findings: result.findings.map((finding) => ({
+      findings: result.findings.map((finding, findingIndex) => {
+        const linkPage = Number(params.get('linkPage:' + findingIndex) ?? '1');
+        const linkOffset = (linkPage - 1) * linkPageSize;
+        return ({
         check: finding.check,
         category: finding.category,
         scope: finding.scope,
@@ -173,7 +172,8 @@ export async function GET(request: Request, context: {
               : [],
           },
         } : {}),
-      })),
+        });
+      }),
       pagination: {
         page: result.page,
         pageSize: result.pageSize,
