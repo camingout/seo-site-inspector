@@ -154,4 +154,88 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
     }
   });
+
+  it('honors retry availability and fails the session after the final attempt', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const repository = new PostgresCrawlSessionRepository(sql!);
+      const initialized = await repository.enqueueInitialSessionJob({
+        auditId,
+        kind: 'full',
+        jobId: randomUUID(),
+        payload: { cursor: 'retry-test' },
+        initialOutput: { page: 'https://retry-test.example/' },
+        maxAttempts: 2,
+        createdAt: '2026--02T00:00:00.000Z',
+      });
+
+      const firstClaim = await repository.claimNextJob({
+        workerId: 'worker-retry-first',
+        now: '2026-01-02T00:00:01.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(firstClaim?.attempts).toBe(1);
+
+      const requeued = await repository.failJob({
+        jobId: initialized.job.id,
+        leaseToken: firstClaim!.leaseToken!,
+        now: '2026-01-02T00:00:01.100Z',
+        error: 'Temporary upstream failure',
+        retryAt: '2026-01-02T00:00:05.000Z',
+      });
+      expect(requeued).toMatchObject({
+        status: 'queued',
+        attempts: 1,
+        availableAt: '2026-01-02T00:00:05.000Z',
+        leaseToken: null,
+      });
+
+      const tooEarly = await repository.claimNextJob({
+        workerId: 'worker-retry-early',
+        now: '2026-01-02T00:00:04.999Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(tooEarly).toBeNull();
+
+      const secondClaim = await repository.claimNextJob({
+        workerId: 'worker-retry-second',
+        now: '2026-01-02T00:00:05.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(secondClaim).toMatchObject({
+        id: initialized.job.id,
+        status: 'processing',
+        attempts: 2,
+        leaseOwner: 'worker-retry-second',
+      });
+
+      const failed = await repository.failJob({
+        jobId: initialized.job.id,
+        leaseToken: secondClaim!.leaseToken!,
+        now: '2026-01-02T00:00:05.100Z',
+        error: 'Retry limit reached',
+      });
+      expect(failed).toMatchObject({
+        status: 'failed',
+        attempts: 2,
+        leaseToken: null,
+      });
+
+      expect(await repository.getSession(initialized.session.id)).toMatchObject({
+        status: 'failed',
+        errorMessage: 'Retry limit reached',
+      });
+      const audit = await sql!.unsafe<Array<{ status: string }>>(
+        'SELECT status::text AS status FROM audits WHERE id=$1::uuid',
+        [auditId],
+      );
+      expect(audit[0]?.status).toBe('failed');
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
 });
