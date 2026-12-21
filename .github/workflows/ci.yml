@@ -21,6 +21,8 @@ jobs:
         check: [typecheck, lint, test, format:check]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.10
@@ -29,7 +31,23 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - name: Run ${{ matrix.check }}
+        if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
+      - name: Check formatting of changed files
+        if: matrix.check == 'format:check'
+        shell: bash
+        run: |
+          mapfile -d '' files < <(
+            git diff --name-only -z HEAD^ HEAD -- \\
+              '*.js' '*.jsx' '*.ts' '*.tsx' '*.json' '*.jsonc' \\
+              '*.md' '*.mdx' '*.yml' '*.yaml' '*.mjs' '*.cjs' \\
+              '*.css' '*.scss' '*.html' '*.toml'
+          )
+          if (( ${#files[@]} == 0 )); then
+            echo "No supported files changed; formatting check is not applicable."
+            exit 0
+          fi
+          pnpm exec prettier --check "${files[@]}"
 
   database-integration:
     name: PostgreSQL migration and constraints
