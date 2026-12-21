@@ -239,7 +239,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
       const claimed = await repository!.claimNextJob({
         workerId: 'projection-failure-worker',
-        now: '2001-01-01T00:00:01.000Z',
+        now: '2100-01-01T00:00:01.000Z',
         leaseMs: 60_000,
         kind: 'full',
       });
@@ -251,7 +251,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       await expect(failingRepository.completeJob({
         jobId: job.id,
         leaseToken: claimed!.leaseToken!,
-        now: '2001-01-01T00:00:02.000Z',
+        now: '2100-01-01T00:00:02.000Z',
         done: false,
         output: { kind: 'batch', marker: 'must-not-commit' },
         nextJob: { id: randomUUID(), payload: { cursor: 1 } },
