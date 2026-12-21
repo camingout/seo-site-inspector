@@ -179,6 +179,8 @@ export class PostgresCrawlSessionRepository {
   async enqueueJob(input: {
     id: string; sessionId: string; payload: Record<string, unknown>;
     maxAttempts?: number; availableAt?: string; createdAt?: string; initialOutput?: unknown;
+    /** Repeated creation requests reuse batch 1 instead of appending a continuation. */
+    idempotentInitial?: boolean;
   }): Promise<CrawlSessionJob> {
     const createdAt = input.createdAt ?? new Date().toISOString();
     const availableAt = input.availableAt ?? createdAt;
@@ -198,7 +200,23 @@ export class PostgresCrawlSessionRepository {
       if (!session || !['queued', 'running'].includes(session.status)) {
         throw new Error('Crawl session is missing or no longer accepts jobs');
       }
-      // A retry of an enqueue is idempotent; later batches have unique caller IDs.
+      // Initial session creation may be retried with a new request/job ID.
+      // Reuse batch 1 rather than accidentally appending a continuation batch.
+      if (input.idempotentInitial) {
+        const initialRows = await tx.unsafe<JobRow[]>(
+          'SELECT * FROM crawl_session_jobs WHERE session_id=$1::uuid AND batch_number=1 LIMIT 1',
+          [input.sessionId],
+        );
+        if (initialRows[0]) {
+          const samePayload = json(parseJson(initialRows[0].payload), 'existing payload') === payload;
+          const sameOutput = json(parseJson(initialRows[0].output), 'existing output') === initialOutput;
+          if (!samePayload || !sameOutput) {
+            throw new Error('Crawl session was already initialized with different input');
+          }
+          return mapJob(initialRows[0]);
+        }
+      }
+      // Later batches have unique caller IDs and use the next sequence number.
       const next = await tx.unsafe<Array<{ batch_number: number }>>(
         'SELECT COALESCE(MAX(batch_number),0)+1 AS batch_number FROM crawl_session_jobs WHERE session_id=$1::uuid',
         [input.sessionId],
