@@ -128,6 +128,13 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --no-frozen-lockfile
+      - name: Upload generated pnpm lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lockfile-candidate
+          path: pnpm-lock.yaml
+          if-no-files-found: error
+          retention-days: 1
       - run: pnpm --filter @seo-inspector/database db:generate
       - name: Upload generated Drizzle migration for review
         if: always()
