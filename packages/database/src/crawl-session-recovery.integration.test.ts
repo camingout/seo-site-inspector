@@ -161,6 +161,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
   it('does not expire leases outside a session-scoped claim', async () => {
     const { projectId, auditId } = await createAudit();
     try {
+      const repository = new PostgresCrawlSessionRepository(sql!);
       const full = await repository.createOrGetSession({ auditId, kind: 'full' });
       const express = await repository.createOrGetSession({ auditId, kind: 'express' });
       const job = await repository.enqueueJob({
