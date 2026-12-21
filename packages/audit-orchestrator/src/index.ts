@@ -50,4 +50,5 @@ export { collectSiteDiagnostics } from './site-diagnostics.js';
 export type { CollectSiteDiagnosticsInput, SiteDiagnosticsCollector } from './site-diagnostics.js';
 export { runPostgresAuditWorkerOnce } from './postgres-audit-worker.js';
 export type { PostgresAuditWorkerOptions } from './postgres-audit-worker.js';
-\nexport { GoogleSearchConsoleError, inspectGoogleIndexedUrl } from './google-search-console-client.js';\nexport type { GoogleSearchConsoleErrorCode, GoogleUrlInspectionInput, GoogleUrlInspectionResult } from './google-search-console-client.js';\n
+export { GoogleSearchConsoleError, inspectGoogleIndexedUrl } from './google-search-console-client.js';
+export type { GoogleSearchConsoleErrorCode, GoogleUrlInspectionInput, GoogleUrlInspectionResult } from './google-search-console-client.js';
