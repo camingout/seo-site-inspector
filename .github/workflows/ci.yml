@@ -174,3 +174,23 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+
+  secret-configuration:
+    name: Required secret configuration
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Verify CRON_SECRET is configured without exposing it
+        shell: bash
+        run: |
+          if [[ -z "$CRON_SECRET" ]]; then
+            echo "::error::CRON_SECRET is missing from GitHub Actions secrets."
+            exit 1
+          fi
+          if (( ${#CRON_SECRET} < 16 )); then
+            echo "::error::CRON_SECRET must contain at least 16 characters."
+            exit 1
+          fi
+          echo "CRON_SECRET is present and meets the minimum length requirement."
