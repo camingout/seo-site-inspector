@@ -74,6 +74,11 @@ describe('selectGoogleInspectionSample', () => {
     })).toThrow(RangeError);
   });
 
+  it('normalizes a fully qualified sc-domain property without confusing dots for escapes', () => {
+    expect(isUrlWithinGoogleSearchConsoleProperty('https://shop.example.com/path', 'sc-domain:.example.com.')).toBe(true);
+    expect(isUrlWithinGoogleSearchConsoleProperty('https://example.org/path', 'sc-domain:.example.com.')).toBe(false);
+  });
+
   it('does not admit credentials or non-HTTP URLs', () => {
     expect(isUrlWithinGoogleSearchConsoleProperty('https://user:pass@example.com/path', 'https://example.com/')).toBe(false);
     expect(isUrlWithinGoogleSearchConsoleProperty('javascript:alert(1)', 'sc-domain:example.com')).toBe(false);

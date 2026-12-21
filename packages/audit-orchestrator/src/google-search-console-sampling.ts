@@ -24,7 +24,7 @@ export function isUrlWithinGoogleSearchConsoleProperty(urlValue: string, propert
   try { url = new URL(urlValue); } catch { return false; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) return false;
   if (propertyValue.startsWith('sc-domain:')) {
-    const domain = propertyValue.slice(10).toLowerCase().replace(/^\\.+|\\.+$/g, '');
+    const domain = propertyValue.slice(10).toLowerCase().replace(/^\.+|\.+$/g, '');
     const host = url.hostname.toLowerCase();
     return Boolean(domain) && (host === domain || host.endsWith('.' + domain));
   }
