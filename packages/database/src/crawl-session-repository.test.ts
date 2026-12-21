@@ -35,10 +35,14 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
       const fullJob = await repository!.enqueueJob({
         id: randomUUID(), sessionId: full.id, payload: { pageLimit: 500 },
+        initialOutput: { kind: 'initialization', marker: 'full-session' },
       });
       expect(expressJob.batchNumber).toBe(1);
       expect(fullJob.batchNumber).toBe(1);
       expect(expressJob.sessionId).not.toBe(fullJob.sessionId);
+      expect(await repository!.getOutputHistory(full.id)).toEqual([
+        { kind: 'initialization', marker: 'full-session' },
+      ]);
       const claimedFull = await repository!.claimNextJob({
         workerId: 'full-only-worker', now: new Date(Date.now() + 1_000).toISOString(),
         leaseMs: 10_000, kind: 'full',
