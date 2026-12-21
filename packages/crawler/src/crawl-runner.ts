@@ -212,11 +212,18 @@ export async function initializeCrawl(
   // that the site is under development; it only limits what this audit can confirm.
   const sitemapInventoryIncomplete = sitemap.truncated ||
     sitemap.failures.some((failure) => failure.code !== 'outside_scope');
-  const missingDiscovery = robots.status === 'not_found' &&
-    sitemap.documents.length === 0 &&
-    sitemap.entries.length === 0;
+  // A sitemap is confirmed absent only when the conventional probe received
+  // HTTP 404 and no document or page entry was discovered. Timeouts, 5xx,
+  // malformed XML, invalid declarations, and other failures are uncertainty,
+  // not evidence that sitemap.xml is missing.
+  const sitemapConfirmedMissing = sitemap.documents.length === 0 &&
+    sitemap.entries.length === 0 &&
+    !sitemap.truncated &&
+    sitemap.failures.length > 0 &&
+    sitemap.failures.every((failure) => failure.code === 'http_error' && failure.reason === 'HTTP status 404');
+  const missingDiscovery = robots.status === 'not_found' && sitemapConfirmedMissing;
   const useExpressFallback = mode === 'combined' &&
-    (missingDiscovery || (sitemap.documents.length > 0 && sitemapInventoryIncomplete));
+    (missingDiscovery || sitemapInventoryIncomplete);
   const expressReason: ExpressAuditScope['reason'] = missingDiscovery
     ? 'robots_missing_and_sitemap_missing'
     : 'sitemap_inventory_incomplete';
