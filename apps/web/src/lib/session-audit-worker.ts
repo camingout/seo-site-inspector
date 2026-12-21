@@ -12,7 +12,7 @@ import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import type { CrawlSessionState } from '@seo-inspector/crawler';
 import { processCrawlBatch } from '@seo-inspector/crawler';
 import { randomUUID } from 'node:crypto';
-import { resolveSafeCrawlBatchSize } from './audit-worker.js';
+import { resolveSafeCrawlBatchSize } from './crawl-batch-config.js';
 
 function positiveInteger(value: string | undefined, fallback: number, maximum: number): number {
   if (!value) return fallback;
