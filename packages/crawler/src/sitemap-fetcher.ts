@@ -201,6 +201,27 @@ export async function fetchSitemapTree(
   };
   const pending: Array<{ url: string; sourceSitemap: string | null }> = initialUrls.map((url) => ({ url, sourceSitemap: null }));
   const pendingUrls = new Set(initialUrls);
+  // Defer child documents until all already-queued sitemap declarations have
+  // been inspected. Then schedule one child per parent per round so an early,
+  // large index cannot consume the entire document budget.
+  const childCandidates = new Map<string, string[]>();
+  const childCandidateParents: string[] = [];
+  const childCandidateUrls = new Set<string>();
+  const queueChildCandidate = (url: string, parent: string): void => {
+    if (visited.has(url) || pendingUrls.has(url) || childCandidateUrls.has(url)) return;
+    let candidates = childCandidates.get(parent);
+    if (!candidates) {
+      candidates = [];
+      childCandidates.set(parent, candidates);
+      childCandidateParents.push(parent);
+    }
+    if (candidates.length >= maxDocuments) {
+      result.truncated = true;
+      return;
+    }
+    candidates.push(url);
+    childCandidateUrls.add(url);
+  };
   const visited = new Set<string>();
   const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
@@ -226,7 +247,29 @@ export async function fetchSitemapTree(
     result.failures.push(failure);
   };
 
-  while (pending.length > 0) {
+  while (pending.length > 0 || childCandidateParents.some((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)) {
+    if (pending.length === 0) {
+      let remainingSlots = Math.max(0, maxDocuments - fetchAttempts);
+      while (remainingSlots > 0) {
+        let scheduledThisRound = false;
+        for (const parent of childCandidateParents) {
+          if (remainingSlots <= 0) break;
+          const candidate = childCandidates.get(parent)?.shift();
+          if (!candidate) continue;
+          childCandidateUrls.delete(candidate);
+          if (visited.has(candidate) || pendingUrls.has(candidate)) continue;
+          pending.push({ url: candidate, sourceSitemap: parent });
+          pendingUrls.add(candidate);
+          remainingSlots -= 1;
+          scheduledThisRound = true;
+        }
+        if (!scheduledThisRound) break;
+      }
+      if (pending.length === 0) break;
+      if (childCandidateParents.some((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)) {
+        recordDocumentLimit(childCandidates.get(childCandidateParents.find((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)!)?.[0] ?? start, childCandidateParents.find((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)!);
+      }
+    }
     if (Date.now() >= deadlineAt) {
       result.truncated = true;
       recordFailure({ url: pending[0]?.url ?? start, reason: 'Sitemap discovery exceeded its total time budget', code: 'deadline_exceeded' });
@@ -444,12 +487,7 @@ export async function fetchSitemapTree(
         // Keep the in-memory work queue bounded by the remaining document budget.
         // A large sitemap index may contain tens of thousands of references; retaining
         // them all provides no value because the hard request cap is at most 12 docs.
-        if (fetchAttempts + pending.length >= maxDocuments) {
-          recordDocumentLimit(childUrl, requestedUrl);
-        } else {
-          pending.push({ url: childUrl, sourceSitemap: requestedUrl });
-          pendingUrls.add(childUrl);
-        }
+        queueChildCandidate(childUrl, requestedUrl);
       }
     }
   }
