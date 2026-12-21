@@ -1166,4 +1166,37 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((finding) => finding.check)).toContain('sitemap_discovered_url_coverage');
   });
 
+  it('preserves the Express Audit scope in the generated report metadata', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        if (url.endsWith('/robots.txt') || url.endsWith('/sitemap.xml') ||
+            url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+          return response(url, 404, '', 'text/plain');
+        }
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+
+    expect(crawl.auditScope).toMatchObject({ kind: 'express', maxPages: 25, maxDepth: 1 });
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-express-scope', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.report.audit.auditScope).toMatchObject({
+      kind: 'express',
+      reason: 'robots_missing_and_sitemap_missing',
+      maxPages: 25,
+      maxDepth: 1,
+      selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
+    });
+    expect(result.report.audit.auditScope?.message).toContain('до 24 унікальних внутрішніх посилань');
+  });
+
 });

@@ -33,6 +33,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     failedUrls: input.crawl.counts.failed,
     skippedUrls: input.crawl.counts.skipped,
     httpErrorUrls: input.crawl.pages.filter((page) => page.status !== null && page.status >= 400).length,
+    ...(input.crawl.auditScope ? { auditScope: input.crawl.auditScope } : {}),
   };
   const base = analyzeCrawledPages({
     audit,

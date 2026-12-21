@@ -319,5 +319,6 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
     queueSnapshot: queue.snapshot(),
     counts,
     crawlBlockedReason: state.crawlBlockedReason,
+    ...(state.auditScope ? { auditScope: state.auditScope } : {}),
   };
 }

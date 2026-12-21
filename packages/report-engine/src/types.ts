@@ -22,6 +22,15 @@ export interface ReportAuditMetadata {
   skippedUrls?: number;
   /** Number of fetched URLs that returned an HTTP status of 400 or higher. */
   httpErrorUrls?: number;
+  /** Explicitly bounded crawl scope used when standard discovery is unavailable. */
+  auditScope?: {
+    kind: 'express';
+    reason: 'robots_missing_and_sitemap_missing';
+    maxPages: 25;
+    maxDepth: 1;
+    selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
+    message: string;
+  };
 }
 
 export interface GenerateReportInput {

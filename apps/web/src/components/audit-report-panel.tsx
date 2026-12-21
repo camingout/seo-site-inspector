@@ -14,6 +14,14 @@ interface AuditReportResponse {
     failedUrls?: number;
     skippedUrls?: number;
     httpErrorUrls?: number;
+    auditScope?: {
+      kind: 'express';
+      reason: 'robots_missing_and_sitemap_missing';
+      maxPages: 25;
+      maxDepth: 1;
+      selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
+      message: string;
+    };
   };
   summary: {
     totalChecks: number;
@@ -221,6 +229,16 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
 
       {report ? (
         <>
+          {report.audit.auditScope?.kind === 'express' ? (
+            <div role="status" className="mt-5 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+              <p className="font-semibold text-amber-200">Express Audit · обмежена перевірка</p>
+              <p className="mt-2 text-sm leading-6 text-slate-300">{report.audit.auditScope.message}</p>
+              <p className="mt-2 text-xs text-slate-400">
+                Межі: до {report.audit.auditScope.maxPages} URL, глибина {report.audit.auditScope.maxDepth};
+                головна сторінка та перші унікальні внутрішні посилання в порядку документа.
+              </p>
+            </div>
+          ) : null}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <ReportMetric label="Health Score" value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
             <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
