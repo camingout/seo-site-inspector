@@ -223,4 +223,15 @@ describe('parseSitemap', () => {
   it('rejects unknown root elements', () => {
     expect(() => parseSitemap('<html/>')).toThrow(SitemapParseError);
   });
+
+  it('caps retained entries while continuing to validate and count the full document', () => {
+    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${Array.from({ length: 10 }, (_, index) => `<url><loc>https://example.com/page-${index}</loc></url>`).join('')}</urlset>`;
+    const result = parseSitemap(xml, { maxRetainedEntries: 3 });
+
+    expect(result.entries).toHaveLength(3);
+    expect(result.entries[2]?.loc).toBe('https://example.com/page-2');
+    expect(result.totalEntryCount).toBe(10);
+    expect(result.truncated).toBe(true);
+  });
+
 });
