@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CrawlBatchResult, CrawlSessionState } from '@seo-inspector/crawler';
 import { InMemoryAuditJobRepository } from './in-memory-audit-job-repository.js';
 import { createCrawlBatchHandler, enqueueCrawlSession } from './crawl-job-handler.js';
+import type { AuditJob, AuditJobRepository } from './job-types.js';
 import type { CrawlPersistenceOutput } from './crawl-persistence.js';
 
 const state = {
@@ -38,6 +39,32 @@ describe('crawl job handler', () => {
     expect(await repository.getOutputs('crawl-job-1')).toEqual([
       { kind: 'initialization', state },
     ]);
+  });
+
+  it('returns the persisted initialization state when enqueue is idempotently reused', async () => {
+    const persistedState = { ...state, crawlBlockedReason: 'persisted-state' } as CrawlSessionState;
+    const existingJob: AuditJob<CrawlSessionState> = {
+      id: 'existing-crawl-job', auditId: 'audit-idempotent', batchNumber: 1,
+      status: 'queued', payload: persistedState, attempts: 0, maxAttempts: 3,
+      availableAt: '2026-12-19T00:00:00.000Z', leaseToken: null, leaseOwner: null,
+      leaseExpiresAt: null, lastError: null, createdAt: '2026-12-19T00:00:00.000Z',
+      updatedAt: '2026-12-19T00:00:00.000Z', completedAt: null,
+    };
+    const repository = {
+      enqueue: vi.fn(async () => existingJob),
+    } as unknown as AuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>;
+    const initialize = vi.fn(async () => state);
+
+    const result = await enqueueCrawlSession(repository, {
+      auditId: 'audit-idempotent',
+      crawlOptions: { startUrl: 'https://example.com/' },
+      initialize,
+    });
+
+    expect(initialize).toHaveBeenCalledOnce();
+    expect(result.job).toBe(existingJob);
+    expect(result.state).toBe(persistedState);
+    expect(result.state.crawlBlockedReason).toBe('persisted-state');
   });
 
   it('maps a non-final crawler batch to a continuation payload and delta output', async () => {
