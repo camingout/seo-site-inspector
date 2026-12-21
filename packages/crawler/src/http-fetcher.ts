@@ -36,6 +36,8 @@ export interface HttpFetchResult {
   body: Buffer;
   text: string;
   redirectChain: HttpRedirectHop[];
+  /** Present when the response was served through the audit-scoped observation cache. */
+  observationCacheKey?: string;
   /** Present when a shared observation has already crossed the HTML parser boundary. */
   parsedPage?: ParsedPage | null;
 }
