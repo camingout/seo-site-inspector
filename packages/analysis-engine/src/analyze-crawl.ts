@@ -201,7 +201,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     overflowInternalLinkCount > 0 ||
     input.crawl.crawlBlockedReason !== null ||
     Boolean(input.crawl.sitemap?.truncated) ||
-    Boolean(input.crawl.sitemap?.failures.length) ||
+    Boolean(input.crawl.sitemap?.failures.some((failure) => failure.code !== 'outside_scope')) ||
     pages.some((page) => page.page.diagnostics.metadataTraversalTruncated);
 
   const addCrossPageDuplicateCheck = (
