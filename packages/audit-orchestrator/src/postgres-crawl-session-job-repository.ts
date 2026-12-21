@@ -1,0 +1,102 @@
+import type { PostgresCrawlSessionRepository, CrawlSessionKind, CrawlSessionJob } from '@seo-inspector/database';
+import type {
+  AuditJob, AuditJobRepository, ClaimAuditJobInput, CompleteAuditJobInput,
+  EnqueueAuditJobInput, FailAuditJobInput, RenewAuditJobLeaseInput,
+} from './job-types.js';
+
+function toIso(value: string | null): string | null {
+  if (value === null) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error('Crawl session repository returned an invalid timestamp');
+  return date.toISOString();
+}
+
+async function mapJob<Payload>(repository: PostgresCrawlSessionRepository, row: CrawlSessionJob): Promise<AuditJob<Payload>> {
+  const session = await repository.getSession(row.sessionId);
+  if (!session) throw new Error('Crawl session job references a missing session');
+  return {
+    id: row.id,
+    auditId: session.auditId,
+    batchNumber: row.batchNumber,
+    status: row.status,
+    payload: row.payload as Payload,
+    attempts: row.attempts,
+    maxAttempts: row.maxAttempts,
+    availableAt: toIso(row.availableAt)!,
+    leaseToken: row.leaseToken,
+    leaseOwner: row.leaseOwner,
+    leaseExpiresAt: toIso(row.leaseExpiresAt),
+    lastError: row.lastError,
+    createdAt: toIso(row.createdAt)!,
+    updatedAt: toIso(row.updatedAt)!,
+    completedAt: toIso(row.completedAt),
+  };
+}
+
+/**
+ * Bridges the generic batch runner to the independent Express/Full session queue.
+ * Each runner instance is pinned to one session kind; jobs remain isolated by
+ * their session's own batch sequence while workers may serve multiple audits.
+ */
+export class PostgresCrawlSessionJobRepository<Payload = Record<string, unknown>, Output = unknown>
+implements AuditJobRepository<Payload, Output> {
+  constructor(
+    private readonly sessions: PostgresCrawlSessionRepository,
+    private readonly kind: CrawlSessionKind,
+  ) {}
+
+  async enqueue(input: EnqueueAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>> {
+    const session = await this.sessions.createOrGetSession({
+      auditId: input.auditId,
+      kind: this.kind,
+      createdAt: input.createdAt,
+    });
+    const job = await this.sessions.enqueueJob({
+      id: input.id,
+      sessionId: session.id,
+      payload: input.payload as Record<string, unknown>,
+      ...(input.maxAttempts !== undefined ? { maxAttempts: input.maxAttempts } : {}),
+      ...(input.availableAt !== undefined ? { availableAt: input.availableAt } : {}),
+      ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
+      ...(input.initialOutput !== undefined ? { initialOutput: input.initialOutput } : {}),
+    });
+    return mapJob<Payload>(this.sessions, job);
+  }
+
+  async claimNext(input: ClaimAuditJobInput): Promise<AuditJob<Payload> | null> {
+    const job = await this.sessions.claimNextJob({ ...input, kind: this.kind });
+    return job ? mapJob<Payload>(this.sessions, job) : null;
+  }
+
+  async renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>> {
+    const job = await this.sessions.renewJobLease(input);
+    return mapJob<Payload>(this.sessions, job);
+  }
+
+  async completeBatch(input: CompleteAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>> {
+    const job = await this.sessions.completeJob({
+      jobId: input.jobId,
+      leaseToken: input.leaseToken,
+      now: input.now,
+      done: input.done,
+      ...(input.output !== undefined ? { output: input.output } : {}),
+      ...(!input.done ? {
+        nextJob: {
+          id: input.nextJobId!,
+          payload: input.nextPayload as Record<string, unknown>,
+        },
+      } : {}),
+    });
+    return mapJob<Payload>(this.sessions, job);
+  }
+
+  async fail(input: FailAuditJobInput): Promise<AuditJob<Payload>> {
+    const job = await this.sessions.failJob(input);
+    return mapJob<Payload>(this.sessions, job);
+  }
+
+  async get(jobId: string): Promise<AuditJob<Payload> | null> {
+    const job = await this.sessions.getJob(jobId);
+    return job ? mapJob<Payload>(this.sessions, job) : null;
+  }
+}
