@@ -22,7 +22,7 @@ describe('buildSitemapProfile', () => {
   it('summarizes lastmod, path depth and repeated locale-like prefixes as hints', () => {
     expect(buildSitemapProfile(sitemap())).toEqual({
       inventory: 'complete', sampledUrlCount: 4, documentCount: 1, fetchFailureCount: 0, truncated: false,
-      lastmod: { validCount: 1, invalidCount: 1, missingCount: 2, validCoveragePercent: 25 },
+      lastmod: { validCount: 1, invalidCount: 1, missingCount: 2, validCoveragePercent: 25, oldestAt: '2026-12-01T00:00:00.000Z', newestAt: '2026-12-01T00:00:00.000Z' },
       pathDepthDistribution: [{ depth: 2, urlCount: 4 }],
       localePrefixHints: [{ prefix: 'uk', urlCount: 3 }],
     });
@@ -45,6 +45,8 @@ describe('buildSitemapProfile', () => {
       invalidCount: 1,
       missingCount: 2,
       validCoveragePercent: 25,
+      oldestAt: '2026-12-01T00:00:00.000Z',
+      newestAt: '2026-12-01T00:00:00.000Z',
     });
   });
 
@@ -62,6 +64,8 @@ describe('buildSitemapProfile', () => {
   it('handles an empty sitemap sample without dividing by zero', () => {
     const profile = buildSitemapProfile(sitemap({ entries: [], warnings: [] }));
     expect(profile.lastmod.validCoveragePercent).toBe(0);
+    expect(profile.lastmod.oldestAt).toBeNull();
+    expect(profile.lastmod.newestAt).toBeNull();
     expect(profile.pathDepthDistribution).toEqual([]);
     expect(profile.localePrefixHints).toEqual([]);
   });

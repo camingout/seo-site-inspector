@@ -45,6 +45,10 @@ export interface SitemapProfile {
     invalidCount: number;
     missingCount: number;
     validCoveragePercent: number;
+    /** Earliest valid page-level lastmod, normalized to UTC. */
+    oldestAt?: string | null;
+    /** Latest valid page-level lastmod, normalized to UTC. */
+    newestAt?: string | null;
   };
   pathDepthDistribution: Array<{ depth: number; urlCount: number }>;
   localePrefixHints: Array<{ prefix: string; urlCount: number }>;

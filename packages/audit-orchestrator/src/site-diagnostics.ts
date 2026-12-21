@@ -161,8 +161,8 @@ export async function collectSiteDiagnostics(
     documentCount: input.sitemapProfile.documentCount,
     totalUrlCount: input.sitemapProfile.sampledUrlCount,
     validLastmodCount: input.sitemapProfile.lastmod.validCount,
-    newestLastmodAt: null,
-    oldestLastmodAt: null,
+    newestLastmodAt: input.sitemapProfile.lastmod.newestAt ?? null,
+    oldestLastmodAt: input.sitemapProfile.lastmod.oldestAt ?? null,
     fetchedAt: null,
   } : {
     kind: 'sitemap_freshness',

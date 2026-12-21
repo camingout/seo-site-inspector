@@ -18,6 +18,16 @@ export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile 
     urlsetDocuments.has(warning.sourceSitemap),
   ).length;
   const missingLastmodCount = Math.max(0, entries.length - validLastmodCount - invalidLastmodCount);
+  const lastmodTimestamps = entries.flatMap((entry) => {
+    if (!entry.lastmod) return [];
+    const value = /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.lastmod)
+      ? entry.lastmod + 'T00:00:00.000Z'
+      : entry.lastmod;
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) ? [timestamp] : [];
+  });
+  const oldestLastmod = lastmodTimestamps.length ? Math.min(...lastmodTimestamps) : null;
+  const newestLastmod = lastmodTimestamps.length ? Math.max(...lastmodTimestamps) : null;
   const pathDepths = new Map<number, number>();
   const localePrefixes = new Map<string, number>();
 
@@ -49,6 +59,8 @@ export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile 
       invalidCount: invalidLastmodCount,
       missingCount: missingLastmodCount,
       validCoveragePercent: entries.length === 0 ? 0 : Number((validLastmodCount / entries.length * 100).toFixed(1)),
+      oldestAt: oldestLastmod === null ? null : new Date(oldestLastmod).toISOString(),
+      newestAt: newestLastmod === null ? null : new Date(newestLastmod).toISOString(),
     },
     pathDepthDistribution: [...pathDepths.entries()]
       .sort(([a], [b]) => a - b)

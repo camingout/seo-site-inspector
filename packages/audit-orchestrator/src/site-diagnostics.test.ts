@@ -25,7 +25,7 @@ describe('collectSiteDiagnostics', () => {
         documentCount: 2,
         fetchFailureCount: 0,
         truncated: false,
-        lastmod: { validCount: 8, invalidCount: 0, missingCount: 4, validCoveragePercent: 66.7 },
+        lastmod: { validCount: 8, invalidCount: 0, missingCount: 4, validCoveragePercent: 66.7, oldestAt: '2026-11-01T00:00:00.000Z', newestAt: '2026-12-15T00:00:00.000Z' },
         pathDepthDistribution: [{ depth: 1, urlCount: 12 }],
         localePrefixHints: [],
       },
@@ -44,7 +44,7 @@ describe('collectSiteDiagnostics', () => {
       source: 'rdap.example.test',
     });
     expect(google).toMatchObject({ kind: 'google_presence', status: 'inconclusive', checkedUrlCount: null, indexedUrlCount: null });
-    expect(sitemap).toMatchObject({ kind: 'sitemap_freshness', status: 'available', totalUrlCount: 12, validLastmodCount: 8 });
+    expect(sitemap).toMatchObject({ kind: 'sitemap_freshness', status: 'available', totalUrlCount: 12, validLastmodCount: 8, oldestLastmodAt: '2026-11-01T00:00:00.000Z', newestLastmodAt: '2026-12-15T00:00:00.000Z', fetchedAt: null });
     expect(result.insights.some((insight) => insight.code === 'domain_expiration_approaching')).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
