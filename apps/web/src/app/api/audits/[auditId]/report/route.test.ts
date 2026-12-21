@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  createPostgresClient: vi.fn(),
+  unsafe: vi.fn(),
+  end: vi.fn(),
+}));
+
+vi.mock('@seo-inspector/database', () => ({
+  createPostgresClient: mocks.createPostgresClient,
+}));
+
+import { GET } from './route.js';
+
+const auditId = '22000000-0000-4000-8000-000000000001';
+const report = {
+  audit: { id: auditId, siteUrl: 'https://example.com/' },
+  generatedAt: '2026-12-21T12:00:00.000Z',
+  schemaVersion: '1',
+  summary: {},
+  healthScore: null,
+  sitemapCoverage: null,
+  findings: [],
+};
+
+function request() {
+  return new Request(`https://inspector.example/api/audits/${auditId}/report`);
+}
+
+describe('GET /api/audits/[auditId]/report', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createPostgresClient.mockReturnValue({
+      unsafe: mocks.unsafe,
+      end: mocks.end,
+    });
+    mocks.end.mockResolvedValue(undefined);
+  });
+
+  it('prefers the final Full report when both final and provisional reports exist', async () => {
+    mocks.unsafe.mockResolvedValue([{
+      status: 'completed',
+      report,
+      report_kind: 'final_full',
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.reportKind).toBe('final_full');
+    expect(payload.audit).toEqual(report.audit);
+    expect(mocks.unsafe.mock.calls[0]?.[0]).toContain('audit_provisional_reports');
+    expect(mocks.unsafe.mock.calls[0]?.[0]).toContain('COALESCE(r.report, provisional.report)');
+    expect(mocks.end).toHaveBeenCalled();
+  });
+
+  it('returns the provisional Express report while Full Audit is running', async () => {
+    mocks.unsafe.mockResolvedValue([{
+      status: 'running',
+      report,
+      report_kind: 'provisional_express',
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.reportKind).toBe('provisional_express');
+    expect(payload.generatedAt).toBe(report.generatedAt);
+  });
+
+  it('retains access to a provisional report when Full Audit has failed', async () => {
+    mocks.unsafe.mockResolvedValue([{
+      status: 'failed',
+      report,
+      report_kind: 'provisional_express',
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.reportKind).toBe('provisional_express');
+  });
+
+  it('keeps the existing not-ready response when no report exists', async () => {
+    mocks.unsafe.mockResolvedValue([{
+      status: 'running',
+      report: null,
+      report_kind: null,
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    expect(response.status).toBe(409);
+  });
+});
