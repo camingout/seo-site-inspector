@@ -171,6 +171,44 @@ describe('sitemap page limit', () => {
     const partial = sitemap(Array.from({ length: 500 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
     expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow('Не вдалося повністю перевірити sitemap');
   });
+
+  it('falls back to a bounded homepage-and-direct-links Express Audit when robots and sitemap are missing', async () => {
+    const calls: string[] = [];
+    const links = Array.from({ length: 40 }, (_, i) => `<a href="/page-${i}">Page ${i}</a>`).join('');
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/' },
+      async (url) => {
+        calls.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, `<html><head><title>Home</title></head><body>${links}</body></html>`);
+        }
+        if (url.startsWith('https://example.com/page-')) {
+          return response(url, 200, '<html><head><title>Child</title></head><body><a href="/grandchild">Grandchild</a></body></html>');
+        }
+        if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+          return response(url, 404, '', 'application/xml');
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    );
+
+    expect(result.auditScope).toMatchObject({
+      kind: 'express',
+      reason: 'robots_missing_and_sitemap_missing',
+      maxPages: 25,
+      maxDepth: 1,
+      selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
+    });
+    expect(result.pages).toHaveLength(25);
+    expect(result.pages[0]?.requestedUrl).toBe('https://example.com/');
+    expect(result.pages.every((page) => page.depth <= 1)).toBe(true);
+    expect(result.pages.map((page) => page.requestedUrl)).toContain('https://example.com/page-23');
+    expect(result.pages.map((page) => page.requestedUrl)).not.toContain('https://example.com/page-24');
+    expect(result.pages.map((page) => page.requestedUrl)).not.toContain('https://example.com/grandchild');
+    expect(calls.filter((url) => url === 'https://example.com/')).toHaveLength(1);
+  });
+
 });
 
 describe('runCrawl', () => {

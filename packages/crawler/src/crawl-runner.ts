@@ -9,6 +9,16 @@ import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.
 import type { DiscoverySource } from './discovery.js';
 
 export const MAX_AUDIT_PAGES = 500;
+export const EXPRESS_AUDIT_MAX_PAGES = 25;
+
+export interface ExpressAuditScope {
+  kind: 'express';
+  reason: 'robots_missing_and_sitemap_missing';
+  maxPages: 25;
+  maxDepth: 1;
+  selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
+  message: string;
+}
 
 export class SitemapPageLimitError extends Error {
   constructor(pageCount: number, maxPages = MAX_AUDIT_PAGES) {
@@ -60,6 +70,7 @@ export interface CrawlRunnerResult {
   queueSnapshot: UrlQueueSnapshot;
   counts: ReturnType<UrlQueue['counts']>;
   crawlBlockedReason: string | null;
+  auditScope?: ExpressAuditScope;
 }
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -88,6 +99,8 @@ export interface CrawlSessionState {
   pages: CrawledPageResult[];
   queueSnapshot: UrlQueueSnapshot;
   crawlBlockedReason: string | null;
+  /** Present only when discovery falls back to the deliberately limited Express Audit. */
+  auditScope?: ExpressAuditScope;
 }
 
 export interface CrawlBatchResult {
@@ -170,7 +183,7 @@ export async function initializeCrawl(
   input: CrawlRunnerOptions,
   fetchDocument: FetchDocument = fetchHttpPage,
 ): Promise<CrawlSessionState> {
-  const options = resolveOptions(input);
+  let options = resolveOptions(input);
   const { startUrl, mode, includeSubdomains, timeoutMs, userAgent } = options;
   const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent }, fetchDocument);
   const robotsByOrigin: Record<string, RobotsFetchResult> = { [new URL(startUrl).origin]: robots };
@@ -193,6 +206,25 @@ export async function initializeCrawl(
       ? { sitemapUrls: robots.sitemapUrls }
       : {}),
   }, fetchDocument);
+
+  // Conservative fallback: when both standard discovery mechanisms are absent,
+  // inspect only the homepage and direct links found there. This is not evidence
+  // that the site is under development; it only limits what this audit can confirm.
+  const useExpressFallback = mode === 'combined' &&
+    robots.status === 'not_found' &&
+    sitemap.documents.length === 0 &&
+    sitemap.entries.length === 0;
+  const auditScope: ExpressAuditScope | undefined = useExpressFallback ? {
+    kind: 'express',
+    reason: 'robots_missing_and_sitemap_missing',
+    maxPages: EXPRESS_AUDIT_MAX_PAGES,
+    maxDepth: 1,
+    selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
+    message: 'Базові вимоги до SEO-підготовки сайту не забезпечені або не підтверджені. Express Audit перевіряє лише головну сторінку та до 24 унікальних внутрішніх посилань із неї; посилання з дочірніх сторінок не обходяться.',
+  } : undefined;
+  if (auditScope) {
+    options = { ...options, maxPages: EXPRESS_AUDIT_MAX_PAGES, maxDepth: 1 };
+  }
 
   // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
   // A large sitemap with many included subdomains must not trigger thousands of
@@ -294,6 +326,7 @@ export async function initializeCrawl(
     pages: [],
     queueSnapshot: queue.snapshot(),
     crawlBlockedReason,
+    ...(auditScope ? { auditScope } : {}),
   };
 }
 
@@ -548,5 +581,6 @@ export async function runCrawl(
     queueSnapshot: state.queueSnapshot,
     counts: queue.counts(),
     crawlBlockedReason: state.crawlBlockedReason,
+    ...(state.auditScope ? { auditScope: state.auditScope } : {}),
   };
 }

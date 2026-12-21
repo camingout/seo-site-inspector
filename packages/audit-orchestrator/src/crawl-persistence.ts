@@ -63,6 +63,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isExpressAuditScope(value: unknown): boolean {
+  return isRecord(value) &&
+    value.kind === 'express' &&
+    value.reason === 'robots_missing_and_sitemap_missing' &&
+    value.maxPages === 25 &&
+    value.maxDepth === 1 &&
+    value.selectionStrategy === 'homepage_then_first_unique_in_scope_links_in_document_order' &&
+    typeof value.message === 'string' &&
+    value.message.length <= 1_000;
+}
+
 function isResolvedCrawlOptions(value: unknown): value is CrawlSessionState['options'] {
   return isRecord(value) &&
     typeof value.startUrl === 'string' &&
@@ -159,6 +170,7 @@ export function restoreCrawlSessionState(
     !isRecord(initialState.robots) ||
     (initialState.sitemap !== null && !isRecord(initialState.sitemap)) ||
     (initialState.crawlBlockedReason !== null && typeof initialState.crawlBlockedReason !== 'string') ||
+    (initialState.auditScope !== undefined && !isExpressAuditScope(initialState.auditScope)) ||
     !isRecord(initialState.queueSnapshot) ||
     initialState.queueSnapshot.version !== 1 ||
     !Array.isArray(initialState.pages) ||
