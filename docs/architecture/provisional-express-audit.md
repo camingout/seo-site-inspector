@@ -1,15 +1,15 @@
 # Provisional Express Audit — architecture decision
 
-Status: proposed, not implemented  
+Status: implemented in the foundation branch; CI-validated  
 Scope: Full Audit lifecycle; no production database or deployment changes
 
 ## Context
 
-A Full Audit currently has one durable crawl session. Its batch history is stored in `crawl_jobs` keyed by `audit_id` and `batch_number`; the projector writes URL inventory, page snapshots, links, sitemap facts, and robots decisions into audit-wide tables. The finalizer restores one `CrawlSessionState`, analyzes it, and atomically writes the single `audit_reports` row. The report API/UI expose a report only after the audit reaches `completed`.
+The foundation branch now implements independent durable Express and Full Audit crawl sessions. Each session owns its queue, progress, scope, and completion state. Session pages reference audit-scoped immutable page observations through a composite foreign key; a unique observation cache key and lease fencing coordinate compatible concurrent fetches without holding database transactions open during network I/O.
 
-The existing Express fallback is not a provisional pass: it changes the primary crawl session to a 25-page, depth-1 scope when discovery is missing or incomplete. It cannot run alongside a Full Audit.
+Express uses a bounded homepage-plus-direct-links scope (maximum 25 URLs, depth 1) and persists a provisional report independently from the final Full Audit report. Full Audit remains authoritative and uses its own sitemap-first crawl scope (maximum 500 URLs). The parent audit lifecycle exposes the provisional result while Full Audit is running, retains it if Full Audit fails, and never allows a late Express result to downgrade a final report.
 
-Running a second independent crawler against the same audit is unsafe. The current schema intentionally has one URL row per audit+normalized URL, one page snapshot per audit+URL, one source-page link inventory, and one crawl-job sequence per audit. More importantly, independent sessions would make duplicate HTTP requests likely and would let the two crawls overwrite each other's URL status, page snapshot, and links.
+The original design below records the architectural decisions and invariants implemented in the foundation branch. It is not a statement that the UI/product work described in the separate Intelligent Express Audit issue is complete.
 
 ## Decision
 
