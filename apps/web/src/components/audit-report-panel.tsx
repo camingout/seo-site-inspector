@@ -467,9 +467,9 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                         <p className="mt-1 font-semibold tabular-nums">{finding.crawlDetails.skippedCount}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-slate-500">Входження посилань, не додані до черги</p>
+                        <p className="text-xs text-slate-500">Відхилені спроби додавання URL</p>
                         <p className="mt-1 font-semibold tabular-nums">{finding.crawlDetails.overflowInternalLinkCount}</p>
-                        <p className="mt-1 text-xs text-slate-500">Це кількість входжень посилань, а не унікальних URL.</p>
+                        <p className="mt-1 text-xs text-slate-500">Це кількість спроб, а не унікальних URL. Повторні спроби для того самого URL можуть враховуватися окремо.</p>
                       </div>
                     </div>
                     {finding.crawlDetails.skippedUrls.length > 0 ? (
@@ -492,7 +492,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                     ) : null}
                     {finding.crawlDetails.overflowInternalLinkSamples.length > 0 ? (
                       <div>
-                        <p className="mb-1 text-xs font-medium text-slate-400">Приклади посилань, не доданих до черги</p>
+                        <p className="mb-1 text-xs font-medium text-slate-400">Приклади URL з відхиленими спробами додавання</p>
                         <ul className="space-y-1">
                           {finding.crawlDetails.overflowInternalLinkSamples.map((item, itemIndex) => (
                             <li key={item.url + ':' + itemIndex} className="text-xs">
@@ -503,7 +503,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                         </ul>
                         {finding.crawlDetails.overflowInternalLinkCount > finding.crawlDetails.overflowInternalLinkSamples.length ? (
                           <p className="mt-2 text-xs text-slate-500">
-                            Показано {finding.crawlDetails.overflowInternalLinkSamples.length} прикладів із {finding.crawlDetails.overflowInternalLinkCount} входжень посилань.
+                            Показано {finding.crawlDetails.overflowInternalLinkSamples.length} прикладів URL; кількість відхилених спроб: {finding.crawlDetails.overflowInternalLinkCount}.
                           </p>
                         ) : null}
                       </div>
