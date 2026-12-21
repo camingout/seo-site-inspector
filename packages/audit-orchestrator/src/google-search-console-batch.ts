@@ -7,6 +7,7 @@ import {
 import {
   GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT,
   isValidGoogleSearchConsoleProperty,
+  isUrlWithinGoogleSearchConsoleProperty,
   type GoogleInspectionSample,
 } from './google-search-console-sampling.js';
 
@@ -59,8 +60,17 @@ export async function inspectGoogleUrlSample(
     throw new GoogleSearchConsoleError('invalid_input', 'A valid Search Console property and URL inspection sample are required.');
   }
   const siteUrl = sample.siteUrl.trim();
-  if (sample.urls.length > GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT) {
-    throw new RangeError('A Google inspection sample cannot exceed 50 URLs.');
+  if (!Number.isInteger(sample.maxUrls) || sample.maxUrls < 1 ||
+      sample.maxUrls > GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT ||
+      sample.urls.length > sample.maxUrls) {
+    throw new GoogleSearchConsoleError('invalid_input', 'The URL inspection sample exceeds its declared or supported limit.');
+  }
+  if (sample.urls.some((url) => typeof url !== 'string' ||
+      !isUrlWithinGoogleSearchConsoleProperty(url, siteUrl))) {
+    throw new GoogleSearchConsoleError('invalid_input', 'Every inspected URL must belong to the selected Search Console property.');
+  }
+  if (new Set(sample.urls).size !== sample.urls.length) {
+    throw new GoogleSearchConsoleError('invalid_input', 'The URL inspection sample must not contain duplicate URLs.');
   }
 
   const results: GoogleUrlInspectionResult[] = [];

@@ -82,6 +82,24 @@ describe('inspectGoogleUrlSample', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('validates the complete sample before spending any API requests', async () => {
+    const fetcher = vi.fn();
+    const invalidSamples = [
+      { ...sample, urls: [sample.urls[0]!, 'https://outside.example/about'] },
+      { ...sample, urls: [sample.urls[0]!, sample.urls[0]!] },
+      { ...sample, maxUrls: 2 },
+      { ...sample, maxUrls: 51 },
+    ];
+
+    for (const invalidSample of invalidSamples) {
+      await expect(inspectGoogleUrlSample({
+        sample: invalidSample,
+        accessToken: 'test-token',
+      }, fetcher)).rejects.toMatchObject({ code: 'invalid_input' });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('rejects missing credentials and oversized samples before making requests', async () => {
     const fetcher = vi.fn();
     await expect(inspectGoogleUrlSample({ sample, accessToken: ' ' }, fetcher))
@@ -89,7 +107,7 @@ describe('inspectGoogleUrlSample', () => {
     await expect(inspectGoogleUrlSample({
       sample: { ...sample, urls: Array.from({ length: 51 }, (_, index) => 'https://example.com/' + index) },
       accessToken: 'test-token',
-    }, fetcher)).rejects.toThrow(RangeError);
+    }, fetcher)).rejects.toMatchObject({ code: 'invalid_input' });
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
