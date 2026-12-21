@@ -34,6 +34,30 @@ describe('site diagnostics', () => {
     expect(insights[0]?.message).toContain('не доводить');
   });
 
+  it('does not infer zero indexation from neutral, partial, or missing inspection verdicts', () => {
+    const base = {
+      kind: 'google_presence' as const, status: 'available' as const,
+      checkedAt: at, source: 'search', note: null,
+      checkedUrlCount: 1, indexedUrlCount: 0, evidenceUrls: [],
+    };
+    const sitemap: SiteDiagnosticSignal = {
+      kind: 'sitemap_freshness', status: 'available', checkedAt: at,
+      source: 'crawler', note: null, documentCount: 1, totalUrlCount: 10,
+      validLastmodCount: 5, newestLastmodAt: at, oldestLastmodAt: at, fetchedAt: at,
+    };
+    for (const verdict of ['NEUTRAL', 'PARTIAL', null]) {
+      const signal = googlePresenceSignalSchema.parse({
+        ...base,
+        inspections: [{
+          url: 'https://example.com/', verdict, coverageState: 'Unknown',
+          lastCrawlTime: null, googleCanonical: null, userCanonical: null,
+          referringSitemaps: [],
+        }],
+      });
+      expect(deriveSiteDiagnosticInsights([signal, sitemap], at)).toEqual([]);
+    }
+  });
+
   it('correlates Google sample and sitemap without treating sitemap URLs as indexed', () => {
     const insights = deriveSiteDiagnosticInsights([
       { kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null, checkedUrlCount: 4, indexedUrlCount: 0, evidenceUrls: [], inspections: [] },

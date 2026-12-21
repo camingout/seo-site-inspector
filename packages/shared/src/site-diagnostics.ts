@@ -115,8 +115,16 @@ export function deriveSiteDiagnosticInsights(
     (signal): signal is Extract<SiteDiagnosticSignal, { kind: 'domain_registration' }> => signal.kind === 'domain_registration',
   );
 
-  if (google?.status === 'available' && google.checkedUrlCount !== null &&
-      google.checkedUrlCount > 0 && google.indexedUrlCount === 0) {
+  // A zero PASS count is conclusive only when every inspected URL has an
+  // explicit FAIL verdict. NEUTRAL/PARTIAL/null verdicts are not evidence
+  // that the sample is absent from Google's index.
+  const googleSampleIsConclusive = google !== undefined &&
+    (google.inspections.length === 0 ||
+      (google.inspections.length === google.checkedUrlCount &&
+        google.inspections.every((inspection) => inspection.verdict === 'FAIL')));
+
+  if (google?.status === 'available' && googleSampleIsConclusive &&
+      google.checkedUrlCount !== null && google.checkedUrlCount > 0 && google.indexedUrlCount === 0) {
     insights.push({
       code: 'google_presence_not_confirmed',
       severity: 'warning',
@@ -126,8 +134,9 @@ export function deriveSiteDiagnosticInsights(
     });
   }
 
-  if (google?.status === 'available' && google.indexedUrlCount === 0 &&
-      sitemap?.status === 'available' && (sitemap.totalUrlCount ?? 0) > 0) {
+  if (google?.status === 'available' && googleSampleIsConclusive &&
+      google.indexedUrlCount === 0 && sitemap?.status === 'available' &&
+      (sitemap.totalUrlCount ?? 0) > 0) {
     insights.push({
       code: 'sitemap_does_not_confirm_indexing',
       severity: 'info',
