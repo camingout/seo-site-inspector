@@ -6,6 +6,7 @@ import {
 } from './google-search-console-client.js';
 import {
   GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT,
+  isValidGoogleSearchConsoleProperty,
   type GoogleInspectionSample,
 } from './google-search-console-sampling.js';
 
@@ -53,8 +54,9 @@ export async function inspectGoogleUrlSample(
   }
 
   const { sample } = input;
-  if (!sample || !Array.isArray(sample.urls) || typeof sample.siteUrl !== 'string') {
-    throw new GoogleSearchConsoleError('invalid_input', 'A valid URL inspection sample is required.');
+  if (!sample || !Array.isArray(sample.urls) || typeof sample.siteUrl !== 'string' ||
+      !isValidGoogleSearchConsoleProperty(sample.siteUrl)) {
+    throw new GoogleSearchConsoleError('invalid_input', 'A valid Search Console property and URL inspection sample are required.');
   }
   if (sample.urls.length > GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT) {
     throw new RangeError('A Google inspection sample cannot exceed 50 URLs.');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT, isUrlWithinGoogleSearchConsoleProperty, selectGoogleInspectionSample } from './google-search-console-sampling.js';
+import { GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT, isUrlWithinGoogleSearchConsoleProperty, isValidGoogleSearchConsoleProperty, selectGoogleInspectionSample } from './google-search-console-sampling.js';
 
 describe('selectGoogleInspectionSample', () => {
   it('puts homepage and explicitly prioritized URLs first, then alternates sitemap and crawl discoveries', () => {
@@ -72,6 +72,14 @@ describe('selectGoogleInspectionSample', () => {
     expect(() => selectGoogleInspectionSample({
       siteUrl: 'https://example.com/', homepageUrl: 'https://example.com/', sitemapUrls: [], crawledUrls: [], maxUrls: 51,
     })).toThrow(RangeError);
+  });
+
+  it('validates URL-prefix and domain properties before any inspection work', () => {
+    expect(isValidGoogleSearchConsoleProperty('https://example.com/')).toBe(true);
+    expect(isValidGoogleSearchConsoleProperty('sc-domain:example.com')).toBe(true);
+    for (const value of ['', 'https://example.com', 'https://user:pass@example.com/', 'https://example.com/?q=1', 'sc-domain:example..com', 'ftp://example.com/']) {
+      expect(isValidGoogleSearchConsoleProperty(value)).toBe(false);
+    }
   });
 
   it('normalizes a fully qualified sc-domain property without confusing dots for escapes', () => {

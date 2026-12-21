@@ -28,20 +28,30 @@ function normalizeDomainProperty(propertyValue: string): string | null {
   return domain;
 }
 
+/** Validates a URL-prefix or sc-domain Search Console property without network access. */
+export function isValidGoogleSearchConsoleProperty(propertyValue: string): boolean {
+  if (typeof propertyValue !== 'string' || !propertyValue.trim()) return false;
+  const value = propertyValue.trim();
+  if (value.startsWith('sc-domain:')) return normalizeDomainProperty(value) !== null;
+  let property: URL;
+  try { property = new URL(value); } catch { return false; }
+  return ['http:', 'https:'].includes(property.protocol) &&
+    !property.username && !property.password && !property.search && !property.hash &&
+    value.endsWith('/');
+}
+
 /** Checks URL-prefix and sc-domain property membership without network access. */
 export function isUrlWithinGoogleSearchConsoleProperty(urlValue: string, propertyValue: string): boolean {
   let url: URL;
   try { url = new URL(urlValue); } catch { return false; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) return false;
+  if (!isValidGoogleSearchConsoleProperty(propertyValue)) return false;
   if (propertyValue.startsWith('sc-domain:')) {
-    const domain = normalizeDomainProperty(propertyValue);
+    const domain = normalizeDomainProperty(propertyValue.trim());
     const host = url.hostname.toLowerCase();
     return domain !== null && (host === domain || host.endsWith('.' + domain));
   }
-  let property: URL;
-  try { property = new URL(propertyValue); } catch { return false; }
-  if (!['http:', 'https:'].includes(property.protocol) || property.username || property.password ||
-      property.search || property.hash || !propertyValue.endsWith('/')) return false;
+  const property = new URL(propertyValue.trim());
   return url.origin === property.origin && url.pathname.startsWith(property.pathname);
 }
 
@@ -76,15 +86,8 @@ export function selectGoogleInspectionSample(input: GoogleInspectionSampleInput)
     throw new RangeError('maxUrls must be an integer between 1 and 50');
   }
   const siteUrl = input.siteUrl.trim();
-  if (!siteUrl.startsWith('sc-domain:')) {
-    let property: URL;
-    try { property = new URL(siteUrl); } catch { throw new TypeError('siteUrl must be a valid Search Console property'); }
-    if (!['http:', 'https:'].includes(property.protocol) || property.username || property.password ||
-        property.search || property.hash || !siteUrl.endsWith('/')) {
-      throw new TypeError('siteUrl must be a valid Search Console URL-prefix property');
-    }
-  } else if (normalizeDomainProperty(siteUrl) === null) {
-    throw new TypeError('siteUrl must be a valid Search Console domain property');
+  if (!isValidGoogleSearchConsoleProperty(siteUrl)) {
+    throw new TypeError('siteUrl must be a valid Search Console property');
   }
 
   const ordered = [

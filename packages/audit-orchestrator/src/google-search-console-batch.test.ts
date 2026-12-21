@@ -69,6 +69,19 @@ describe('inspectGoogleUrlSample', () => {
     });
   });
 
+  it('rejects malformed Search Console properties before making requests, including empty samples', async () => {
+    const fetcher = vi.fn();
+    await expect(inspectGoogleUrlSample({
+      sample: { ...sample, siteUrl: 'sc-domain:example..com', urls: [] },
+      accessToken: 'test-token',
+    }, fetcher)).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(inspectGoogleUrlSample({
+      sample: { ...sample, siteUrl: 'https://example.com', urls: [] },
+      accessToken: 'test-token',
+    }, fetcher)).rejects.toMatchObject({ code: 'invalid_input' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('rejects missing credentials and oversized samples before making requests', async () => {
     const fetcher = vi.fn();
     await expect(inspectGoogleUrlSample({ sample, accessToken: ' ' }, fetcher))
