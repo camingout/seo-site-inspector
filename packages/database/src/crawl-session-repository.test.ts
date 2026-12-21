@@ -156,4 +156,32 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+
+  it('rolls back initial job creation when the transactional output projector fails', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'express' });
+      const failingRepository = new PostgresCrawlSessionRepository(sql!, async () => {
+        throw new Error('projection failed');
+      });
+      await expect(failingRepository.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+        initialOutput: { kind: 'initialization' },
+      })).rejects.toThrow('projection failed');
+
+      const jobs = await sql!.unsafe(
+        'SELECT id FROM crawl_session_jobs WHERE session_id=$1::uuid',
+        [session.id],
+      );
+      const sessions = await sql!.unsafe(
+        'SELECT status FROM audit_crawl_sessions WHERE id=$1::uuid',
+        [session.id],
+      );
+      expect(jobs).toHaveLength(0);
+      expect(sessions[0]?.status).toBe('queued');
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
 });
