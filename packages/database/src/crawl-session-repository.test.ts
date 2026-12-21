@@ -127,4 +127,33 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       await sql!.unsafe('DELETE FROM projects WHERE id IN ($1::uuid,$2::uuid)', [projectId, other.projectId]);
     }
   });
+
+  it('reuses batch 1 when initial session enqueue is retried with a new job ID', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      const first = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+        initialOutput: { kind: 'initialization', marker: 'same' }, idempotentInitial: true,
+      });
+      const retry = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+        initialOutput: { kind: 'initialization', marker: 'same' }, idempotentInitial: true,
+      });
+      expect(retry.id).toBe(first.id);
+      expect(retry.batchNumber).toBe(1);
+      const rows = await sql!.unsafe(
+        'SELECT id,batch_number FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number',
+        [session.id],
+      );
+      expect(rows).toHaveLength(1);
+      await expect(repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 1 },
+        initialOutput: { kind: 'initialization', marker: 'different' }, idempotentInitial: true,
+      })).rejects.toThrow('already initialized with different input');
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
 });
