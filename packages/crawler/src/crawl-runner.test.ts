@@ -240,6 +240,32 @@ describe('sitemap page limit', () => {
     expect(state.auditScope?.message).toContain('не вдалося підтвердити');
   });
 
+  it('uses a valid robots-declared sitemap when the conventional sitemap.xml path is missing', async () => {
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') {
+          return response(url, 200, 'User-agent: *\\nSitemap: https://example.com/custom-sitemap.xml', 'text/plain');
+        }
+        if (url === 'https://example.com/sitemap.xml') return response(url, 404, '', 'application/xml');
+        if (url === 'https://example.com/custom-sitemap.xml') {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/from-custom-sitemap</loc></url></urlset>',
+            'application/xml',
+          );
+        }
+        throw new Error(`Unexpected request during initialization: ${url}`);
+      },
+    );
+
+    expect(state.auditScope).toBeUndefined();
+    expect(state.sitemap?.documents.map((document) => document.url)).toContain('https://example.com/custom-sitemap.xml');
+    expect(state.sitemap?.failures).toEqual([
+      expect.objectContaining({ url: 'https://example.com/sitemap.xml', code: 'http_error', reason: 'HTTP status 404' }),
+    ]);
+    expect(state.queueSnapshot.items.map((item) => item.url)).toContain('https://example.com/from-custom-sitemap');
+  });
+
   it('does not call sitemap unavailable when robots.txt itself is unreachable', async () => {
     const state = await initializeCrawl(
       { startUrl: 'https://example.com/', mode: 'combined' },

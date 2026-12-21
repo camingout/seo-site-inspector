@@ -210,8 +210,23 @@ export async function initializeCrawl(
   // Conservative fallback: when both standard discovery mechanisms are absent,
   // inspect only the homepage and direct links found there. This is not evidence
   // that the site is under development; it only limits what this audit can confirm.
+  // A missing conventional /sitemap.xml probe is not an inventory failure
+  // when robots.txt successfully declares an alternative sitemap. Other failures
+  // (including failures in that alternative's child index) remain significant.
+  const hasSuccessfulRobotsDeclaredSitemap = sitemap.references.some((reference) =>
+    reference.source === 'robots_txt' &&
+    reference.finalUrl !== null &&
+    sitemap.documents.some((document) => document.finalUrl === reference.finalUrl),
+  );
+  const defaultSitemapReference = sitemap.references.find((reference) => reference.source === 'default');
+  const sitemapInventoryFailures = sitemap.failures.filter((failure) => {
+    const isMissingDefaultProbe = failure.code === 'http_error' &&
+      failure.reason === 'HTTP status 404' &&
+      defaultSitemapReference?.normalizedUrl === failure.url;
+    return !(isMissingDefaultProbe && hasSuccessfulRobotsDeclaredSitemap);
+  });
   const sitemapInventoryIncomplete = sitemap.truncated ||
-    sitemap.failures.some((failure) => failure.code !== 'outside_scope');
+    sitemapInventoryFailures.some((failure) => failure.code !== 'outside_scope');
   // A sitemap is confirmed absent only when the conventional probe received
   // HTTP 404 and no document or page entry was discovered. Timeouts, 5xx,
   // malformed XML, invalid declarations, and other failures are uncertainty,
