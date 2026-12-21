@@ -22,6 +22,10 @@ export interface ParsedSitemap {
   entries: SitemapLocation[];
   invalidEntries: SitemapInvalidEntry[];
   invalidLastmod?: SitemapInvalidLastmod[];
+  /** Total syntactically completed url/sitemap entries, including entries not retained. */
+  totalEntryCount?: number;
+  /** True when one or more diagnostic/entry arrays were capped by parser options. */
+  truncated?: boolean;
 }
 
 const MAX_SITEMAP_ENTRIES = 50_000;
@@ -75,7 +79,12 @@ function localName(qualifiedName: string): string {
  * entities and entity declarations cannot be used. XML well-formedness is
  * validated by the parser rather than inferred from regular expressions.
  */
-export function parseSitemap(xml: string): ParsedSitemap {
+export interface SitemapParseOptions {
+  /** Maximum number of valid and invalid entries retained in memory (hard maximum 50,000). */
+  maxRetainedEntries?: number;
+}
+
+export function parseSitemap(xml: string, options: SitemapParseOptions = {}): ParsedSitemap {
   if (!xml.trim()) {
     throw new SitemapParseError('Sitemap XML is empty.');
   }
@@ -92,6 +101,10 @@ export function parseSitemap(xml: string): ParsedSitemap {
   let doctypeFound = false;
   let rootClosed = false;
   let entryCount = 0;
+  const maxRetainedEntries = Number.isFinite(options.maxRetainedEntries)
+    ? Math.max(1, Math.min(50_000, Math.floor(options.maxRetainedEntries!)))
+    : MAX_SITEMAP_ENTRIES;
+  let retentionTruncated = false;
 
   const parser = new SaxesParser({ xmlns: true });
   parser.on('error', (error) => {
@@ -176,32 +189,42 @@ export function parseSitemap(xml: string): ParsedSitemap {
       const rawLoc = currentEntry.loc.trim();
       const lastmod = currentEntry.lastmod.trim();
       if (currentEntry.lastmodCount > 0 && !lastmod) {
-        invalidLastmod.push({ rawLoc: rawLoc || null, value: '' });
+        if (invalidLastmod.length < maxRetainedEntries) invalidLastmod.push({ rawLoc: rawLoc || null, value: '' });
+        else retentionTruncated = true;
       } else if (lastmod && !isValidW3cDateTime(lastmod)) {
-        invalidLastmod.push({ rawLoc: rawLoc || null, value: lastmod });
+        if (invalidLastmod.length < maxRetainedEntries) invalidLastmod.push({ rawLoc: rawLoc || null, value: lastmod });
+        else retentionTruncated = true;
       }
       if (!rawLoc) {
-        invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
+        if (invalidEntries.length < maxRetainedEntries) invalidEntries.push({ rawLoc: null, reason: 'missing_loc' });
+        else retentionTruncated = true;
       } else if (Array.from(rawLoc).length >= 2048) {
-        invalidEntries.push({ rawLoc, reason: 'loc_too_long' });
+        if (invalidEntries.length < maxRetainedEntries) invalidEntries.push({ rawLoc, reason: 'loc_too_long' });
+        else retentionTruncated = true;
       } else {
         let parsedUrl: URL;
         try {
           parsedUrl = new URL(rawLoc);
         } catch {
-          invalidEntries.push({ rawLoc, reason: 'invalid_url' });
+          if (invalidEntries.length < maxRetainedEntries) invalidEntries.push({ rawLoc, reason: 'invalid_url' });
+          else retentionTruncated = true;
           currentEntry = null;
           stack.pop();
           return;
         }
 
         if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-          invalidEntries.push({ rawLoc, reason: 'unsupported_protocol' });
+          if (invalidEntries.length < maxRetainedEntries) invalidEntries.push({ rawLoc, reason: 'unsupported_protocol' });
+          else retentionTruncated = true;
         } else {
-          entries.push({
-            loc: parsedUrl.toString(),
-            ...(lastmod && isValidW3cDateTime(lastmod) ? { lastmod } : {}),
-          });
+          if (entries.length < maxRetainedEntries) {
+            entries.push({
+              loc: parsedUrl.toString(),
+              ...(lastmod && isValidW3cDateTime(lastmod) ? { lastmod } : {}),
+            });
+          } else {
+            retentionTruncated = true;
+          }
         }
       }
       currentEntry = null;
@@ -227,5 +250,11 @@ export function parseSitemap(xml: string): ParsedSitemap {
     throw new SitemapParseError('Incomplete or malformed sitemap XML document.');
   }
 
-  return { type: documentType, entries, invalidEntries, ...(invalidLastmod.length ? { invalidLastmod } : {}) };
+  return {
+    type: documentType,
+    entries,
+    invalidEntries,
+    ...(invalidLastmod.length ? { invalidLastmod } : {}),
+    ...(retentionTruncated ? { totalEntryCount: entryCount, truncated: true } : {}),
+  };
 }
