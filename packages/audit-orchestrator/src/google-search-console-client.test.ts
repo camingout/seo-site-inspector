@@ -16,11 +16,26 @@ describe('inspectGoogleIndexedUrl', () => {
     await expect(inspectGoogleIndexedUrl({ ...input, siteUrl: 'sc-domain:example.com', inspectionUrl: 'https://shop.example.com/a' }, fetcher)).resolves.toMatchObject({ inspectionUrl: 'https://shop.example.com/a' });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it('maps auth, permission, and quota errors without leaking provider bodies', async () => {
+  it('maps auth, permission, and HTTP 429 quota errors without leaking provider bodies', async () => {
     for (const [status, code] of [[401, 'unauthorized'], [403, 'forbidden'], [429, 'quota_exceeded']] as const) {
       const fetcher = vi.fn().mockResolvedValue(new Response('sensitive body', { status }));
       await expect(inspectGoogleIndexedUrl(input, fetcher)).rejects.toMatchObject({ code, message: expect.not.stringContaining('sensitive') });
     }
+  });
+  it('classifies Google quota and rate-limit reasons returned with HTTP 403', async () => {
+    const bodies = [
+      { error: { errors: [{ reason: 'quotaExceeded' }] } },
+      { error: { errors: [{ reason: 'userRateLimitExceeded' }] } },
+      { error: { status: 'RESOURCE_EXHAUSTED', message: 'Request quota exceeded' } },
+    ];
+    for (const body of bodies) {
+      const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 403 }));
+      await expect(inspectGoogleIndexedUrl(input, fetcher)).rejects.toMatchObject({ code: 'quota_exceeded', httpStatus: 403 });
+    }
+  });
+  it('keeps ordinary HTTP 403 permission failures as forbidden', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED', message: 'Access denied' } }), { status: 403 }));
+    await expect(inspectGoogleIndexedUrl(input, fetcher)).rejects.toMatchObject({ code: 'forbidden', httpStatus: 403 });
   });
   it('rejects malformed successful responses', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));

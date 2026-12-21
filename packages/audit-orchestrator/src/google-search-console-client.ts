@@ -19,6 +19,20 @@ function withinProperty(urlValue: string, propertyValue: string): boolean {
   return url.origin === property.origin && url.pathname.startsWith(property.pathname);
 }
 function nullable(value: unknown): string | null { return typeof value === 'string' && value.length ? value : null; }
+function isQuotaReason(value: unknown): boolean { return typeof value === 'string' && /quota|rate.?limit|resource[_ ]exhausted/i.test(value); }
+/** Read only structured provider error fields; never return or log the provider's message/body. */
+async function isForbiddenQuotaError(response: Response): Promise<boolean> {
+  try {
+    const payload: unknown = await response.clone().json();
+    if (typeof payload !== 'object' || payload === null) return false;
+    const error = (payload as Record<string, unknown>).error;
+    if (typeof error !== 'object' || error === null) return false;
+    const details = error as Record<string, unknown>;
+    if (isQuotaReason(details.status) || isQuotaReason(details.message)) return true;
+    if (!Array.isArray(details.errors)) return false;
+    return details.errors.some((entry) => typeof entry === 'object' && entry !== null && isQuotaReason((entry as Record<string, unknown>).reason));
+  } catch { return false; }
+}
 /** Calls the read-only URL Inspection endpoint; token acquisition remains outside this module. */
 export async function inspectGoogleIndexedUrl(input: GoogleUrlInspectionInput, fetcher: typeof fetch = fetch): Promise<GoogleUrlInspectionResult> {
   const inspectionUrl = required(input.inspectionUrl, 'inspectionUrl');
@@ -30,7 +44,10 @@ export async function inspectGoogleIndexedUrl(input: GoogleUrlInspectionInput, f
     response = await fetcher(ENDPOINT, { method: 'POST', headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ inspectionUrl, siteUrl, languageCode: input.languageCode?.trim() || 'uk-UA' }), signal: AbortSignal.timeout(10_000), redirect: 'error' });
   } catch { throw new GoogleSearchConsoleError('http_error', 'Google URL Inspection request failed before a response was received.'); }
   if (response.status === 401) throw new GoogleSearchConsoleError('unauthorized', 'Google rejected the supplied authorization.', 401);
-  if (response.status === 403) throw new GoogleSearchConsoleError('forbidden', 'The Google account cannot inspect URLs for this property.', 403);
+  if (response.status === 403) {
+    if (await isForbiddenQuotaError(response)) throw new GoogleSearchConsoleError('quota_exceeded', 'Google URL Inspection quota or rate limit was reached.', 403);
+    throw new GoogleSearchConsoleError('forbidden', 'The Google account cannot inspect URLs for this property.', 403);
+  }
   if (response.status === 429) throw new GoogleSearchConsoleError('quota_exceeded', 'Google URL Inspection quota or rate limit was reached.', 429);
   if (!response.ok) throw new GoogleSearchConsoleError('http_error', 'Google URL Inspection returned HTTP ' + response.status + '.', response.status);
   let payload: unknown; try { payload = await response.json(); } catch { throw new GoogleSearchConsoleError('invalid_response', 'Google URL Inspection returned invalid JSON.', response.status); }
