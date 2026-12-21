@@ -415,4 +415,48 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+
+  it('keeps Express failure provisional and completes the parent only after the Full report exists', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const express = await repository!.createOrGetSession({ auditId, kind: 'express' });
+      const full = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      const now = '2026-12-21T12:00:00.000Z';
+
+      await sql!.unsafe(
+        "UPDATE audit_crawl_sessions SET status='failed',completed_at=$1::timestamptz WHERE id=$2::uuid",
+        [now, express.id],
+      );
+      await repository!.reconcileAuditLifecycle(auditId, now);
+      let audit = await sql!.unsafe<Array<{ status: string }>>(
+        'SELECT status::text AS status FROM audits WHERE id=$1::uuid', [auditId],
+      );
+      expect(audit[0]?.status).toBe('running');
+
+      await sql!.unsafe(
+        "UPDATE audit_crawl_sessions SET status='completed',completed_at=$1::timestamptz WHERE id=$2::uuid",
+        [now, full.id],
+      );
+      await repository!.reconcileAuditLifecycle(auditId, now);
+      audit = await sql!.unsafe<Array<{ status: string }>>(
+        'SELECT status::text AS status FROM audits WHERE id=$1::uuid', [auditId],
+      );
+      expect(audit[0]?.status).toBe('running');
+
+      await sql!.unsafe(
+        `INSERT INTO audit_reports (audit_id,schema_version,report,generated_at)
+         VALUES ($1::uuid,'1','{}'::jsonb,$2::timestamptz)`,
+        [auditId, now],
+      );
+      await repository!.reconcileAuditLifecycle(auditId, now);
+      audit = await sql!.unsafe<Array<{ status: string; completed_at: Date | string | null }>>(
+        'SELECT status::text AS status,completed_at FROM audits WHERE id=$1::uuid', [auditId],
+      );
+      expect(audit[0]?.status).toBe('completed');
+      expect(audit[0]?.completed_at).not.toBeNull();
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
 });
