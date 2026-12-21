@@ -145,3 +145,21 @@ export function createPostgresCrawlSessionRepository(client: Sql): PostgresCrawl
     );
   });
 }
+
+
+/**
+ * Creates both independent queues over the same session store. Express and Full
+ * workers can share the audit-scoped observation cache while retaining separate
+ * batch sequences, leases, and terminal states.
+ */
+export function createPostgresCrawlSessionJobRepositories(
+  sessions: PostgresCrawlSessionRepository,
+): {
+  express: PostgresCrawlSessionJobRepository<CrawlSessionState, CrawlPersistenceOutput>;
+  full: PostgresCrawlSessionJobRepository<CrawlSessionState, CrawlPersistenceOutput>;
+} {
+  return {
+    express: new PostgresCrawlSessionJobRepository(sessions, 'express'),
+    full: new PostgresCrawlSessionJobRepository(sessions, 'full'),
+  };
+}
