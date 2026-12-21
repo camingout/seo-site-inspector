@@ -143,7 +143,7 @@ export function createAuditScopedPageFetcher(input: {
         leaseMs: 120_000,
       });
 
-      if (claim.action === 'reuse') return restoreResponse(claim.response);
+      if (claim.action === 'reuse') return { ...restoreResponse(claim.response), observationCacheKey: cacheKey };
       if (claim.action === 'wait') {
         if (Date.now() >= waitDeadline) {
           throw new Error('Timed out waiting for another worker to fetch this page');
@@ -169,7 +169,7 @@ export function createAuditScopedPageFetcher(input: {
         const parsedPage = response.status >= 200 && response.status < 300 && response.status !== 206 && isHtml
           ? parseHtmlPage(response.text, response.finalUrl)
           : null;
-        const observedResponse: HttpFetchResult = { ...response, parsedPage };
+        const observedResponse: HttpFetchResult = { ...response, parsedPage, observationCacheKey: cacheKey };
         clearInterval(heartbeat);
         const completed = await input.repository.complete({
           cacheKey,
