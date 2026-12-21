@@ -148,7 +148,8 @@ function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][numb
     (isRecord(value.parsed) || value.parsed === null) &&
     (typeof value.error === 'string' || value.error === null) &&
     (typeof value.skipReason === 'string' || value.skipReason === null) &&
-    (value.xRobotsTag === undefined || typeof value.xRobotsTag === 'string' || value.xRobotsTag === null);
+    (value.xRobotsTag === undefined || typeof value.xRobotsTag === 'string' || value.xRobotsTag === null) &&
+    (value.observationCacheKey === undefined || typeof value.observationCacheKey === 'string');
 }
 
 /**
