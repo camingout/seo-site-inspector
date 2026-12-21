@@ -30,6 +30,17 @@ const report = {
     pathDepthDistribution: [{ depth: 1, urlCount: 5 }, { depth: 2, urlCount: 3 }],
     localePrefixHints: [{ prefix: 'uk', urlCount: 4 }],
   },
+  siteDiagnostics: {
+    generatedAt: '2026-12-21T12:00:00.000Z',
+    signals: [{
+      kind: 'google_presence', status: 'available', checkedAt: '2026-12-21T11:55:00.000Z',
+      source: 'Google Search Console', note: null, checkedUrlCount: 10, indexedUrlCount: 4, evidenceUrls: ['https://example.com/'],
+    }],
+    insights: [{
+      code: 'google_presence_sample', severity: 'info', confidence: 'medium',
+      message: 'Діагностичне спостереження', evidence: ['Перевірено URL: 10'],
+    }],
+  },
   findings: [],
 };
 
@@ -61,6 +72,7 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(payload.reportKind).toBe('final_full');
     expect(payload.audit).toEqual(report.audit);
     expect(payload.sitemapProfile).toEqual(report.sitemapProfile);
+    expect(payload.siteDiagnostics).toEqual(report.siteDiagnostics);
     expect(mocks.unsafe.mock.calls[0]?.[0]).toContain('audit_provisional_reports');
     expect(mocks.unsafe.mock.calls[0]?.[0]).toContain('COALESCE(r.report, provisional.report)');
     expect(mocks.end).toHaveBeenCalled();

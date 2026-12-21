@@ -69,6 +69,35 @@ interface AuditReportResponse {
     pathDepthDistribution: Array<{ depth: number; urlCount: number }>;
     localePrefixHints: Array<{ prefix: string; urlCount: number }>;
   } | null;
+  siteDiagnostics: {
+    generatedAt: string;
+    signals: Array<{
+      kind: 'google_presence' | 'domain_registration' | 'sitemap_freshness';
+      status: 'available' | 'unavailable' | 'inconclusive';
+      checkedAt: string;
+      source: string;
+      note: string | null;
+      checkedUrlCount?: number | null;
+      indexedUrlCount?: number | null;
+      evidenceUrls?: string[];
+      registered?: boolean | null;
+      expirationAt?: string | null;
+      registrar?: string | null;
+      documentCount?: number | null;
+      totalUrlCount?: number | null;
+      validLastmodCount?: number | null;
+      newestLastmodAt?: string | null;
+      oldestLastmodAt?: string | null;
+      fetchedAt?: string | null;
+    }>;
+    insights: Array<{
+      code: string;
+      severity: 'info' | 'warning';
+      confidence: 'low' | 'medium' | 'high';
+      message: string;
+      evidence: string[];
+    }>;
+  } | null;
   sitemapCoverage: {
     status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
     discoveredUrlCount: number;
@@ -368,6 +397,71 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 <p className="mt-3 text-xs text-amber-300">Вибірку URL обмежено; розподіли та частки описують лише отримані дані.</p>
               ) : null}
             </div>
+          ) : null}
+
+          {report.siteDiagnostics ? (
+            <section aria-labelledby="site-diagnostics-heading" className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 id="site-diagnostics-heading" className="font-semibold">Загальний стан сайту</h4>
+                <span className="text-xs text-slate-500">
+                  Діагностика · {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(report.siteDiagnostics.generatedAt))}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-slate-400">
+                Додаткові сигнали з зовнішніх джерел. Вони не входять до технічного Health Score і не змінюють результати SEO-перевірок.
+              </p>
+              <div className="mt-3 grid gap-3 md:grid-cols-3">
+                {report.siteDiagnostics.signals.map((signal) => {
+                  const title = signal.kind === 'google_presence' ? 'Присутність у Google'
+                    : signal.kind === 'domain_registration' ? 'Реєстрація домену' : 'Свіжість sitemap';
+                  const status = signal.status === 'available' ? 'Дані отримано'
+                    : signal.status === 'unavailable' ? 'Джерело недоступне' : 'Висновок невизначений';
+                  let details = signal.note;
+                  if (signal.status === 'available' && signal.kind === 'google_presence') {
+                    details = `Перевірено URL: ${signal.checkedUrlCount ?? '—'} · Підтверджено в індексі: ${signal.indexedUrlCount ?? '—'}`;
+                  } else if (signal.status === 'available' && signal.kind === 'domain_registration') {
+                    details = [
+                      signal.registered === true ? 'Домен зареєстрований' : signal.registered === false ? 'Реєстрацію не підтверджено' : null,
+                      signal.expirationAt ? `Завершення: ${new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' }).format(new Date(signal.expirationAt))}` : null,
+                      signal.registrar ? `Реєстратор: ${signal.registrar}` : null,
+                    ].filter(Boolean).join(' · ') || signal.note;
+                  } else if (signal.status === 'available' && signal.kind === 'sitemap_freshness') {
+                    details = `Документів: ${signal.documentCount ?? '—'} · URL: ${signal.totalUrlCount ?? '—'} · Валідний lastmod: ${signal.validLastmodCount ?? '—'}`;
+                  }
+                  return (
+                    <article key={signal.kind} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                      <h5 className="text-sm font-medium">{title}</h5>
+                      <p className="mt-1 text-xs text-slate-500">{status}</p>
+                      {details ? <p className="mt-2 text-sm leading-5 text-slate-300">{details}</p> : null}
+                      <p className="mt-2 break-all text-xs text-slate-500">Джерело: {signal.source}</p>
+                      <p className="mt-1 text-xs text-slate-600">Перевірено: {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(signal.checkedAt))}</p>
+                      {signal.kind === 'google_presence' && signal.evidenceUrls && signal.evidenceUrls.length > 0 ? (
+                        <ul className="mt-2 space-y-1">{signal.evidenceUrls.slice(0, 3).map((url) => <li key={url} className="break-all text-xs text-sky-300">{url}</li>)}</ul>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
+              {report.siteDiagnostics.insights.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  <h5 className="text-sm font-medium">Діагностичні висновки</h5>
+                  {report.siteDiagnostics.insights.map((insight) => (
+                    <article key={insight.code} className="rounded-lg border border-slate-800 p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={'rounded-full border px-2 py-0.5 text-xs ' + (insight.severity === 'warning' ? 'border-amber-800 bg-amber-950/40 text-amber-200' : 'border-sky-800 bg-sky-950/40 text-sky-200')}>
+                          {insight.severity === 'warning' ? 'Увага' : 'Інформація'}
+                        </span>
+                        <span className="text-xs text-slate-500">Впевненість: {insight.confidence === 'high' ? 'висока' : insight.confidence === 'medium' ? 'середня' : 'низька'}</span>
+                      </div>
+                      <p className="mt-2 text-sm leading-6 text-slate-200">{insight.message}</p>
+                      {insight.evidence.length > 0 ? <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-slate-400">{insight.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul> : null}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-slate-500">Поки немає достатніх підтверджених комбінацій сигналів для додаткових висновків.</p>
+              )}
+            </section>
           ) : null}
 
           {report.sitemapCoverage ? (

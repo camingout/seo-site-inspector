@@ -89,6 +89,7 @@ export async function GET(request: Request, context: {
       healthScore: report.healthScore,
       sitemapCoverage: report.sitemapCoverage,
       sitemapProfile: report.sitemapProfile ?? null,
+      siteDiagnostics: report.siteDiagnostics ?? null,
       severityCounts,
       findings: result.findings.map((finding, findingIndex) => {
         const linkPage = Number(params.get('linkPage:' + findingIndex) ?? '1');
