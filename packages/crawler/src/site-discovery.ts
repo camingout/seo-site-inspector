@@ -35,6 +35,23 @@ export interface SiteDiscoveryResult {
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
 
+const ROBOTS_POLICY_CONCURRENCY = 5;
+
+async function runWithConcurrency<T>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const item = items[nextIndex++];
+      if (item !== undefined) await worker(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
 /**
  * Coordinates robots.txt and sitemap discovery without fetching page HTML.
  * Each candidate is evaluated against the robots policy for its exact origin.
@@ -90,7 +107,7 @@ export async function discoverSiteUrls(
   };
   const candidateUrls = [...candidates.keys()];
   const origins = [...new Set(candidateUrls.map((url) => new URL(url).origin))];
-  await Promise.all(origins.map(async (origin) => {
+  await runWithConcurrency(origins, ROBOTS_POLICY_CONCURRENCY, async (origin) => {
     if (robotsByOrigin[origin]) return;
     const representativeUrl = candidateUrls.find((url) => new URL(url).origin === origin);
     if (!representativeUrl) return;
@@ -99,7 +116,7 @@ export async function discoverSiteUrls(
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
       ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
     }, fetchDocument);
-  }));
+  });
 
   const urls: SiteDiscoveryUrl[] = [...candidates.entries()].map(([normalizedUrl, value]) => {
     const originRobots = robotsByOrigin[new URL(normalizedUrl).origin]!;

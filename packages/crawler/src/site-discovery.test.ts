@@ -166,4 +166,35 @@ describe('discoverSiteUrls', () => {
     expect(result.crawlReady).toBe(true);
   });
 
+  it('bounds concurrent robots policy requests across sitemap origins', async () => {
+    const hosts = Array.from({ length: 12 }, (_, index) => `sub${index}.example.com`);
+    const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      hosts.map((host) => `<url><loc>https://${host}/page</loc></url>`).join('') +
+      '</urlset>';
+    let activeRobotsRequests = 0;
+    let maximumActiveRobotsRequests = 0;
+
+    const result = await discoverSiteUrls(
+      { startUrl: 'https://example.com/', includeSubdomains: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404);
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml);
+        if (url.endsWith('/robots.txt')) {
+          activeRobotsRequests += 1;
+          maximumActiveRobotsRequests = Math.max(maximumActiveRobotsRequests, activeRobotsRequests);
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          activeRobotsRequests -= 1;
+          return response(url, 404);
+        }
+        return response(url, 404);
+      },
+    );
+
+    expect(result.robotsByOrigin).toHaveProperty('https://sub11.example.com');
+    expect(maximumActiveRobotsRequests).toBeGreaterThan(1);
+    expect(maximumActiveRobotsRequests).toBeLessThanOrEqual(5);
+    expect(result.urls).toHaveLength(13);
+    expect(result.urls.every((item) => item.robotsStatus === 'allowed')).toBe(true);
+  });
+
 });
