@@ -317,15 +317,19 @@ export class PostgresCrawlSessionRepository {
            AND j.lease_expires_at <= $1::timestamptz AND j.retry_count >= j.max_attempts`,
         [input.now],
       );
-      await tx.unsafe(
+      const failedSessions = await tx.unsafe<Array<{ audit_id: string }>>(
         `UPDATE audit_crawl_sessions s SET status='failed',
           error_message=COALESCE(s.error_message,'Crawl worker lease expired after maximum attempts'),
           completed_at=$1::timestamptz,updated_at=$1::timestamptz
          WHERE s.status IN ('queued','running')
            AND EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status='failed')
-           AND NOT EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status IN ('queued','processing'))`,
+           AND NOT EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status IN ('queued','processing'))
+         RETURNING s.audit_id`,
         [input.now],
       );
+      for (const auditId of [...new Set(failedSessions.map((session) => session.audit_id))]) {
+        await this.syncParentAuditLifecycle(tx, auditId, input.now);
+      }
       const candidates = await tx.unsafe<JobRow[]>(
         `SELECT j.* FROM crawl_session_jobs j
          JOIN audit_crawl_sessions s ON s.id=j.session_id AND s.status IN ('queued','running')
