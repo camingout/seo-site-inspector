@@ -200,6 +200,7 @@ export async function fetchSitemapTree(
     references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: initialDeclarations.length > Math.min(maxEntries, maxDocuments),
   };
   const pending: Array<{ url: string; sourceSitemap: string | null }> = initialUrls.map((url) => ({ url, sourceSitemap: null }));
+  const pendingUrls = new Set(initialUrls);
   const visited = new Set<string>();
   const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
@@ -209,6 +210,13 @@ export async function fetchSitemapTree(
   let processedPageEntryCount = 0;
   let childReferenceCount = 0;
   let failureLimitReached = false;
+  let documentLimitRecorded = false;
+  const recordDocumentLimit = (url: string, sourceSitemap: string): void => {
+    result.truncated = true;
+    if (documentLimitRecorded) return;
+    documentLimitRecorded = true;
+    recordFailure({ url, sourceSitemap, reason: 'Maximum sitemap document count reached; remaining child references were not queued', code: 'document_limit' });
+  };
   const recordFailure = (failure: SitemapFetchFailure): void => {
     if (result.failures.length >= maxEntries) {
       result.truncated = true;
@@ -229,6 +237,7 @@ export async function fetchSitemapTree(
       break;
     }
     const pendingDocument = pending.shift();
+    if (pendingDocument) pendingUrls.delete(pendingDocument.url);
     const requestedUrl = pendingDocument?.url;
     const sourceSitemap = pendingDocument?.sourceSitemap ?? undefined;
     if (!requestedUrl || visited.has(requestedUrl)) continue;
@@ -428,7 +437,17 @@ export async function fetchSitemapTree(
       reference.sourceSitemaps.add(requestedUrl);
       sitemapReferences.set(childUrl, reference);
       result.references.push({ url: entry.loc, normalizedUrl: childUrl, source: 'sitemap_index', sourceSitemap: requestedUrl, finalUrl: finalUrlByAlias.get(childUrl) ?? null });
-      if (!visited.has(childUrl) && !pending.some((item) => item.url === childUrl)) pending.push({ url: childUrl, sourceSitemap: requestedUrl });
+      if (!visited.has(childUrl) && !pendingUrls.has(childUrl)) {
+        // Keep the in-memory work queue bounded by the remaining document budget.
+        // A large sitemap index may contain tens of thousands of references; retaining
+        // them all provides no value because the hard request cap is at most 12 docs.
+        if (fetchAttempts + pending.length >= maxDocuments) {
+          recordDocumentLimit(childUrl, requestedUrl);
+        } else {
+          pending.push({ url: childUrl, sourceSitemap: requestedUrl });
+          pendingUrls.add(childUrl);
+        }
+      }
     }
   }
 
