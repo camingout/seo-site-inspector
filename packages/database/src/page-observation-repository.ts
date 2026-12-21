@@ -68,6 +68,8 @@ export class PostgresPageObservationRepository {
          status='leased', lease_token=EXCLUDED.lease_token,
          lease_expires_at=EXCLUDED.lease_expires_at, updated_at=EXCLUDED.updated_at
        WHERE page_observations.audit_id=EXCLUDED.audit_id
+         AND page_observations.requested_url=EXCLUDED.requested_url
+         AND page_observations.fetch_policy=EXCLUDED.fetch_policy
          AND page_observations.status='leased'
          AND page_observations.lease_expires_at <= EXCLUDED.updated_at
        RETURNING cache_key`,
@@ -79,14 +81,28 @@ export class PostgresPageObservationRepository {
     }
 
     const existing = await this.client.unsafe<Array<{
-      audit_id: string; status: string; response: Record<string, unknown> | string | null;
+      audit_id: string; requested_url: string; fetch_policy: Record<string, unknown> | string;
+      status: string; response: Record<string, unknown> | string | null;
     }>>(
-      'SELECT audit_id,status,response FROM page_observations WHERE cache_key=$1',
+      'SELECT audit_id,requested_url,fetch_policy,status,response FROM page_observations WHERE cache_key=$1',
       [input.cacheKey],
     );
     const row = existing[0];
     if (!row) throw new Error('Page observation claim conflicted but no row was found');
     if (row.audit_id !== input.auditId) throw new Error('Page observation cache key belongs to another audit');
+    if (row.requested_url !== input.requestedUrl) {
+      throw new Error('Page observation cache key was reused for a different requested URL');
+    }
+    const storedPolicy = parseJson(row.fetch_policy);
+    const policyMatches = storedPolicy.userAgent === input.fetchPolicy.userAgent &&
+      storedPolicy.redirectPolicyVersion === input.fetchPolicy.redirectPolicyVersion &&
+      storedPolicy.maxRedirects === input.fetchPolicy.maxRedirects &&
+      storedPolicy.requestHeadersFingerprint === input.fetchPolicy.requestHeadersFingerprint &&
+      storedPolicy.timeoutMs === input.fetchPolicy.timeoutMs &&
+      storedPolicy.maxResponseBytes === input.fetchPolicy.maxResponseBytes;
+    if (!policyMatches) {
+      throw new Error('Page observation cache key was reused for an incompatible fetch policy');
+    }
     if (row.status === 'ready' && row.response !== null) {
       return { action: 'reuse', response: parseJson(row.response) };
     }
