@@ -10,6 +10,9 @@ DECLARE
   url_target uuid;
   run_a uuid;
   run_b uuid;
+  session_a uuid;
+  session_b uuid;
+  observation_a text := 'audit-a-observation';
 BEGIN
   INSERT INTO projects (name, domain) VALUES ('integration-a', 'a.example') RETURNING id INTO project_id;
   INSERT INTO audits (project_id, start_url) VALUES (project_id, 'https://a.example') RETURNING id INTO audit_a;
@@ -19,6 +22,41 @@ BEGIN
   INSERT INTO urls (audit_id, original_url, normalized_url) VALUES (audit_a, 'https://a.example/target', 'https://a.example/target') RETURNING id INTO url_target;
   INSERT INTO check_runs (audit_id, checks_version) VALUES (audit_a, 'integration') RETURNING id INTO run_a;
   INSERT INTO check_runs (audit_id, checks_version) VALUES (audit_b, 'integration') RETURNING id INTO run_b;
+
+  INSERT INTO audit_crawl_sessions (audit_id, kind, status)
+    VALUES (audit_a, 'express', 'running') RETURNING id INTO session_a;
+  INSERT INTO audit_crawl_sessions (audit_id, kind, status)
+    VALUES (audit_b, 'express', 'running') RETURNING id INTO session_b;
+  BEGIN
+    INSERT INTO audit_crawl_sessions (audit_id, kind) VALUES (audit_a, 'express');
+    RAISE EXCEPTION 'duplicate audit session kind unexpectedly accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  INSERT INTO page_observations
+    (cache_key, audit_id, requested_url, fetch_policy, status, lease_token, lease_expires_at)
+    VALUES (observation_a, audit_a, 'https://a.example/', '{}'::jsonb, 'leased',
+      '00000000-0000-4000-8000-000000000001', now() + interval '1 minute');
+  INSERT INTO crawl_session_pages (audit_id, session_id, normalized_url, requested_url, observation_cache_key)
+    VALUES (audit_a, session_a, 'https://a.example/', 'https://a.example/', observation_a);
+  BEGIN
+    INSERT INTO crawl_session_pages (audit_id, session_id, normalized_url, requested_url)
+      VALUES (audit_a, session_b, 'https://b.example/', 'https://b.example/');
+    RAISE EXCEPTION 'cross-audit session page unexpectedly accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO crawl_session_pages (audit_id, session_id, normalized_url, requested_url, observation_cache_key)
+      VALUES (audit_a, session_a, 'https://a.example/other', 'https://a.example/other', observation_a);
+    RAISE EXCEPTION 'session page with wrong audit observation unexpectedly accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO audit_provisional_reports (audit_id, session_id, schema_version, report, generated_at)
+      VALUES (audit_a, session_b, 'v1', '{}'::jsonb, now());
+    RAISE EXCEPTION 'cross-audit provisional report unexpectedly accepted';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
 
   INSERT INTO links (audit_id, source_url_id, target_url_id, target_url, href, link_kind, occurrence_index, link_type)
     VALUES (audit_a, url_a, url_a, 'https://a.example/', '/', 'anchor', 0, 'internal');
