@@ -138,6 +138,56 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+  it('fails a session when the final worker lease expires after maximum attempts', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      const job = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 }, maxAttempts: 2,
+      });
+
+      const first = await repository!.claimNextJob({
+        workerId: 'first-worker',
+        now: '2100-01-01T00:00:01.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(first).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
+
+      const second = await repository!.claimNextJob({
+        workerId: 'recovery-worker',
+        now: '2100-01-01T00:00:12.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(second).toMatchObject({ id: job.id, status: 'processing', attempts: 2 });
+
+      const noMoreJobs = await repository!.claimNextJob({
+        workerId: 'final-worker',
+        now: '2100-01-01T00:00:23.000Z',
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(noMoreJobs).toBeNull();
+      expect(await repository!.getJob(job.id)).toMatchObject({
+        status: 'failed',
+        attempts: 2,
+        lastError: 'Worker lease expired after maximum attempts',
+        leaseToken: null,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        completedAt: '2100-01-01T00:00:23.000Z',
+      });
+      expect(await repository!.getSession(session.id)).toMatchObject({
+        status: 'failed',
+        errorMessage: 'Crawl worker lease expired after maximum attempts',
+        completedAt: '2100-01-01T00:00:23.000Z',
+      });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
   it('upserts session page provenance and refuses cross-audit observations', async () => {
     const { projectId, auditId } = await createAudit();
     const other = await createAudit();
