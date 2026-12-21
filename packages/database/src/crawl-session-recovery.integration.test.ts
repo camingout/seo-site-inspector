@@ -1,0 +1,132 @@
+import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
+import { afterAll, describe, expect, it } from 'vitest';
+import { PostgresCrawlSessionRepository } from './crawl-session-repository.js';
+
+const sql = process.env.DATABASE_URL ? postgres(process.env.DATABASE_URL, { max: 8 }) : null;
+
+async function createAudit() {
+  if (!sql) throw new Error('DATABASE_URL is required');
+  const projectId = randomUUID();
+  const auditId = randomUUID();
+  await sql.unsafe('INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2,$3)', [
+    projectId, 'crawl-session-recovery-test', projectId + '.example',
+  ]);
+  await sql.unsafe('INSERT INTO audits (id,project_id,start_url) VALUES ($1::uuid,$2::uuid,$3)', [
+    auditId, projectId, 'https://' + projectId + '.example/',
+  ]);
+  return { projectId, auditId };
+}
+
+describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
+  afterAll(async () => { if (sql) await sql.end(); });
+
+  it('reclaims an expired worker lease without duplicating the batch and rejects stale completion', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const repository = new PostgresCrawlSessionRepository(sql!);
+      const initialOutput = { page: 'https://lease-recovery.example/' };
+      const initialized = await repository.enqueueInitialSessionJob({
+        auditId,
+        kind: 'full',
+        jobId: randomUUID(),
+        payload: { cursor: 'homepage' },
+        initialOutput,
+        maxAttempts: 3,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      });
+
+      const firstClaim = await repository.claimNextJob({
+        workerId: 'worker-before-crash',
+        now: '2026-01-01T00:00:01.000Z',
+        leaseMs: 1_000,
+        kind: 'full',
+      });
+      expect(firstClaim).toMatchObject({
+        id: initialized.job.id,
+        status: 'processing',
+        attempts: 1,
+        leaseOwner: 'worker-before-crash',
+      });
+      const staleLeaseToken = firstClaim!.leaseToken!;
+
+      // Simulate a worker process disappearing after claim but before commit.
+      await sql!.unsafe(
+        'UPDATE crawl_session_jobs SET lease_expires_at=$1::timestamptz WHERE id=$2::uuid',
+        ['2026-01-01T00:00:01.500Z', initialized.job.id],
+      );
+
+      const recoveredClaim = await repository.claimNextJob({
+        workerId: 'worker-after-restart',
+        now: '2026-01-01T00:00:02.000Z',
+        leaseMs: 1_000,
+        kind: 'full',
+      });
+      expect(recoveredClaim).toMatchObject({
+        id: initialized.job.id,
+        sessionId: initialized.session.id,
+        status: 'processing',
+        attempts: 2,
+        leaseOwner: 'worker-after-restart',
+      });
+      expect(recoveredClaim?.leaseToken).not.toBe(staleLeaseToken);
+
+      await expect(repository.completeJob({
+        jobId: initialized.job.id,
+        leaseToken: staleLeaseToken,
+        now: '2026-01-01T00:00:02.100Z',
+        done: true,
+        output: { staleWorker: true },
+      })).rejects.toThrow('lease is no longer valid');
+
+      const completed = await repository.completeJob({
+        jobId: initialized.job.id,
+        leaseToken: recoveredClaim!.leaseToken!,
+        now: '2026-01-01T00:00:02.200Z',
+        done: true,
+        output: { recoveredWorker: true },
+      });
+      expect(completed).toMatchObject({
+        id: initialized.job.id,
+        status: 'completed',
+        attempts: 2,
+        leaseToken: null,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+      });
+      expect(completed.output).toEqual([
+        initialOutput,
+        { recoveredWorker: true },
+      ]);
+      expect(await repository.getOutputHistory(initialized.session.id)).toEqual([
+        initialOutput,
+        { recoveredWorker: true },
+      ]);
+
+      const persisted = await sql!.unsafe<Array<{
+        job_count: number;
+        retry_count: number;
+        job_status: string;
+        session_status: string;
+      }>>(
+        `SELECT
+          (SELECT count(*)::int FROM crawl_session_jobs WHERE session_id=$1::uuid) AS job_count,
+          j.retry_count,
+          j.status::text AS job_status,
+          s.status::text AS session_status
+         FROM crawl_session_jobs j
+         JOIN audit_crawl_sessions s ON s.id=j.session_id
+         WHERE j.id=$2::uuid`,
+        [initialized.session.id, initialized.job.id],
+      );
+      expect(persisted[0]).toEqual({
+        job_count: 1,
+        retry_count: 2,
+        job_status: 'completed',
+        session_status: 'completed',
+      });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+});
