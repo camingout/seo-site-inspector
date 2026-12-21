@@ -134,15 +134,17 @@ describe('fetchSitemapTree', () => {
     expect(result.failures).toEqual([]);
   });
 
-  it('processes 500 page URLs split across 500 child sitemaps', async () => {
+  it('hard-caps sitemap index expansion even when callers request hundreds of documents', async () => {
     const indexUrl = 'https://example.com/sitemap.xml';
     const childUrls = Array.from({ length: 500 }, (_, index) => `https://example.com/sitemap-${index}.xml`);
     const indexXml = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
       childUrls.map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('') +
       '</sitemapindex>';
+    const fetched: string[] = [];
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/', maxDocuments: 501 },
       async (url) => {
+        fetched.push(url);
         if (url === indexUrl) return response(url, Buffer.from(indexXml));
         const index = childUrls.indexOf(url);
         if (index < 0) throw new Error('unexpected sitemap URL');
@@ -152,12 +154,80 @@ describe('fetchSitemapTree', () => {
       },
     );
 
-    expect(result.truncated).toBe(false);
-    expect(result.failures).toEqual([]);
-    expect(result.documents).toHaveLength(501);
-    expect(result.entries).toHaveLength(500);
+    expect(fetched).toHaveLength(12);
+    expect(result.truncated).toBe(true);
+    expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
+    expect(result.documents).toHaveLength(12);
+    expect(result.entries).toHaveLength(11);
   });
 
+  it('enforces one aggregate decompressed-byte budget across gzip sitemap children', async () => {
+    const indexUrl = 'https://example.com/sitemap.xml';
+    const childUrls = ['https://example.com/one.xml', 'https://example.com/two.xml'];
+    const indexXml = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      childUrls.map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('') +
+      '</sitemapindex>';
+    const paddedUrlset = (path: string) =>
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/${path}</loc></url>${' '.repeat(600)}</urlset>`;
+    const result = await fetchSitemapTree(
+      {
+        startUrl: 'https://example.com/',
+        maxCompressedBytes: 2_048,
+        maxDecompressedBytes: 2_048,
+        maxTotalCompressedBytes: 4_096,
+        maxTotalDecompressedBytes: 1_024,
+      },
+      async (url) => url === indexUrl
+        ? response(url, Buffer.from(indexXml))
+        : response(url, gzipSync(paddedUrlset(url.endsWith('one.xml') ? 'one' : 'two'))),
+    );
+
+    expect(result.truncated).toBe(true);
+    expect(result.failures.some((failure) => failure.code === 'byte_budget_exceeded')).toBe(true);
+    expect(result.entries).toHaveLength(1);
+  });
+
+  it('stops sitemap discovery at the shared wall-clock deadline', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', maxDurationMs: 1_000 },
+      async () => new Promise<HttpFetchResult>(() => undefined),
+    );
+
+    expect(result.truncated).toBe(true);
+    expect(result.failures[0]?.code).toBe('deadline_exceeded');
+    expect(result.documents).toHaveLength(0);
+  });
+
+  it('enforces one aggregate compressed-byte budget across sitemap index children', async () => {
+    const indexUrl = 'https://example.com/sitemap.xml';
+    const childUrls = ['https://example.com/one.xml', 'https://example.com/two.xml'];
+    const indexXml = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      childUrls.map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('') +
+      '</sitemapindex>';
+    const fetched: string[] = [];
+    const paddedUrlset = (path: string) =>
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/${path}</loc></url>${' '.repeat(600)}</urlset>`;
+    const result = await fetchSitemapTree(
+      {
+        startUrl: 'https://example.com/',
+        maxDocuments: 12,
+        maxCompressedBytes: 2_048,
+        maxDecompressedBytes: 4_096,
+        maxTotalCompressedBytes: 1_024,
+        maxTotalDecompressedBytes: 4_096,
+      },
+      async (url) => {
+        fetched.push(url);
+        if (url === indexUrl) return response(url, Buffer.from(indexXml));
+        return response(url, Buffer.from(paddedUrlset(url.endsWith('one.xml') ? 'one' : 'two')));
+      },
+    );
+
+    expect(fetched).toEqual([indexUrl, childUrls[0], childUrls[1]]);
+    expect(result.truncated).toBe(true);
+    expect(result.failures.some((failure) => failure.code === 'byte_budget_exceeded')).toBe(true);
+    expect(result.entries).toHaveLength(1);
+  });
   it('retains the parent sitemap when a nested sitemap fetch fails', async () => {
     const indexUrl = 'https://example.com/sitemap.xml';
     const childUrl = 'https://example.com/child.xml';
@@ -408,7 +478,7 @@ describe('fetchSitemapTree', () => {
     expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
   });
 
-  it('falls back to the default document cap when maxDocuments is not finite', async () => {
+  it('falls back to the hard document cap when maxDocuments is not finite', async () => {
     const childUrls = Array.from({ length: 100 }, (_, index) =>
       `https://example.com/child-${index + 1}.xml`,
     );
@@ -425,8 +495,8 @@ describe('fetchSitemapTree', () => {
       },
     );
 
-    expect(fetched).toHaveLength(100);
-    expect(result.documents).toHaveLength(100);
+    expect(fetched).toHaveLength(12);
+    expect(result.documents).toHaveLength(12);
     expect(result.truncated).toBe(true);
     expect(result.failures.some((failure) => failure.code === 'document_limit')).toBe(true);
   });

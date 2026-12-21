@@ -15,6 +15,12 @@ export interface SitemapFetchOptions {
   timeoutMs?: number;
   maxCompressedBytes?: number;
   maxDecompressedBytes?: number;
+  /** Aggregate compressed response-body budget across the entire sitemap tree. */
+  maxTotalCompressedBytes?: number;
+  /** Aggregate decompressed XML budget across the entire sitemap tree. */
+  maxTotalDecompressedBytes?: number;
+  /** Wall-clock budget for sitemap discovery, including all child documents. */
+  maxDurationMs?: number;
   userAgent?: string;
 }
 
@@ -31,7 +37,7 @@ export interface SitemapFetchFailure {
   url: string;
   sourceSitemap?: string;
   reason: string;
-  code: 'invalid_url' | 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit';
+  code: 'invalid_url' | 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit' | 'byte_budget_exceeded' | 'deadline_exceeded';
 }
 
 export interface SitemapDuplicateEntry {
@@ -152,14 +158,15 @@ export async function fetchSitemapTree(
 ): Promise<SitemapTreeResult> {
   const start = normalizeUrl(options.startUrl);
   const defaultSitemapUrl = new URL('/sitemap.xml', start).toString();
-  const maxEntries = boundedInteger(options.maxEntries, 50_000, 1, 100_000);
+  const maxEntries = boundedInteger(options.maxEntries, 50_000, 1, 50_000);
   const initialDeclarations = [
     { value: options.sitemapUrl ?? defaultSitemapUrl, source: options.sitemapUrl ? 'configured' as const : 'default' as const },
     ...(options.sitemapUrls ?? []).map((value) => ({ value, source: 'robots_txt' as const })),
   ];
+  const maxDocuments = boundedInteger(options.maxDocuments, 12, 1, 12);
   const initialReferences: SitemapReference[] = [];
   const initialFailures: SitemapFetchFailure[] = [];
-  for (const { value, source } of initialDeclarations.slice(0, maxEntries)) {
+  for (const { value, source } of initialDeclarations.slice(0, Math.min(maxEntries, maxDocuments))) {
     try {
       const normalizedUrl = normalizeUrl(value);
       initialReferences.push({ url: value, normalizedUrl, source, sourceSitemap: null, finalUrl: null });
@@ -172,9 +179,14 @@ export async function fetchSitemapTree(
     }
   }
   const initialUrls = [...new Set(initialReferences.map((reference) => reference.normalizedUrl))];
-  const maxDocuments = boundedInteger(options.maxDocuments, 100, 1, 501);
-  const maxCompressedBytes = boundedInteger(options.maxCompressedBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
-  const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
+  // Hard ceilings are intentionally conservative: caller configuration may lower
+  // these limits, but cannot turn sitemap discovery into an unbounded mirror.
+  const maxCompressedBytes = boundedInteger(options.maxCompressedBytes, 5 * 1024 * 1024, 1_024, 5 * 1024 * 1024);
+  const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 10 * 1024 * 1024);
+  const maxTotalCompressedBytes = boundedInteger(options.maxTotalCompressedBytes, 20 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
+  const maxTotalDecompressedBytes = boundedInteger(options.maxTotalDecompressedBytes, 30 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
+  const maxDurationMs = boundedInteger(options.maxDurationMs, 30_000, 1_000, 60_000);
+  const deadlineAt = Date.now() + maxDurationMs;
   const fetchOptions: HttpFetcherOptions = {
     startUrl: start,
     includeSubdomains: options.includeSubdomains ?? false,
@@ -185,13 +197,15 @@ export async function fetchSitemapTree(
 
   const result: SitemapTreeResult = {
     documents: [], failures: initialFailures, warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
-    references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: initialDeclarations.length > maxEntries,
+    references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: initialDeclarations.length > Math.min(maxEntries, maxDocuments),
   };
   const pending: Array<{ url: string; sourceSitemap: string | null }> = initialUrls.map((url) => ({ url, sourceSitemap: null }));
   const visited = new Set<string>();
   const finalUrlByAlias = new Map<string, string>();
   const sitemapReferences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   let fetchAttempts = 0;
+  let totalCompressedBytes = 0;
+  let totalDecompressedBytes = 0;
   let processedPageEntryCount = 0;
   let childReferenceCount = 0;
   let failureLimitReached = false;
@@ -205,6 +219,11 @@ export async function fetchSitemapTree(
   };
 
   while (pending.length > 0) {
+    if (Date.now() >= deadlineAt) {
+      result.truncated = true;
+      recordFailure({ url: pending[0]?.url ?? start, reason: 'Sitemap discovery exceeded its total time budget', code: 'deadline_exceeded' });
+      break;
+    }
     if (failureLimitReached || processedPageEntryCount >= maxEntries) {
       result.truncated = true;
       break;
@@ -226,21 +245,52 @@ export async function fetchSitemapTree(
       break;
     }
 
+    const remainingCompressedBytes = maxTotalCompressedBytes - totalCompressedBytes;
+    const remainingDecompressedBytes = maxTotalDecompressedBytes - totalDecompressedBytes;
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingCompressedBytes <= 0 || remainingDecompressedBytes <= 0) {
+      result.truncated = true;
+      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Aggregate sitemap byte budget reached', code: 'byte_budget_exceeded' });
+      break;
+    }
+    const requestOptions: HttpFetcherOptions = {
+      ...fetchOptions,
+      timeoutMs: Math.max(1, Math.min(fetchOptions.timeoutMs ?? 15_000, remainingMs)),
+      maxBytes: Math.min(maxCompressedBytes, remainingCompressedBytes),
+    };
     let response: HttpFetchResult;
-    fetchAttempts += 1;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     try {
-      response = await fetchDocument(requestedUrl, fetchOptions);
+      response = await Promise.race([
+        fetchDocument(requestedUrl, requestOptions),
+        new Promise<never>((_, reject) => {
+          deadlineTimer = setTimeout(() => reject(Object.assign(new Error('Sitemap discovery deadline exceeded'), { code: 'deadline_exceeded' })), Math.max(1, remainingMs));
+        }),
+      ]);
     } catch (error) {
+      const errorCode = (error as { code?: string })?.code;
+      const deadlineExceeded = errorCode === 'deadline_exceeded';
+      const compressedBudgetExceeded = errorCode === 'response_too_large' && remainingCompressedBytes < maxCompressedBytes;
+      if (deadlineExceeded || compressedBudgetExceeded) result.truncated = true;
       recordFailure({
         url: requestedUrl,
         ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unknown fetch error',
-        code: 'fetch_failed',
+        code: deadlineExceeded ? 'deadline_exceeded' : compressedBudgetExceeded ? 'byte_budget_exceeded' : 'fetch_failed',
       });
+      if (deadlineExceeded || compressedBudgetExceeded) break;
       continue;
+    } finally {
+      if (deadlineTimer) clearTimeout(deadlineTimer);
     }
+    if (response.body.length > remainingCompressedBytes) {
+      result.truncated = true;
+      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Aggregate compressed sitemap byte budget exceeded', code: 'byte_budget_exceeded' });
+      break;
+    }
+    totalCompressedBytes += response.body.length;
 
-    let finalUrl: string;
+    let finalUrl;
     try {
       finalUrl = normalizeUrl(response.finalUrl);
     } catch {
@@ -281,15 +331,25 @@ export async function fetchSitemapTree(
 
     let xml: string;
     try {
-      xml = decodeSitemapBody(response, maxDecompressedBytes);
+      xml = decodeSitemapBody(response, Math.min(maxDecompressedBytes, remainingDecompressedBytes));
+      const decompressedBytes = Buffer.byteLength(xml, 'utf8');
+      if (decompressedBytes > remainingDecompressedBytes) {
+        result.truncated = true;
+        recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Aggregate decompressed sitemap byte budget exceeded', code: 'byte_budget_exceeded' });
+        break;
+      }
+      totalDecompressedBytes += decompressedBytes;
     } catch (error) {
       const code = (error as { code?: string }).code;
+      const decompressedBudgetExceeded = code === 'decompressed_too_large' && remainingDecompressedBytes < maxDecompressedBytes;
+      if (decompressedBudgetExceeded) result.truncated = true;
       recordFailure({
         url: requestedUrl,
         ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
-        code: code === 'invalid_xml' ? 'invalid_xml' : code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
+        code: code === 'invalid_xml' ? 'invalid_xml' : decompressedBudgetExceeded ? 'byte_budget_exceeded' : code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
       });
+      if (decompressedBudgetExceeded) break;
       continue;
     }
 

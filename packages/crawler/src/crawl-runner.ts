@@ -178,8 +178,13 @@ export async function initializeCrawl(
     // Sitemap inventory must be independent from the crawl queue cap: inspect enough
     // entries to detect sites that exceed the product-wide 500-URL limit.
     maxEntries: 50_000,
-    // One index plus up to 500 child sitemaps can describe the allowed 500 pages.
-    maxDocuments: 501,
+    // Never mirror a large sitemap index: inspect one index and at most eleven
+    // child documents. Aggregate budgets and a wall-clock deadline are enforced
+    // inside fetchSitemapTree and are shared across every document.
+    maxDocuments: 12,
+    maxTotalCompressedBytes: 20 * 1024 * 1024,
+    maxTotalDecompressedBytes: 30 * 1024 * 1024,
+    maxDurationMs: 30_000,
     timeoutMs,
     userAgent,
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0
