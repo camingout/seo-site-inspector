@@ -108,6 +108,57 @@ describe('generateSeoAuditReport', () => {
     ]);
   });
 
+  it('includes internal-link diagnostics with insufficient data without counting them as failures', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({
+          check: 'internal_link_not_crawled',
+          category: 'internal links',
+          scope: 'link',
+          severity: 'notice',
+          status: 'insufficient_data',
+          url: 'https://example.com/not-crawled/',
+          message: 'Не вдалося перевірити ціль внутрішнього посилання',
+          recommendation: 'Ціль не була перевірена в межах цього обходу.',
+          evidence: { sourceUrl: 'https://example.com/a/', targetUrl: 'https://example.com/not-crawled/' },
+        }),
+        check({
+          check: 'internal_link_target_unverified',
+          category: 'internal links',
+          scope: 'link',
+          severity: 'notice',
+          status: 'insufficient_data',
+          url: 'https://example.com/robots-unavailable/',
+          message: 'Не вдалося перевірити дозвіл robots.txt для цільового URL',
+          recommendation: 'Повторіть перевірку, коли robots.txt стане доступним.',
+          evidence: { sourceUrl: 'https://example.com/b/', targetUrl: 'https://example.com/robots-unavailable/' },
+        }),
+        check({
+          check: 'missing_canonical',
+          status: 'insufficient_data',
+          url: 'https://example.com/no-canonical-data/',
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.findings.map((finding) => finding.check)).toEqual([
+      'internal_link_not_crawled',
+      'internal_link_target_unverified',
+    ]);
+    expect(report.summary).toMatchObject({
+      totalChecks: 3,
+      failedChecks: 0,
+      insufficientDataChecks: 3,
+      findingGroups: 2,
+      affectedPages: 0,
+    });
+    expect(report.recommendations).toHaveLength(2);
+    expect(report.findings.every((finding) => finding.scope === 'link')).toBe(true);
+  });
+
   it('prioritizes severity before affected page count', () => {
     const report = generateSeoAuditReport({
       audit,

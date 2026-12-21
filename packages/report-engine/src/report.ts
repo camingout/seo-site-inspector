@@ -47,7 +47,12 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
-    if (result.status !== 'failed') continue;
+    // These link-scoped results are actionable diagnostics, not confirmed
+    // failures. Keep them visible without changing failedChecks or scoring.
+    const isInformationalLinkFinding = result.scope === 'link' &&
+      result.status === 'insufficient_data' &&
+      ['internal_link_not_crawled', 'internal_link_target_unverified'].includes(result.check);
+    if (result.status !== 'failed' && !isInformationalLinkFinding) continue;
 
     const key = findingKey(result);
     const existing = grouped.get(key);
