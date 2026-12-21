@@ -16,7 +16,7 @@ interface AuditReportResponse {
     httpErrorUrls?: number;
     auditScope?: {
       kind: 'express';
-      reason: 'robots_missing_and_sitemap_missing';
+      reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete';
       maxPages: 25;
       maxDepth: 1;
       selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
@@ -233,6 +233,9 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             <div role="status" className="mt-5 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
               <p className="font-semibold text-amber-200">Express Audit · обмежена перевірка</p>
               <p className="mt-2 text-sm leading-6 text-slate-300">{report.audit.auditScope.message}</p>
+              {report.audit.auditScope.reason === 'sitemap_inventory_incomplete' ? (
+                <p className="mt-2 text-xs text-amber-200/90">Причина: повноту sitemap не підтверджено; кількість сторінок понад ліміт не встановлена.</p>
+              ) : null}
               <p className="mt-2 text-xs text-slate-400">
                 Межі: до {report.audit.auditScope.maxPages} URL, глибина {report.audit.auditScope.maxDepth};
                 головна сторінка та перші унікальні внутрішні посилання в порядку документа.

@@ -172,6 +172,48 @@ describe('sitemap page limit', () => {
     expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow('Не вдалося повністю перевірити sitemap');
   });
 
+  it('uses a bounded Express Audit when a nested sitemap cannot be fetched', async () => {
+    const calls: string[] = [];
+    const index = `<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/good.xml</loc></sitemap><sitemap><loc>https://example.com/missing.xml</loc></sitemap></sitemapindex>`;
+    const child = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/from-sitemap</loc></url></urlset>`;
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        calls.push(url);
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, index, 'application/xml');
+        if (url === 'https://example.com/good.xml') return response(url, 200, child, 'application/xml');
+        if (url === 'https://example.com/missing.xml') return response(url, 404, '', 'text/plain');
+        throw new Error(`Unexpected initialization request: ${url}`);
+      },
+    );
+
+    expect(state.auditScope).toMatchObject({ kind: 'express', reason: 'sitemap_inventory_incomplete', maxPages: 25, maxDepth: 1 });
+    expect(state.options).toMatchObject({ maxPages: 25, maxDepth: 1 });
+    expect(state.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
+    expect(state.sitemap?.entries).toContainEqual(expect.objectContaining({ loc: 'https://example.com/from-sitemap' }));
+    expect(state.auditScope?.message).toContain('не означає, що сайт перевищує ліміт 500 URL');
+    expect(calls).toContain('https://example.com/missing.xml');
+  });
+
+  it('does not infer more than 500 URLs from an incomplete retained sample', async () => {
+    const externalDuplicates = Array.from({ length: 501 }, () => '<url><loc>https://outside.test/shared</loc></url>').join('');
+    const omittedInScope = Array.from({ length: 501 }, (_, i) => `<url><loc>https://example.com/omitted-${i}</loc></url>`).join('');
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${externalDuplicates}${omittedInScope}</urlset>`;
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+        throw new Error(`Unexpected initialization request: ${url}`);
+      },
+    );
+
+    expect(state.auditScope?.reason).toBe('sitemap_inventory_incomplete');
+    expect(state.sitemap?.entries.filter((entry) => entry.loc.startsWith('https://example.com/'))).toHaveLength(0);
+    expect(state.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
+  });
+
   it('falls back to a bounded homepage-and-direct-links Express Audit when robots and sitemap are missing', async () => {
     const calls: string[] = [];
     const links = Array.from({ length: 40 }, (_, i) => `<a href="/page-${i}">Page ${i}</a>`).join('');

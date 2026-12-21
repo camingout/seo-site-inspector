@@ -25,7 +25,7 @@ export interface ReportAuditMetadata {
   /** Explicitly bounded crawl scope used when standard discovery is unavailable. */
   auditScope?: {
     kind: 'express';
-    reason: 'robots_missing_and_sitemap_missing';
+    reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete';
     maxPages: 25;
     maxDepth: 1;
     selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
