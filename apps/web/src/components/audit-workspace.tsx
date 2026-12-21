@@ -114,6 +114,7 @@ export default function AuditWorkspace() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyRequestId = useRef(0);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
+  const auditRequestId = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,15 +177,16 @@ export default function AuditWorkspace() {
   }, [historyPage]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
+    const requestId = ++auditRequestId.current;
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
       cache: 'no-store',
       signal: signal ?? null,
     });
     const payload = await response.json() as AuditProgressResponse | { error?: string };
+    if (signal?.aborted || requestId !== auditRequestId.current) return null;
     if (!response.ok) {
       throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту');
     }
-    if (signal?.aborted) return payload as AuditProgressResponse;
     setAudit(payload as AuditProgressResponse);
     return payload as AuditProgressResponse;
   }, []);
@@ -198,7 +200,7 @@ export default function AuditWorkspace() {
     const poll = async () => {
       try {
         const result = await refreshAudit(auditId, controller.signal);
-        if (cancelled) return;
+        if (cancelled || !result) return;
         if (result.audit.status === 'queued' || result.audit.status === 'running') {
           timer = setTimeout(poll, 5_000);
         }
@@ -213,6 +215,7 @@ export default function AuditWorkspace() {
     return () => {
       cancelled = true;
       controller.abort();
+      auditRequestId.current += 1;
       if (timer) clearTimeout(timer);
     };
   }, [auditId, refreshAudit]);
@@ -253,6 +256,7 @@ export default function AuditWorkspace() {
   async function startAudit() {
     const selectedPrimary = domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
     if (!domainCheck?.ready || !selectedPrimary) return;
+    auditRequestId.current += 1;
     setError(null); setAudit(null); setAuditId(null); setSubmitting(true);
     try {
       const response = await fetch('/api/audits', {
@@ -261,6 +265,7 @@ export default function AuditWorkspace() {
       });
       const payload = await response.json() as { auditId?: string; error?: string; status?: string };
       if (!response.ok || !payload.auditId) throw new Error(payload.error ?? 'Не вдалося створити аудит');
+      auditRequestId.current += 1;
       setAuditId(payload.auditId); setSiteUrl(selectedPrimary); setDomainCheck(null); setHistoryPage(1);
       void refreshHistory(1);
     } catch (cause) {
@@ -278,6 +283,7 @@ export default function AuditWorkspace() {
       });
       const payload = await response.json() as { auditId?: string; error?: string };
       if (payload.auditId) {
+        auditRequestId.current += 1;
         setAudit(null);
         setAuditId(payload.auditId);
         setHistoryPage(1);
@@ -535,6 +541,7 @@ export default function AuditWorkspace() {
                 type="button"
                 onClick={() => {
                   setError(null);
+                  auditRequestId.current += 1;
                   if (auditId === item.id) {
                     void refreshAudit(item.id).catch((cause: unknown) => {
                       setError(cause instanceof Error ? cause.message : 'Не вдалося відкрити аудит');
