@@ -65,6 +65,8 @@ function restoreResponse(value: Record<string, unknown>): HttpFetchResult {
 function requestPolicy(options: HttpFetcherOptions): PageFetchPolicy {
   return {
     userAgent: options.userAgent ?? 'SEO-Site-Inspector',
+    // Parsed facts are reusable only while the deterministic HTML parser contract is unchanged.
+    parserVersion: 'html-parser-v1',
     redirectPolicyVersion: [
       'crawler-redirect-v1',
       options.startUrl,
