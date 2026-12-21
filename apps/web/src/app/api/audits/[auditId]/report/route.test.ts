@@ -20,6 +20,16 @@ const report = {
   summary: {},
   healthScore: null,
   sitemapCoverage: null,
+  sitemapProfile: {
+    inventory: 'partial',
+    sampledUrlCount: 8,
+    documentCount: 2,
+    fetchFailureCount: 1,
+    truncated: true,
+    lastmod: { validCount: 4, invalidCount: 1, missingCount: 3, validCoveragePercent: 50 },
+    pathDepthDistribution: [{ depth: 1, urlCount: 5 }, { depth: 2, urlCount: 3 }],
+    localePrefixHints: [{ prefix: 'uk', urlCount: 4 }],
+  },
   findings: [],
 };
 
@@ -50,6 +60,7 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(response.status).toBe(200);
     expect(payload.reportKind).toBe('final_full');
     expect(payload.audit).toEqual(report.audit);
+    expect(payload.sitemapProfile).toEqual(report.sitemapProfile);
     expect(mocks.unsafe.mock.calls[0]?.[0]).toContain('audit_provisional_reports');
     expect(mocks.unsafe.mock.calls[0]?.[0]).toContain('COALESCE(r.report, provisional.report)');
     expect(mocks.end).toHaveBeenCalled();

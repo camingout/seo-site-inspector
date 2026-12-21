@@ -54,6 +54,21 @@ interface AuditReportResponse {
     }>;
   };
   severityCounts: Record<Severity, number>;
+  sitemapProfile: {
+    inventory: 'complete' | 'partial';
+    sampledUrlCount: number;
+    documentCount: number;
+    fetchFailureCount: number;
+    truncated: boolean;
+    lastmod: {
+      validCount: number;
+      invalidCount: number;
+      missingCount: number;
+      validCoveragePercent: number;
+    };
+    pathDepthDistribution: Array<{ depth: number; urlCount: number }>;
+    localePrefixHints: Array<{ prefix: string; urlCount: number }>;
+  } | null;
   sitemapCoverage: {
     status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
     discoveredUrlCount: number;
@@ -300,6 +315,60 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             <ReportMetric label="HTTP 4xx/5xx" value={report.audit.httpErrorUrls ?? 0} />
             <ReportMetric label="Пропущено URL" value={report.audit.skippedUrls ?? 0} />
           </div>
+
+          {report.sitemapProfile ? (
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-semibold">Профіль sitemap</h4>
+                <span className="text-xs text-slate-500">
+                  {report.sitemapProfile.inventory === 'complete' ? 'Інвентаризація повна' : 'Інвентаризація часткова'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-slate-400">
+                Описові характеристики отриманого sitemap. Цей профіль не входить до Health Score і сам по собі не є оцінкою якості сайту.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div><p className="text-xs text-slate-500">URL у вибірці</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapProfile.sampledUrlCount}</p></div>
+                <div><p className="text-xs text-slate-500">Документів sitemap</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapProfile.documentCount}</p></div>
+                <div><p className="text-xs text-slate-500">Помилки отримання</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapProfile.fetchFailureCount}</p></div>
+                <div><p className="text-xs text-slate-500">Валідний lastmod</p><p className="mt-1 text-lg font-semibold tabular-nums">{report.sitemapProfile.lastmod.validCoveragePercent.toFixed(1)}%</p></div>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-800 p-3">
+                  <p className="text-xs font-medium text-slate-300">Розподіл lastmod</p>
+                  <p className="mt-2 text-xs text-slate-400">Коректні: {report.sitemapProfile.lastmod.validCount}</p>
+                  <p className="text-xs text-slate-400">Некоректні: {report.sitemapProfile.lastmod.invalidCount}</p>
+                  <p className="text-xs text-slate-400">Відсутні: {report.sitemapProfile.lastmod.missingCount}</p>
+                </div>
+                <div className="rounded-lg border border-slate-800 p-3">
+                  <p className="text-xs font-medium text-slate-300">Глибина URL у sitemap</p>
+                  {report.sitemapProfile.pathDepthDistribution.length > 0 ? (
+                    <ul className="mt-2 space-y-1">
+                      {report.sitemapProfile.pathDepthDistribution.map((item) => (
+                        <li key={item.depth} className="text-xs text-slate-400">Рівень {item.depth}: {item.urlCount} URL</li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-xs text-slate-500">Немає даних</p>}
+                </div>
+              </div>
+              {report.sitemapProfile.localePrefixHints.length > 0 ? (
+                <div className="mt-3 rounded-lg border border-slate-800 p-3">
+                  <p className="text-xs font-medium text-slate-300">Можливі мовні префікси URL</p>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {report.sitemapProfile.localePrefixHints.map((item) => (
+                      <li key={item.prefix} className="rounded-md bg-slate-800 px-2 py-1 text-xs text-slate-300">
+                        /{item.prefix}/ · {item.urlCount} URL
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-slate-500">Це лише евристичні підказки за структурою URL, а не визначення мови сторінок.</p>
+                </div>
+              ) : null}
+              {report.sitemapProfile.truncated ? (
+                <p className="mt-3 text-xs text-amber-300">Вибірку URL обмежено; розподіли та частки описують лише отримані дані.</p>
+              ) : null}
+            </div>
+          ) : null}
 
           {report.sitemapCoverage ? (
             <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
