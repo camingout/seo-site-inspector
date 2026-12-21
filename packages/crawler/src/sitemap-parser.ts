@@ -82,6 +82,8 @@ function localName(qualifiedName: string): string {
 export interface SitemapParseOptions {
   /** Maximum number of valid and invalid entries retained in memory (hard maximum 50,000). */
   maxRetainedEntries?: number;
+  /** Stop after this many completed entries and report the count as a lower bound. */
+  stopAfterEntries?: number;
 }
 
 export function parseSitemap(xml: string, options: SitemapParseOptions = {}): ParsedSitemap {
@@ -105,6 +107,11 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
     ? Math.max(1, Math.min(50_000, Math.floor(options.maxRetainedEntries!)))
     : MAX_SITEMAP_ENTRIES;
   let retentionTruncated = false;
+  let stoppedEarly = false;
+  const stopAfterEntries = Number.isFinite(options.stopAfterEntries)
+    ? Math.max(1, Math.min(MAX_SITEMAP_ENTRIES, Math.floor(options.stopAfterEntries!)))
+    : null;
+  const earlyStopSignal = new Error('Sitemap entry scan limit reached.');
 
   const parser = new SaxesParser({ xmlns: true });
   parser.on('error', (error) => {
@@ -228,6 +235,10 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
         }
       }
       currentEntry = null;
+      if (stopAfterEntries !== null && entryCount >= stopAfterEntries) {
+        stoppedEarly = true;
+        throw earlyStopSignal;
+      }
     }
 
     stack.pop();
@@ -237,7 +248,9 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
   try {
     parser.write(xml).close();
   } catch (error) {
-    throw new SitemapParseError(error instanceof Error ? error.message : 'Malformed sitemap XML.');
+    if (error !== earlyStopSignal) {
+      throw new SitemapParseError(error instanceof Error ? error.message : 'Malformed sitemap XML.');
+    }
   }
 
   if (doctypeFound) {
@@ -245,6 +258,16 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
   }
   if (parseState.error) {
     throw new SitemapParseError(parseState.error.message);
+  }
+  if (stoppedEarly) {
+    return {
+      type: documentType!,
+      entries,
+      invalidEntries,
+      ...(invalidLastmod.length ? { invalidLastmod } : {}),
+      totalEntryCount: entryCount,
+      truncated: true,
+    };
   }
   if (!documentType || !rootClosed || stack.length !== 0) {
     throw new SitemapParseError('Incomplete or malformed sitemap XML document.');
