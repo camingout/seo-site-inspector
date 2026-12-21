@@ -59,6 +59,55 @@ describe('UrlQueue', () => {
     expect(queue.counts()).toMatchObject({ failed: 1, queued: 0, skipped: 2 });
   });
 
+  it('removes stale overflow samples when a previously rejected URL is later admitted', () => {
+    const queue = new UrlQueue({ maxDepth: 1 });
+
+    queue.enqueue('https://example.com/deep', 2, 'internal_link');
+    queue.enqueue('https://example.com/deep', 3, 'internal_link');
+    expect(queue.snapshot()).toMatchObject({
+      overflowInternalLinkCount: 2,
+      overflowInternalLinkSamples: [{
+        url: 'https://example.com/deep',
+        reason: 'Maximum crawl depth reached',
+      }],
+    });
+
+    expect(queue.enqueue('https://example.com/deep', 1, 'internal_link')).toMatchObject({
+      status: 'queued',
+      depth: 1,
+    });
+    expect(queue.snapshot()).toMatchObject({
+      overflowInternalLinkCount: 2,
+      overflowInternalLinkSamples: [],
+    });
+  });
+
+  it('cleans stale overflow samples when restoring a snapshot with an admitted URL', () => {
+    const restored = new UrlQueue({}, {
+      version: 1,
+      overflowInternalLinkCount: 1,
+      overflowInternalLinkSamples: [{
+        url: 'https://example.com/already-queued',
+        depth: 2,
+        reason: 'Maximum crawl depth reached',
+      }],
+      items: [{
+        url: 'https://example.com/already-queued',
+        depth: 1,
+        status: 'queued',
+        sources: ['internal_link'],
+        discoveredAt: 1,
+        updatedAt: 1,
+        attempts: 0,
+      }],
+    });
+
+    expect(restored.snapshot()).toMatchObject({
+      overflowInternalLinkCount: 1,
+      overflowInternalLinkSamples: [],
+    });
+  });
+
   it('bounds internal-link overflow records while retaining counts and samples in snapshots', () => {
     const queue = new UrlQueue({ maxPages: 1 });
     queue.enqueue('https://example.com/');

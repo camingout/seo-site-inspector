@@ -108,7 +108,10 @@ export class UrlQueue {
     }
     const item = this.discover(key, depth, normalizedSource);
     const stored = this.items.get(item.url)!;
-    if (['queued', 'processing', 'completed', 'failed'].includes(stored.status)) return this.copy(stored);
+    if (['queued', 'processing', 'completed', 'failed'].includes(stored.status)) {
+      this.removeOverflowSample(stored.url);
+      return this.copy(stored);
+    }
     if (stored.status === 'skipped' && !['Maximum crawl depth reached', 'Maximum page count reached'].includes(stored.skipReason ?? '')) return this.copy(stored);
 
     const reason = this.skipReason(stored);
@@ -120,6 +123,7 @@ export class UrlQueue {
       stored.status = 'queued';
       delete stored.skipReason;
       this.acceptedCount += 1;
+      this.removeOverflowSample(stored.url);
       stored.updatedAt = Date.now();
     }
     return this.copy(stored);
@@ -245,6 +249,12 @@ export class UrlQueue {
     return recovered;
   }
 
+  private removeOverflowSample(url: string): void {
+    if (!this.overflowSampleUrls.delete(url)) return;
+    const index = this.overflowInternalLinkSamples.findIndex((sample) => sample.url === url);
+    if (index >= 0) this.overflowInternalLinkSamples.splice(index, 1);
+  }
+
   private skipReason(item: UrlQueueItem, reusingReservedSlot = false): string | null {
     if (item.depth > this.maxDepth) return 'Maximum crawl depth reached';
     // Failed URLs still consumed a crawl attempt and must not free capacity
@@ -317,6 +327,11 @@ export class UrlQueue {
         throw new Error('Invalid URL queue snapshot item');
       }
       this.items.set(key, this.copy(candidate));
+    }
+    for (const item of this.items.values()) {
+      if (['queued', 'processing', 'completed', 'failed'].includes(item.status)) {
+        this.removeOverflowSample(item.url);
+      }
     }
     this.acceptedCount = [...this.items.values()].filter((item) =>
       ['queued', 'processing', 'completed', 'failed'].includes(item.status),
