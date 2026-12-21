@@ -54,9 +54,12 @@ describe('createAuditScopedPageFetcher', () => {
     const second = await fetchPage('https://example.com/page', options);
 
     expect(fetchDocument).toHaveBeenCalledOnce();
-    expect(first.text).toBe('<title>Cached</title>');
-    expect(second.text).toBe(first.text);
-    expect(second.body.equals(first.body)).toBe(true);
+    expect(first.parsedPage?.title).toBe('Cached');
+    expect(second.parsedPage?.title).toBe('Cached');
+    expect(second.text).toBe('');
+    expect(second.body.length).toBe(0);
+    expect(stored).not.toHaveProperty('bodyBase64');
+    expect(stored).not.toHaveProperty('text');
     expect(repository.complete).toHaveBeenCalledOnce();
     expect(repository.claim).toHaveBeenCalledTimes(2);
   });
