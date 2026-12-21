@@ -80,6 +80,15 @@ interface AuditReportResponse {
       checkedUrlCount?: number | null;
       indexedUrlCount?: number | null;
       evidenceUrls?: string[];
+      inspections?: Array<{
+        url: string;
+        verdict: string | null;
+        coverageState: string | null;
+        lastCrawlTime: string | null;
+        googleCanonical: string | null;
+        userCanonical: string | null;
+        referringSitemaps: string[];
+      }>;
       registered?: boolean | null;
       expirationAt?: string | null;
       registrar?: string | null;
@@ -437,6 +446,26 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                       <p className="mt-1 text-xs text-slate-600">Перевірено: {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(signal.checkedAt))}</p>
                       {signal.kind === 'google_presence' && signal.evidenceUrls && signal.evidenceUrls.length > 0 ? (
                         <ul className="mt-2 space-y-1">{signal.evidenceUrls.slice(0, 3).map((url) => <li key={url} className="break-all text-xs text-sky-300">{url}</li>)}</ul>
+                      ) : null}
+                      {signal.kind === 'google_presence' && signal.inspections && signal.inspections.length > 0 ? (
+                        <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+                          <p className="text-xs font-semibold text-slate-300">Результати перевірки URL у Google</p>
+                          {signal.inspections.map((inspection) => (
+                            <div key={inspection.url} className="rounded-md border border-slate-800 p-2">
+                              <p className="break-all text-xs text-sky-300">{inspection.url}</p>
+                              <p className="mt-1 text-xs text-slate-300">
+                                Вердикт: {inspection.verdict ?? 'Немає даних'}
+                                {inspection.coverageState ? ' · Стан: ' + inspection.coverageState : ''}
+                              </p>
+                              {inspection.lastCrawlTime ? <p className="mt-1 text-xs text-slate-500">Останнє сканування: {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(inspection.lastCrawlTime))}</p> : null}
+                              {inspection.googleCanonical ? <p className="mt-1 break-all text-xs text-slate-400">Canonical Google: {inspection.googleCanonical}</p> : null}
+                              {inspection.userCanonical ? <p className="mt-1 break-all text-xs text-slate-400">Canonical сторінки: {inspection.userCanonical}</p> : null}
+                              {inspection.referringSitemaps.length > 0 ? (
+                                <ul className="mt-1 space-y-1">{inspection.referringSitemaps.map((url) => <li key={url} className="break-all text-xs text-slate-500">Sitemap: {url}</li>)}</ul>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
                       ) : null}
                     </article>
                   );
