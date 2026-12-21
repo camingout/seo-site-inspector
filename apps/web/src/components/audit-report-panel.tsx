@@ -442,6 +442,9 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                       <h5 className="text-sm font-medium">{title}</h5>
                       <p className="mt-1 text-xs text-slate-500">{status}</p>
                       {details ? <p className="mt-2 text-sm leading-5 text-slate-300">{details}</p> : null}
+                      {signal.status === 'available' && signal.note ? (
+                        <p className="mt-2 text-xs leading-5 text-slate-400">{signal.note}</p>
+                      ) : null}
                       <p className="mt-2 break-all text-xs text-slate-500">Джерело: {signal.source}</p>
                       <p className="mt-1 text-xs text-slate-600">Перевірено: {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(signal.checkedAt))}</p>
                       {signal.kind === 'google_presence' && signal.evidenceUrls && signal.evidenceUrls.length > 0 ? (
