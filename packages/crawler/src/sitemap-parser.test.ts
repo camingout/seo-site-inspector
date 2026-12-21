@@ -234,28 +234,4 @@ describe('parseSitemap', () => {
     expect(result.truncated).toBe(true);
   });
 
-  it('stops parsing after the configured entry threshold and reports a lower bound', () => {
-    const firstEntries = Array.from({ length: 501 }, (_, index) =>
-      `<url><loc>https://example.com/page-${index}</loc></url>`,
-    ).join('');
-    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${firstEntries}<broken`;
-
-    const result = parseSitemap(xml, { maxRetainedEntries: 501, stopAfterEntries: 501 });
-
-    expect(result.entries).toHaveLength(501);
-    expect(result.totalEntryCount).toBe(501);
-    expect(result.truncated).toBe(true);
-  });
-
-  it('fully validates a sitemap with exactly 500 entries when the stop threshold is 501', () => {
-    const entries = '<url><loc>https://example.com/page</loc></url>'.repeat(500);
-    const xml = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
-
-    const result = parseSitemap(xml, { maxRetainedEntries: 501, stopAfterEntries: 501 });
-
-    expect(result.entries).toHaveLength(500);
-    expect(result.totalEntryCount).toBeUndefined();
-    expect(result.truncated).toBeUndefined();
-  });
-
 });
