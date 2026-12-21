@@ -147,16 +147,18 @@ export function validateSitemapPageLimit(
   maxPages = MAX_AUDIT_PAGES,
   startUrl?: string,
 ): void {
-  // A partially readable sitemap still provides useful URLs for the audit.
-  // Preserve its failures as report evidence; only an absent or truncated tree
-  // prevents us from safely enforcing the 500-URL product limit.
-  if (sitemap.documents.length === 0 || sitemap.truncated) {
-    throw new Error('Не вдалося повністю перевірити sitemap. Переконайтеся, що файл sitemap.xml доступний і всі вкладені sitemap завантажуються.');
-  }
-
+  // A bounded sample can still prove the site exceeds the product limit.
+  // Check confirmed unique in-scope URLs before treating the remaining inventory
+  // as incomplete; never turn a known >500 result into a generic sitemap error.
   const uniqueUrls = countUniqueSitemapUrls(sitemap, startUrl);
   if (uniqueUrls > maxPages) {
     throw new SitemapPageLimitError(uniqueUrls, maxPages);
+  }
+
+  // A partially readable sitemap may provide useful URLs, but cannot establish
+  // that the inventory fits within the limit unless the full tree was inspected.
+  if (sitemap.documents.length === 0 || sitemap.truncated) {
+    throw new Error('Не вдалося повністю перевірити sitemap. Переконайтеся, що файл sitemap.xml доступний і всі вкладені sitemap завантажуються.');
   }
 }
 
