@@ -20,10 +20,7 @@ export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile 
   const missingLastmodCount = Math.max(0, entries.length - validLastmodCount - invalidLastmodCount);
   const lastmodTimestamps = entries.flatMap((entry) => {
     if (!entry.lastmod) return [];
-    const value = /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.lastmod)
-      ? entry.lastmod + 'T00:00:00.000Z'
-      : entry.lastmod;
-    const timestamp = Date.parse(value);
+    const timestamp = Date.parse(entry.lastmod);
     return Number.isFinite(timestamp) ? [timestamp] : [];
   });
   const oldestLastmod = lastmodTimestamps.length ? Math.min(...lastmodTimestamps) : null;
