@@ -434,4 +434,133 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
     },
   );
 
+
+  it.skipIf(!databaseAvailable)(
+    'continues the Full session and publishes its final report when Express fails',
+    async () => {
+      const domain = `e2e-express-failure-${randomUUID()}.example`;
+      const siteUrl = `https://${domain}/`;
+      const database = createPostgresClient();
+
+      mocks.checkDomainVersions.mockResolvedValue({
+        domain,
+        primaryUrl: siteUrl,
+        suggestedPrimaryUrl: siteUrl,
+        ready: true,
+        duplicateHosts: false,
+        requiresPrimaryChoice: false,
+        probes: [],
+        warnings: [],
+        issues: [],
+      });
+      mocks.initializeCrawl.mockImplementation(async (options: CrawlRunnerOptions) =>
+        createState(options.startUrl, options.allowExpressFallback !== false));
+      mocks.processCrawlBatch.mockImplementation(async (state: CrawlSessionState) => {
+        if (state.options.maxDepth === 1) throw new Error('Deterministic Express-session failure');
+        return nextBatch(state);
+      });
+      mocks.executeCrawlSessionWorkersOnce.mockResolvedValue('deferred');
+
+      const actualWorker = await vi.importActual<typeof import('@/lib/session-audit-worker')>(
+        '@/lib/session-audit-worker',
+      );
+
+      let auditId: string | undefined;
+      try {
+        const created = await POST(sameOriginRequest(siteUrl));
+        const payload = await created.json() as { auditId: string };
+        expect(created.status).toBe(202);
+        auditId = payload.auditId;
+
+        // Make Express failure terminal immediately; keep Full's production retry policy intact.
+        await database.unsafe(
+          `UPDATE crawl_session_jobs j SET max_attempts=1
+           FROM audit_crawl_sessions s
+           WHERE j.session_id=s.id AND s.audit_id=$1::uuid AND s.kind='express'`,
+          [auditId],
+        );
+
+        const workerOptions = { processBatch: mocks.processCrawlBatch };
+        const first = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(first).toMatchObject({ express: 'failed', full: 'completed' });
+
+        const progressDuringFull = await getProgress(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const progress = await progressDuringFull.json() as {
+          audit: { status: string };
+          reportKind: string | null;
+          sessions: { express: { status: string }; full: { status: string } };
+        };
+        expect(progress.audit.status).toBe('running');
+        expect(progress.reportKind).toBeNull();
+        expect(progress.sessions).toMatchObject({
+          express: { status: 'failed' },
+          full: { status: 'running' },
+        });
+
+        const second = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(second).toMatchObject({ express: 'idle', full: 'completed', finalReports: 0 });
+
+        const third = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(third).toMatchObject({ express: 'idle', full: 'completed', finalReports: 1 });
+
+        const finalProgressResponse = await getProgress(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const finalProgress = await finalProgressResponse.json() as {
+          audit: { status: string };
+          reportKind: string | null;
+          sessions: { express: { status: string }; full: { status: string } };
+        };
+        expect(finalProgress.audit.status).toBe('completed');
+        expect(finalProgress.reportKind).toBe('final_full');
+        expect(finalProgress.sessions).toMatchObject({
+          express: { status: 'failed' },
+          full: { status: 'completed' },
+        });
+
+        const reportResponse = await getReport(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}/report`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const report = await reportResponse.json() as {
+          reportKind: string;
+          audit: { totalPages: number };
+        };
+        expect(reportResponse.status).toBe(200);
+        expect(report.reportKind).toBe('final_full');
+        expect(report.audit.totalPages).toBe(3);
+
+        const persisted = await database.unsafe<Array<{
+          audit_status: string;
+          express_status: string;
+          full_status: string;
+          provisional_reports: number;
+          final_reports: number;
+        }>>(
+          `SELECT a.status::text AS audit_status,
+            (SELECT status::text FROM audit_crawl_sessions WHERE audit_id=a.id AND kind='express') AS express_status,
+            (SELECT status::text FROM audit_crawl_sessions WHERE audit_id=a.id AND kind='full') AS full_status,
+            (SELECT count(*)::int FROM audit_provisional_reports WHERE audit_id=a.id) AS provisional_reports,
+            (SELECT count(*)::int FROM audit_reports WHERE audit_id=a.id) AS final_reports
+           FROM audits a WHERE a.id=$1::uuid`,
+          [auditId],
+        );
+        expect(persisted[0]).toEqual({
+          audit_status: 'completed',
+          express_status: 'failed',
+          full_status: 'completed',
+          provisional_reports: 0,
+          final_reports: 1,
+        });
+      } finally {
+        await database.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+        await database.end();
+      }
+    },
+  );
+
 });
