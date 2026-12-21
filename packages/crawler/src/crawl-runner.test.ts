@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initializeCrawl, runCrawl, validateSitemapPageLimit } from './crawl-runner.js';
+import { initializeCrawl, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
@@ -158,6 +158,18 @@ describe('sitemap page limit', () => {
     expect(() => validateSitemapPageLimit(sitemap([], { documents: [] }))).toThrow('sitemap');
     expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { failures: [{ url: 'https://example.com/child.xml', reason: '404', code: 'http_error' }] }))).not.toThrow();
     expect(() => validateSitemapPageLimit(sitemap(['https://example.com/a'], { truncated: true }))).toThrow('sitemap');
+  });
+
+
+
+  it('reports a confirmed page-limit breach even when the sitemap sample is truncated', () => {
+    const partial = sitemap(Array.from({ length: 501 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
+    expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow(SitemapPageLimitError);
+  });
+
+  it('does not claim a page-limit breach when a truncated sample contains at most 500 in-scope URLs', () => {
+    const partial = sitemap(Array.from({ length: 500 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
+    expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow('Не вдалося повністю перевірити sitemap');
   });
 });
 
@@ -898,17 +910,5 @@ describe('HTTP response and transport failure handling', () => {
     });
     expect(batch.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
       .toMatchObject({ status: 'failed', failureReason: 'socket reset', attempts: 1 });
-  });
-});
-
-
-  it('reports a confirmed page-limit breach even when the sitemap sample is truncated', () => {
-    const partial = sitemap(Array.from({ length: 501 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
-    expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow(SitemapPageLimitError);
-  });
-
-  it('does not claim a page-limit breach when a truncated sample contains at most 500 in-scope URLs', () => {
-    const partial = sitemap(Array.from({ length: 500 }, (_, i) => `https://example.com/page-${i}`), { truncated: true });
-    expect(() => validateSitemapPageLimit(partial, 500, 'https://example.com/')).toThrow('Не вдалося повністю перевірити sitemap');
   });
 });
