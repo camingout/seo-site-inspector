@@ -20,7 +20,7 @@ export interface GoogleInspectionSample {
 
 function normalizeDomainProperty(propertyValue: string): string | null {
   if (!propertyValue.startsWith('sc-domain:')) return null;
-  const domain = propertyValue.slice(10).toLowerCase().replace(/^\\.+|\\.+$/g, '');
+  const domain = propertyValue.slice(10).toLowerCase().replace(/^\.+|\.+$/g, '');
   const labels = domain.split('.');
   if (labels.length < 2 || labels.some((label) =>
     !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)
