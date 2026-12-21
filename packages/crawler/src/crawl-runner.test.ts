@@ -71,7 +71,7 @@ describe('sitemap page limit', () => {
   );
 
 
-  it('does not reject a sitemap for entries outside the allowed crawl scope', async () => {
+  it('uses Express Audit when the retained sitemap sample cannot confirm the in-scope inventory', async () => {
     const entries = [
       '<url><loc>https://example.com/in-scope</loc></url>',
       ...Array.from({ length: 501 }, (_, i) =>
@@ -89,11 +89,13 @@ describe('sitemap page limit', () => {
       },
     );
 
-    expect(state.queueSnapshot.items.map((item) => item.url)).toContain('https://example.com/in-scope');
+    expect(state.auditScope).toMatchObject({ kind: 'express', reason: 'sitemap_inventory_incomplete', maxPages: 25, maxDepth: 1 });
+    expect(state.sitemap?.entries.map((entry) => entry.loc)).toContain('https://example.com/in-scope');
+    expect(state.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
     expect(state.queueSnapshot.items.some((item) => item.url.startsWith('https://blog.example.com/'))).toBe(false);
   });
 
-  it('continues initialization with valid entries when one nested sitemap fails', async () => {
+  it('preserves partial sitemap evidence but uses Express Audit when a nested sitemap fails', async () => {
     const calls: string[] = [];
     const index = `<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.com/good.xml</loc></sitemap><sitemap><loc>https://example.com/missing.xml</loc></sitemap></sitemapindex>`;
     const child = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/available-page</loc></url></urlset>`;
@@ -114,9 +116,8 @@ describe('sitemap page limit', () => {
     expect(state.sitemap?.failures).toEqual(expect.arrayContaining([
       expect.objectContaining({ url: 'https://example.com/missing.xml', code: 'http_error' }),
     ]));
-    expect(state.queueSnapshot.items).toEqual(expect.arrayContaining([
-      expect.objectContaining({ url: 'https://example.com/available-page', status: 'queued' }),
-    ]));
+    expect(state.auditScope).toMatchObject({ kind: 'express', reason: 'sitemap_inventory_incomplete', maxPages: 25, maxDepth: 1 });
+    expect(state.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
     expect(calls).toContain('https://example.com/missing.xml');
   });
 
