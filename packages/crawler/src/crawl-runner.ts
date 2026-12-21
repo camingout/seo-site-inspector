@@ -458,7 +458,7 @@ export async function processCrawlBatch(
       let parsed: ParsedPage | null = null;
 
       if (!isDuplicateFinalUrl && response.status >= 200 && response.status < 300 && response.status !== 206 && isHtml) {
-        const parsedPage = parseHtmlPage(response.text, response.finalUrl);
+        const parsedPage = response.parsedPage ?? parseHtmlPage(response.text, response.finalUrl);
         parsed = {
           ...parsedPage,
           // Keep link classification consistent with the crawler's configured scope.
