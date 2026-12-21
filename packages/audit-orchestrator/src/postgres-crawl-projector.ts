@@ -193,12 +193,99 @@ async function projectPage(
   }
 }
 
+
+async function upsertSessionPage(
+  tx: TransactionSql,
+  auditId: string,
+  sessionId: string,
+  input: {
+    url: string; requestedUrl?: string; depth: number;
+    status: QueueItem['status']; sources?: string[];
+    robots: CrawlSessionState['robots']; robotsByOrigin?: RobotsPoliciesByOrigin;
+    userAgent: string; skipReason?: string; failureReason?: string;
+    fetchedAt?: string | null;
+  },
+  now: string,
+): Promise<void> {
+  const normalizedUrl = normalizeUrl(input.url);
+  const policy = policyForUrl(input.robots, input.robotsByOrigin, input.userAgent, normalizedUrl);
+  const decision = robotsDecision(policy, normalizedUrl);
+  await tx.unsafe(
+    `INSERT INTO crawl_session_pages
+      (audit_id,session_id,normalized_url,requested_url,depth,queue_status,discovery_sources,
+       robots_allowed,robots_checked_at,robots_matched_rule,skip_reason,failure_reason,fetched_at)
+     VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7::jsonb,$8,$9::timestamptz,$10,$11,$12,$13::timestamptz)
+     ON CONFLICT (session_id,normalized_url) DO UPDATE SET
+       requested_url=EXCLUDED.requested_url,
+       depth=LEAST(crawl_session_pages.depth,EXCLUDED.depth),
+       queue_status=EXCLUDED.queue_status,
+       discovery_sources=(SELECT COALESCE(jsonb_agg(DISTINCT value),'[]'::jsonb)
+         FROM jsonb_array_elements(crawl_session_pages.discovery_sources || EXCLUDED.discovery_sources) AS source(value)),
+       robots_allowed=COALESCE(EXCLUDED.robots_allowed,crawl_session_pages.robots_allowed),
+       robots_checked_at=COALESCE(EXCLUDED.robots_checked_at,crawl_session_pages.robots_checked_at),
+       robots_matched_rule=COALESCE(EXCLUDED.robots_matched_rule,crawl_session_pages.robots_matched_rule),
+       skip_reason=EXCLUDED.skip_reason,failure_reason=EXCLUDED.failure_reason,
+       fetched_at=COALESCE(EXCLUDED.fetched_at,crawl_session_pages.fetched_at)`,
+    [auditId,sessionId,normalizedUrl,input.requestedUrl ?? input.url,input.depth,input.status,
+      JSON.stringify(input.sources ?? []),decision.allowed,now,decision.matchedRule,
+      input.skipReason ?? null,input.failureReason ?? null,input.fetchedAt ?? null],
+  );
+}
+
+async function projectSessionPages(
+  tx: TransactionSql,
+  auditId: string,
+  sessionId: string,
+  output: CrawlPersistenceOutput,
+  now: string,
+): Promise<void> {
+  if (output.kind === 'initialization') {
+    const state = output.state;
+    for (const item of state.queueSnapshot.items as QueueItem[]) {
+      await upsertSessionPage(tx,auditId,sessionId,{
+        url:item.url,depth:item.depth,status:item.status,sources:item.sources,
+        robots:state.robots,robotsByOrigin:state.robotsByOrigin,userAgent:state.options.userAgent,
+        ...(item.skipReason ? {skipReason:item.skipReason} : {}),
+        ...(item.failureReason ? {failureReason:item.failureReason} : {}),
+      },now);
+    }
+    return;
+  }
+
+  const batch = output;
+  const queueByUrl = new Map((batch.changedQueueItems as QueueItem[]).map(item => [item.url,item]));
+  for (const item of batch.changedQueueItems as QueueItem[]) {
+    await upsertSessionPage(tx,auditId,sessionId,{
+      url:item.url,depth:item.depth,status:item.status,sources:item.sources,
+      robots:batch.robots,robotsByOrigin:batch.robotsByOrigin,userAgent:batch.userAgent,
+      ...(item.skipReason ? {skipReason:item.skipReason} : {}),
+      ...(item.failureReason ? {failureReason:item.failureReason} : {}),
+    },now);
+  }
+  for (const page of batch.processedPages as Page[]) {
+    const normalizedUrl = normalizeUrl(page.requestedUrl);
+    const queueItem = queueByUrl.get(normalizedUrl);
+    const status: QueueItem['status'] = page.error
+      ? 'failed'
+      : page.status === null && page.skipReason ? 'skipped' : 'completed';
+    await upsertSessionPage(tx,auditId,sessionId,{
+      url:normalizedUrl,requestedUrl:page.requestedUrl,depth:page.depth,status,
+      sources:queueItem?.sources ?? [],
+      robots:batch.robots,robotsByOrigin:batch.robotsByOrigin,userAgent:batch.userAgent,
+      ...(page.skipReason ? {skipReason:page.skipReason} : {}),
+      ...(page.error ? {failureReason:page.error} : {}),
+      fetchedAt:page.status !== null || page.error ? now : null,
+    },now);
+  }
+}
+
 /** Projects crawler deltas into normalized audit tables inside the job transaction. */
 export async function projectCrawlOutput(
   tx: TransactionSql,
   auditId: string,
   output: CrawlPersistenceOutput,
   now: string,
+  sessionId?: string,
 ): Promise<void> {
   if (output.kind === 'initialization') {
     const state = output.state;
@@ -212,6 +299,7 @@ export async function projectCrawlOutput(
       await persistRobotsDecision(tx,auditId,id,item.url,policyForUrl(state.robots,robotsByOrigin,userAgent,item.url),now);
     }
     if (state.sitemap) await projectSitemapDiagnostics(tx,auditId,state.sitemap,now);
+    if (sessionId) await projectSessionPages(tx,auditId,sessionId,output,now);
     for (const item of queueItems) {
       const urlId=ids.get(item.url)!;
       for (const source of item.sources) {
@@ -285,4 +373,5 @@ export async function projectCrawlOutput(
   for (const page of batch.processedPages as Page[]) {
     await projectPage(tx,auditId,page,now,batch.robots,robotsByOrigin,userAgent);
   }
+  if (sessionId) await projectSessionPages(tx,auditId,sessionId,output,now);
 }
