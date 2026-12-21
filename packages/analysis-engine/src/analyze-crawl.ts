@@ -253,9 +253,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   };
   addCrossPageDuplicateCheck('duplicate_title_across_pages', 'title', 'Title');
   addCrossPageDuplicateCheck('duplicate_meta_description_across_pages', 'metaDescription', 'meta description');
-  const totalSkippedUrls = skippedUrls.length + overflowInternalLinkCount;
-
-  if (totalSkippedUrls > 0) {
+  if (skippedUrls.length > 0 || overflowInternalLinkCount > 0) {
     addCrawlCheck({
       check: 'crawl_skipped_urls',
       category: 'crawl',
@@ -263,8 +261,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: 'warning',
       status: 'failed',
       url: input.crawl.startUrl,
-      message: 'Частину знайдених URL не включено до обходу',
-      recommendation: 'Перегляньте причини пропуску. За потреби змініть правила robots.txt або збільште ліміти глибини й кількості сторінок.',
+      message: 'Обмеження обходу або правила доступу вплинули на повноту перевірки URL',
+      recommendation: 'Перегляньте окремо пропущені URL у черзі та приклади спроб додавання внутрішніх посилань, відхилених обмеженнями обходу. За потреби перевірте robots.txt або налаштуйте ліміти глибини й кількості сторінок. Лічильник входжень посилань не є кількістю унікальних URL.',
       evidence: { skippedCount: skippedUrls.length, skippedUrls, overflowInternalLinkCount, overflowInternalLinkSamples },
       ruleVersion: '1.0',
     });

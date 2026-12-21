@@ -371,6 +371,8 @@ describe('analyzeCrawlResult', () => {
       status: 'failed',
       scope: 'site',
       severity: 'warning',
+      message: 'Обмеження обходу або правила доступу вплинули на повноту перевірки URL',
+      recommendation: expect.stringContaining('не є кількістю унікальних URL'),
       evidence: { skippedCount: 0, overflowInternalLinkCount: 1 },
     });
     expect(finding?.evidence.overflowInternalLinkSamples).toEqual(expect.arrayContaining([
