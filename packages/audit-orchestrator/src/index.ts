@@ -1,4 +1,5 @@
 export { createCrawlBatchHandler, enqueueCrawlSession } from './crawl-job-handler.js';
+export { createAuditScopedPageFetcher } from './page-observation-fetcher.js';
 export type { CrawlBatchHandlerOptions, EnqueueCrawlSessionInput, EnqueuedCrawlSession } from './crawl-job-handler.js';
 export {
   restoreCrawlSessionState,
