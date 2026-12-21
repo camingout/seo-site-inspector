@@ -183,6 +183,11 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         errorMessage: 'Crawl worker lease expired after maximum attempts',
         completedAt: '2100-01-01T00:00:23.000Z',
       });
+      const parent = await sql!.unsafe<Array<{ status: string; completed_at: Date | string | null }>>(
+        'SELECT status,completed_at FROM audits WHERE id=$1::uuid', [auditId],
+      );
+      expect(parent[0]?.status).toBe('failed');
+      expect(parent[0]?.completed_at).not.toBeNull();
     } finally {
       await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
     }
