@@ -43,7 +43,9 @@ export function createCrawlBatchHandler(
   return async ({ job, renewLease }) => {
     await renewLease();
     const fetchDocument = options.fetchDocumentForAudit?.(job.auditId);
-    const batch = await processBatch(job.payload, batchSize, fetchDocument);
+    const batch = fetchDocument
+      ? await processBatch(job.payload, batchSize, fetchDocument)
+      : await processBatch(job.payload, batchSize);
     return {
       done: !batch.hasMore,
       output: toCrawlBatchPersistenceOutput(batch),
