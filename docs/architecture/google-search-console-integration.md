@@ -2,7 +2,9 @@
 
 ## Status
 
-Design only. The initial private, single-user version continues to run without authentication. Google Search Console (GSC) checks remain `inconclusive` until the user explicitly enables Google OAuth and grants access to a property. This document does not authorize adding credentials, changing the sign-in model, or connecting a production account.
+Partially implemented, with OAuth and production authorization intentionally deferred. The repository now contains a server-side URL Inspection client, deterministic property-bounded sampling (maximum 50 URLs per audit), sequential batch execution, cautious mapping into the separate Google Presence diagnostic, and report evidence rendering. The initial private, single-user version continues to run without authentication; GSC checks remain `inconclusive` until the user explicitly enables Google OAuth and grants access to a property.
+
+Not implemented: OAuth/property discovery, secure token lifecycle, persistent quota reservations/accounting, successful-result cache, and resumable scheduling. The 100-per-property/day application budget below is a design target only; it is not currently enforced. This document does not authorize adding credentials, changing the sign-in model, or connecting a production account.
 
 ## Purpose and boundaries
 
@@ -71,13 +73,13 @@ The initial product limits (50 per audit / 100 per property per day) should be c
 - Never include access tokens, refresh tokens, authorization headers, or raw OAuth errors in logs.
 - Do not add database tables or production secrets as part of this design-only change.
 
-## Implementation sequence (after explicit OAuth approval)
+## Remaining implementation sequence (after explicit OAuth approval)
 
-1. Add a server-only GSC client with typed response parsing and unit tests.
-2. Add property discovery and explicit property selection to the private single-user flow.
-3. Add a quota-aware, resumable URL sampling service with deduplication and cache.
-4. Map results into the existing `google_presence` diagnostic signal; preserve the separation from technical Health Score.
-5. Add UI for connection state, property, sample coverage, timestamp, and evidence.
+1. Add property discovery and explicit property selection to the private single-user flow.
+2. Add a quota-aware, concurrency-safe reservation service with persistent per-property accounting; do not rely on in-memory counters for a daily limit.
+3. Add successful-result caching and resumable scheduling, with explicit refresh behavior.
+4. Complete the authorized flow and secure server-side token lifecycle.
+5. Add UI for connection state and selected property; retain the existing sample coverage, timestamp, and inspection evidence.
 6. Validate CI before any deployment or production integration.
 
 ## Official references
