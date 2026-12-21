@@ -498,6 +498,28 @@ export async function fetchSitemapTree(
     }
   }
 
+  // A missing conventional /sitemap.xml is not an error when robots.txt
+  // points to an alternative sitemap that was successfully parsed. Keep the
+  // fallback failure when every declared sitemap is unavailable so a genuinely
+  // broken sitemap setup remains visible.
+  const successfulRobotsSitemaps = new Set(
+    result.documents
+      .filter((document) => result.references.some((reference) =>
+        reference.source === 'robots_txt' && reference.normalizedUrl === normalizeUrl(document.url)))
+      .map((document) => normalizeUrl(document.url)),
+  );
+  if (successfulRobotsSitemaps.size > 0) {
+    const defaultSitemap = normalizeUrl(defaultSitemapUrl);
+    result.failures = result.failures.filter((failure) => {
+      if (failure.code !== 'http_error' || failure.reason !== 'HTTP status 404') return true;
+      try {
+        return normalizeUrl(failure.url) !== defaultSitemap;
+      } catch {
+        return true;
+      }
+    });
+  }
+
   const occurrences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   for (const entry of result.entries) {
     const normalizedUrl = normalizeUrl(entry.loc);
