@@ -365,7 +365,9 @@ export async function fetchSitemapTree(
 
     let parsed: ParsedSitemap;
     try {
-      parsed = parseSitemap(xml);
+      // Keep parsing/validating the whole bounded XML document, but retain only
+      // enough entries to prove a >500-page sitemap and a small diagnostic sample.
+      parsed = parseSitemap(xml, { maxRetainedEntries: 501 });
     } catch (error) {
       recordFailure({
         url: requestedUrl,
@@ -376,6 +378,7 @@ export async function fetchSitemapTree(
       continue;
     }
 
+    if (parsed.truncated) result.truncated = true;
     const remainingEntrySlots = Math.max(0, maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount));
     if (parsed.invalidEntries.length + parsed.entries.length > remainingEntrySlots) result.truncated = true;
     const invalidEntriesToProcess = parsed.invalidEntries.slice(0, remainingEntrySlots);
@@ -405,7 +408,7 @@ export async function fetchSitemapTree(
       finalUrl: response.finalUrl,
       status: response.status,
       type: parsed.type,
-      entryCount: parsed.entries.length,
+      entryCount: parsed.totalEntryCount ?? parsed.entries.length,
       redirectChain: response.redirectChain,
     });
 
