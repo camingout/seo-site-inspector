@@ -17,6 +17,11 @@ export interface DiscoveryInput {
   sitemapDocuments?: Record<string, string>;
   internalLinks?: string[];
   includeSubdomains?: boolean;
+  /**
+   * Offline helper limit for sitemap XML documents already supplied in memory.
+   * Defaults to 100 and is capped at 500; live network discovery uses the
+   * stricter 12-document ceiling enforced by fetchSitemapTree.
+   */
   maxSitemapDocuments?: number;
   /** Maximum number of unique URLs to retain. Defaults to 50,000 and is capped at 100,000. */
   maxUrls?: number;
