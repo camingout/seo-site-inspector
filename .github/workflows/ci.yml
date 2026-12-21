@@ -117,6 +117,8 @@ jobs:
         run: pnpm --filter @seo-inspector/database test
       - name: Test transactional PostgreSQL job repository
         run: pnpm --filter @seo-inspector/audit-orchestrator test
+      - name: Test web API and session worker PostgreSQL E2E
+        run: pnpm --filter @seo-inspector/web test
 
   database-migration:
     name: Generate database migration
