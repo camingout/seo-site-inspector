@@ -272,7 +272,9 @@ export default function AuditWorkspace() {
       setAuditId(payload.auditId); setSiteUrl(selectedPrimary); setDomainCheck(null); setHistoryPage(1);
       void refreshHistory(1);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
+      if (requestId === auditRequestId.current) {
+        setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
+      }
     } finally { setSubmitting(false); }
   }
 
@@ -298,7 +300,9 @@ export default function AuditWorkspace() {
         throw new Error(payload.error ?? 'Не вдалося повторити аудит');
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не вдалося повторити аудит');
+      if (requestId === auditRequestId.current) {
+        setError(cause instanceof Error ? cause.message : 'Не вдалося повторити аудит');
+      }
     } finally {
       setRetrying(false);
     }
