@@ -8,6 +8,8 @@ import {
   normalizeUrl,
   type HttpFetchResult,
   type HttpFetcherOptions,
+  parseHtmlPage,
+  type ParsedPage,
 } from '@seo-inspector/crawler';
 import type { PostgresPageObservationRepository } from '@seo-inspector/database';
 
@@ -21,8 +23,7 @@ interface StoredHttpResponse {
   finalUrl: string;
   status: number;
   headers: HttpFetchResult['headers'];
-  bodyBase64: string;
-  text: string;
+  parsedPage: ParsedPage | null;
   redirectChain: HttpFetchResult['redirectChain'];
 }
 
@@ -32,8 +33,7 @@ function serializeResponse(response: HttpFetchResult): StoredHttpResponse {
     finalUrl: response.finalUrl,
     status: response.status,
     headers: response.headers,
-    bodyBase64: response.body.toString('base64'),
-    text: response.text,
+    parsedPage: response.parsedPage ?? null,
     redirectChain: response.redirectChain,
   };
 }
@@ -44,8 +44,7 @@ function restoreResponse(value: Record<string, unknown>): HttpFetchResult {
     typeof response.requestedUrl !== 'string' ||
     typeof response.finalUrl !== 'string' ||
     !Number.isInteger(response.status) ||
-    typeof response.bodyBase64 !== 'string' ||
-    typeof response.text !== 'string' ||
+    !(response.parsedPage === null || (response.parsedPage !== undefined && typeof response.parsedPage === 'object')) ||
     !response.headers || typeof response.headers !== 'object' ||
     !Array.isArray(response.redirectChain)
   ) {
@@ -56,8 +55,10 @@ function restoreResponse(value: Record<string, unknown>): HttpFetchResult {
     finalUrl: response.finalUrl,
     status: response.status,
     headers: response.headers,
-    body: Buffer.from(response.bodyBase64, 'base64'),
-    text: response.text,
+    // The persisted observation contains parsed facts, not a second copy of the HTML.
+    body: Buffer.alloc(0),
+    text: '',
+    parsedPage: response.parsedPage,
     redirectChain: response.redirectChain,
   };
 }
@@ -154,18 +155,25 @@ export function createAuditScopedPageFetcher(input: {
       }, 30_000);
       try {
         const response = await fetchDocument(url, options);
+        const contentType = String(response.headers['content-type'] ?? '').trim();
+        const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+        const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+        const parsedPage = response.status >= 200 && response.status < 300 && response.status !== 206 && isHtml
+          ? parseHtmlPage(response.text, response.finalUrl)
+          : null;
+        const observedResponse: HttpFetchResult = { ...response, parsedPage };
         clearInterval(heartbeat);
         const completed = await input.repository.complete({
           cacheKey,
           auditId: input.auditId,
           leaseToken: claim.leaseToken,
           now: new Date().toISOString(),
-          response: serializeResponse(response) as unknown as Record<string, unknown>,
+          response: serializeResponse(observedResponse) as unknown as Record<string, unknown>,
         });
         // If the lease expired while the HTTP request was in flight, this worker
         // may use its own response but must not overwrite the newer lease owner's result.
-        if (!completed) return response;
-        return response;
+        if (!completed) return observedResponse;
+        return observedResponse;
       } catch (error) {
         clearInterval(heartbeat);
         await input.repository.abandon({
