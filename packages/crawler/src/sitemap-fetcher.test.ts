@@ -567,6 +567,29 @@ describe('fetchSitemapTree', () => {
     expect(result.failures.map((failure) => failure.code)).toEqual(['invalid_xml', 'http_error']);
   });
 
+  it('does not treat a missing default sitemap as an error when a robots-declared alternative succeeds', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
+      async (url) => url.endsWith('/sitemap.xml')
+        ? response(url, 404)
+        : response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>'),
+    );
+
+    expect(result.documents.map((document) => document.url)).toEqual(['https://example.com/custom.xml']);
+    expect(result.entries.map((entry) => entry.loc)).toEqual(['https://example.com/page']);
+    expect(result.failures).toEqual([]);
+  });
+
+  it('keeps the default sitemap 404 when every robots-declared alternative fails', async () => {
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', sitemapUrls: ['https://example.com/custom.xml'] },
+      async (url) => response(url, 404),
+    );
+
+    expect(result.failures).toHaveLength(2);
+    expect(result.failures.every((failure) => failure.code === 'http_error')).toBe(true);
+  });
+
   it('fetches sitemap URLs declared in robots.txt alongside the default sitemap', async () => {
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
