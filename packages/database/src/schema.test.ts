@@ -80,9 +80,11 @@ describe('database schema', () => {
         'depth', 'queue_status', 'discovery_sources', 'robots_allowed',
       ]),
     );
-    expect(getTableConfig(crawlSessionPages).foreignKeys.map((entry) => entry.getName())).toContain(
-      'crawl_session_pages_audit_session_fk',
-      'crawl_session_pages_audit_observation_fk',
+    expect(getTableConfig(crawlSessionPages).foreignKeys.map((entry) => entry.getName())).toEqual(
+      expect.arrayContaining([
+        'crawl_session_pages_audit_session_fk',
+        'crawl_session_pages_audit_observation_fk',
+      ]),
     );
     expect(getTableConfig(auditProvisionalReports).indexes.map((entry) => entry.config.name)).toContain(
       'audit_provisional_reports_audit_session_uidx',
