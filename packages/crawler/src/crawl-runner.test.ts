@@ -245,7 +245,7 @@ describe('sitemap page limit', () => {
       { startUrl: 'https://example.com/', mode: 'combined' },
       async (url) => {
         if (url === 'https://example.com/robots.txt') {
-          return response(url, 200, 'User-agent: *\\nSitemap: https://example.com/custom-sitemap.xml', 'text/plain');
+          return response(url, 200, 'User-agent: *\nSitemap: https://example.com/custom-sitemap.xml', 'text/plain');
         }
         if (url === 'https://example.com/sitemap.xml') return response(url, 404, '', 'application/xml');
         if (url === 'https://example.com/custom-sitemap.xml') {
