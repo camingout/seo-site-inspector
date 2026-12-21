@@ -7,6 +7,7 @@ import { TextDecoder } from 'node:util';
 import { isWithinCrawlScope } from './url-scope.js';
 import { validateRedirectTarget } from './redirect-validation.js';
 import { validateCrawlTargetUrl, validateResolvedAddresses } from './target-validation.js';
+import type { ParsedPage } from './html-parser.js';
 
 export interface HttpFetcherOptions {
   startUrl: string;
@@ -35,6 +36,8 @@ export interface HttpFetchResult {
   body: Buffer;
   text: string;
   redirectChain: HttpRedirectHop[];
+  /** Present when a shared observation has already crossed the HTML parser boundary. */
+  parsedPage?: ParsedPage | null;
 }
 
 export type HttpFetcherErrorCode =
