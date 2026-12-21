@@ -13,6 +13,7 @@ DECLARE
   session_a uuid;
   session_b uuid;
   observation_a text := 'audit-a-observation';
+  observation_b text := 'audit-b-observation';
 BEGIN
   INSERT INTO projects (name, domain) VALUES ('integration-a', 'a.example') RETURNING id INTO project_id;
   INSERT INTO audits (project_id, start_url) VALUES (project_id, 'https://a.example') RETURNING id INTO audit_a;
@@ -37,6 +38,10 @@ BEGIN
     (cache_key, audit_id, requested_url, fetch_policy, status, lease_token, lease_expires_at)
     VALUES (observation_a, audit_a, 'https://a.example/', '{}'::jsonb, 'leased',
       '00000000-0000-4000-8000-000000000001', now() + interval '1 minute');
+  INSERT INTO page_observations
+    (cache_key, audit_id, requested_url, fetch_policy, status, lease_token, lease_expires_at)
+    VALUES (observation_b, audit_b, 'https://b.example/', '{}'::jsonb, 'leased',
+      '00000000-0000-4000-8000-000000000002', now() + interval '1 minute');
   INSERT INTO crawl_session_pages (audit_id, session_id, normalized_url, requested_url, observation_cache_key)
     VALUES (audit_a, session_a, 'https://a.example/', 'https://a.example/', observation_a);
   BEGIN
@@ -47,7 +52,7 @@ BEGIN
   END;
   BEGIN
     INSERT INTO crawl_session_pages (audit_id, session_id, normalized_url, requested_url, observation_cache_key)
-      VALUES (audit_a, session_a, 'https://a.example/other', 'https://a.example/other', observation_a);
+      VALUES (audit_a, session_a, 'https://a.example/other', 'https://a.example/other', observation_b);
     RAISE EXCEPTION 'session page with wrong audit observation unexpectedly accepted';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
