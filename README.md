@@ -37,7 +37,7 @@ Foundation phase. Active development takes place on `foundation/bootstrap`. The 
 
 ## Local development
 
-Requirements: Node.js 22.12+ and pnpm 10.24.1.
+Requirements: Node.js 22.12+ and pnpm 10.34.10.
 
 ```bash
 pnpm install
@@ -54,7 +54,7 @@ pnpm build
 pnpm format:check
 ```
 
-Database connection and migrations are intentionally not configured in this phase. Do not connect this repository to an existing production database. The dedicated Neon project is reserved for the later database phase.
+Database schema, repositories, and Drizzle migration tooling are implemented. CI generates the migrations and applies them to a disposable PostgreSQL instance before running database integration tests. The application requires `DATABASE_URL` at runtime. No production database is connected or modified by this repository workflow; use only the dedicated SEO Site Inspector database, never an unrelated or existing production database. Before deployment, configure `DATABASE_URL` and `CRON_SECRET` as server-side environment variables and apply the generated migrations to that dedicated database.
 
 ## Documentation
 
