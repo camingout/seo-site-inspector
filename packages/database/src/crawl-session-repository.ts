@@ -139,6 +139,10 @@ export class PostgresCrawlSessionRepository {
         [input.auditId, input.kind],
       );
       if (!rows[0]) throw new Error('Crawl session was not persisted');
+      await tx.unsafe(
+        "UPDATE audits SET status='running',started_at=COALESCE(started_at,$1::timestamptz) WHERE id=$2::uuid AND status='queued'",
+        [createdAt, input.auditId],
+      );
       return mapSession(rows[0]);
     });
   }
@@ -285,9 +289,11 @@ export class PostgresCrawlSessionRepository {
   }): Promise<CrawlSessionJob> {
     const expiresAt = leaseExpiry(input.now, input.leaseMs);
     const rows = await this.client.unsafe<JobRow[]>(
-      `UPDATE crawl_session_jobs SET lease_expires_at=$1::timestamptz,updated_at=$2::timestamptz
-       WHERE id=$3::uuid AND status='processing' AND lease_token=$4::uuid AND lease_owner=$5
-         AND lease_expires_at > $2::timestamptz RETURNING *`,
+      `UPDATE crawl_session_jobs j SET lease_expires_at=$1::timestamptz,updated_at=$2::timestamptz
+       FROM audit_crawl_sessions s
+       WHERE j.session_id=s.id AND s.status='running'
+         AND j.id=$3::uuid AND j.status='processing' AND j.lease_token=$4::uuid AND j.lease_owner=$5
+         AND j.lease_expires_at > $2::timestamptz RETURNING j.*`,
       [expiresAt, input.now, input.jobId, input.leaseToken, input.workerId],
     );
     if (!rows[0]) throw new Error('Crawl session job lease is no longer valid');
