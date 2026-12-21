@@ -9,10 +9,19 @@ import {
   PostgresCrawlSessionFinalizer,
 } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import type { CrawlSessionState } from '@seo-inspector/crawler';
+import type { CrawlBatchResult, CrawlSessionState, HttpFetcherOptions, HttpFetchResult } from '@seo-inspector/crawler';
 import { processCrawlBatch } from '@seo-inspector/crawler';
 import { randomUUID } from 'node:crypto';
 import { resolveSafeCrawlBatchSize } from './crawl-batch-config.js';
+
+export interface CrawlSessionWorkerOptions {
+  /** Deterministic batch adapter for integration tests; production uses the crawler. */
+  processBatch?: (
+    state: CrawlSessionState,
+    batchSize: number,
+    fetchDocument?: (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>,
+  ) => Promise<CrawlBatchResult>;
+}
 
 function positiveInteger(value: string | undefined, fallback: number, maximum: number): number {
   if (!value) return fallback;
@@ -27,6 +36,7 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
  */
 export async function executeCrawlSessionWorkersOnce(
   client: ReturnType<typeof createPostgresClient>,
+  options: CrawlSessionWorkerOptions = {},
 ): Promise<{ express: string; full: string; provisionalReports: number; finalReports: number }> {
   const sessions = createPostgresCrawlSessionRepository(client);
   const repositories = createPostgresCrawlSessionJobRepositories(sessions);
@@ -41,15 +51,16 @@ export async function executeCrawlSessionWorkersOnce(
           auditId,
           repository: observations,
         }),
-        processBatch: (state, configuredBatchSize, fetchDocument) => processCrawlBatch(
-          state,
-          resolveSafeCrawlBatchSize(
-            configuredBatchSize,
-            state.options.concurrency,
-            state.options.timeoutMs,
+        processBatch: (state, configuredBatchSize, fetchDocument) =>
+          (options.processBatch ?? processCrawlBatch)(
+            state,
+            resolveSafeCrawlBatchSize(
+              configuredBatchSize,
+              state.options.concurrency,
+              state.options.timeoutMs,
+            ),
+            fetchDocument,
           ),
-          fetchDocument,
-        ),
       }),
       workerId: `vercel-${kind}-${randomUUID()}`,
       leaseMs: 120_000,

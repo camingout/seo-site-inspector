@@ -25,7 +25,18 @@ vi.mock('@seo-inspector/crawler', async (importOriginal) => {
   return {
     ...actual,
     initializeCrawl: mocks.initializeCrawl,
-    processCrawlBatch: mocks.processCrawlBatch,
+  };
+});
+
+vi.mock('@/lib/session-audit-worker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/session-audit-worker')>();
+  return {
+    ...actual,
+    executeCrawlSessionWorkersOnce: (
+      client: Parameters<typeof actual.executeCrawlSessionWorkersOnce>[0],
+    ) => actual.executeCrawlSessionWorkersOnce(client, {
+      processBatch: mocks.processCrawlBatch,
+    }),
   };
 });
 
