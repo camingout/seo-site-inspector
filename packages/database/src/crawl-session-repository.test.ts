@@ -1,0 +1,117 @@
+import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
+import { afterAll, describe, expect, it } from 'vitest';
+import { PostgresCrawlSessionRepository } from './crawl-session-repository.js';
+
+const sql = process.env.DATABASE_URL ? postgres(process.env.DATABASE_URL, { max: 8 }) : null;
+const repository = sql ? new PostgresCrawlSessionRepository(sql) : null;
+
+async function createAudit() {
+  if (!sql) throw new Error('DATABASE_URL is required');
+  const projectId = randomUUID();
+  const auditId = randomUUID();
+  await sql.unsafe('INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2,$3)', [
+    projectId, 'crawl-session-test', projectId + '.example',
+  ]);
+  await sql.unsafe('INSERT INTO audits (id,project_id,start_url) VALUES ($1::uuid,$2::uuid,$3)', [
+    auditId, projectId, 'https://' + projectId + '.example/',
+  ]);
+  return { projectId, auditId };
+}
+
+describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
+  afterAll(async () => { if (sql) await sql.end(); });
+
+  it('keeps Express and Full sessions and batch sequences independent', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const express = await repository!.createOrGetSession({ auditId, kind: 'express' });
+      const full = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      expect(await repository!.createOrGetSession({ auditId, kind: 'express' })).toMatchObject({
+        id: express.id, kind: 'express',
+      });
+      const expressJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: express.id, payload: { pageLimit: 25 },
+      });
+      const fullJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: full.id, payload: { pageLimit: 500 },
+      });
+      expect(expressJob.batchNumber).toBe(1);
+      expect(fullJob.batchNumber).toBe(1);
+      expect(expressJob.sessionId).not.toBe(fullJob.sessionId);
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
+  it('claims, completes, and fences session jobs by lease token', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'express' });
+      const job = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+        createdAt: '2001-01-01T00:00:00.000Z', availableAt: '2001-01-01T00:00:00.000Z',
+      });
+      const claimed = await repository!.claimNextJob({
+        workerId: 'session-worker', now: '2001-01-01T00:00:01.000Z', leaseMs: 10_000,
+      });
+      expect(claimed).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
+      await expect(repository!.completeJob({
+        jobId: job.id, leaseToken: randomUUID(), now: '2001-01-01T00:00:02.000Z', done: true,
+      })).rejects.toThrow('lease is no longer valid');
+      await repository!.completeJob({
+        jobId: job.id, leaseToken: claimed!.leaseToken!, now: '2001-01-01T00:00:02.000Z',
+        done: false, output: { visited: 1 }, nextJob: { id: randomUUID(), payload: { cursor: 1 } },
+      });
+      const next = await sql!.unsafe(
+        'SELECT batch_number,status,output FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number',
+        [session.id],
+      );
+      expect(next).toHaveLength(2);
+      expect(next.map((row) => row.batch_number)).toEqual([1, 2]);
+      expect(next[0]).toMatchObject({ status: 'completed', output: [{ visited: 1 }] });
+      expect(next[1]).toMatchObject({ status: 'queued' });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
+  it('upserts session page provenance and refuses cross-audit observations', async () => {
+    const { projectId, auditId } = await createAudit();
+    const other = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      await repository!.upsertPage({
+        auditId, sessionId: session.id, normalizedUrl: 'https://same.example/',
+        requestedUrl: 'https://same.example/', depth: 2, queueStatus: 'queued',
+        discoverySources: ['sitemap'],
+      });
+      await repository!.upsertPage({
+        auditId, sessionId: session.id, normalizedUrl: 'https://same.example/',
+        requestedUrl: 'https://same.example/', depth: 1, queueStatus: 'completed',
+        discoverySources: ['internal_link'],
+      });
+      const rows = await sql!.unsafe(
+        'SELECT depth,queue_status,discovery_sources FROM crawl_session_pages WHERE session_id=$1::uuid',
+        [session.id],
+      );
+      expect(rows[0]).toMatchObject({
+        depth: 1, queue_status: 'completed', discovery_sources: ['sitemap', 'internal_link'],
+      });
+      const observationKey = 'other-audit-observation-' + randomUUID();
+      await sql!.unsafe(
+        `INSERT INTO page_observations
+          (cache_key,audit_id,requested_url,fetch_policy,status,lease_token,lease_expires_at)
+         VALUES ($1,$2::uuid,$3,'{}'::jsonb,'leased',$4::uuid,now()+interval '1 minute')`,
+        [observationKey, other.auditId, 'https://foreign.example/', randomUUID()],
+      );
+      await expect(repository!.upsertPage({
+        auditId, sessionId: session.id, normalizedUrl: 'https://same.example/foreign',
+        requestedUrl: 'https://same.example/foreign', depth: 1, queueStatus: 'queued',
+        observationCacheKey: observationKey,
+      })).rejects.toThrow();
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id IN ($1::uuid,$2::uuid)', [projectId, other.projectId]);
+    }
+  });
+});
