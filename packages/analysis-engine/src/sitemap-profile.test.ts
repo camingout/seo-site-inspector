@@ -94,4 +94,19 @@ describe('buildSitemapProfile', () => {
     expect(profile.pathDepthDistribution).toEqual([]);
     expect(profile.localePrefixHints).toEqual([]);
   });
+
+  it('keeps the in-scope inventory complete when sitemap references are outside the crawl scope', () => {
+    const profile = buildSitemapProfile(sitemap({
+      failures: [{
+        url: 'https://blog.example.com/out-of-scope',
+        reason: 'Sitemap URL is outside the configured crawl scope',
+        code: 'outside_scope',
+      }],
+    }));
+
+    expect(profile.inventory).toBe('complete');
+    expect(profile.fetchFailureCount).toBe(0);
+    expect(profile.sampledUrlCount).toBe(4);
+  });
+
 });
