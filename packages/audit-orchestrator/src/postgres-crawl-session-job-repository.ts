@@ -53,22 +53,20 @@ implements AuditJobRepository<Payload, Output> {
   ) {}
 
   async enqueue(input: EnqueueAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>> {
-    const session = await this.sessions.createOrGetSession({
+    if (input.initialOutput === undefined) {
+      throw new TypeError('Initial crawl session enqueue requires its initialization output');
+    }
+    const result = await this.sessions.enqueueInitialSessionJob({
       auditId: input.auditId,
       kind: this.kind,
-      ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
-    });
-    const job = await this.sessions.enqueueJob({
-      id: input.id,
-      sessionId: session.id,
+      jobId: input.id,
       payload: input.payload as Record<string, unknown>,
+      initialOutput: input.initialOutput,
       ...(input.maxAttempts !== undefined ? { maxAttempts: input.maxAttempts } : {}),
       ...(input.availableAt !== undefined ? { availableAt: input.availableAt } : {}),
       ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
-      ...(input.initialOutput !== undefined ? { initialOutput: input.initialOutput } : {}),
-      idempotentInitial: true,
     });
-    return mapJob<Payload>(this.sessions, job);
+    return mapJob<Payload>(this.sessions, result.job);
   }
 
   async claimNext(input: ClaimAuditJobInput): Promise<AuditJob<Payload> | null> {
