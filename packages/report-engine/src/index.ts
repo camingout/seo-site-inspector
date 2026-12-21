@@ -7,5 +7,6 @@ export type {
   ReportFinding,
   ReportFindingEvidence,
   ReportSummary,
+  SitemapProfile,
   SeoAuditReport,
 } from './types.js';
