@@ -857,6 +857,7 @@ describe('resumable crawl batches', () => {
     expect(fetched).not.toContain('https://example.com/child');
   });
 
+});
 
 describe('HTTP response and transport failure handling', () => {
   it.each([404, 429, 500, 503])(
