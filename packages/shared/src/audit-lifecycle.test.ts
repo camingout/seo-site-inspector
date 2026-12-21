@@ -17,12 +17,14 @@ describe('deriveAuditLifecycle', () => {
   });
 
   it('does not let Express failure fail a queued or running Full Audit', () => {
-    expect(deriveAuditLifecycle({
-      expressStatus: 'failed',
-      fullStatus: 'running',
-      provisionalReportAvailable: false,
-      finalReportAvailable: false,
-    }).parentStatus).toBe('running');
+    for (const fullStatus of ['queued', 'running'] as const) {
+      expect(deriveAuditLifecycle({
+        expressStatus: 'failed',
+        fullStatus,
+        provisionalReportAvailable: false,
+        finalReportAvailable: false,
+      }).parentStatus).toBe('running');
+    }
   });
 
   it('keeps the provisional report available when Full Audit fails', () => {
