@@ -220,6 +220,7 @@ export const pageObservations = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
   (table) => [
+    uniqueIndex('page_observations_audit_cache_uidx').on(table.auditId, table.cacheKey),
     index('page_observations_audit_status_idx').on(table.auditId, table.status),
     index('page_observations_expired_lease_idx')
       .on(table.leaseExpiresAt)
@@ -324,10 +325,11 @@ export const crawlSessionPages = pgTable(
   'crawl_session_pages',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    sessionId: uuid('session_id').notNull().references(() => auditCrawlSessions.id, { onDelete: 'cascade' }),
+    auditId: uuid('audit_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
     normalizedUrl: text('normalized_url').notNull(),
     requestedUrl: text('requested_url').notNull(),
-    observationCacheKey: text('observation_cache_key').references(() => pageObservations.cacheKey, { onDelete: 'set null' }),
+    observationCacheKey: text('observation_cache_key'),
     depth: integer('depth').notNull().default(0),
     queueStatus: crawlStatusEnum('queue_status').notNull().default('discovered'),
     discoverySources: jsonb('discovery_sources').$type<unknown[]>().notNull().default([]),
@@ -340,6 +342,16 @@ export const crawlSessionPages = pgTable(
     fetchedAt: timestamp('fetched_at', { withTimezone: true }),
   },
   (table) => [
+    foreignKey({
+      name: 'crawl_session_pages_audit_session_fk',
+      columns: [table.auditId, table.sessionId],
+      foreignColumns: [auditCrawlSessions.auditId, auditCrawlSessions.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'crawl_session_pages_audit_observation_fk',
+      columns: [table.auditId, table.observationCacheKey],
+      foreignColumns: [pageObservations.auditId, pageObservations.cacheKey],
+    }).onDelete('set null'),
     uniqueIndex('crawl_session_pages_session_normalized_uidx').on(table.sessionId, table.normalizedUrl),
     index('crawl_session_pages_session_status_idx').on(table.sessionId, table.queueStatus),
     index('crawl_session_pages_observation_idx').on(table.observationCacheKey),
