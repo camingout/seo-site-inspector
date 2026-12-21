@@ -1,0 +1,312 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import {
+  createPostgresClient,
+} from '@seo-inspector/database';
+import {
+  UrlQueue,
+  type CrawlBatchResult,
+  type CrawlRunnerOptions,
+  type CrawlSessionState,
+} from '@seo-inspector/crawler';
+
+const mocks = vi.hoisted(() => ({
+  checkDomainVersions: vi.fn(),
+  initializeCrawl: vi.fn(),
+  processCrawlBatch: vi.fn(),
+}));
+
+vi.mock('@/lib/domain-version-check', () => ({
+  checkDomainVersions: mocks.checkDomainVersions,
+}));
+
+vi.mock('@seo-inspector/crawler', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@seo-inspector/crawler')>();
+  return {
+    ...actual,
+    initializeCrawl: mocks.initializeCrawl,
+    processCrawlBatch: mocks.processCrawlBatch,
+  };
+});
+
+import { POST } from './route.js';
+import { GET as getProgress } from './[auditId]/route.js';
+import { GET as getReport } from './[auditId]/report/route.js';
+import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
+
+function createState(startUrl: string, express: boolean): CrawlSessionState {
+  const maxPages = express ? 25 : 500;
+  const maxDepth = express ? 1 : 2;
+  const queue = new UrlQueue({ maxPages, maxDepth });
+  queue.enqueue(startUrl, 0, 'start_url');
+  const robots = {
+    url: new URL('/robots.txt', startUrl).toString(),
+    finalUrl: null,
+    httpStatus: 404,
+    status: 'not_found' as const,
+    parsed: null,
+    sitemapUrls: [],
+    failureReason: null,
+  };
+
+  return {
+    version: 1,
+    options: {
+      startUrl,
+      mode: 'combined',
+      includeSubdomains: false,
+      maxPages,
+      concurrency: 1,
+      timeoutMs: 5_000,
+      maxHtmlBytes: 1_048_576,
+      maxDepth,
+      maxRedirects: 3,
+      userAgent: 'SEO-Site-Inspector integration test',
+    },
+    robots,
+    robotsByOrigin: { [new URL(startUrl).origin]: robots },
+    sitemap: null,
+    pages: [],
+    queueSnapshot: queue.snapshot(),
+    crawlBlockedReason: null,
+    ...(express ? {
+      auditScope: {
+        kind: 'express' as const,
+        reason: 'robots_missing_and_sitemap_missing' as const,
+        maxPages: 25 as const,
+        maxDepth: 1 as const,
+        selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order' as const,
+        message: 'Deterministic Express integration fixture.',
+      },
+    } : {}),
+  };
+}
+
+function nextBatch(state: CrawlSessionState): CrawlBatchResult {
+  const queue = new UrlQueue(
+    { maxPages: state.options.maxPages, maxDepth: state.options.maxDepth },
+    state.queueSnapshot,
+  );
+  const item = queue.claimBatch(1)[0];
+  if (!item) throw new Error('Expected a queued page in the integration fixture');
+
+  const path = new URL(item.url).pathname;
+  const discoveries: Array<{ url: string; source: 'internal_link' }> = [];
+  if (path === '/') {
+    const url = new URL('/child', item.url).toString();
+    if (queue.enqueue(url, item.depth + 1, 'internal_link').status === 'queued') {
+      discoveries.push({ url, source: 'internal_link' });
+    }
+  } else if (path === '/child' && state.options.maxDepth >= 2) {
+    const url = new URL('/grandchild', item.url).toString();
+    if (queue.enqueue(url, item.depth + 1, 'internal_link').status === 'queued') {
+      discoveries.push({ url, source: 'internal_link' });
+    }
+  }
+  queue.complete(item.url);
+
+  const page = {
+    requestedUrl: item.url,
+    finalUrl: item.url,
+    depth: item.depth,
+    status: 200,
+    contentType: 'text/html',
+    redirectChain: [],
+    parsed: null,
+    error: null,
+    skipReason: null,
+  };
+  const nextState: CrawlSessionState = {
+    ...state,
+    pages: [...state.pages, page],
+    queueSnapshot: queue.snapshot(),
+  };
+
+  return {
+    state: nextState,
+    processedPages: [page],
+    changedQueueItems: queue.snapshot().items,
+    newDiscoverySources: discoveries,
+    processed: 1,
+    hasMore: queue.counts().queued > 0,
+  };
+}
+
+function sameOriginRequest(siteUrl: string): Request {
+  return new Request('https://inspector.integration.test/api/audits', {
+    method: 'POST',
+    headers: {
+      origin: 'https://inspector.integration.test',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ siteUrl }),
+  });
+}
+
+const databaseAvailable = Boolean(process.env.DATABASE_URL);
+
+describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
+  it.skipIf(!databaseAvailable)(
+    'serves Express provisionally, then promotes the Full report after durable batches finish',
+    async () => {
+      const domain = `e2e-${randomUUID()}.example`;
+      const siteUrl = `https://${domain}/`;
+      const database = createPostgresClient();
+
+      mocks.checkDomainVersions.mockResolvedValue({
+        domain,
+        primaryUrl: siteUrl,
+        suggestedPrimaryUrl: siteUrl,
+        ready: true,
+        duplicateHosts: false,
+        requiresPrimaryChoice: false,
+        probes: [],
+        warnings: [],
+        issues: [],
+      });
+      mocks.initializeCrawl.mockImplementation(async (options: CrawlRunnerOptions) =>
+        createState(options.startUrl, options.allowExpressFallback !== false));
+      mocks.processCrawlBatch.mockImplementation(async (state: CrawlSessionState) =>
+        nextBatch(state));
+
+      let auditId: string | undefined;
+      let projectId: string | undefined;
+      try {
+        const created = await POST(sameOriginRequest(siteUrl));
+        const createdPayload = await created.json() as {
+          auditId: string;
+          status: string;
+          worker: { express: string; full: string };
+        };
+        expect(created.status).toBe(202);
+        expect(createdPayload.status).toBe('running');
+        expect(createdPayload.worker).toMatchObject({ express: 'queued', full: 'queued' });
+        auditId = createdPayload.auditId;
+
+        const projects = await database.unsafe<Array<{ id: string }>>(
+          'SELECT id FROM projects WHERE domain=$1',
+          [domain],
+        );
+        projectId = projects[0]?.id;
+        expect(projectId).toBeTruthy();
+
+        // Express finishes its second durable batch; Full still has depth-2 work.
+        const provisionalWorker = await executeCrawlSessionWorkersOnce(database);
+        expect(provisionalWorker).toMatchObject({
+          express: 'completed',
+          full: 'queued',
+          provisionalReports: 1,
+          finalReports: 0,
+        });
+
+        const progressWhileFullRuns = await getProgress(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const progressPayload = await progressWhileFullRuns.json() as {
+          audit: { status: string };
+          reportKind: string | null;
+          sessions: { express: { status: string }; full: { status: string } };
+        };
+        expect(progressPayload.audit.status).toBe('running');
+        expect(progressPayload.reportKind).toBe('provisional_express');
+        expect(progressPayload.sessions).toMatchObject({
+          express: { status: 'completed' },
+          full: { status: 'running' },
+        });
+
+        const provisionalResponse = await getReport(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}/report`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const provisionalPayload = await provisionalResponse.json() as { reportKind: string };
+        expect(provisionalResponse.status).toBe(200);
+        expect(provisionalPayload.reportKind).toBe('provisional_express');
+
+        // The last Full batch completes; finalization must supersede the provisional report.
+        const finalWorker = await executeCrawlSessionWorkersOnce(database);
+        expect(finalWorker).toMatchObject({
+          express: 'idle',
+          full: 'completed',
+          provisionalReports: 0,
+          finalReports: 1,
+        });
+
+        const finalProgressResponse = await getProgress(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const finalProgress = await finalProgressResponse.json() as {
+          audit: { status: string };
+          reportKind: string | null;
+          sessions: { express: { status: string }; full: { status: string } };
+        };
+        expect(finalProgress.audit.status).toBe('completed');
+        expect(finalProgress.reportKind).toBe('final_full');
+        expect(finalProgress.sessions).toMatchObject({
+          express: { status: 'completed' },
+          full: { status: 'completed' },
+        });
+
+        const finalReportResponse = await getReport(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}/report`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const finalReport = await finalReportResponse.json() as {
+          reportKind: string;
+          audit: { totalPages: number };
+        };
+        expect(finalReportResponse.status).toBe(200);
+        expect(finalReport.reportKind).toBe('final_full');
+        expect(finalReport.audit.totalPages).toBe(3);
+
+        const persisted = await database.unsafe<Array<{
+          audit_status: string;
+          express_status: string;
+          full_status: string;
+          express_batches: number;
+          full_batches: number;
+          express_pages: number;
+          full_pages: number;
+          provisional_reports: number;
+          final_reports: number;
+          check_runs: number;
+          health_scores: number;
+        }>>(
+          `SELECT
+            a.status::text AS audit_status,
+            (SELECT status::text FROM audit_crawl_sessions WHERE audit_id=a.id AND kind='express') AS express_status,
+            (SELECT status::text FROM audit_crawl_sessions WHERE audit_id=a.id AND kind='full') AS full_status,
+            (SELECT count(*)::int FROM crawl_session_jobs j JOIN audit_crawl_sessions s ON s.id=j.session_id WHERE s.audit_id=a.id AND s.kind='express' AND j.status='completed') AS express_batches,
+            (SELECT count(*)::int FROM crawl_session_jobs j JOIN audit_crawl_sessions s ON s.id=j.session_id WHERE s.audit_id=a.id AND s.kind='full' AND j.status='completed') AS full_batches,
+            (SELECT count(*)::int FROM crawl_session_pages p JOIN audit_crawl_sessions s ON s.id=p.session_id WHERE s.audit_id=a.id AND s.kind='express' AND p.queue_status='completed') AS express_pages,
+            (SELECT count(*)::int FROM crawl_session_pages p JOIN audit_crawl_sessions s ON s.id=p.session_id WHERE s.audit_id=a.id AND s.kind='full' AND p.queue_status='completed') AS full_pages,
+            (SELECT count(*)::int FROM audit_provisional_reports WHERE audit_id=a.id) AS provisional_reports,
+            (SELECT count(*)::int FROM audit_reports WHERE audit_id=a.id) AS final_reports,
+            (SELECT count(*)::int FROM check_runs WHERE audit_id=a.id) AS check_runs,
+            (SELECT count(*)::int FROM health_scores WHERE audit_id=a.id) AS health_scores
+           FROM audits a WHERE a.id=$1::uuid`,
+          [auditId],
+        );
+        expect(persisted[0]).toEqual({
+          audit_status: 'completed',
+          express_status: 'completed',
+          full_status: 'completed',
+          express_batches: 2,
+          full_batches: 3,
+          express_pages: 2,
+          full_pages: 3,
+          provisional_reports: 1,
+          final_reports: 1,
+          check_runs: 1,
+          health_scores: 1,
+        });
+      } finally {
+        if (projectId) {
+          await database.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+        }
+        await database.end();
+      }
+    },
+  );
+});
