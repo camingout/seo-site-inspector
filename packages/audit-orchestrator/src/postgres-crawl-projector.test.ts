@@ -149,4 +149,79 @@ describe('projectCrawlOutput', () => {
     expect(upsert?.parameters[5]).toBeNull();
     expect(httpUpdate?.parameters[0]).toBe(404);
   });
+
+  it('projects initialization and batch page state into the owning crawl session', async () => {
+    const statements: Array<{ query: string; parameters: unknown[] }> = [];
+    const unsafe = vi.fn(async (query: string, parameters: unknown[] = []) => {
+      statements.push({ query, parameters });
+      return query.includes('INSERT INTO urls') ? [{ id: '00000000-0000-0000-0000-000000000001' }] : [];
+    });
+    const tx = { unsafe } as unknown as TransactionSql;
+    const auditId = '00000000-0000-0000-0000-000000000002';
+    const sessionId = '00000000-0000-0000-0000-000000000003';
+    const robots = { status: 'not_found', parsed: null, content: null, error: null };
+    const initial = {
+      kind: 'initialization',
+      state: {
+        options: { userAgent: 'SEO-Site-Inspector/1.0' },
+        robots, robotsByOrigin: {},
+        queueSnapshot: { items: [{
+          url: 'https://example.com/', depth: 0, status: 'queued',
+          sources: ['start_url', 'sitemap'],
+        }] },
+        sitemap: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+
+    await projectCrawlOutput(tx, auditId, initial, '2026-12-21T10:00:00.000Z', sessionId);
+
+    const initialPage = statements.find(({ query }) =>
+      query.includes('INSERT INTO crawl_session_pages'));
+    expect(initialPage).toBeDefined();
+    expect(initialPage?.parameters).toContain(sessionId);
+    expect(initialPage?.parameters).toContain('https://example.com/');
+    expect(initialPage?.parameters).toContain('queued');
+    expect(JSON.parse(String(initialPage?.parameters[6]))).toEqual(['start_url', 'sitemap']);
+
+    statements.length = 0;
+    const batch = {
+      kind: 'batch',
+      processedPages: [{
+        requestedUrl: 'https://example.com/', finalUrl: 'https://example.com/',
+        depth: 0, status: 200, contentType: 'text/html', redirectChain: [],
+        parsed: null, error: null, skipReason: null,
+      }],
+      changedQueueItems: [{
+        url: 'https://example.com/', depth: 0, status: 'completed',
+        sources: ['start_url', 'sitemap'],
+      }],
+      newDiscoverySources: [],
+      robots, userAgent: 'SEO-Site-Inspector/1.0',
+    } as unknown as CrawlPersistenceOutput;
+
+    await projectCrawlOutput(tx, auditId, batch, '2026-12-21T10:01:00.000Z', sessionId);
+
+    const sessionPageWrites = statements.filter(({ query }) =>
+      query.includes('INSERT INTO crawl_session_pages'));
+    expect(sessionPageWrites).toHaveLength(2);
+    expect(sessionPageWrites[0]?.parameters).toContain('completed');
+    expect(sessionPageWrites[1]?.parameters).toContain('completed');
+    expect(sessionPageWrites.every(({ parameters }) => parameters.includes(sessionId))).toBe(true);
+  });
+
+  it('does not write session inventory when no session ID is supplied', async () => {
+    const statements: string[] = [];
+    const unsafe = vi.fn(async (query: string) => {
+      statements.push(query);
+      return [];
+    });
+    const tx = { unsafe } as unknown as TransactionSql;
+    const output = {
+      kind: 'batch', processedPages: [], changedQueueItems: [],
+      newDiscoverySources: [], robots: { status: 'not_found' }, userAgent: 'SEO-Site-Inspector',
+    } as unknown as CrawlPersistenceOutput;
+    await projectCrawlOutput(tx, '00000000-0000-0000-0000-000000000002', output, '2026-12-21T10:00:00.000Z');
+    expect(statements.some(query => query.includes('crawl_session_pages'))).toBe(false);
+  });
+
 });
