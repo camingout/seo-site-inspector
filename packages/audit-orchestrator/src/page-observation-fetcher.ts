@@ -13,7 +13,7 @@ import type { PostgresPageObservationRepository } from '@seo-inspector/database'
 
 type ObservationRepository = Pick<
   PostgresPageObservationRepository,
-  'claim' | 'complete' | 'abandon'
+  'claim' | 'complete' | 'abandon' | 'renew'
 >;
 
 interface StoredHttpResponse {
@@ -141,8 +141,18 @@ export function createAuditScopedPageFetcher(input: {
         continue;
       }
 
+      const heartbeat = setInterval(() => {
+        void input.repository.renew({
+          cacheKey,
+          auditId: input.auditId,
+          leaseToken: claim.leaseToken,
+          now: new Date().toISOString(),
+          leaseMs: 120_000,
+        }).catch(() => false);
+      }, 30_000);
       try {
         const response = await fetchDocument(url, options);
+        clearInterval(heartbeat);
         const completed = await input.repository.complete({
           cacheKey,
           auditId: input.auditId,
@@ -155,6 +165,7 @@ export function createAuditScopedPageFetcher(input: {
         if (!completed) return response;
         return response;
       } catch (error) {
+        clearInterval(heartbeat);
         await input.repository.abandon({
           cacheKey,
           auditId: input.auditId,
