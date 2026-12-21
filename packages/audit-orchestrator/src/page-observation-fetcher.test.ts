@@ -8,7 +8,7 @@ function response(url: string): HttpFetchResult {
     requestedUrl: url,
     finalUrl: url,
     status: 200,
-    headers: { 'content-type': 'text/html; charset=utf-8' },
+    headers: { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'session=secret; HttpOnly', 'x-robots-tag': 'noindex' },
     body: Buffer.from('<title>Cached</title>'),
     text: '<title>Cached</title>',
     redirectChain: [],
@@ -60,6 +60,8 @@ describe('createAuditScopedPageFetcher', () => {
     expect(second.body.length).toBe(0);
     expect(stored).not.toHaveProperty('bodyBase64');
     expect(stored).not.toHaveProperty('text');
+    expect(stored?.headers).toEqual({ 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' });
+    expect(JSON.stringify(stored)).not.toContain('session=secret');
     expect(repository.complete).toHaveBeenCalledOnce();
     expect(repository.claim).toHaveBeenCalledTimes(2);
   });
