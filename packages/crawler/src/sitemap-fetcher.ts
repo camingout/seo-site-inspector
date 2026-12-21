@@ -258,6 +258,7 @@ export async function fetchSitemapTree(
       timeoutMs: Math.max(1, Math.min(fetchOptions.timeoutMs ?? 15_000, remainingMs)),
       maxBytes: Math.min(maxCompressedBytes, remainingCompressedBytes),
     };
+    fetchAttempts += 1;
     let response: HttpFetchResult;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     try {
