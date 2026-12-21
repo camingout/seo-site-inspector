@@ -9,7 +9,7 @@ describe('inspectGoogleIndexedUrl', () => {
     expect(fetcher).toHaveBeenCalledWith('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ authorization: 'Bearer server-test-token' }), body: JSON.stringify({ inspectionUrl: input.inspectionUrl, siteUrl: input.siteUrl, languageCode: 'uk-UA' }) }));
   });
   it('enforces URL-prefix and domain property boundaries before making requests', async () => {
-    const fetcher = vi.fn().mockResolvedValue(success());
+    const fetcher = vi.fn().mockImplementation(() => success());
     await expect(inspectGoogleIndexedUrl({ ...input, inspectionUrl: 'https://example.com/blog/a', siteUrl: 'https://example.com/blog/' }, fetcher)).resolves.toMatchObject({ inspectionUrl: 'https://example.com/blog/a' });
     await expect(inspectGoogleIndexedUrl({ ...input, siteUrl: 'https://example.com/blog/', inspectionUrl: 'https://example.com/blogger/a' }, fetcher)).rejects.toMatchObject({ code: 'outside_property' });
     await expect(inspectGoogleIndexedUrl({ ...input, siteUrl: 'sc-domain:example.com', inspectionUrl: 'https://example.org/a' }, fetcher)).rejects.toMatchObject({ code: 'outside_property' });
