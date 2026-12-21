@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createPostgresClient } from '@seo-inspector/database';
 import {
+  createPostgresCrawlSessionJobRepositories,
+  createPostgresCrawlSessionRepository,
   enqueueCrawlSession,
-  PostgresAuditJobRepository,
 } from '@seo-inspector/audit-orchestrator';
-import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
 
-import { executeAuditWorkerOnce } from '@/lib/audit-worker';
+import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
 import { checkDomainVersions } from '@/lib/domain-version-check';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
 
@@ -30,8 +30,8 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Creates a durable audit, initializes robots/sitemap discovery, enqueues its
- * first batch, then immediately executes one batch before returning.
+ * Creates a durable audit with independent Express/Full sessions, then
+ * immediately executes one bounded batch from each available session queue.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!isSameOriginRequest(request)) {
@@ -81,10 +81,20 @@ export async function POST(request: Request): Promise<Response> {
     ...(parsed.value.maxDepth !== undefined ? { maxDepth: parsed.value.maxDepth } : {}),
     ...(parsed.value.maxRedirects !== undefined ? { maxRedirects: parsed.value.maxRedirects } : {}),
   };
+
   let initialState: CrawlSessionState;
+  let fullState: CrawlSessionState;
   try {
     initialState = await initializeCrawl(crawlOptions);
-    if (initialState.sitemap && !initialState.auditScope) validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
+    if (initialState.sitemap && !initialState.auditScope) {
+      validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
+    }
+    // Express is a bounded provisional session, not a replacement for Full.
+    // Initialize Full independently with the normal 500-page scope and without
+    // re-triggering the Express fallback on the incomplete discovery snapshot.
+    fullState = initialState.auditScope
+      ? await initializeCrawl({ ...crawlOptions, allowExpressFallback: false })
+      : initialState;
   } catch (error) {
     return Response.json({ error: errorMessage(error) }, { status: 422 });
   }
@@ -120,17 +130,34 @@ export async function POST(request: Request): Promise<Response> {
       );
     });
 
-    const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
+    const sessions = createPostgresCrawlSessionRepository(client);
+    const repositories = createPostgresCrawlSessionJobRepositories(sessions);
     try {
-      await enqueueCrawlSession(repository, {
+      // Create Full first: it owns the parent audit lifecycle and final report.
+      await enqueueCrawlSession(repositories.full, {
         auditId,
-        crawlOptions,
+        crawlOptions: { ...crawlOptions, allowExpressFallback: false },
         createdAt,
-        initialize: async () => initialState,
+        initialize: async () => fullState,
       });
+      if (initialState.auditScope) {
+        await enqueueCrawlSession(repositories.express, {
+          auditId,
+          crawlOptions,
+          createdAt,
+          initialize: async () => initialState,
+        });
+      }
     } catch (error) {
       await client.unsafe(
-        "UPDATE audits SET status='failed',completed_at=$1::timestamptz,error_message=$2 WHERE id=$3::uuid AND status IN ('queued','running') AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$3::uuid)",
+        `UPDATE audits SET status='failed',completed_at=$1::timestamptz,error_message=$2
+         WHERE id=$3::uuid AND status IN ('queued','running')
+           AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$3::uuid)
+           AND NOT EXISTS (
+             SELECT 1 FROM crawl_session_jobs j
+             JOIN audit_crawl_sessions s ON s.id=j.session_id
+             WHERE s.audit_id=$3::uuid
+           )`,
         [new Date().toISOString(), errorMessage(error), auditId],
       );
       const current = await client.unsafe<Array<{ status: string }>>(
@@ -143,13 +170,13 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ auditId, status: 'failed', error: 'Audit initialization failed' }, { status: 502 });
     }
 
-    // The durable job is already committed. A transient immediate-run failure
-    // must not discard it: the scheduled worker will recover it on its next run.
-    let workerStatus = 'deferred';
+    // The durable sessions are committed. A transient immediate-run failure
+    // must not discard them; the scheduled worker will resume on its next run.
+    let worker: { express: string; full: string; provisionalReports: number; finalReports: number } | 'deferred' = 'deferred';
     try {
-      workerStatus = (await executeAuditWorkerOnce(client)).status;
+      worker = await executeCrawlSessionWorkersOnce(client);
     } catch {
-      workerStatus = 'deferred';
+      worker = 'deferred';
     }
 
     const auditRows = await client.unsafe<Array<{ status: string }>>(
@@ -159,7 +186,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({
       auditId,
       status: auditRows[0]?.status ?? 'unknown',
-      worker: workerStatus,
+      worker,
+      ...(initialState.auditScope ? { auditScope: initialState.auditScope } : {}),
     }, { status: 202 });
   } catch {
     return Response.json({ error: 'Unable to create audit' }, { status: 500 });
