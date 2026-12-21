@@ -29,8 +29,13 @@ async function isForbiddenQuotaError(response: Response): Promise<boolean> {
     if (typeof error !== 'object' || error === null) return false;
     const details = error as Record<string, unknown>;
     if (isQuotaReason(details.status) || isQuotaReason(details.message)) return true;
-    if (!Array.isArray(details.errors)) return false;
-    return details.errors.some((entry) => typeof entry === 'object' && entry !== null && isQuotaReason((entry as Record<string, unknown>).reason));
+    const legacyReasons = Array.isArray(details.errors)
+      ? details.errors.some((entry) => typeof entry === 'object' && entry !== null && isQuotaReason((entry as Record<string, unknown>).reason))
+      : false;
+    const structuredReasons = Array.isArray(details.details)
+      ? details.details.some((entry) => typeof entry === 'object' && entry !== null && isQuotaReason((entry as Record<string, unknown>).reason))
+      : false;
+    return legacyReasons || structuredReasons;
   } catch { return false; }
 }
 /** Calls the read-only URL Inspection endpoint; token acquisition remains outside this module. */

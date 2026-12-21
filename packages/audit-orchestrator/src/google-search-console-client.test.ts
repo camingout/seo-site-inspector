@@ -27,6 +27,7 @@ describe('inspectGoogleIndexedUrl', () => {
       { error: { errors: [{ reason: 'quotaExceeded' }] } },
       { error: { errors: [{ reason: 'userRateLimitExceeded' }] } },
       { error: { status: 'RESOURCE_EXHAUSTED', message: 'Request quota exceeded' } },
+      { error: { code: 403, details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'RATE_LIMIT_EXCEEDED' }] } },
     ];
     for (const body of bodies) {
       const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 403 }));
