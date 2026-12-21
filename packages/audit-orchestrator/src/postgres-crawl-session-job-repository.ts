@@ -59,6 +59,7 @@ implements AuditJobRepository<Payload, Output> {
       ...(input.availableAt !== undefined ? { availableAt: input.availableAt } : {}),
       ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
       ...(input.initialOutput !== undefined ? { initialOutput: input.initialOutput } : {}),
+      idempotentInitial: true,
     });
     return mapJob<Payload>(this.sessions, job);
   }
