@@ -1,3 +1,4 @@
+import { isUrlWithinGoogleSearchConsoleProperty } from './google-search-console-sampling.js';
 export interface GoogleUrlInspectionInput { inspectionUrl: string; siteUrl: string; accessToken: string; languageCode?: string }
 export interface GoogleUrlInspectionResult { inspectionUrl: string; siteUrl: string; verdict: string | null; coverageState: string | null; lastCrawlTime: string | null; googleCanonical: string | null; userCanonical: string | null; referringSitemaps: string[] }
 export type GoogleSearchConsoleErrorCode = 'invalid_input' | 'outside_property' | 'unauthorized' | 'forbidden' | 'quota_exceeded' | 'http_error' | 'invalid_response';
@@ -6,18 +7,6 @@ export class GoogleSearchConsoleError extends Error {
 }
 const ENDPOINT = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
 function required(value: string, field: string): string { if (typeof value !== 'string' || !value.trim()) throw new GoogleSearchConsoleError('invalid_input', field + ' is required.'); return value.trim(); }
-function withinProperty(urlValue: string, propertyValue: string): boolean {
-  let url: URL; try { url = new URL(urlValue); } catch { return false; }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) return false;
-  if (propertyValue.startsWith('sc-domain:')) {
-    const domain = propertyValue.slice(10).toLowerCase().replace(/^\.+|\.+$/g, '');
-    const host = url.hostname.toLowerCase();
-    return Boolean(domain) && (host === domain || host.endsWith('.' + domain));
-  }
-  let property: URL; try { property = new URL(propertyValue); } catch { return false; }
-  if (!['http:', 'https:'].includes(property.protocol) || property.username || property.password || property.search || property.hash || !propertyValue.endsWith('/')) return false;
-  return url.origin === property.origin && url.pathname.startsWith(property.pathname);
-}
 function nullable(value: unknown): string | null { return typeof value === 'string' && value.length ? value : null; }
 function isQuotaReason(value: unknown): boolean { return typeof value === 'string' && /quota|rate.?limit|resource[_ ]exhausted/i.test(value); }
 /** Read only structured provider error fields; never return or log the provider's message/body. */
@@ -43,7 +32,7 @@ export async function inspectGoogleIndexedUrl(input: GoogleUrlInspectionInput, f
   const inspectionUrl = required(input.inspectionUrl, 'inspectionUrl');
   const siteUrl = required(input.siteUrl, 'siteUrl');
   const accessToken = required(input.accessToken, 'accessToken');
-  if (!withinProperty(inspectionUrl, siteUrl)) throw new GoogleSearchConsoleError('outside_property', 'The inspected URL is not within the selected Search Console property.');
+  if (!isUrlWithinGoogleSearchConsoleProperty(inspectionUrl, siteUrl)) throw new GoogleSearchConsoleError('outside_property', 'The inspected URL is not within the selected Search Console property.');
   let response: Response;
   try {
     response = await fetcher(ENDPOINT, { method: 'POST', headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ inspectionUrl, siteUrl, languageCode: input.languageCode?.trim() || 'uk-UA' }), signal: AbortSignal.timeout(10_000), redirect: 'error' });
