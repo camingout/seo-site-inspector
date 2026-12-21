@@ -158,6 +158,36 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
     }
   });
 
+  it('does not expire leases outside a session-scoped claim', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const full = await repository.createOrGetSession({ auditId, kind: 'full' });
+      const express = await repository.createOrGetSession({ auditId, kind: 'express' });
+      const job = await repository.enqueueJob({
+        id: randomUUID(), sessionId: full.id, payload: { cursor: 'full-only' }, maxAttempts: 1,
+        createdAt: '2026-01-03T00:00:00.000Z',
+      });
+      const claimed = await repository.claimNextJob({
+        sessionId: full.id, kind: 'full', workerId: 'full-worker',
+        now: '2026-01-03T00:00:01.000Z', leaseMs: 1_000,
+      });
+      expect(claimed).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
+
+      // An Express poll must not sweep the Full lease, even with a far-ahead test clock.
+      const expressClaim = await repository.claimNextJob({
+        sessionId: express.id, kind: 'express', workerId: 'express-worker',
+        now: '2100-01-03T00:00:00.000Z', leaseMs: 1_000,
+      });
+      expect(expressClaim).toBeNull();
+      expect(await repository.getJob(job.id)).toMatchObject({
+        status: 'processing', leaseOwner: 'full-worker', attempts: 1,
+      });
+      expect(await repository.getSession(full.id)).toMatchObject({ status: 'running' });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
   it('honors retry availability and fails the session after the final attempt', async () => {
     const { projectId, auditId } = await createAudit();
     try {

@@ -397,18 +397,22 @@ export class PostgresCrawlSessionRepository {
           lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,completed_at=$1::timestamptz,updated_at=$1::timestamptz
          FROM audit_crawl_sessions s
          WHERE s.id=j.session_id AND s.status IN ('queued','running') AND j.status='processing'
-           AND j.lease_expires_at <= $1::timestamptz AND j.retry_count >= j.max_attempts`,
-        [input.now],
+           AND j.lease_expires_at <= $1::timestamptz AND j.retry_count >= j.max_attempts
+           AND ($2::crawl_session_kind IS NULL OR s.kind=$2::crawl_session_kind)
+           AND ($3::uuid IS NULL OR j.session_id=$3::uuid)`,
+        [input.now, input.kind ?? null, input.sessionId ?? null],
       );
       const failedSessions = await tx.unsafe<Array<{ audit_id: string }>>(
         `UPDATE audit_crawl_sessions s SET status='failed',
           error_message=COALESCE(s.error_message,'Crawl worker lease expired after maximum attempts'),
           completed_at=$1::timestamptz,updated_at=$1::timestamptz
          WHERE s.status IN ('queued','running')
+           AND ($2::crawl_session_kind IS NULL OR s.kind=$2::crawl_session_kind)
+           AND ($3::uuid IS NULL OR s.id=$3::uuid)
            AND EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status='failed')
            AND NOT EXISTS (SELECT 1 FROM crawl_session_jobs j WHERE j.session_id=s.id AND j.status IN ('queued','processing'))
          RETURNING s.audit_id`,
-        [input.now],
+        [input.now, input.kind ?? null, input.sessionId ?? null],
       );
       for (const auditId of [...new Set(failedSessions.map((session) => session.audit_id))]) {
         await this.syncParentAuditLifecycle(tx, auditId, input.now);
