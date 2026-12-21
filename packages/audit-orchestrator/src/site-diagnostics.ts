@@ -145,7 +145,11 @@ export async function collectSiteDiagnostics(
   const domainSignal = await collectDomainSignal(domainFromSiteUrl(input.siteUrl), generatedAt, fetcher);
   const batch = input.googleInspectionBatch;
   const batchMatchesAuditedSite = batch !== undefined &&
-    isUrlWithinGoogleSearchConsoleProperty(input.siteUrl, batch.siteUrl);
+    isUrlWithinGoogleSearchConsoleProperty(input.siteUrl, batch.siteUrl) &&
+    batch.results.every((result) =>
+      result.siteUrl === batch.siteUrl &&
+      isUrlWithinGoogleSearchConsoleProperty(result.inspectionUrl, batch.siteUrl)
+    );
   const inspections = (batchMatchesAuditedSite ? batch?.results ?? [] : []).map((result) => ({
     url: result.inspectionUrl,
     verdict: result.verdict,
