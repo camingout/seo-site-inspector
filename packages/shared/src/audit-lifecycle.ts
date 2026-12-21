@@ -45,7 +45,8 @@ export function deriveAuditLifecycle(input: AuditLifecycleInput): AuditLifecycle
   let parentStatus: AuditLifecycle['parentStatus'];
   switch (parsed.fullStatus) {
     case 'queued':
-      parentStatus = 'queued';
+      // Once a Full session exists, the parent audit has been accepted and is active.
+      parentStatus = 'running';
       break;
     case 'running':
       parentStatus = 'running';
