@@ -8,7 +8,15 @@ import type { SitemapProfile } from '@seo-inspector/report-engine';
 export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile {
   const entries = sitemap.entries;
   const validLastmodCount = entries.filter((entry) => typeof entry.lastmod === 'string' && entry.lastmod.length > 0).length;
-  const invalidLastmodCount = sitemap.warnings.filter((warning) => warning.code === 'invalid_lastmod').length;
+  const urlsetDocuments = new Set(
+    sitemap.documents.filter((document) => document.type === 'urlset').map((document) => document.url),
+  );
+  // A sitemap index lastmod describes a child sitemap document, not a page URL.
+  const invalidLastmodCount = sitemap.warnings.filter((warning) =>
+    warning.code === 'invalid_lastmod' &&
+    warning.sourceSitemap !== undefined &&
+    urlsetDocuments.has(warning.sourceSitemap),
+  ).length;
   const missingLastmodCount = Math.max(0, entries.length - validLastmodCount - invalidLastmodCount);
   const pathDepths = new Map<number, number>();
   const localePrefixes = new Map<string, number>();

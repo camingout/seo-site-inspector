@@ -28,6 +28,26 @@ describe('buildSitemapProfile', () => {
     });
   });
 
+  it('does not count invalid lastmod values from sitemap indexes as page lastmod warnings', () => {
+    const profile = buildSitemapProfile(sitemap({
+      documents: [
+        { url: 'https://example.com/sitemap-index.xml', finalUrl: 'https://example.com/sitemap-index.xml', status: 200, type: 'sitemapindex', entryCount: 2, redirectChain: [] },
+        { url: 'https://example.com/pages.xml', finalUrl: 'https://example.com/pages.xml', status: 200, type: 'urlset', entryCount: 2, redirectChain: [] },
+      ],
+      warnings: [
+        { url: 'https://example.com/pages.xml', sourceSitemap: 'https://example.com/sitemap-index.xml', reason: 'Invalid child sitemap lastmod', code: 'invalid_lastmod' },
+        { url: 'https://example.com/uk/c', sourceSitemap: 'https://example.com/pages.xml', reason: 'Invalid page lastmod', code: 'invalid_lastmod' },
+      ],
+    }));
+
+    expect(profile.lastmod).toEqual({
+      validCount: 1,
+      invalidCount: 1,
+      missingCount: 2,
+      validCoveragePercent: 25,
+    });
+  });
+
   it('marks bounded or failed inventories partial and does not infer a locale from a singleton', () => {
     const profile = buildSitemapProfile(sitemap({
       truncated: true,
