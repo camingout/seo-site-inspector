@@ -175,6 +175,7 @@ export default function AuditWorkspace() {
     if (!response.ok) {
       throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту');
     }
+    if (signal?.aborted) return payload as AuditProgressResponse;
     setAudit(payload as AuditProgressResponse);
     return payload as AuditProgressResponse;
   }, []);
