@@ -33,11 +33,28 @@ export interface ReportAuditMetadata {
   };
 }
 
+export interface SitemapProfile {
+  inventory: 'complete' | 'partial';
+  sampledUrlCount: number;
+  documentCount: number;
+  fetchFailureCount: number;
+  truncated: boolean;
+  lastmod: {
+    validCount: number;
+    invalidCount: number;
+    missingCount: number;
+    validCoveragePercent: number;
+  };
+  pathDepthDistribution: Array<{ depth: number; urlCount: number }>;
+  localePrefixHints: Array<{ prefix: string; urlCount: number }>;
+}
+
 export interface GenerateReportInput {
   audit: ReportAuditMetadata;
   generatedAt: string;
   checkResults: CheckResult[];
   healthScore: HealthScoreResult;
+  sitemapProfile?: SitemapProfile;
 }
 
 export interface ReportFindingEvidence {
@@ -85,6 +102,8 @@ export interface SeoAuditReport {
   summary: ReportSummary;
   healthScore: HealthScoreResult;
   sitemapCoverage: SitemapCoverageSummary | null;
+  /** Descriptive sitemap inventory metadata; never contributes to Health Score. */
+  sitemapProfile?: SitemapProfile;
   findings: ReportFinding[];
   recommendations: Array<{
     check: string;

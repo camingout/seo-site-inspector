@@ -124,6 +124,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     },
     healthScore,
     sitemapCoverage,
+    ...(input.sitemapProfile ? { sitemapProfile: input.sitemapProfile } : {}),
     findings,
     recommendations,
   };

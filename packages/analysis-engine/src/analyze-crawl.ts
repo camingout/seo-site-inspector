@@ -3,6 +3,7 @@ import { runSitemapChecks, type CheckResult, type CheckRunOptions } from '@seo-i
 import { generateSeoAuditReport, type ReportAuditMetadata } from '@seo-inspector/report-engine';
 import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleId } from '@seo-inspector/scoring-engine';
 import { analyzeCrawledPages } from './analyze.js';
+import { buildSitemapProfile } from './sitemap-profile.js';
 import { toCheckContext } from './crawler-adapter.js';
 import type { AuditAnalysisResult } from './types.js';
 
@@ -466,7 +467,12 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     }, input.checkOptions)
     : [];
 
-  if (sitemapChecks.length === 0 && crawlChecks.length === 0) return base;
+  const sitemapProfile = input.crawl.sitemap ? buildSitemapProfile(input.crawl.sitemap) : undefined;
+  if (sitemapChecks.length === 0 && crawlChecks.length === 0) {
+    return sitemapProfile
+      ? { ...base, report: { ...base.report, sitemapProfile } }
+      : base;
+  }
   const checkResults = [...base.checkResults, ...crawlChecks, ...sitemapChecks];
   const healthScore = calculateHealthScore({
     totalPages: pages.length,
@@ -495,6 +501,6 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       } : {}),
     })),
   });
-  const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore });
+  const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore, ...(sitemapProfile ? { sitemapProfile } : {}) });
   return { report, checkResults };
 }

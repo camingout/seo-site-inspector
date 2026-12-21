@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { buildSitemapProfile } from './sitemap-profile.js';
+import type { SitemapTreeResult } from '@seo-inspector/crawler';
+
+function sitemap(overrides: Partial<SitemapTreeResult> = {}): SitemapTreeResult {
+  return {
+    documents: [{ url: 'https://example.com/sitemap.xml', finalUrl: 'https://example.com/sitemap.xml', status: 200, type: 'urlset', entryCount: 4, redirectChain: [] }],
+    failures: [], warnings: [{ url: 'https://example.com/uk/c', reason: 'Invalid lastmod value', code: 'invalid_lastmod' }],
+    entries: [
+      { loc: 'https://example.com/uk/a', lastmod: '2026-12-01', sourceSitemap: 'https://example.com/sitemap.xml' },
+      { loc: 'https://example.com/uk/b', sourceSitemap: 'https://example.com/sitemap.xml' },
+      { loc: 'https://example.com/uk/c', sourceSitemap: 'https://example.com/sitemap.xml' },
+      { loc: 'https://example.com/products/item', sourceSitemap: 'https://example.com/sitemap.xml' },
+    ],
+    duplicateEntries: [], duplicateSitemaps: [], references: [], duplicateReferences: [],
+    duplicateDocumentAliases: [], truncated: false,
+    ...overrides,
+  };
+}
+
+describe('buildSitemapProfile', () => {
+  it('summarizes lastmod, path depth and repeated locale-like prefixes as hints', () => {
+    expect(buildSitemapProfile(sitemap())).toEqual({
+      inventory: 'complete', sampledUrlCount: 4, documentCount: 1, fetchFailureCount: 0, truncated: false,
+      lastmod: { validCount: 1, invalidCount: 1, missingCount: 2, validCoveragePercent: 25 },
+      pathDepthDistribution: [{ depth: 2, urlCount: 4 }],
+      localePrefixHints: [{ prefix: 'uk', urlCount: 3 }],
+    });
+  });
+
+  it('marks bounded or failed inventories partial and does not infer a locale from a singleton', () => {
+    const profile = buildSitemapProfile(sitemap({
+      truncated: true,
+      failures: [{ url: 'https://example.com/child.xml', reason: 'HTTP status 503', code: 'http_error' }],
+      entries: [{ loc: 'https://example.com/en/about', sourceSitemap: 'https://example.com/sitemap.xml' }],
+      warnings: [],
+    }));
+    expect(profile).toMatchObject({ inventory: 'partial', sampledUrlCount: 1, fetchFailureCount: 1, truncated: true });
+    expect(profile.localePrefixHints).toEqual([]);
+  });
+
+  it('handles an empty sitemap sample without dividing by zero', () => {
+    const profile = buildSitemapProfile(sitemap({ entries: [], warnings: [] }));
+    expect(profile.lastmod.validCoveragePercent).toBe(0);
+    expect(profile.pathDepthDistribution).toEqual([]);
+    expect(profile.localePrefixHints).toEqual([]);
+  });
+});
