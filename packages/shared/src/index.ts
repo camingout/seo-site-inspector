@@ -15,3 +15,17 @@ export type {
   CrawlSessionKind,
   CrawlSessionStatus,
 } from './audit-lifecycle.js';
+export {
+  createPageObservationCacheKey,
+  decidePageObservationAccess,
+  ownsPageObservationLease,
+  pageFetchPolicySchema,
+  pageObservationCacheKeyInputSchema,
+  pageObservationLeaseSchema,
+} from './page-observation.js';
+export type {
+  PageFetchPolicy,
+  PageObservationAccessDecision,
+  PageObservationCacheKeyInput,
+  PageObservationLease,
+} from './page-observation.js';
