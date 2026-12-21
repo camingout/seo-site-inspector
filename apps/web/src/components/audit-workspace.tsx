@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { findActiveAuditId } from '@/lib/audit-history';
 import { type DomainVersionCheck } from '@/lib/domain-version-check';
 import AuditReportPanel from './audit-report-panel';
@@ -116,6 +116,7 @@ export default function AuditWorkspace() {
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const domainCheckRequestId = useRef(0);
 
   const refreshHistory = useCallback(async (page: number) => {
     try {
@@ -209,24 +210,28 @@ export default function AuditWorkspace() {
   }, [auditId, refreshAudit]);
 
   async function checkDomain(primary = primaryUrl) {
+    const requestId = ++domainCheckRequestId.current;
+    const requestedSiteUrl = siteUrl.trim();
     setError(null);
     setCheckingDomain(true);
     try {
       const response = await fetch('/api/domain-check', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ siteUrl: siteUrl.trim(), ...(primary ? { primaryUrl: primary } : {}) }),
+        body: JSON.stringify({ siteUrl: requestedSiteUrl, ...(primary ? { primaryUrl: primary } : {}) }),
       });
       const payload = await response.json() as DomainVersionCheck | { error?: string };
       if (!response.ok || !('probes' in payload)) {
         throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося перевірити адреси сайту');
       }
+      if (requestId !== domainCheckRequestId.current) return;
       setDomainCheck(payload);
       setPrimaryUrl(payload.primaryUrl ?? payload.suggestedPrimaryUrl ?? '');
     } catch (cause) {
+      if (requestId !== domainCheckRequestId.current) return;
       setError(cause instanceof Error ? cause.message : 'Не вдалося перевірити адреси сайту');
     } finally {
-      setCheckingDomain(false);
+      if (requestId === domainCheckRequestId.current) setCheckingDomain(false);
     }
   }
 
@@ -303,7 +308,7 @@ export default function AuditWorkspace() {
               type="url"
               required
               value={siteUrl}
-              onChange={(event) => { setSiteUrl(event.target.value); setDomainCheck(null); setPrimaryUrl(''); }}
+              onChange={(event) => { domainCheckRequestId.current += 1; setCheckingDomain(false); setSiteUrl(event.target.value); setDomainCheck(null); setPrimaryUrl(''); }}
               placeholder="https://example.com"
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
             />
