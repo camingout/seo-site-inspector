@@ -63,12 +63,12 @@ export async function executeCrawlSessionWorkersOnce(
   const runQueue = async (
     runner: { runNextBatch: () => Promise<{ status: string }> },
     kind: 'express' | 'full',
-  ): Promise<string> => {
+  ): Promise<{ status: string }> => {
     try {
-      return (await runner.runNextBatch()).status;
+      return await runner.runNextBatch();
     } catch (error) {
       console.error(`Unable to process ${kind} crawl session queue.`, error);
-      return 'deferred';
+      return { status: 'deferred' };
     }
   };
   const expressOutcome = await runQueue(expressRunner, 'express');

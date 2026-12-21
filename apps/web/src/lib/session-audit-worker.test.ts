@@ -13,9 +13,13 @@ vi.mock('@seo-inspector/database', () => ({
 }));
 
 vi.mock('@seo-inspector/audit-orchestrator', () => ({
-  AuditJobRunner: vi.fn().mockImplementation(({ repository }: { repository: { kind: string } }) => ({
-    runNextBatch: repository.kind === 'express' ? mocks.runExpress : mocks.runFull,
-  })),
+  AuditJobRunner: class {
+    runNextBatch: () => Promise<unknown>;
+
+    constructor({ repository }: { repository: { kind: string } }) {
+      this.runNextBatch = repository.kind === 'express' ? mocks.runExpress : mocks.runFull;
+    }
+  },
   createCrawlBatchHandler: vi.fn(() => vi.fn()),
   createPostgresCrawlSessionJobRepositories: mocks.createPostgresCrawlSessionJobRepositories,
   createPostgresCrawlSessionRepository: mocks.createPostgresCrawlSessionRepository,
