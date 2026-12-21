@@ -36,7 +36,7 @@ export const googlePresenceSignalSchema = z.object({
   if (signal.status === 'available' && (signal.checkedUrlCount === null || signal.indexedUrlCount === null)) {
     context.addIssue({ code: 'custom', message: 'Available Google Presence data requires checked and indexed URL counts.' });
   }
-  if (signal.checkedUrlCount !== null && signal.checkedUrlCount !== signal.inspections.length) {
+  if (signal.inspections.length > 0 && signal.checkedUrlCount !== null && signal.checkedUrlCount !== signal.inspections.length) {
     context.addIssue({ code: 'custom', message: 'Checked URL count must match successful URL inspection results.' });
   }
   if (signal.checkedUrlCount !== null && signal.indexedUrlCount !== null && signal.indexedUrlCount > signal.checkedUrlCount) {

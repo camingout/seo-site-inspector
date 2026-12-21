@@ -11,7 +11,7 @@ const at = '2026-12-21T10:00:00.000Z';
 describe('site diagnostics', () => {
   it('does not turn unavailable or inconclusive sources into negative facts', () => {
     const signals: SiteDiagnosticSignal[] = [
-      { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', note: null, checkedUrlCount: null, indexedUrlCount: null, evidenceUrls: [] },
+      { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', note: null, checkedUrlCount: null, indexedUrlCount: null, evidenceUrls: [], inspections: [] },
       { kind: 'domain_registration', status: 'inconclusive', checkedAt: at, source: 'rdap', note: null, registered: null, expirationAt: null, registrar: null },
       { kind: 'sitemap_freshness', status: 'unavailable', checkedAt: at, source: 'sitemap', note: null, documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
     ];
@@ -22,7 +22,7 @@ describe('site diagnostics', () => {
   it('reports zero confirmed Google URLs without claiming the whole site is not indexed', () => {
     const signal = googlePresenceSignalSchema.parse({
       kind: 'google_presence', status: 'available', checkedAt: at, source: 'sampled-query', note: null,
-      checkedUrlCount: 8, indexedUrlCount: 0, evidenceUrls: [],
+      checkedUrlCount: 8, indexedUrlCount: 0, evidenceUrls: [], inspections: [],
     });
     const insights = deriveSiteDiagnosticInsights([signal], at);
     expect(insights).toHaveLength(1);
