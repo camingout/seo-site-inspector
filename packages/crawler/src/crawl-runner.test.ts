@@ -215,6 +215,47 @@ describe('sitemap page limit', () => {
     expect(state.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
   });
 
+  it.each([
+    ['HTTP 500', async (url: string) => response(url, 500, 'server error', 'text/plain')],
+    ['transport failure', async (_url: string) => { throw new Error('socket timeout'); }],
+    ['invalid XML', async (url: string) => response(url, 200, '<not-a-sitemap', 'application/xml')],
+  ])('uses an incomplete-inventory Express Audit when sitemap discovery has a %s', async (_label, sitemapResponse) => {
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return sitemapResponse(url);
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    );
+
+    expect(state.auditScope).toMatchObject({
+      kind: 'express',
+      reason: 'sitemap_inventory_incomplete',
+      maxPages: 25,
+      maxDepth: 1,
+    });
+    expect(state.sitemap?.documents).toHaveLength(0);
+    expect(state.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
+    expect(state.auditScope?.message).toContain('не вдалося підтвердити');
+  });
+
+  it('does not call sitemap unavailable when robots.txt itself is unreachable', async () => {
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') throw new Error('robots timeout');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 404, '', 'text/plain');
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    );
+
+    expect(state.auditScope).toMatchObject({
+      kind: 'express',
+      reason: 'sitemap_inventory_incomplete',
+    });
+  });
+
   it('falls back to a bounded homepage-and-direct-links Express Audit when robots and sitemap are missing', async () => {
     const calls: string[] = [];
     const links = Array.from({ length: 40 }, (_, i) => `<a href="/page-${i}">Page ${i}</a>`).join('');
