@@ -9,4 +9,5 @@ export type {
   CrawlSessionJob,
   CrawlSessionKind,
   CrawlSessionStatus,
+  CrawlSessionOutputWriter,
 } from './crawl-session-repository';
