@@ -188,6 +188,49 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+  it('keeps a session running while other batches remain after lease exhaustion', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      const firstJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 }, maxAttempts: 1,
+        createdAt: '2100-01-01T00:00:00.000Z',
+      });
+      const secondJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 1 },
+        createdAt: '2100-01-01T00:00:00.001Z',
+      });
+
+      const first = await repository!.claimNextJob({
+        workerId: 'first-worker', now: '2100-01-01T00:00:01.000Z',
+        leaseMs: 10_000, kind: 'full',
+      });
+      expect(first).toMatchObject({ id: firstJob.id, status: 'processing', attempts: 1 });
+
+      const second = await repository!.claimNextJob({
+        workerId: 'second-worker', now: '2100-01-01T00:00:12.000Z',
+        leaseMs: 10_000, kind: 'full',
+      });
+      expect(second).toMatchObject({ id: secondJob.id, status: 'processing', attempts: 1 });
+      expect(await repository!.getJob(firstJob.id)).toMatchObject({
+        status: 'failed', completedAt: '2100-01-01T00:00:12.000Z',
+      });
+      expect(await repository!.getSession(session.id)).toMatchObject({ status: 'running', completedAt: null });
+
+      await repository!.completeJob({
+        jobId: secondJob.id, leaseToken: second!.leaseToken!,
+        now: '2100-01-01T00:00:13.000Z', done: true,
+      });
+      expect(await repository!.getSession(session.id)).toMatchObject({
+        status: 'failed',
+        errorMessage: 'One or more crawl batches failed',
+        completedAt: '2100-01-01T00:00:13.000Z',
+      });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
   it('upserts session page provenance and refuses cross-audit observations', async () => {
     const { projectId, auditId } = await createAudit();
     const other = await createAudit();
