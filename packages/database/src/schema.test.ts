@@ -2,14 +2,19 @@ import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import {
   audits,
+  auditCrawlSessions,
+  auditProvisionalReports,
   checkResults,
   checkRuns,
   crawlJobs,
+  crawlSessionJobs,
+  crawlSessionPages,
   healthScores,
   links,
   moduleScores,
   moduleScoreStatusEnum,
   pageSnapshots,
+  pageObservations,
   projects,
   sitemapEntries,
   urlDiscoveries,
@@ -21,6 +26,10 @@ const tables = [
   projects,
   audits,
   crawlJobs,
+  auditCrawlSessions,
+  crawlSessionJobs,
+  crawlSessionPages,
+  auditProvisionalReports,
   urls,
   urlDiscoveries,
   sitemapEntries,
@@ -41,6 +50,10 @@ describe('database schema', () => {
       'projects',
       'audits',
       'crawl_jobs',
+      'audit_crawl_sessions',
+      'crawl_session_jobs',
+      'crawl_session_pages',
+      'audit_provisional_reports',
       'urls',
       'url_discoveries',
       'sitemap_entries',
@@ -51,6 +64,32 @@ describe('database schema', () => {
       'health_scores',
       'module_scores',
     ]);
+  });
+
+
+  it('defines independent Express/Full sessions without replacing legacy crawl jobs', () => {
+    expect(getTableConfig(auditCrawlSessions).columns.map((column) => column.name)).toEqual(
+      expect.arrayContaining(['audit_id', 'kind', 'status', 'configuration', 'progress']),
+    );
+    expect(getTableConfig(crawlSessionJobs).indexes.map((entry) => entry.config.name)).toContain(
+      'crawl_session_jobs_session_batch_uidx',
+    );
+    expect(getTableConfig(crawlSessionPages).columns.map((column) => column.name)).toEqual(
+      expect.arrayContaining([
+        'session_id', 'normalized_url', 'requested_url', 'observation_cache_key',
+        'depth', 'queue_status', 'discovery_sources', 'robots_allowed',
+      ]),
+    );
+    expect(getTableConfig(crawlSessionPages).foreignKeys.map((entry) => entry.getName())).toContain(
+      'crawl_session_pages_observation_cache_key_page_observations_cache_key_fk',
+    );
+    expect(getTableConfig(auditProvisionalReports).indexes.map((entry) => entry.config.name)).toContain(
+      'audit_provisional_reports_audit_session_uidx',
+    );
+    expect(getTableConfig(crawlJobs).indexes.map((entry) => entry.config.name)).toContain(
+      'crawl_jobs_audit_batch_uidx',
+    );
+    expect(getTableConfig(pageObservations).name).toBe('page_observations');
   });
 
   it('stores robots evaluation independently from crawl status', () => {
