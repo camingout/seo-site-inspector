@@ -4,6 +4,12 @@ const mocks = vi.hoisted(() => ({
   createPostgresClient: vi.fn(),
   checkDomainVersions: vi.fn(),
   executeAuditWorkerOnce: vi.fn(),
+  initializeCrawl: vi.fn(),
+  validateSitemapPageLimit: vi.fn(),
+  createPostgresCrawlSessionRepository: vi.fn(),
+  createPostgresCrawlSessionJobRepositories: vi.fn(),
+  enqueueCrawlSession: vi.fn(),
+  executeCrawlSessionWorkersOnce: vi.fn(),
 }));
 
 vi.mock('@seo-inspector/database', () => ({
@@ -16,6 +22,22 @@ vi.mock('@/lib/domain-version-check', () => ({
 
 vi.mock('@/lib/audit-worker', () => ({
   executeAuditWorkerOnce: mocks.executeAuditWorkerOnce,
+}));
+
+vi.mock('@seo-inspector/crawler', () => ({
+  initializeCrawl: mocks.initializeCrawl,
+  normalizeUrl: (url: string) => new URL(url).toString(),
+  validateSitemapPageLimit: mocks.validateSitemapPageLimit,
+}));
+
+vi.mock('@seo-inspector/audit-orchestrator', () => ({
+  createPostgresCrawlSessionRepository: mocks.createPostgresCrawlSessionRepository,
+  createPostgresCrawlSessionJobRepositories: mocks.createPostgresCrawlSessionJobRepositories,
+  enqueueCrawlSession: mocks.enqueueCrawlSession,
+}));
+
+vi.mock('@/lib/session-audit-worker', () => ({
+  executeCrawlSessionWorkersOnce: mocks.executeCrawlSessionWorkersOnce,
 }));
 
 import { POST } from './route.js';
