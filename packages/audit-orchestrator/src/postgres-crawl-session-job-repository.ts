@@ -1,7 +1,11 @@
 import { PostgresCrawlSessionRepository, type CrawlSessionKind, type CrawlSessionJob } from '@seo-inspector/database';
 import type { Sql } from 'postgres';
 import { projectCrawlOutput } from './postgres-crawl-projector.js';
-import type { CrawlPersistenceOutput } from './crawl-persistence.js';
+import {
+  restoreCrawlSessionState,
+  type CrawlPersistenceOutput,
+} from './crawl-persistence.js';
+import type { CrawlSessionState } from '@seo-inspector/crawler';
 import type {
   AuditJob, AuditJobRepository, ClaimAuditJobInput, CompleteAuditJobInput,
   EnqueueAuditJobInput, FailAuditJobInput, RenewAuditJobLeaseInput,
@@ -78,6 +82,9 @@ implements AuditJobRepository<Payload, Output> {
   }
 
   async completeBatch(input: CompleteAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>> {
+    if (!input.done && (input.nextJobId === undefined || input.nextPayload === undefined)) {
+      throw new TypeError('nextJobId and nextPayload are required when a batch is not complete');
+    }
     const job = await this.sessions.completeJob({
       jobId: input.jobId,
       leaseToken: input.leaseToken,
@@ -103,8 +110,17 @@ implements AuditJobRepository<Payload, Output> {
     const job = await this.sessions.getJob(jobId);
     return job ? mapJob<Payload>(this.sessions, job) : null;
   }
-}
 
+  /** Returns append-only domain output envelopes in batch order for recovery/audit. */
+  async getOutputHistory(sessionId: string): Promise<CrawlPersistenceOutput[]> {
+    return await this.sessions.getOutputHistory(sessionId) as CrawlPersistenceOutput[];
+  }
+
+  /** Reconstructs and validates crawler state from the durable output history. */
+  async restoreState(sessionId: string): Promise<CrawlSessionState> {
+    return restoreCrawlSessionState(await this.getOutputHistory(sessionId));
+  }
+}
 
 /**
  * Creates the session repository with an atomic projection hook. The session
