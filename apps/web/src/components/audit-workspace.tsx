@@ -256,7 +256,7 @@ export default function AuditWorkspace() {
   async function startAudit() {
     const selectedPrimary = domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
     if (!domainCheck?.ready || !selectedPrimary) return;
-    auditRequestId.current += 1;
+    const requestId = ++auditRequestId.current;
     setError(null); setAudit(null); setAuditId(null); setSubmitting(true);
     try {
       const response = await fetch('/api/audits', {
@@ -265,7 +265,10 @@ export default function AuditWorkspace() {
       });
       const payload = await response.json() as { auditId?: string; error?: string; status?: string };
       if (!response.ok || !payload.auditId) throw new Error(payload.error ?? 'Не вдалося створити аудит');
-      auditRequestId.current += 1;
+      if (requestId !== auditRequestId.current) {
+        void refreshHistory(1);
+        return;
+      }
       setAuditId(payload.auditId); setSiteUrl(selectedPrimary); setDomainCheck(null); setHistoryPage(1);
       void refreshHistory(1);
     } catch (cause) {
@@ -274,6 +277,7 @@ export default function AuditWorkspace() {
   }
 
   async function retryAudit(id: string) {
+    const requestId = ++auditRequestId.current;
     setError(null);
     setRetrying(true);
     try {
@@ -283,9 +287,10 @@ export default function AuditWorkspace() {
       });
       const payload = await response.json() as { auditId?: string; error?: string };
       if (payload.auditId) {
-        auditRequestId.current += 1;
-        setAudit(null);
-        setAuditId(payload.auditId);
+        if (requestId === auditRequestId.current) {
+          setAudit(null);
+          setAuditId(payload.auditId);
+        }
         setHistoryPage(1);
         void refreshHistory(1);
       }
