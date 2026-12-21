@@ -81,15 +81,19 @@ export async function enqueueCrawlSession(
 ): Promise<EnqueuedCrawlSession> {
   if (!input.auditId.trim()) throw new TypeError('auditId must be non-empty');
   const initialize = input.initialize ?? ((crawlOptions) => initializeCrawl(crawlOptions));
-  const state = await initialize(input.crawlOptions);
+  const initializedState = await initialize(input.crawlOptions);
   const job = await repository.enqueue({
     id: input.jobId ?? (input.createJobId ?? randomUUID)(),
     auditId: input.auditId,
-    payload: state,
+    payload: initializedState,
     ...(input.maxAttempts !== undefined ? { maxAttempts: input.maxAttempts } : {}),
     ...(input.availableAt !== undefined ? { availableAt: input.availableAt } : {}),
     ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
-    initialOutput: toCrawlInitializationPersistenceOutput(state),
+    initialOutput: toCrawlInitializationPersistenceOutput(initializedState),
   });
-  return { job, state };
+
+  // An idempotent repository may return batch 1 created by an earlier request.
+  // Its payload is the authoritative persisted state; never return a fresh,
+  // potentially different initialization snapshot alongside that existing job.
+  return { job, state: job.payload };
 }
