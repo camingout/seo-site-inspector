@@ -115,6 +115,9 @@ importers:
       '@seo-inspector/report-engine':
         specifier: workspace:*
         version: link:../report-engine
+      '@seo-inspector/shared':
+        specifier: workspace:*
+        version: link:../shared
       postgres:
         specifier: ^3.4.7
         version: 3.4.11
