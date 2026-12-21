@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { createPostgresClient } from '@seo-inspector/database';
 import { initializeCrawl, validateSitemapPageLimit, SitemapPageLimitError, type CrawlSessionState } from '@seo-inspector/crawler';
-import { initializeRecoveredCrawl, recoverUninitializedAudits, resolveSafeCrawlBatchSize } from './audit-worker.js';
+import { initializeRecoveredCrawl, recoverUninitializedAudits } from './audit-worker.js';
+import { resolveSafeCrawlBatchSize } from './crawl-batch-config.js';
 
 vi.mock('@seo-inspector/crawler', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@seo-inspector/crawler')>();
