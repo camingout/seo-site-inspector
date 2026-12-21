@@ -3,14 +3,15 @@ import {
   deriveSiteDiagnosticInsights,
   googlePresenceSignalSchema,
   siteDiagnosticSignalSchema,
+  type SiteDiagnosticSignal,
 } from './site-diagnostics.js';
 
 const at = '2026-12-21T10:00:00.000Z';
 
 describe('site diagnostics', () => {
   it('does not turn unavailable or inconclusive sources into negative facts', () => {
-    const signals = [
-      { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', note: null, checkedUrlCount: null, indexedUrlCount: null },
+    const signals: SiteDiagnosticSignal[] = [
+      { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', note: null, checkedUrlCount: null, indexedUrlCount: null, evidenceUrls: [] },
       { kind: 'domain_registration', status: 'inconclusive', checkedAt: at, source: 'rdap', note: null, registered: null, expirationAt: null, registrar: null },
       { kind: 'sitemap_freshness', status: 'unavailable', checkedAt: at, source: 'sitemap', note: null, documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
     ];
