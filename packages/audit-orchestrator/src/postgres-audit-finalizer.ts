@@ -137,6 +137,27 @@ export class PostgresAuditFinalizer {
   }
 
   async finalize(auditId: string, generatedAt = new Date().toISOString()): Promise<SeoAuditReport> {
+    return this.finalizeFromSource(auditId, generatedAt, null);
+  }
+
+  /**
+   * Finalizes a completed Full crawl session using its independent batch history.
+   * Express sessions are intentionally rejected as a source of the final report.
+   */
+  async finalizeFullSession(
+    auditId: string,
+    sessionId: string,
+    generatedAt = new Date().toISOString(),
+  ): Promise<SeoAuditReport> {
+    if (!sessionId.trim()) throw new TypeError('sessionId must be non-empty');
+    return this.finalizeFromSource(auditId, generatedAt, sessionId);
+  }
+
+  private async finalizeFromSource(
+    auditId: string,
+    generatedAt: string,
+    sessionId: string | null,
+  ): Promise<SeoAuditReport> {
     if (!auditId.trim()) throw new TypeError('auditId must be non-empty');
     const timestamp = iso(generatedAt);
 
@@ -151,9 +172,20 @@ export class PostgresAuditFinalizer {
       throw new Error('Audit cannot be finalized from status ' + audit.status);
     }
 
+    if (sessionId) {
+      const sessions = await this.client.unsafe<Array<{ kind: string; status: string }>>(
+        'SELECT kind,status FROM audit_crawl_sessions WHERE id=$1::uuid AND audit_id=$2::uuid',
+        [sessionId, auditId],
+      );
+      if (sessions[0]?.kind !== 'full' || sessions[0]?.status !== 'completed') {
+        throw new Error('Full crawl session must exist and be completed before finalization');
+      }
+    }
     const jobs = await this.client.unsafe<CrawlJobRow[]>(
-      'SELECT batch_number,status,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
-      [auditId],
+      sessionId
+        ? 'SELECT batch_number,status,output FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number'
+        : 'SELECT batch_number,status,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
+      [sessionId ?? auditId],
     );
     this.assertCompletedJobs(jobs);
 
@@ -201,9 +233,20 @@ export class PostgresAuditFinalizer {
         throw new Error('Audit cannot be finalized from status ' + locked.status);
       }
 
+      if (sessionId) {
+        const lockedSession = await tx.unsafe<Array<{ kind: string; status: string }>>(
+          'SELECT kind,status FROM audit_crawl_sessions WHERE id=$1::uuid AND audit_id=$2::uuid FOR UPDATE',
+          [sessionId, auditId],
+        );
+        if (lockedSession[0]?.kind !== 'full' || lockedSession[0]?.status !== 'completed') {
+          throw new Error('Full crawl session changed before final report persistence');
+        }
+      }
       const currentJobs = await tx.unsafe<CrawlJobRow[]>(
-        'SELECT batch_number,status,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
-        [auditId],
+        sessionId
+          ? 'SELECT batch_number,status,output FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number'
+          : 'SELECT batch_number,status,output FROM crawl_jobs WHERE audit_id=$1::uuid ORDER BY batch_number',
+        [sessionId ?? auditId],
       );
       this.assertCompletedJobs(currentJobs);
       const sameJobHistory = currentJobs.length === jobs.length && currentJobs.every((current, index) => {
@@ -214,7 +257,7 @@ export class PostgresAuditFinalizer {
         return stableJson(parseJson<unknown>(current.output)) === stableJson(parseJson<unknown>(original.output));
       });
       if (!sameJobHistory) {
-        throw new Error('Crawl job history changed while the audit was being analyzed');
+        throw new Error(sessionId ? 'Full crawl session history changed while the audit was being analyzed' : 'Crawl job history changed while the audit was being analyzed');
       }
 
       const urls = await tx.unsafe<UrlRow[]>(
