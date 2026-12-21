@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPostgresClient } from '@seo-inspector/database';
 import type { Sql } from 'postgres';
 import { PostgresCrawlSessionFinalizer } from './postgres-crawl-session-finalizer.js';
+import { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 const sql = databaseUrl ? createPostgresClient(databaseUrl) : null;
@@ -10,6 +11,8 @@ const projectId = '12000000-0000-4000-8000-000000000001';
 const auditId = '22000000-0000-4000-8000-000000000001';
 const sessionId = '32000000-0000-4000-8000-000000000001';
 const jobId = '42000000-0000-4000-8000-000000000001';
+const fullSessionId = '32000000-0000-4000-8000-000000000002';
+const fullJobId = '42000000-0000-4000-8000-000000000002';
 const startedAt = '2026-12-21T00:00:00.000Z';
 const generatedAt = '2026-12-21T00:05:00.000Z';
 
@@ -95,6 +98,45 @@ describe('PostgresCrawlSessionFinalizer', () => {
     );
     expect(rows[0]).toEqual({
       status: 'running', provisional_reports: 1, final_reports: 0, check_runs: 0, health_scores: 0,
+    });
+  });
+
+  it.skipIf(!sql)('finalizes Full Audit from its independent session history and persists checks and score', async () => {
+    const fullFinalizer = new PostgresAuditFinalizer(sql!);
+    const fullState = {
+      ...state,
+      options: { ...state.options, maxPages: 500, maxDepth: 5 },
+      auditScope: undefined,
+    };
+    await sql!.unsafe(
+      `INSERT INTO audit_crawl_sessions
+       (id,audit_id,kind,status,configuration,started_at,completed_at)
+       VALUES ($1::uuid,$2::uuid,'full','completed','{}'::jsonb,$3::timestamptz,$4::timestamptz)`,
+      [fullSessionId, auditId, startedAt, generatedAt],
+    );
+    await sql!.unsafe(
+      `INSERT INTO crawl_session_jobs
+       (id,session_id,batch_number,status,payload,output,available_at,created_at,updated_at,completed_at)
+       VALUES ($1::uuid,$2::uuid,1,'completed','{}'::jsonb,$3::jsonb,$4::timestamptz,$4::timestamptz,$4::timestamptz,$4::timestamptz)`,
+      [fullJobId, fullSessionId, JSON.stringify([{ kind: 'initialization', state: fullState }]), startedAt],
+    );
+
+    const report = await fullFinalizer.finalizeFullSession(auditId, fullSessionId, generatedAt);
+    const replay = await fullFinalizer.finalizeFullSession(auditId, fullSessionId, generatedAt);
+    expect(replay).toEqual(report);
+    expect(report.audit).toMatchObject({
+      id: auditId, siteUrl: 'https://express-finalizer.example/', totalPages: 1, skippedUrls: 1,
+    });
+    const rows = await sql!.unsafe(
+      `SELECT a.status,
+        (SELECT count(*)::int FROM audit_reports WHERE audit_id=a.id) AS final_reports,
+        (SELECT count(*)::int FROM check_runs WHERE audit_id=a.id) AS check_runs,
+        (SELECT count(*)::int FROM health_scores WHERE audit_id=a.id) AS health_scores
+       FROM audits a WHERE a.id=$1::uuid`,
+      [auditId],
+    );
+    expect(rows[0]).toEqual({
+      status: 'completed', final_reports: 1, check_runs: 1, health_scores: 1,
     });
   });
 
