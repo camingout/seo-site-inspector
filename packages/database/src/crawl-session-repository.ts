@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 
 export type CrawlSessionKind = 'express' | 'full';
 export type CrawlSessionStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -29,7 +29,14 @@ export interface CrawlSessionJob {
   leaseOwner: string | null;
   leaseExpiresAt: string | null;
   lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
 }
+export type CrawlSessionOutputWriter = (
+  tx: TransactionSql, auditId: string, output: unknown, now: string,
+) => Promise<void>;
 
 interface SessionRow {
   id: string; audit_id: string; kind: CrawlSessionKind; status: CrawlSessionStatus;
@@ -43,6 +50,8 @@ interface JobRow {
   retry_count: number; max_attempts: number; available_at: Date | string;
   lease_token: string | null; lease_owner: string | null;
   lease_expires_at: Date | string | null; last_error: string | null;
+  created_at: Date | string; updated_at: Date | string;
+  started_at: Date | string | null; completed_at: Date | string | null;
 }
 
 function parseJson<T>(value: T | string): T {
@@ -90,6 +99,8 @@ function mapJob(row: JobRow): CrawlSessionJob {
     maxAttempts: row.max_attempts, availableAt: iso(row.available_at)!,
     leaseToken: row.lease_token, leaseOwner: row.lease_owner,
     leaseExpiresAt: iso(row.lease_expires_at), lastError: row.last_error,
+    createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)!,
+    startedAt: iso(row.started_at), completedAt: iso(row.completed_at),
   };
 }
 
@@ -98,7 +109,10 @@ function mapJob(row: JobRow): CrawlSessionJob {
  * does not read or mutate legacy crawl_jobs, preserving the Full Audit adapter.
  */
 export class PostgresCrawlSessionRepository {
-  constructor(private readonly client: Sql) {}
+  constructor(
+    private readonly client: Sql,
+    private readonly outputWriter?: CrawlSessionOutputWriter,
+  ) {}
 
   async createOrGetSession(input: {
     auditId: string; kind: CrawlSessionKind; configuration?: Record<string, unknown>;
@@ -136,9 +150,31 @@ export class PostgresCrawlSessionRepository {
     return rows[0] ? mapSession(rows[0]) : null;
   }
 
+  async getJob(jobId: string): Promise<CrawlSessionJob | null> {
+    const rows = await this.client.unsafe<JobRow[]>(
+      'SELECT * FROM crawl_session_jobs WHERE id=$1::uuid LIMIT 1', [jobId],
+    );
+    return rows[0] ? mapJob(rows[0]) : null;
+  }
+
+  async getOutputHistory(sessionId: string): Promise<unknown[]> {
+    const rows = await this.client.unsafe<Array<{ batch_number: number; output: unknown[] | string }>>(
+      'SELECT batch_number,output FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number',
+      [sessionId],
+    );
+    return rows.flatMap((row, index) => {
+      if (row.batch_number !== index + 1) {
+        throw new Error('Persisted crawl session history must contain contiguous batch numbers starting at 1');
+      }
+      const output = parseJson<unknown>(row.output);
+      if (!Array.isArray(output)) throw new Error('Persisted crawl session job output must be a JSON array');
+      return output;
+    });
+  }
+
   async enqueueJob(input: {
     id: string; sessionId: string; payload: Record<string, unknown>;
-    maxAttempts?: number; availableAt?: string; createdAt?: string;
+    maxAttempts?: number; availableAt?: string; createdAt?: string; initialOutput?: unknown;
   }): Promise<CrawlSessionJob> {
     const createdAt = input.createdAt ?? new Date().toISOString();
     const availableAt = input.availableAt ?? createdAt;
@@ -149,6 +185,7 @@ export class PostgresCrawlSessionRepository {
       throw new RangeError('maxAttempts must be an integer between 1 and 100');
     }
     const payload = json(input.payload, 'payload');
+    const initialOutput = input.initialOutput === undefined ? '[]' : json([input.initialOutput], 'initialOutput');
     return this.client.begin(async (tx) => {
       const sessions = await tx.unsafe<SessionRow[]>(
         'SELECT * FROM audit_crawl_sessions WHERE id=$1::uuid FOR UPDATE', [input.sessionId],
@@ -165,10 +202,10 @@ export class PostgresCrawlSessionRepository {
       const batchNumber = next[0]?.batch_number ?? 1;
       const rows = await tx.unsafe<JobRow[]>(
         `INSERT INTO crawl_session_jobs
-          (id,session_id,batch_number,status,payload,retry_count,max_attempts,available_at,created_at,updated_at)
-         VALUES ($1::uuid,$2::uuid,$3,'queued',$4::text::jsonb,0,$5,$6::timestamptz,$7::timestamptz,$7::timestamptz)
+          (id,session_id,batch_number,status,payload,output,retry_count,max_attempts,available_at,created_at,updated_at)
+         VALUES ($1::uuid,$2::uuid,$3,'queued',$4::text::jsonb,$5::text::jsonb,0,$6,$7::timestamptz,$8::timestamptz,$8::timestamptz)
          ON CONFLICT (id) DO NOTHING RETURNING *`,
-        [input.id, input.sessionId, batchNumber, payload, maxAttempts, availableAt, createdAt],
+        [input.id, input.sessionId, batchNumber, payload, initialOutput, maxAttempts, availableAt, createdAt],
       );
       if (!rows[0]) {
         const duplicate = await tx.unsafe<JobRow[]>(
@@ -177,6 +214,9 @@ export class PostgresCrawlSessionRepository {
         );
         if (!duplicate[0]) throw new Error('Crawl session job ID already belongs to another session');
         return mapJob(duplicate[0]);
+      }
+      if (input.initialOutput !== undefined && this.outputWriter) {
+        await this.outputWriter(tx, session.audit_id, input.initialOutput, createdAt);
       }
       if (session.status === 'queued') {
         await tx.unsafe(
@@ -189,7 +229,7 @@ export class PostgresCrawlSessionRepository {
   }
 
   async claimNextJob(input: {
-    workerId: string; now: string; leaseMs: number;
+    workerId: string; now: string; leaseMs: number; kind?: CrawlSessionKind;
   }): Promise<CrawlSessionJob | null> {
     validTime(input.now, 'now');
     if (!input.workerId.trim()) throw new TypeError('workerId must be non-empty');
@@ -216,10 +256,11 @@ export class PostgresCrawlSessionRepository {
       const candidates = await tx.unsafe<JobRow[]>(
         `SELECT j.* FROM crawl_session_jobs j
          JOIN audit_crawl_sessions s ON s.id=j.session_id AND s.status IN ('queued','running')
-         WHERE (j.status='queued' AND j.available_at <= $1::timestamptz)
-            OR (j.status='processing' AND j.lease_expires_at <= $1::timestamptz AND j.retry_count < j.max_attempts)
+         WHERE ((j.status='queued' AND j.available_at <= $1::timestamptz)
+            OR (j.status='processing' AND j.lease_expires_at <= $1::timestamptz AND j.retry_count < j.max_attempts))
+           AND ($2::crawl_session_kind IS NULL OR s.kind=$2::crawl_session_kind)
          ORDER BY j.available_at,j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`,
-        [input.now],
+        [input.now, input.kind ?? null],
       );
       const candidate = candidates[0];
       if (!candidate) return null;
@@ -273,6 +314,9 @@ export class PostgresCrawlSessionRepository {
       );
       const session = sessionRows[0];
       if (!session || session.status !== 'running') throw new Error('Crawl session no longer accepts job completion');
+      if (input.output !== undefined && this.outputWriter) {
+        await this.outputWriter(tx, session.audit_id, input.output, input.now);
+      }
       const completedRows = await tx.unsafe<JobRow[]>(
         `UPDATE crawl_session_jobs SET status='completed',
           output=CASE WHEN $1::text::jsonb IS NULL THEN output ELSE output || jsonb_build_array($1::text::jsonb) END,
@@ -329,6 +373,11 @@ export class PostgresCrawlSessionRepository {
       );
       const current = currentRows[0];
       if (!current) throw new Error('Crawl session job lease is no longer valid');
+      const sessionRows = await tx.unsafe<SessionRow[]>(
+        'SELECT * FROM audit_crawl_sessions WHERE id=$1::uuid FOR UPDATE', [current.session_id],
+      );
+      const session = sessionRows[0];
+      if (!session || session.status !== 'running') throw new Error('Crawl session no longer accepts job failure');
       const terminal = current.retry_count >= current.max_attempts || !input.retryAt;
       const rows = await tx.unsafe<JobRow[]>(
         `UPDATE crawl_session_jobs SET status=$1,
