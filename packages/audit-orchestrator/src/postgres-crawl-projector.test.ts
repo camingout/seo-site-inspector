@@ -190,6 +190,7 @@ describe('projectCrawlOutput', () => {
         requestedUrl: 'https://example.com/', finalUrl: 'https://example.com/',
         depth: 0, status: 200, contentType: 'text/html', redirectChain: [],
         parsed: null, error: null, skipReason: null,
+        observationCacheKey: '[\"page-observation-v1\",\"audit\",\"https://example.com/\"]',
       }],
       changedQueueItems: [{
         url: 'https://example.com/', depth: 0, status: 'completed',
@@ -207,6 +208,10 @@ describe('projectCrawlOutput', () => {
     expect(sessionPageWrites[0]?.parameters).toContain('completed');
     expect(sessionPageWrites[1]?.parameters).toContain('completed');
     expect(sessionPageWrites.every(({ parameters }) => parameters.includes(sessionId))).toBe(true);
+    expect(statements).toContainEqual(expect.objectContaining({
+      query: expect.stringContaining('SET observation_cache_key=$1'),
+      parameters: ['[\"page-observation-v1\",\"audit\",\"https://example.com/\"]', auditId, sessionId, 'https://example.com/'],
+    }));
   });
 
   it('does not write session inventory when no session ID is supplied', async () => {
