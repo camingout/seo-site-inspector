@@ -543,10 +543,10 @@ export class PostgresCrawlSessionRepository {
       if (!session || session.status !== 'running') throw new Error('Crawl session no longer accepts job failure');
       const terminal = current.retry_count >= current.max_attempts || !input.retryAt;
       const rows = await tx.unsafe<JobRow[]>(
-        `UPDATE crawl_session_jobs SET status=$1,
-          available_at=CASE WHEN $1='queued' THEN $2::timestamptz ELSE available_at END,
+        `UPDATE crawl_session_jobs SET status=$1::crawl_job_status,
+          available_at=CASE WHEN $1::text='queued' THEN $2::timestamptz ELSE available_at END,
           lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,last_error=$3,
-          completed_at=CASE WHEN $1='failed' THEN $4::timestamptz ELSE NULL END,updated_at=$4::timestamptz
+          completed_at=CASE WHEN $1::text='failed' THEN $4::timestamptz ELSE NULL END,updated_at=$4::timestamptz
          WHERE id=$5::uuid RETURNING *`,
         [terminal ? 'failed' : 'queued', input.retryAt ?? input.now, input.error, input.now, input.jobId],
       );
