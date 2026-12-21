@@ -126,6 +126,26 @@ export class PostgresPageObservationRepository {
     return rows.length === 1;
   }
 
+  /** Extends an active lease while a bounded HTTP request is still in flight. */
+  async renew(input: {
+    cacheKey: string; auditId: string; leaseToken: string; now: string; leaseMs: number;
+  }): Promise<boolean> {
+    const nowMs = timestamp(input.now, 'now');
+    if (!Number.isInteger(input.leaseMs) || input.leaseMs < 1_000 || input.leaseMs > 3_600_000) {
+      throw new RangeError('leaseMs must be between 1000 and 3600000');
+    }
+    const expiresAt = new Date(nowMs + input.leaseMs);
+    if (!Number.isFinite(expiresAt.getTime())) throw new RangeError('Lease expiry is outside the supported timestamp range');
+    const rows = await this.client.unsafe<Array<{ cache_key: string }>>(
+      `UPDATE page_observations SET lease_expires_at=$1::timestamptz,updated_at=$2::timestamptz
+       WHERE cache_key=$3 AND audit_id=$4::uuid AND status='leased'
+         AND lease_token=$5::uuid AND lease_expires_at > $2::timestamptz
+       RETURNING cache_key`,
+      [expiresAt.toISOString(), input.now, input.cacheKey, input.auditId, input.leaseToken],
+    );
+    return rows.length === 1;
+  }
+
   /** Makes a failed fetch immediately reclaimable without deleting its audit record. */
   async abandon(input: {
     cacheKey: string; auditId: string; leaseToken: string; now: string;
