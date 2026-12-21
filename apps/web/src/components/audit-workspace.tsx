@@ -18,11 +18,6 @@ interface AuditHistoryItem {
   totalUrls: number;
   processedUrls: number;
   hasReport: boolean;
-  reportKind: 'provisional_express' | 'final_full' | null;
-  sessions: {
-    express: CrawlSessionProgress | null;
-    full: CrawlSessionProgress | null;
-  } | null;
 }
 
 interface AuditHistoryResponse {
@@ -72,6 +67,11 @@ interface AuditProgressResponse {
     invalidEntries: number;
   };
   hasReport: boolean;
+  reportKind: 'provisional_express' | 'final_full' | null;
+  sessions: {
+    express: CrawlSessionProgress | null;
+    full: CrawlSessionProgress | null;
+  } | null;
 }
 
 const statusLabels: Record<AuditStatus, string> = {
