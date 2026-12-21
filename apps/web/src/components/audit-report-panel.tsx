@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
 
 interface AuditReportResponse {
+  reportKind: 'provisional_express' | 'final_full';
   generatedAt: string;
   audit: {
     discoveredUrls: number;
@@ -229,6 +230,15 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
 
       {report ? (
         <>
+          {report.reportKind === 'provisional_express' ? (
+            <div role="status" className="mt-5 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+              <p className="font-semibold text-amber-200">Попередній результат Express Audit</p>
+              <p className="mt-2 text-sm leading-6 text-slate-300">
+                Цей звіт охоплює лише обмежену Express-перевірку. Він не є фінальним Full Audit і не повинен трактуватися як остаточна оцінка сайту.
+                Full Audit може ще виконуватися або завершитися помилкою.
+              </p>
+            </div>
+          ) : null}
           {report.audit.auditScope?.kind === 'express' ? (
             <div role="status" className="mt-5 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
               <p className="font-semibold text-amber-200">Express Audit · обмежена перевірка</p>
@@ -243,7 +253,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             </div>
           ) : null}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <ReportMetric label="Health Score" value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
+            <ReportMetric label={report.reportKind === 'provisional_express' ? 'Попередній Health Score' : 'Health Score'} value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
             <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
             <ReportMetric label="Критичні спрацювання" value={report.healthScore.criticalIssues} />
             <ReportMetric label="Груп результатів" value={report.summary.findingGroups} />

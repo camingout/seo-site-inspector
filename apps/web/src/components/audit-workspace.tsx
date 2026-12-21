@@ -18,11 +18,22 @@ interface AuditHistoryItem {
   totalUrls: number;
   processedUrls: number;
   hasReport: boolean;
+  reportKind: 'provisional_express' | 'final_full' | null;
+  sessions: {
+    express: CrawlSessionProgress | null;
+    full: CrawlSessionProgress | null;
+  } | null;
 }
 
 interface AuditHistoryResponse {
   audits: AuditHistoryItem[];
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+interface CrawlSessionProgress {
+  status: string;
+  progress: { total: number; processed: number; remaining: number; percent: number };
+  error: string | null;
 }
 
 interface AuditProgressResponse {
@@ -478,6 +489,30 @@ export default function AuditWorkspace() {
               </p>
             </div>
 
+            {audit.sessions ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(['express', 'full'] as const).map((kind) => {
+                  const session = audit.sessions?.[kind];
+                  if (!session) return null;
+                  return (
+                    <div key={kind} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="font-medium text-slate-200">{kind === 'express' ? 'Express Audit' : 'Full Audit'}</p>
+                        <span className="text-xs text-slate-400">{statusLabels[session.status as AuditStatus] ?? session.status}</span>
+                      </div>
+                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
+                        <div className="h-full rounded-full bg-sky-400 transition-all" style={{ width: session.progress.percent + '%' }} />
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500">
+                        {session.progress.processed.toLocaleString('uk-UA')} із {session.progress.total.toLocaleString('uk-UA')} URL · {session.progress.percent}%
+                      </p>
+                      {session.error ? <p className="mt-2 text-xs text-rose-300">{session.error}</p> : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Metric label="Успішно" value={audit.urls.completed} />
               <Metric label="У черзі" value={audit.urls.queued + audit.urls.discovered} />
@@ -495,11 +530,13 @@ export default function AuditWorkspace() {
 
             {audit.audit.status === 'completed' && audit.hasReport ? (
               <div className="rounded-xl border border-emerald-900/70 bg-emerald-950/30 p-4 text-sm text-emerald-200">
-                Аудит завершено. Звіт сформовано та збережено.
+                Повний аудит завершено. Фінальний звіт сформовано та збережено.
               </div>
             ) : audit.audit.status === 'failed' ? (
               <div className="rounded-xl border border-rose-900/70 bg-rose-950/30 p-4 text-sm text-rose-200">
-                <p>Аудит завершився з помилкою. Дані про виконані URL збережено.</p>
+                <p>{audit.hasReport && audit.reportKind === 'provisional_express'
+                  ? 'Повний аудит не завершився; попередній результат Express Audit збережено.'
+                  : 'Аудит завершився з помилкою. Дані про виконані URL збережено.'}</p>
                 <button
                   type="button"
                   onClick={() => void retryAudit(audit.audit.id)}
@@ -509,6 +546,10 @@ export default function AuditWorkspace() {
                   {retrying ? 'Створюємо повторний аудит…' : 'Повторити аудит'}
                 </button>
               </div>
+            ) : audit.audit.status === 'running' && audit.hasReport && audit.reportKind === 'provisional_express' ? (
+              <p className="rounded-xl border border-amber-800 bg-amber-950/30 p-4 text-sm text-amber-200">
+                Попередній результат Express Audit доступний; Full Audit продовжує роботу.
+              </p>
             ) : isActive ? (
               <p className="text-xs text-slate-500">Оновлення прогресу автоматично кожні 5 секунд.</p>
             ) : null}
@@ -612,7 +653,7 @@ export default function AuditWorkspace() {
         ) : null}
       </section>
       {audit ? <AuditUrlInventory key={audit.audit.id} auditId={audit.audit.id} /> : null}
-      {audit?.audit.status === 'completed' && audit.hasReport ? (
+      {audit?.hasReport && audit.reportKind ? (
         <div className="lg:col-span-2">
           <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
         </div>
