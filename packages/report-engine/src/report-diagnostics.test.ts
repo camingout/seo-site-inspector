@@ -24,7 +24,11 @@ describe('report site diagnostics', () => {
         generatedAt: '2026-12-21T10:02:00.000Z',
         signals: [{
           kind: 'google_presence', status: 'available', checkedAt: '2026-12-21T10:00:00.000Z',
-          source: 'sampled-query', note: null, checkedUrlCount: 5, indexedUrlCount: 0, evidenceUrls: [], inspections: [],
+          source: 'search', note: null, checkedUrlCount: 2, indexedUrlCount: 0, evidenceUrls: [],
+          inspections: [
+            { url: 'https://example.com/', verdict: 'FAIL', coverageState: 'Crawled - currently not indexed', lastCrawlTime: null, googleCanonical: null, userCanonical: null, referringSitemaps: [] },
+            { url: 'https://example.com/about', verdict: 'FAIL', coverageState: 'Crawled - currently not indexed', lastCrawlTime: null, googleCanonical: null, userCanonical: null, referringSitemaps: [] },
+          ],
         }],
         insights: [],
       },
