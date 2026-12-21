@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createPostgresClient,
 } from '@seo-inspector/database';
@@ -170,7 +170,6 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         nextBatch(state));
 
       let auditId: string | undefined;
-      let projectId: string | undefined;
       try {
         const created = await POST(sameOriginRequest(siteUrl));
         const createdPayload = await created.json() as {
@@ -181,14 +180,14 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         expect(created.status).toBe(202);
         expect(createdPayload.status).toBe('running');
         expect(createdPayload.worker).toMatchObject({ express: 'queued', full: 'queued' });
-        auditId = createdPayload.auditId;
+        const createdAuditId = createdPayload.auditId;
+        auditId = createdAuditId;
 
         const projects = await database.unsafe<Array<{ id: string }>>(
           'SELECT id FROM projects WHERE domain=$1',
           [domain],
         );
-        projectId = projects[0]?.id;
-        expect(projectId).toBeTruthy();
+        expect(projects[0]?.id).toBeTruthy();
 
         // Express finishes its second durable batch; Full still has depth-2 work.
         const provisionalWorker = await executeCrawlSessionWorkersOnce(database);
@@ -201,7 +200,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
 
         const progressWhileFullRuns = await getProgress(
           new Request(`https://inspector.integration.test/api/audits/${auditId}`),
-          { params: Promise.resolve({ auditId }) },
+          { params: Promise.resolve({ auditId: createdAuditId }) },
         );
         const progressPayload = await progressWhileFullRuns.json() as {
           audit: { status: string };
@@ -302,9 +301,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
           health_scores: 1,
         });
       } finally {
-        if (projectId) {
-          await database.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
-        }
+        await database.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
         await database.end();
       }
     },
