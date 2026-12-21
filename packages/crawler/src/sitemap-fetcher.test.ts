@@ -859,4 +859,19 @@ describe('fetchSitemapTree', () => {
     expect(result.failures[0]?.code).toBe('decompression_failed');
   });
 
+
+  it('retains only a bounded sitemap sample and reports the full entry count', async () => {
+    const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      Array.from({ length: 700 }, (_, index) => `<url><loc>https://example.com/page-${index}</loc></url>`).join('') +
+      '</urlset>';
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from(xml)),
+    );
+
+    expect(result.documents[0]?.entryCount).toBe(700);
+    expect(result.entries).toHaveLength(501);
+    expect(result.truncated).toBe(true);
+  });
+
 });
