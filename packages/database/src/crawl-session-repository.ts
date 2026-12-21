@@ -1,3 +1,4 @@
+import { deriveAuditLifecycle } from '@seo-inspector/shared';
 import type { Sql, TransactionSql } from 'postgres';
 
 export type CrawlSessionKind = 'express' | 'full';
@@ -145,6 +146,47 @@ export class PostgresCrawlSessionRepository {
       );
       return mapSession(rows[0]);
     });
+  }
+
+  /**
+   * Reconciles the parent audit from the independent session states. The Full
+   * session owns terminal state; Express can only make a provisional report
+   * available and never fails or completes the parent audit.
+   */
+  private async syncParentAuditLifecycle(
+    tx: TransactionSql,
+    auditId: string,
+    now: string,
+  ): Promise<void> {
+    const rows = await tx.unsafe<Array<{
+      express_status: CrawlSessionStatus | null;
+      full_status: CrawlSessionStatus | null;
+      provisional_report: boolean;
+      final_report: boolean;
+    }>>(
+      `SELECT
+        (SELECT status FROM audit_crawl_sessions WHERE audit_id=$1::uuid AND kind='express') AS express_status,
+        (SELECT status FROM audit_crawl_sessions WHERE audit_id=$1::uuid AND kind='full') AS full_status,
+        EXISTS (SELECT 1 FROM audit_provisional_reports WHERE audit_id=$1::uuid) AS provisional_report,
+        EXISTS (SELECT 1 FROM audit_reports WHERE audit_id=$1::uuid) AS final_report`,
+      [auditId],
+    );
+    const row = rows[0];
+    // During staggered session creation the Full session may not exist yet.
+    if (!row?.full_status) return;
+    const lifecycle = deriveAuditLifecycle({
+      expressStatus: row.express_status,
+      fullStatus: row.full_status,
+      provisionalReportAvailable: row.provisional_report,
+      finalReportAvailable: row.final_report,
+    });
+    await tx.unsafe(
+      `UPDATE audits SET status=$1::audit_status,
+        completed_at=CASE WHEN $1 IN ('completed','failed','cancelled')
+          THEN COALESCE(completed_at,$2::timestamptz) ELSE completed_at END
+       WHERE id=$3::uuid`,
+      [lifecycle.parentStatus, now, auditId],
+    );
   }
 
   async getSession(sessionId: string): Promise<CrawlSession | null> {
@@ -380,6 +422,7 @@ export class PostgresCrawlSessionRepository {
           );
         }
       }
+      await this.syncParentAuditLifecycle(tx, session.audit_id, input.now);
       return mapJob(completedRows[0]);
     });
   }
@@ -422,6 +465,7 @@ export class PostgresCrawlSessionRepository {
         );
       }
       if (!rows[0]) throw new Error('Crawl session job disappeared while failing');
+      await this.syncParentAuditLifecycle(tx, session.audit_id, input.now);
       return mapJob(rows[0]);
     });
   }
