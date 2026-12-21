@@ -89,11 +89,16 @@ export function deriveSiteDiagnosticInsights(
   const at = Date.parse(generatedAt);
   if (!Number.isFinite(at)) throw new RangeError('generatedAt must be a valid ISO timestamp');
 
-  const byKind = new Map(signals.map((signal) => [signal.kind, signal]));
   const insights: SiteDiagnosticInsight[] = [];
-  const google = byKind.get('google_presence');
-  const sitemap = byKind.get('sitemap_freshness');
-  const domain = byKind.get('domain_registration');
+  const google = signals.find(
+    (signal): signal is Extract<SiteDiagnosticSignal, { kind: 'google_presence' }> => signal.kind === 'google_presence',
+  );
+  const sitemap = signals.find(
+    (signal): signal is Extract<SiteDiagnosticSignal, { kind: 'sitemap_freshness' }> => signal.kind === 'sitemap_freshness',
+  );
+  const domain = signals.find(
+    (signal): signal is Extract<SiteDiagnosticSignal, { kind: 'domain_registration' }> => signal.kind === 'domain_registration',
+  );
 
   if (google?.status === 'available' && google.checkedUrlCount !== null &&
       google.checkedUrlCount > 0 && google.indexedUrlCount === 0) {
