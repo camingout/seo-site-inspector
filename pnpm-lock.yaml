@@ -194,6 +194,9 @@ importers:
       '@seo-inspector/checks-engine':
         specifier: workspace:*
         version: link:../checks-engine
+      '@seo-inspector/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@seo-inspector/scoring-engine':
         specifier: workspace:*
         version: link:../scoring-engine
