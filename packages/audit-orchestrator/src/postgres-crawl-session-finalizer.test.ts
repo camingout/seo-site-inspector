@@ -184,8 +184,14 @@ describe('PostgresCrawlSessionFinalizer', () => {
     expect(rows[0]?.status).toBe('completed');
     expect(rows[0]?.provisional_reports).toBe(1);
     expect(rows[0]?.final_reports).toBe(1);
-    expect(rows[0]?.final_report).toEqual(fullReport);
-    expect(rows[0]?.provisional_report).toEqual(provisional);
+    const persistedFinalReport = typeof rows[0]?.final_report === 'string'
+      ? JSON.parse(rows[0].final_report)
+      : rows[0]?.final_report;
+    const persistedProvisionalReport = typeof rows[0]?.provisional_report === 'string'
+      ? JSON.parse(rows[0].provisional_report)
+      : rows[0]?.provisional_report;
+    expect(persistedFinalReport).toEqual(fullReport);
+    expect(persistedProvisionalReport).toEqual(provisional);
   });
 
   it.skipIf(!finalizer)('refuses to finalize an Express session before all jobs complete', async () => {
