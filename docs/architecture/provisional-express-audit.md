@@ -43,7 +43,7 @@ Prefer normalized session records over adding more mode-specific columns to `aud
 
 - `audit_crawl_sessions`: `id`, `audit_id`, `kind` (`express` | `full`), lifecycle status, scope/configuration JSON, progress counters, timestamps, error; unique `(audit_id, kind)`.
 - `crawl_session_jobs`: session-scoped batch number, payload/output, retry/lease state; unique `(session_id, batch_number)`. Migrate existing `crawl_jobs` data as the Full session or provide a compatibility adapter before switching readers.
-- `audit_page_observations`: audit ID, normalized requested URL, fetch-policy fingerprint, status/content-type/final URL/redirect chain, parsed page facts, error, fetch timestamps; unique cache key. Do not persist raw HTML unless a measured requirement justifies its storage cost.
+- `page_observations` (already present): audit-scoped normalized requested URL, fetch-policy fingerprint, lease state, persisted parsed response facts, and fetch timestamps. Session pages reference observations through a composite audit+cache-key foreign key, preventing cross-audit reuse. Do not persist raw HTML unless a measured requirement justifies its storage cost.
 - `crawl_session_pages`: session ID, observation ID, requested URL, depth, queue status, discovery sources and session-specific robots decision; unique `(session_id, normalized_url)`.
 - `audit_provisional_reports`: audit ID, session ID, schema version, report JSON, generated timestamp; unique `(audit_id, session_id)`.
 
