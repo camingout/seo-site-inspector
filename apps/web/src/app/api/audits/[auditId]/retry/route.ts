@@ -163,7 +163,7 @@ export async function POST(
     let initialState: CrawlSessionState;
     try {
       initialState = await initializeCrawl(retry.crawlOptions);
-      if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap);
+      if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap, undefined, retry.crawlOptions.startUrl);
     } catch (error) {
       await client.unsafe(
         'DELETE FROM audits WHERE id=$1::uuid AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)',

@@ -42,7 +42,7 @@ describe('initializeRecoveredCrawl', () => {
     await expect(initializeRecoveredCrawl({ startUrl: 'https://example.com/' })).resolves.toBe(state);
 
     expect(initializeCrawl).toHaveBeenCalledWith({ startUrl: 'https://example.com/' });
-    expect(validateSitemapPageLimit).toHaveBeenCalledWith(sitemap);
+    expect(validateSitemapPageLimit).toHaveBeenCalledWith(sitemap, undefined, 'https://example.com/');
   });
 
   it('propagates sitemap validation failures instead of enqueueing an oversized audit', async () => {

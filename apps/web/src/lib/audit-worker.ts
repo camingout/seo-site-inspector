@@ -50,7 +50,7 @@ function requestedMode(mode: string): 'combined' | 'sitemap' | 'crawl' | null {
 
 export async function initializeRecoveredCrawl(options: CrawlRunnerOptions): Promise<CrawlSessionState> {
   const state = await initializeCrawl(options);
-  if (state.sitemap) validateSitemapPageLimit(state.sitemap);
+  if (state.sitemap) validateSitemapPageLimit(state.sitemap, undefined, options.startUrl);
   return state;
 }
 
