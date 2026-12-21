@@ -49,7 +49,7 @@ implements AuditJobRepository<Payload, Output> {
     const session = await this.sessions.createOrGetSession({
       auditId: input.auditId,
       kind: this.kind,
-      createdAt: input.createdAt,
+      ...(input.createdAt !== undefined ? { createdAt: input.createdAt } : {}),
     });
     const job = await this.sessions.enqueueJob({
       id: input.id,
