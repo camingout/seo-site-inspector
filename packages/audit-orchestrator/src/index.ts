@@ -51,6 +51,8 @@ export type { CollectSiteDiagnosticsInput, SiteDiagnosticsCollector } from './si
 export { runPostgresAuditWorkerOnce } from './postgres-audit-worker.js';
 export type { PostgresAuditWorkerOptions } from './postgres-audit-worker.js';
 export { GoogleSearchConsoleError, inspectGoogleIndexedUrl } from './google-search-console-client.js';
+export { inspectGoogleUrlSample } from './google-search-console-batch.js';
+export type { GoogleInspectionBatchResult, GoogleInspectionFailure, InspectGoogleUrlSampleInput } from './google-search-console-batch.js';
 export type { GoogleSearchConsoleErrorCode, GoogleUrlInspectionInput, GoogleUrlInspectionResult } from './google-search-console-client.js';
 
 export { GOOGLE_INSPECTION_MAX_URLS_PER_AUDIT, isUrlWithinGoogleSearchConsoleProperty, selectGoogleInspectionSample } from './google-search-console-sampling.js';
