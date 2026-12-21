@@ -5,7 +5,7 @@ import type { SitemapTreeResult } from '@seo-inspector/crawler';
 function sitemap(overrides: Partial<SitemapTreeResult> = {}): SitemapTreeResult {
   return {
     documents: [{ url: 'https://example.com/sitemap.xml', finalUrl: 'https://example.com/sitemap.xml', status: 200, type: 'urlset', entryCount: 4, redirectChain: [] }],
-    failures: [], warnings: [{ url: 'https://example.com/uk/c', reason: 'Invalid lastmod value', code: 'invalid_lastmod' }],
+    failures: [], warnings: [{ url: 'https://example.com/uk/c', sourceSitemap: 'https://example.com/sitemap.xml', reason: 'Invalid lastmod value', code: 'invalid_lastmod' }],
     entries: [
       { loc: 'https://example.com/uk/a', lastmod: '2026-12-01', sourceSitemap: 'https://example.com/sitemap.xml' },
       { loc: 'https://example.com/uk/b', sourceSitemap: 'https://example.com/sitemap.xml' },
