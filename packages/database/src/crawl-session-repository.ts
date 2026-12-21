@@ -189,6 +189,15 @@ export class PostgresCrawlSessionRepository {
     );
   }
 
+  /** Public reconciliation hook for report finalizers after a report commit. */
+  async reconcileAuditLifecycle(auditId: string, now = new Date().toISOString()): Promise<void> {
+    validTime(now, 'now');
+    await this.client.begin(async (tx) => {
+      await tx.unsafe('SELECT id FROM audits WHERE id=$1::uuid FOR UPDATE', [auditId]);
+      await this.syncParentAuditLifecycle(tx, auditId, now);
+    });
+  }
+
   async getSession(sessionId: string): Promise<CrawlSession | null> {
     const rows = await this.client.unsafe<SessionRow[]>(
       'SELECT * FROM audit_crawl_sessions WHERE id=$1::uuid', [sessionId],
