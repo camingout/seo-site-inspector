@@ -36,7 +36,7 @@ describe('site diagnostics', () => {
 
   it('correlates Google sample and sitemap without treating sitemap URLs as indexed', () => {
     const insights = deriveSiteDiagnosticInsights([
-      { kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null, checkedUrlCount: 4, indexedUrlCount: 0, evidenceUrls: [] },
+      { kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null, checkedUrlCount: 4, indexedUrlCount: 0, evidenceUrls: [], inspections: [] },
       { kind: 'sitemap_freshness', status: 'available', checkedAt: at, source: 'crawler', note: null, documentCount: 1, totalUrlCount: 20, validLastmodCount: 12, newestLastmodAt: at, oldestLastmodAt: at, fetchedAt: at },
     ], at);
     expect(insights.map((item) => item.code)).toEqual([
