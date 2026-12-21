@@ -71,6 +71,14 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       });
       expect(recoveredClaim?.leaseToken).not.toBe(staleLeaseToken);
 
+      await expect(repository.renewJobLease({
+        jobId: initialized.job.id,
+        leaseToken: staleLeaseToken,
+        workerId: 'worker-before-crash',
+        now: '2026-01-01T00:00:02.100Z',
+        leaseMs: 1_000,
+      })).rejects.toThrow('lease is no longer valid');
+
       await expect(repository.completeJob({
         jobId: initialized.job.id,
         leaseToken: staleLeaseToken,
@@ -78,6 +86,15 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
         done: true,
         output: { staleWorker: true },
       })).rejects.toThrow('lease is no longer valid');
+
+      const renewed = await repository.renewJobLease({
+        jobId: initialized.job.id,
+        leaseToken: recoveredClaim!.leaseToken!,
+        workerId: 'worker-after-restart',
+        now: '2026-01-01T00:00:02.100Z',
+        leaseMs: 2_000,
+      });
+      expect(renewed.leaseExpiresAt).toBe('2026-01-01T00:00:04.100Z');
 
       const completed = await repository.completeJob({
         jobId: initialized.job.id,
