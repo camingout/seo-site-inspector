@@ -37,9 +37,9 @@ function normalized(value: string): string | null {
   }
 }
 
-function duplicateStatus(count: number, truncated: boolean): CheckResult['status'] {
+function duplicateStatus(count: number, inventoryIncomplete: boolean): CheckResult['status'] {
   if (count > 0) return 'failed';
-  return truncated ? 'insufficient_data' : 'passed';
+  return inventoryIncomplete ? 'insufficient_data' : 'passed';
 }
 
 function hasNoIndexDirective(value: string | null | undefined): boolean {
@@ -73,6 +73,11 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   };
   const sitemap = context.sitemap;
   if (!sitemap) return checks;
+  // A failed child sitemap means the collected inventory is only a partial
+  // sample. Positive duplicate findings remain valid, but an empty result
+  // cannot prove the whole sitemap tree is duplicate-free.
+  const relevantFailures = sitemap.failures.filter((failure) => failure.code !== 'outside_scope');
+  const inventoryIncomplete = sitemap.truncated === true || relevantFailures.length > 0;
 
   if (sitemap.truncated === true) {
     add(makeResult(
@@ -85,7 +90,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
 
   add(makeResult(
     'sitemap_duplicate_urls', 'site', context.siteUrl, 'warning',
-    duplicateStatus(sitemap.duplicateEntries.length, sitemap.truncated === true),
+    duplicateStatus(sitemap.duplicateEntries.length, inventoryIncomplete),
     sitemap.duplicateEntries.length > 0 ? 'У sitemap знайдено дублікати URL після нормалізації' : 'Дублікатів URL у sitemap не знайдено',
     sitemap.duplicateEntries.length > 0 ? 'Залиште в sitemap по одному запису для кожної URL-адреси.' : null,
     { duplicateGroups: sitemap.duplicateEntries.length, duplicates: sitemap.duplicateEntries },
@@ -94,7 +99,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const duplicateSitemaps = sitemap.duplicateSitemaps ?? [];
   add(makeResult(
     'sitemap_duplicate_documents', 'site', context.siteUrl, 'warning',
-    duplicateStatus(duplicateSitemaps.length, sitemap.truncated === true),
+    duplicateStatus(duplicateSitemaps.length, inventoryIncomplete),
     duplicateSitemaps.length > 0 ? 'У sitemap index знайдено повторні посилання на дочірні sitemap' : 'Повторних посилань на дочірні sitemap не знайдено',
     duplicateSitemaps.length > 0 ? 'Залиште в sitemap index лише одне посилання на кожен дочірній sitemap.' : null,
     { duplicateGroups: duplicateSitemaps.length, duplicates: duplicateSitemaps },
@@ -103,7 +108,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const duplicateReferences = sitemap.duplicateReferences ?? [];
   add(makeResult(
     'sitemap_duplicate_references', 'site', context.siteUrl, 'warning',
-    duplicateStatus(duplicateReferences.length, sitemap.truncated === true),
+    duplicateStatus(duplicateReferences.length, inventoryIncomplete),
     duplicateReferences.length > 0 ? 'Однакова sitemap-адреса виявлена в кількох джерелах' : 'Повторних sitemap-посилань між джерелами не виявлено',
     duplicateReferences.length > 0 ? 'Перевірте джерела повторних посилань і залиште одну узгоджену декларацію sitemap.' : null,
     { duplicateGroups: duplicateReferences.length, duplicates: duplicateReferences },
@@ -112,7 +117,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const duplicateDocumentAliases = sitemap.duplicateDocumentAliases ?? [];
   add(makeResult(
     'sitemap_document_aliases', 'site', context.siteUrl, 'warning',
-    duplicateStatus(duplicateDocumentAliases.length, sitemap.truncated === true),
+    duplicateStatus(duplicateDocumentAliases.length, inventoryIncomplete),
     duplicateDocumentAliases.length > 0 ? 'Різні sitemap-адреси ведуть до одного кінцевого документа' : 'Альтернативних адрес одного sitemap-документа не виявлено',
     duplicateDocumentAliases.length > 0 ? 'Оновіть посилання на sitemap, щоб усі джерела використовували кінцеву адресу без перенаправлення.' : null,
     { aliasGroups: duplicateDocumentAliases.length, aliases: duplicateDocumentAliases },
@@ -120,7 +125,6 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
 
   // URLs deliberately excluded by the configured crawl scope are not failed
   // sitemap fetches and must not make an otherwise complete inventory look broken.
-  const relevantFailures = sitemap.failures.filter((failure) => failure.code !== 'outside_scope');
   const ignoredOutOfScopeCount = sitemap.failures.length - relevantFailures.length;
   const seriousFailures = relevantFailures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed', 'unsupported_content', 'decompression_failed', 'decompressed_too_large'].includes(failure.code));
   add(makeResult(
@@ -134,7 +138,7 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   const invalidLastmod = (sitemap.warnings ?? []).filter((warning) => warning.code === 'invalid_lastmod');
   add(makeResult(
     'sitemap_invalid_lastmod', 'site', context.siteUrl, 'warning',
-    invalidLastmod.length > 0 ? 'failed' : sitemap.truncated === true ? 'insufficient_data' : 'passed',
+    invalidLastmod.length > 0 ? 'failed' : inventoryIncomplete ? 'insufficient_data' : 'passed',
     invalidLastmod.length > 0
       ? 'У sitemap знайдено некоректні значення lastmod'
       : 'Некоректних значень lastmod у sitemap не знайдено',
