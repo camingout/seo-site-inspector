@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectSiteDiagnostics } from './site-diagnostics.js';
+import type { GoogleInspectionBatchResult } from './google-search-console-batch.js';
 
 describe('collectSiteDiagnostics', () => {
   it('collects RDAP registration evidence and keeps Google indexation inconclusive without authorization', async () => {
@@ -47,6 +48,31 @@ describe('collectSiteDiagnostics', () => {
     expect(sitemap).toMatchObject({ kind: 'sitemap_freshness', status: 'available', totalUrlCount: 12, validLastmodCount: 8, oldestLastmodAt: '2026-11-01T00:00:00.000Z', newestLastmodAt: '2026-12-15T00:00:00.000Z', fetchedAt: null });
     expect(result.insights.some((insight) => insight.code === 'domain_expiration_approaching')).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('maps successful GSC batch results into Google Presence evidence without counting failed requests', async () => {
+    const batch: GoogleInspectionBatchResult = {
+      siteUrl: 'sc-domain:example.com', selectedUrlCount: 3, attemptedUrlCount: 3,
+      inspectedUrlCount: 2, remainingUrlCount: 0,
+      results: [
+        { inspectionUrl: 'https://example.com/', siteUrl: 'sc-domain:example.com', verdict: 'PASS', coverageState: 'Submitted and indexed', lastCrawlTime: '2026-12-20T10:00:00.000Z', googleCanonical: 'https://example.com/', userCanonical: 'https://example.com/', referringSitemaps: ['https://example.com/sitemap.xml'] },
+        { inspectionUrl: 'https://example.com/about/', siteUrl: 'sc-domain:example.com', verdict: 'FAIL', coverageState: 'Crawled - currently not indexed', lastCrawlTime: null, googleCanonical: null, userCanonical: 'https://example.com/about/', referringSitemaps: [] },
+      ],
+      failures: [{ inspectionUrl: 'https://example.com/contact/', code: 'http_error', httpStatus: 503 }],
+      stoppedReason: null,
+    };
+    const result = await collectSiteDiagnostics({
+      siteUrl: 'https://example.com/', generatedAt: '2026-12-21T12:00:00.000Z', googleInspectionBatch: batch,
+    }, vi.fn().mockRejectedValue(new Error('RDAP unavailable')));
+    expect(result.signals.find((signal) => signal.kind === 'google_presence')).toMatchObject({
+      kind: 'google_presence', status: 'available', checkedUrlCount: 2, indexedUrlCount: 1,
+      evidenceUrls: ['https://example.com/', 'https://example.com/about/'],
+      inspections: [
+        { verdict: 'PASS', googleCanonical: 'https://example.com/', lastCrawlTime: '2026-12-20T10:00:00.000Z' },
+        { verdict: 'FAIL', coverageState: 'Crawled - currently not indexed', userCanonical: 'https://example.com/about/' },
+      ],
+      note: expect.stringContaining('Помилок: 1.'),
+    });
   });
 
   it('returns an unavailable RDAP signal instead of failing report generation when the provider errors', async () => {

@@ -14,15 +14,30 @@ const diagnosticBase = {
   note: z.string().nullable().default(null),
 };
 
+export const googleUrlInspectionEvidenceSchema = z.object({
+  url: z.string().url(),
+  verdict: z.string().nullable(),
+  coverageState: z.string().nullable(),
+  lastCrawlTime: z.string().datetime({ offset: true }).nullable(),
+  googleCanonical: z.string().url().nullable(),
+  userCanonical: z.string().url().nullable(),
+  referringSitemaps: z.array(z.string().url()),
+});
+export type GoogleUrlInspectionEvidence = z.infer<typeof googleUrlInspectionEvidenceSchema>;
+
 export const googlePresenceSignalSchema = z.object({
   kind: z.literal('google_presence'),
   ...diagnosticBase,
   checkedUrlCount: z.number().int().nonnegative().nullable(),
   indexedUrlCount: z.number().int().nonnegative().nullable(),
   evidenceUrls: z.array(z.string().url()).default([]),
+  inspections: z.array(googleUrlInspectionEvidenceSchema).default([]),
 }).superRefine((signal, context) => {
   if (signal.status === 'available' && (signal.checkedUrlCount === null || signal.indexedUrlCount === null)) {
     context.addIssue({ code: 'custom', message: 'Available Google Presence data requires checked and indexed URL counts.' });
+  }
+  if (signal.checkedUrlCount !== null && signal.checkedUrlCount !== signal.inspections.length) {
+    context.addIssue({ code: 'custom', message: 'Checked URL count must match successful URL inspection results.' });
   }
   if (signal.checkedUrlCount !== null && signal.indexedUrlCount !== null && signal.indexedUrlCount > signal.checkedUrlCount) {
     context.addIssue({ code: 'custom', message: 'Indexed URL count cannot exceed checked URL count.' });

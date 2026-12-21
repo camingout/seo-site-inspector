@@ -5,6 +5,7 @@ import {
   type SiteDiagnostics,
 } from '@seo-inspector/shared';
 import type { SitemapProfile } from '@seo-inspector/report-engine';
+import type { GoogleInspectionBatchResult } from './google-search-console-batch.js';
 
 interface RdapBootstrap {
   services?: Array<[string[], string[]]>;
@@ -17,6 +18,7 @@ export interface CollectSiteDiagnosticsInput {
   siteUrl: string;
   generatedAt: string;
   sitemapProfile?: SitemapProfile;
+  googleInspectionBatch?: GoogleInspectionBatchResult;
 }
 export type SiteDiagnosticsCollector = (input: CollectSiteDiagnosticsInput) => Promise<SiteDiagnostics>;
 
@@ -140,15 +142,44 @@ export async function collectSiteDiagnostics(
 ): Promise<SiteDiagnostics> {
   const generatedAt = new Date(input.generatedAt).toISOString();
   const domainSignal = await collectDomainSignal(domainFromSiteUrl(input.siteUrl), generatedAt, fetcher);
-  const googleSignal: SiteDiagnostics['signals'][number] = {
+  const batch = input.googleInspectionBatch;
+  const inspections = (batch?.results ?? []).map((result) => ({
+    url: result.inspectionUrl,
+    verdict: result.verdict,
+    coverageState: result.coverageState,
+    lastCrawlTime: result.lastCrawlTime,
+    googleCanonical: result.googleCanonical,
+    userCanonical: result.userCanonical,
+    referringSitemaps: result.referringSitemaps,
+  }));
+  const indexedUrlCount = inspections.filter((result) => result.verdict === 'PASS').length;
+  const googleSignal: SiteDiagnostics['signals'][number] = batch && inspections.length > 0 ? {
     kind: 'google_presence',
-    status: 'inconclusive',
+    status: 'available',
     checkedAt: generatedAt,
     source: 'Google Search Console URL Inspection API',
-    note: 'Перевірку індексації буде доступно після підключення авторизованого Google Search Console. Наявність URL у sitemap не використовується як доказ індексації.',
+    note: [
+      `Успішно перевірено ${inspections.length} із ${batch.selectedUrlCount} вибраних URL.`,
+      batch.failures.length ? `Помилок: ${batch.failures.length}.` : null,
+      batch.stoppedReason ? `Пакет зупинено через: ${batch.stoppedReason}.` : null,
+      'Висновок стосується лише успішно перевірених URL, а не всього сайту.',
+    ].filter(Boolean).join(' '),
+    checkedUrlCount: inspections.length,
+    indexedUrlCount,
+    evidenceUrls: inspections.map((result) => result.url),
+    inspections,
+  } : {
+    kind: 'google_presence',
+    status: batch ? 'unavailable' : 'inconclusive',
+    checkedAt: generatedAt,
+    source: 'Google Search Console URL Inspection API',
+    note: batch
+      ? 'Не вдалося отримати успішних результатів URL Inspection; перевірте помилки авторизації, доступу або квоти.'
+      : 'Перевірку індексації буде доступно після підключення авторизованого Google Search Console. Наявність URL у sitemap не використовується як доказ індексації.',
     checkedUrlCount: null,
     indexedUrlCount: null,
     evidenceUrls: [],
+    inspections: [],
   };
   const sitemapSignal: SiteDiagnostics['signals'][number] = input.sitemapProfile ? {
     kind: 'sitemap_freshness',
