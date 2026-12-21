@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - name: Run ${{ matrix.check }}
         run: pnpm ${{ matrix.check }}
 
@@ -60,7 +60,7 @@ jobs:
         with:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install --yes postgresql-client
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - name: Generate migrations from schema
         run: pnpm --filter @seo-inspector/database db:generate
       - name: Apply generated SQL migrations to disposable PostgreSQL
@@ -127,14 +127,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pnpm install --no-frozen-lockfile
-      - name: Upload generated pnpm lockfile for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: pnpm-lockfile-candidate
-          path: pnpm-lock.yaml
-          if-no-files-found: error
-          retention-days: 1
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @seo-inspector/database db:generate
       - name: Upload generated Drizzle migration for review
         if: always()
@@ -157,5 +150,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build

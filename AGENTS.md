@@ -1,7 +1,7 @@
 # AGENTS.md — SEO Site Inspector
 
 Modular technical SEO auditing monorepo (Next.js, TypeScript, Tailwind CSS, pnpm, Turborepo, Zod, Vitest).
-Runtime: Node.js 22.12+ | Package Manager: pnpm 10.24.1
+Runtime: Node.js 22.12+ | Package Manager: pnpm 10.34.10
 
 ## Environment & Phase Constraints
 - **Git:** Active branch is `foundation/bootstrap`. Never prepare commits, PRs, or instructions targeting `main`.
