@@ -228,4 +228,49 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+
+  it('rolls back batch completion and continuation when output projection fails', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'full' });
+      const job = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+        initialOutput: { kind: 'initialization', marker: 'persisted' },
+      });
+      const claimed = await repository!.claimNextJob({
+        workerId: 'projection-failure-worker',
+        now: '2001-01-01T00:00:01.000Z',
+        leaseMs: 60_000,
+        kind: 'full',
+      });
+      expect(claimed).toMatchObject({ id: job.id, status: 'processing' });
+
+      const failingRepository = new PostgresCrawlSessionRepository(sql!, async () => {
+        throw new Error('batch projection failed');
+      });
+      await expect(failingRepository.completeJob({
+        jobId: job.id,
+        leaseToken: claimed!.leaseToken!,
+        now: '2001-01-01T00:00:02.000Z',
+        done: false,
+        output: { kind: 'batch', marker: 'must-not-commit' },
+        nextJob: { id: randomUUID(), payload: { cursor: 1 } },
+      })).rejects.toThrow('batch projection failed');
+
+      const persistedJob = await repository!.getJob(job.id);
+      const rows = await sql!.unsafe(
+        'SELECT batch_number,status FROM crawl_session_jobs WHERE session_id=$1::uuid ORDER BY batch_number',
+        [session.id],
+      );
+      expect(persistedJob).toMatchObject({ status: 'processing', output: [{ kind: 'initialization', marker: 'persisted' }] });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ batch_number: 1, status: 'processing' });
+      expect(await repository!.getOutputHistory(session.id)).toEqual([
+        { kind: 'initialization', marker: 'persisted' },
+      ]);
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
 });
