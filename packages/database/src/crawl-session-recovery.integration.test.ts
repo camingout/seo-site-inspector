@@ -76,7 +76,6 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       await expect(repository.renewJobLease({
         jobId: initialized.job.id,
         leaseToken: staleLeaseToken,
-        sessionId: initialized.session.id,
         workerId: 'worker-before-crash',
         now: '2026-01-01T00:00:02.100Z',
         leaseMs: 1_000,
@@ -93,7 +92,6 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       const renewed = await repository.renewJobLease({
         jobId: initialized.job.id,
         leaseToken: recoveredClaim!.leaseToken!,
-        sessionId: initialized.session.id,
         workerId: 'worker-after-restart',
         now: '2026-01-01T00:00:02.100Z',
         leaseMs: 2_000,
