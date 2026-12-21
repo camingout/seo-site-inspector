@@ -8,6 +8,7 @@ const repository = sql ? new PostgresPageObservationRepository(sql) : null;
 
 const policy = {
   userAgent: 'SEO-Site-Inspector/1.0',
+  parserVersion: 'html-parser-v1',
   redirectPolicyVersion: 'v1',
   maxRedirects: 10,
   requestHeadersFingerprint: 'headers-v1',
