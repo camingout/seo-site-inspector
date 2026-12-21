@@ -8,6 +8,7 @@ import {
 
 const policy: PageFetchPolicy = {
   userAgent: 'SEO-Site-Inspector/0.1',
+  parserVersion: 'html-parser-v1',
   redirectPolicyVersion: 'redirect-v1',
   maxRedirects: 10,
   requestHeadersFingerprint: 'headers-v1',
