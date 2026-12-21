@@ -93,3 +93,85 @@ describe('POST /api/audits domain preflight', () => {
     expect(mocks.createPostgresClient).not.toHaveBeenCalled();
   });
 });
+
+
+describe('POST /api/audits independent crawl sessions', () => {
+  it('durably enqueues Full and bounded Express sessions before running either queue', async () => {
+    const projectId = '11000000-0000-4000-8000-000000000001';
+    const txUnsafe = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: projectId }])
+      .mockResolvedValueOnce([]);
+    const clientUnsafe = vi.fn().mockResolvedValue([{ status: 'running' }]);
+    const begin = vi.fn(async (callback: (tx: { unsafe: typeof txUnsafe }) => Promise<void>) =>
+      callback({ unsafe: txUnsafe }));
+    const client = { begin, unsafe: clientUnsafe, end: vi.fn().mockResolvedValue(undefined) };
+    const sessions = { marker: 'sessions' };
+    const fullQueue = { kind: 'full' };
+    const expressQueue = { kind: 'express' };
+    const expressState = {
+      auditScope: { kind: 'express', maxPages: 25, maxDepth: 1 },
+      sitemap: null,
+    };
+    const fullState = {
+      auditScope: undefined,
+      sitemap: null,
+    };
+    const workerResult = {
+      express: 'completed',
+      full: 'queued',
+      provisionalReports: 1,
+      finalReports: 0,
+    };
+
+    mocks.createPostgresClient.mockReturnValue(client);
+    mocks.checkDomainVersions.mockResolvedValue({
+      domain: 'example.com',
+      primaryUrl: 'https://example.com/',
+      suggestedPrimaryUrl: 'https://example.com/',
+      ready: true,
+      duplicateHosts: false,
+      requiresPrimaryChoice: false,
+      probes: [],
+      warnings: [],
+      issues: [],
+    });
+    mocks.initializeCrawl
+      .mockResolvedValueOnce(expressState)
+      .mockResolvedValueOnce(fullState);
+    mocks.createPostgresCrawlSessionRepository.mockReturnValue(sessions);
+    mocks.createPostgresCrawlSessionJobRepositories.mockReturnValue({
+      express: expressQueue,
+      full: fullQueue,
+    });
+    mocks.enqueueCrawlSession.mockResolvedValue({ job: {}, state: {} });
+    mocks.executeCrawlSessionWorkersOnce.mockResolvedValue(workerResult);
+
+    const response = await POST(request({ siteUrl: 'https://example.com/' }));
+    const payload = await response.json() as {
+      auditId: string;
+      status: string;
+      worker: typeof workerResult;
+      auditScope: { kind: string };
+    };
+
+    expect(response.status).toBe(202);
+    expect(payload.auditId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(payload.status).toBe('running');
+    expect(payload.worker).toEqual(workerResult);
+    expect(payload.auditScope.kind).toBe('express');
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueCrawlSession).toHaveBeenCalledTimes(2);
+    expect(mocks.enqueueCrawlSession).toHaveBeenNthCalledWith(1, fullQueue, expect.objectContaining({
+      auditId: payload.auditId,
+      initialize: expect.any(Function),
+      crawlOptions: expect.objectContaining({ allowExpressFallback: false }),
+    }));
+    expect(mocks.enqueueCrawlSession).toHaveBeenNthCalledWith(2, expressQueue, expect.objectContaining({
+      auditId: payload.auditId,
+      initialize: expect.any(Function),
+    }));
+    expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledWith(client);
+    expect(client.end).toHaveBeenCalled();
+  });
+});
