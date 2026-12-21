@@ -189,6 +189,49 @@ export const crawlJobs = pgTable(
   ],
 );
 
+
+/**
+ * Immutable HTTP observations are shared by independent crawl sessions within
+ * one audit. A lease serializes the first fetch; the token fences stale workers.
+ */
+export const pageObservations = pgTable(
+  'page_observations',
+  {
+    cacheKey: text('cache_key').primaryKey(),
+    auditId: uuid('audit_id')
+      .notNull()
+      .references(() => audits.id, { onDelete: 'cascade' }),
+    requestedUrl: text('requested_url').notNull(),
+    fetchPolicy: jsonb('fetch_policy').$type<Record<string, unknown>>().notNull(),
+    status: text('status').notNull(),
+    leaseToken: uuid('lease_token'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    response: jsonb('response').$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('page_observations_audit_status_idx').on(table.auditId, table.status),
+    index('page_observations_expired_lease_idx')
+      .on(table.leaseExpiresAt)
+      .where(sql`${table.status} = 'leased'`),
+    check('page_observations_status_valid', sql`${table.status} IN ('leased', 'ready')`),
+    check(
+      'page_observations_lease_state_valid',
+      sql`(
+        (${table.status} = 'leased' AND ${table.leaseToken} IS NOT NULL
+          AND ${table.leaseExpiresAt} IS NOT NULL AND ${table.response} IS NULL
+          AND ${table.completedAt} IS NULL)
+        OR
+        (${table.status} = 'ready' AND ${table.leaseToken} IS NULL
+          AND ${table.leaseExpiresAt} IS NULL AND ${table.response} IS NOT NULL
+          AND ${table.completedAt} IS NOT NULL)
+      )`,
+    ),
+  ],
+);
+
 export const urls = pgTable(
   'urls',
   {
