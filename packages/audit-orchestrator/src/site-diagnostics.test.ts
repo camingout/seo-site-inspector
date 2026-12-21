@@ -75,6 +75,41 @@ describe('collectSiteDiagnostics', () => {
     });
   });
 
+  it('rejects GSC evidence when the batch belongs to a different Search Console property', async () => {
+    const batch: GoogleInspectionBatchResult = {
+      siteUrl: 'sc-domain:other-example.com', selectedUrlCount: 1, attemptedUrlCount: 1,
+      inspectedUrlCount: 1, remainingUrlCount: 0,
+      results: [{
+        inspectionUrl: 'https://other-example.com/',
+        siteUrl: 'sc-domain:other-example.com',
+        verdict: 'PASS',
+        coverageState: 'Submitted and indexed',
+        lastCrawlTime: null,
+        googleCanonical: null,
+        userCanonical: null,
+        referringSitemaps: [],
+      }],
+      failures: [],
+      stoppedReason: null,
+    };
+    const result = await collectSiteDiagnostics({
+      siteUrl: 'https://audited-example.com/',
+      generatedAt: '2026-12-21T12:00:00.000Z',
+      googleInspectionBatch: batch,
+    }, vi.fn().mockRejectedValue(new Error('RDAP unavailable')));
+
+    expect(result.signals.find((signal) => signal.kind === 'google_presence')).toMatchObject({
+      kind: 'google_presence',
+      status: 'inconclusive',
+      checkedUrlCount: null,
+      indexedUrlCount: null,
+      evidenceUrls: [],
+      inspections: [],
+      note: expect.stringContaining('іншій властивості'),
+    });
+    expect(result.insights.some((insight) => insight.code === 'google_presence_not_confirmed')).toBe(false);
+  });
+
   it('returns an unavailable RDAP signal instead of failing report generation when the provider errors', async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error('network unavailable'));
     const result = await collectSiteDiagnostics({

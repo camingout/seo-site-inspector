@@ -6,6 +6,7 @@ import {
 } from '@seo-inspector/shared';
 import type { SitemapProfile } from '@seo-inspector/report-engine';
 import type { GoogleInspectionBatchResult } from './google-search-console-batch.js';
+import { isUrlWithinGoogleSearchConsoleProperty } from './google-search-console-sampling.js';
 
 interface RdapBootstrap {
   services?: Array<[string[], string[]]>;
@@ -143,7 +144,9 @@ export async function collectSiteDiagnostics(
   const generatedAt = new Date(input.generatedAt).toISOString();
   const domainSignal = await collectDomainSignal(domainFromSiteUrl(input.siteUrl), generatedAt, fetcher);
   const batch = input.googleInspectionBatch;
-  const inspections = (batch?.results ?? []).map((result) => ({
+  const batchMatchesAuditedSite = batch !== undefined &&
+    isUrlWithinGoogleSearchConsoleProperty(input.siteUrl, batch.siteUrl);
+  const inspections = (batchMatchesAuditedSite ? batch?.results ?? [] : []).map((result) => ({
     url: result.inspectionUrl,
     verdict: result.verdict,
     coverageState: result.coverageState,
@@ -153,7 +156,17 @@ export async function collectSiteDiagnostics(
     referringSitemaps: result.referringSitemaps,
   }));
   const indexedUrlCount = inspections.filter((result) => result.verdict === 'PASS').length;
-  const googleSignal: SiteDiagnostics['signals'][number] = batch && inspections.length > 0 ? {
+  const googleSignal: SiteDiagnostics['signals'][number] = batch && !batchMatchesAuditedSite ? {
+    kind: 'google_presence',
+    status: 'inconclusive',
+    checkedAt: generatedAt,
+    source: 'Google Search Console URL Inspection API',
+    note: 'Результати URL Inspection належать іншій властивості Search Console і не можуть бути використані для цього аудиту.',
+    checkedUrlCount: null,
+    indexedUrlCount: null,
+    evidenceUrls: [],
+    inspections: [],
+  } : batch && inspections.length > 0 ? {
     kind: 'google_presence',
     status: 'available',
     checkedAt: generatedAt,
