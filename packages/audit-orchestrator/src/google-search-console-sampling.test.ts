@@ -83,4 +83,16 @@ describe('selectGoogleInspectionSample', () => {
     expect(isUrlWithinGoogleSearchConsoleProperty('https://user:pass@example.com/path', 'https://example.com/')).toBe(false);
     expect(isUrlWithinGoogleSearchConsoleProperty('javascript:alert(1)', 'sc-domain:example.com')).toBe(false);
   });
+
+  it('rejects malformed Search Console domain properties', () => {
+    for (const siteUrl of ['sc-domain:example..com', 'sc-domain:-example.com', 'sc-domain:example-.com', 'sc-domain:example.com/path']) {
+      expect(() => selectGoogleInspectionSample({
+        siteUrl,
+        homepageUrl: 'https://example.com/',
+        sitemapUrls: [],
+        crawledUrls: [],
+      })).toThrow(TypeError);
+      expect(isUrlWithinGoogleSearchConsoleProperty('https://example.com/', siteUrl)).toBe(false);
+    }
+  });
 });

@@ -18,15 +18,25 @@ export interface GoogleInspectionSample {
   skipped: Record<GoogleInspectionSampleSkipReason, number>;
 }
 
+function normalizeDomainProperty(propertyValue: string): string | null {
+  if (!propertyValue.startsWith('sc-domain:')) return null;
+  const domain = propertyValue.slice(10).toLowerCase();
+  const labels = domain.split('.');
+  if (labels.length < 2 || labels.some((label) =>
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)
+  )) return null;
+  return domain;
+}
+
 /** Checks URL-prefix and sc-domain property membership without network access. */
 export function isUrlWithinGoogleSearchConsoleProperty(urlValue: string, propertyValue: string): boolean {
   let url: URL;
   try { url = new URL(urlValue); } catch { return false; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) return false;
   if (propertyValue.startsWith('sc-domain:')) {
-    const domain = propertyValue.slice(10).toLowerCase().replace(/^\.+|\.+$/g, '');
+    const domain = normalizeDomainProperty(propertyValue);
     const host = url.hostname.toLowerCase();
-    return Boolean(domain) && (host === domain || host.endsWith('.' + domain));
+    return domain !== null && (host === domain || host.endsWith('.' + domain));
   }
   let property: URL;
   try { property = new URL(propertyValue); } catch { return false; }
@@ -73,7 +83,7 @@ export function selectGoogleInspectionSample(input: GoogleInspectionSampleInput)
         property.search || property.hash || !siteUrl.endsWith('/')) {
       throw new TypeError('siteUrl must be a valid Search Console URL-prefix property');
     }
-  } else if (!siteUrl.slice(10).trim() || /[\\s/]/.test(siteUrl.slice(10))) {
+  } else if (normalizeDomainProperty(siteUrl) === null) {
     throw new TypeError('siteUrl must be a valid Search Console domain property');
   }
 
