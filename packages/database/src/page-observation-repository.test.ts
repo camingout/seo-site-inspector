@@ -76,6 +76,29 @@ describe.skipIf(!repository)('PostgresPageObservationRepository', () => {
     }
   });
 
+  it('renews an active lease but refuses a stale or expired owner', async () => {
+    const { projectId, auditId } = await createAudit();
+    const cacheKey = 'observation:' + auditId + ':renew';
+    const token = randomUUID();
+    try {
+      await repository!.claim({
+        cacheKey, auditId, requestedUrl: 'https://example.test/renew', fetchPolicy: policy,
+        leaseToken: token, now: '2026-12-21T10:00:00.000Z', leaseMs: 5_000,
+      });
+      expect(await repository!.renew({
+        cacheKey, auditId, leaseToken: token, now: '2026-12-21T10:00:02.000Z', leaseMs: 10_000,
+      })).toBe(true);
+      expect(await repository!.renew({
+        cacheKey, auditId, leaseToken: randomUUID(), now: '2026-12-21T10:00:03.000Z', leaseMs: 10_000,
+      })).toBe(false);
+      expect(await repository!.renew({
+        cacheKey, auditId, leaseToken: token, now: '2026-12-21T10:00:13.000Z', leaseMs: 10_000,
+      })).toBe(false);
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
   it('rejects cache-key reuse for a different URL or fetch policy', async () => {
     const { projectId, auditId } = await createAudit();
     const cacheKey = 'observation:' + auditId + ':collision';
