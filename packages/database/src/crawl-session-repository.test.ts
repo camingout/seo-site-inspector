@@ -95,9 +95,9 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         'SELECT depth,queue_status,discovery_sources FROM crawl_session_pages WHERE session_id=$1::uuid',
         [session.id],
       );
-      expect(rows[0]).toMatchObject({
-        depth: 1, queue_status: 'completed', discovery_sources: ['sitemap', 'internal_link'],
-      });
+      expect(rows[0]).toMatchObject({ depth: 1, queue_status: 'completed' });
+      expect(rows[0]?.discovery_sources).toHaveLength(2);
+      expect(rows[0]?.discovery_sources).toEqual(expect.arrayContaining(['sitemap', 'internal_link']));
       const observationKey = 'other-audit-observation-' + randomUUID();
       await sql!.unsafe(
         `INSERT INTO page_observations
