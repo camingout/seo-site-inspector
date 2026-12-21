@@ -58,8 +58,21 @@ export async function executeCrawlSessionWorkersOnce(
 
   const expressRunner = createRunner(repositories.express, 'express');
   const fullRunner = createRunner(repositories.full, 'full');
-  const expressOutcome = await expressRunner.runNextBatch();
-  const fullOutcome = await fullRunner.runNextBatch();
+  // The two queues are independent: an unexpected runner/repository error in
+  // one must not prevent the other session kind from making progress.
+  const runQueue = async (
+    runner: { runNextBatch: () => Promise<{ status: string }> },
+    kind: 'express' | 'full',
+  ): Promise<string> => {
+    try {
+      return (await runner.runNextBatch()).status;
+    } catch (error) {
+      console.error(`Unable to process ${kind} crawl session queue.`, error);
+      return 'deferred';
+    }
+  };
+  const expressOutcome = await runQueue(expressRunner, 'express');
+  const fullOutcome = await runQueue(fullRunner, 'full');
 
   const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client);
   const fullFinalizer = new PostgresAuditFinalizer(client);
