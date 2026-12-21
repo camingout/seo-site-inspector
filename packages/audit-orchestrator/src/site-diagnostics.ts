@@ -93,7 +93,10 @@ async function collectDomainSignal(domain: string | null, generatedAt: string, f
     return { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: 'IANA RDAP', note: 'Не вдалося визначити публічний домен для RDAP-перевірки.', registered: null, expirationAt: null, registrar: null };
   }
   const cached = rdapCache.get(domain);
-  if (cached && cached.expiresAt > Date.now()) return cached.signal;
+  if (cached && cached.expiresAt > Date.now()) {
+    // The cached RDAP facts are reusable, but checkedAt belongs to this audit.
+    return { ...cached.signal, checkedAt };
+  }
   let signal: SiteDiagnostics['signals'][number];
   try {
     const services = await getBootstrap(fetcher);

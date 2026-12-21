@@ -50,6 +50,33 @@ describe('collectSiteDiagnostics', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+
+  it('refreshes checkedAt when reusing cached RDAP facts in a later audit', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        services: [[['com'], ['https://rdap.example.test/v1/']]],
+      }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        objectClassName: 'domain',
+        events: [{ eventAction: 'expiration', eventDate: '2027-06-01T00:00:00.000Z' }],
+      }), { status: 200, headers: { 'content-type': 'application/rdap+json' } }));
+
+    const first = await collectSiteDiagnostics({
+      siteUrl: 'https://rdap-cache-timestamp-unique.com/',
+      generatedAt: '2026-12-21T12:00:00.000Z',
+    }, fetcher);
+    const second = await collectSiteDiagnostics({
+      siteUrl: 'https://rdap-cache-timestamp-unique.com/',
+      generatedAt: '2026-12-21T13:00:00.000Z',
+    }, fetcher);
+
+    expect(first.signals.find((signal) => signal.kind === 'domain_registration')?.checkedAt)
+      .toBe('2026-12-21T12:00:00.000Z');
+    expect(second.signals.find((signal) => signal.kind === 'domain_registration')?.checkedAt)
+      .toBe('2026-12-21T13:00:00.000Z');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('maps successful GSC batch results into Google Presence evidence without counting failed requests', async () => {
     const batch: GoogleInspectionBatchResult = {
       siteUrl: 'sc-domain:example.com', selectedUrlCount: 3, attemptedUrlCount: 3,
