@@ -82,6 +82,30 @@ describe('UrlQueue', () => {
     });
   });
 
+  it('removes page-cap overflow samples when capacity becomes available', () => {
+    const queue = new UrlQueue({ maxPages: 1 });
+    queue.enqueue('https://example.com/root');
+    queue.enqueue('https://example.com/target', 1, 'internal_link');
+
+    expect(queue.snapshot()).toMatchObject({
+      overflowInternalLinkCount: 1,
+      overflowInternalLinkSamples: [{
+        url: 'https://example.com/target',
+        reason: 'Maximum page count reached',
+      }],
+    });
+
+    queue.skip('https://example.com/root', 'Blocked by robots.txt rule: /');
+    expect(queue.enqueue('https://example.com/target', 1, 'internal_link')).toMatchObject({
+      status: 'queued',
+      depth: 1,
+    });
+    expect(queue.snapshot()).toMatchObject({
+      overflowInternalLinkCount: 1,
+      overflowInternalLinkSamples: [],
+    });
+  });
+
   it('cleans stale overflow samples when restoring a snapshot with an admitted URL', () => {
     const restored = new UrlQueue({}, {
       version: 1,
