@@ -254,10 +254,15 @@ export default function MainAuditResult({
       ) : null}
     </section>
     {(comparisonLoading || comparisonError || comparison?.comparison || comparison?.message) ? (
-    <details className="lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
-      <summary className="cursor-pointer list-none text-base font-semibold text-slate-100 marker:hidden">
-        Порівняння з попереднім аудитом
-        <span className="ml-2 text-xs font-normal text-slate-500">Натисни, щоб розгорнути деталі</span>
+    <details className="group lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-slate-100 marker:hidden">
+        <span>
+          Порівняння з попереднім аудитом
+          <span className="ml-2 text-xs font-normal text-slate-500">Натисни, щоб розгорнути деталі</span>
+        </span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180">
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </summary>
       <div className="mt-4">
           <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-4">
