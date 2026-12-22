@@ -49,7 +49,7 @@ describe('collectSiteDiagnostics', () => {
       source: 'rdap.example.test',
     });
     expect(google).toMatchObject({ kind: 'google_presence', status: 'inconclusive', checkedUrlCount: null, indexedUrlCount: null });
-    expect(sitemap).toMatchObject({ kind: 'sitemap_freshness', status: 'available', totalUrlCount: 12, validLastmodCount: 8, oldestLastmodAt: '2026-11-01T00:00:00.000Z', newestLastmodAt: '2026-12-15T00:00:00.000Z', fetchedAt: null });
+    expect(sitemap).toMatchObject({ kind: 'sitemap_freshness', status: 'available', inventoryStatus: 'complete', fetchFailureCount: 0, truncated: false, totalUrlCount: 12, validLastmodCount: 8, oldestLastmodAt: '2026-11-01T00:00:00.000Z', newestLastmodAt: '2026-12-15T00:00:00.000Z', fetchedAt: null });
     expect(result.insights.some((insight) => insight.code === 'domain_expiration_approaching')).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
@@ -70,6 +70,41 @@ describe('collectSiteDiagnostics', () => {
     }, vi.fn().mockRejectedValue(new Error('RDAP unavailable')));
     expect(result.signals.find((signal) => signal.kind === 'sitemap_freshness'))
       .toMatchObject({ fetchedAt: '2026-12-21T11:58:30.000Z' });
+  });
+
+  it('surfaces incomplete sitemap inventory as a separate diagnostic insight', async () => {
+    const result = await collectSiteDiagnostics({
+      siteUrl: 'https://partial-sitemap-inventory-unique.com/',
+      generatedAt: '2026-12-21T12:00:00.000Z',
+      sitemapProfile: {
+        inventory: 'partial',
+        sampledUrlCount: 7,
+        documentCount: 2,
+        fetchFailureCount: 1,
+        truncated: true,
+        lastmod: { validCount: 3, invalidCount: 0, missingCount: 4, validCoveragePercent: 42.9,
+          oldestAt: '2026-12-01T00:00:00.000Z', newestAt: '2026-12-15T00:00:00.000Z' },
+        pathDepthDistribution: [{ depth: 1, urlCount: 7 }],
+        localePrefixHints: [],
+      },
+    }, vi.fn().mockRejectedValue(new Error('RDAP unavailable')));
+
+    expect(result.signals.find((signal) => signal.kind === 'sitemap_freshness')).toMatchObject({
+      status: 'available',
+      inventoryStatus: 'partial',
+      fetchFailureCount: 1,
+      truncated: true,
+    });
+    expect(result.insights).toContainEqual(expect.objectContaining({
+      code: 'sitemap_inventory_incomplete',
+      severity: 'warning',
+      confidence: 'high',
+      evidence: expect.arrayContaining([
+        'Документів sitemap: 2',
+        'Помилок отримання: 1',
+        'Обрізано за лімітом: так',
+      ]),
+    }));
   });
 
   it('refreshes checkedAt when reusing cached RDAP facts in a later audit', async () => {
