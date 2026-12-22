@@ -430,7 +430,15 @@ export class PostgresCrawlSessionRepository {
                SELECT 1 FROM audit_crawl_sessions express_session
                WHERE express_session.audit_id=s.audit_id
                  AND express_session.kind='express'
-                 AND express_session.status IN ('queued','running')
+                 AND express_session.status IN ('queued','running','completed')
+                 AND (
+                   express_session.status <> 'completed'
+                   OR NOT EXISTS (
+                     SELECT 1 FROM audit_provisional_reports provisional_report
+                     WHERE provisional_report.audit_id=express_session.audit_id
+                       AND provisional_report.session_id=express_session.id
+                   )
+                 )
              )
            )
          ORDER BY j.available_at,j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`,
