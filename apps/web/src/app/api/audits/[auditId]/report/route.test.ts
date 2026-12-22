@@ -194,6 +194,7 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(response.status).toBe(200);
     expect(payload.findings).toHaveLength(100);
     expect(payload.modulePages).toEqual({ metadata: 1, semantic_structure: 2 });
+    expect(payload.moduleSeverities).toEqual({ metadata: 'warning', semantic_structure: 'warning' });
   });
 
 });
