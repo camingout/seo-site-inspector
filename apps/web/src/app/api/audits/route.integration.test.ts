@@ -202,16 +202,16 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
 
         const workerOptions = { processBatch: mocks.processCrawlBatch };
         const firstBatchWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
-        // Runner outcomes describe the just-completed job; the repository
-        // independently queues the next batch when the session still has work.
+        // Express keeps processing its bounded scope; the matching Full
+        // session must wait until the provisional report has been persisted.
         expect(firstBatchWorker).toMatchObject({
           express: 'completed',
-          full: 'completed',
+          full: 'idle',
           provisionalReports: 0,
           finalReports: 0,
         });
 
-        // Express finishes its second durable batch; Full still has depth-2 work.
+        // Express finishes its remaining batch and publishes its report before Full starts.
         const provisionalWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(provisionalWorker).toMatchObject({
           express: 'completed',
@@ -377,11 +377,19 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
 
         const workerOptions = { processBatch: mocks.processCrawlBatch };
         const first = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
-        expect(first).toMatchObject({ express: 'completed', full: 'failed' });
+        expect(first).toMatchObject({
+          express: 'completed',
+          full: 'idle',
+          provisionalReports: 0,
+        });
 
-        // Express continues independently and creates its provisional report.
+        // Once Express is finalized, Full can run and fail independently.
         const second = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
-        expect(second).toMatchObject({ express: 'completed', full: 'idle', provisionalReports: 1 });
+        expect(second).toMatchObject({
+          express: 'idle',
+          full: 'failed',
+          provisionalReports: 1,
+        });
 
         const progressResponse = await getProgress(
           new Request(`https://inspector.integration.test/api/audits/${auditId}`),
