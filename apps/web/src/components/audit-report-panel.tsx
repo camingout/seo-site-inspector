@@ -346,7 +346,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4 text-sm">
               <p className="text-slate-300">
-                {report.healthScore.overallScore === 100 && report.severityCounts.critical + report.severityCounts.error + report.severityCounts.warning === 0
+                {report.healthScore.overallScore === 100 && report.severityCounts.critical + report.severityCounts.error + report.severityCounts.warning + report.severityCounts.notice + report.severityCounts.recommendation === 0
                   ? 'За перевіреними правилами проблем не виявлено.'
                   : report.summary.findingGroups === 0
                     ? 'Проблемних результатів не знайдено серед виконаних перевірок.'
@@ -398,7 +398,9 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
           </details>
 
           {report.sitemapProfile ? (
-            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <details className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <summary className="cursor-pointer font-semibold text-slate-200">Профіль sitemap · додаткова інформація</summary>
+              <div className="mt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-semibold">Профіль sitemap</h4>
                 <span className="text-xs text-slate-500">
@@ -448,11 +450,14 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
               {report.sitemapProfile.truncated ? (
                 <p className="mt-3 text-xs text-amber-300">Вибірку URL обмежено; розподіли та частки описують лише отримані дані.</p>
               ) : null}
-            </div>
+              </div>
+            </details>
           ) : null}
 
           {report.siteDiagnostics ? (
-            <section aria-labelledby="site-diagnostics-heading" className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <details className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <summary className="cursor-pointer font-semibold text-slate-200">Загальний стан сайту · зовнішня діагностика</summary>
+              <section aria-labelledby="site-diagnostics-heading" className="mt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 id="site-diagnostics-heading" className="font-semibold">Загальний стан сайту</h4>
                 <span className="text-xs text-slate-500">
@@ -536,11 +541,14 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
               ) : (
                 <p className="mt-3 text-xs text-slate-500">Поки немає достатніх підтверджених комбінацій сигналів для додаткових висновків.</p>
               )}
-            </section>
+              </section>
+            </details>
           ) : null}
 
           {report.sitemapCoverage ? (
-            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <details className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <summary className="cursor-pointer font-semibold text-slate-200">Покриття sitemap · деталі URL</summary>
+              <div className="mt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-semibold">Покриття sitemap</h4>
                 <span className="text-xs text-slate-500">
@@ -568,7 +576,8 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                   ) : null}
                 </div>
               ) : null}
-            </div>
+              </div>
+            </details>
           ) : null}
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
