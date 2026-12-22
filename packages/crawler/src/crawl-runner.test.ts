@@ -191,7 +191,7 @@ describe('sitemap page limit', () => {
     const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
     const state = await initializeCrawl(
-      { startUrl: 'https://example.com/', mode: 'combined', maxPages: 500 },
+      { startUrl: 'https://example.com/', mode: 'combined', maxPages: 500, allowExpressFallback: false },
       async (url) => {
         if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
         if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
