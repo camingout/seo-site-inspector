@@ -1397,6 +1397,16 @@ describe('analyzeCrawlResult', () => {
       selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
     });
     expect(result.report.audit.auditScope?.message).toContain('до 24 унікальних внутрішніх посилань');
+    expect(result.checkResults.find((item) => item.check === 'robots_txt_missing_recommendation'))
+      .toMatchObject({ status: 'failed', severity: 'recommendation' });
+    expect(result.checkResults.find((item) => item.check === 'sitemap_missing_recommendation'))
+      .toMatchObject({ status: 'failed', severity: 'recommendation' });
+    expect(result.checkResults.find((item) => item.check === 'sitemap_fetch_errors'))
+      .toMatchObject({ status: 'insufficient_data', evidence: { failureCount: 0, noSitemapFound: true } });
+    expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability')?.penalty)
+      .toBe(0);
+    expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty)
+      .toBe(0);
   });
 
 });
