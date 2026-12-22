@@ -16,6 +16,7 @@ export interface CheckContext {
       landmarkCounts: Record<string, number>;
       nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
       sectionsWithoutHeading?: number;
+      articlesWithoutHeading?: number;
     };
     diagnostics: {
       duplicateTitleElements: number;
