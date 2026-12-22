@@ -43,9 +43,30 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       expect(await repository!.getOutputHistory(full.id)).toEqual([
         { kind: 'initialization', marker: 'full-session' },
       ]);
+      const now = Date.now();
+      const waitingFull = await repository!.claimNextJob({
+        sessionId: full.id,
+        workerId: 'full-only-worker', now: new Date(now + 1_000).toISOString(),
+        leaseMs: 10_000, kind: 'full',
+      });
+      expect(waitingFull).toBeNull();
+
+      const claimedExpress = await repository!.claimNextJob({
+        sessionId: express.id,
+        workerId: 'express-only-worker', now: new Date(now + 2_000).toISOString(),
+        leaseMs: 10_000, kind: 'express',
+      });
+      expect(claimedExpress).toMatchObject({ id: expressJob.id, sessionId: express.id });
+      await repository!.completeJob({
+        jobId: expressJob.id,
+        leaseToken: claimedExpress!.leaseToken!,
+        now: new Date(now + 3_000).toISOString(),
+        done: true,
+      });
+
       const claimedFull = await repository!.claimNextJob({
         sessionId: full.id,
-        workerId: 'full-only-worker', now: new Date(Date.now() + 1_000).toISOString(),
+        workerId: 'full-only-worker', now: new Date(now + 4_000).toISOString(),
         leaseMs: 10_000, kind: 'full',
       });
       expect(claimedFull).toMatchObject({ id: fullJob.id, sessionId: full.id });
@@ -54,6 +75,61 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
     } finally {
       await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
+  it('lets Full work for another audit proceed while one audit is still running Express', async () => {
+    const first = await createAudit();
+    const second = await createAudit();
+    try {
+      const express = await repository!.createOrGetSession({ auditId: first.auditId, kind: 'express' });
+      const blockedFull = await repository!.createOrGetSession({ auditId: first.auditId, kind: 'full' });
+      const availableFull = await repository!.createOrGetSession({ auditId: second.auditId, kind: 'full' });
+
+      const expressJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: express.id, payload: { cursor: 0 },
+      });
+      const blockedFullJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: blockedFull.id, payload: { cursor: 0 },
+      });
+      const availableFullJob = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: availableFull.id, payload: { cursor: 0 },
+      });
+      const now = Date.now();
+
+      const claimedOtherAudit = await repository!.claimNextJob({
+        workerId: 'full-worker', now: new Date(now + 1_000).toISOString(),
+        leaseMs: 10_000, kind: 'full',
+      });
+      expect(claimedOtherAudit).toMatchObject({
+        id: availableFullJob.id,
+        sessionId: availableFull.id,
+      });
+
+      const claimedExpress = await repository!.claimNextJob({
+        sessionId: express.id, workerId: 'express-worker',
+        now: new Date(now + 2_000).toISOString(), leaseMs: 10_000, kind: 'express',
+      });
+      expect(claimedExpress).toMatchObject({ id: expressJob.id });
+      await repository!.completeJob({
+        jobId: expressJob.id,
+        leaseToken: claimedExpress!.leaseToken!,
+        now: new Date(now + 3_000).toISOString(),
+        done: true,
+      });
+
+      const claimedMatchingFull = await repository!.claimNextJob({
+        workerId: 'full-worker', now: new Date(now + 4_000).toISOString(),
+        leaseMs: 10_000, kind: 'full',
+      });
+      expect(claimedMatchingFull).toMatchObject({
+        id: blockedFullJob.id,
+        sessionId: blockedFull.id,
+      });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id IN ($1::uuid,$2::uuid)', [
+        first.projectId, second.projectId,
+      ]);
     }
   });
 
