@@ -91,6 +91,37 @@ describe('site diagnostics', () => {
     expect(insight?.message).toContain('не доводить застарілість');
   });
 
+  it('flags old sitemap lastmod as a low-confidence maintenance hint, not stale content', () => {
+    const signal: SiteDiagnosticSignal = {
+      kind: 'sitemap_freshness', status: 'available', checkedAt: at,
+      source: 'crawler', note: null, documentCount: 1, totalUrlCount: 12,
+      validLastmodCount: 10, newestLastmodAt: '2026-01-01T00:00:00.000Z',
+      oldestLastmodAt: '2025-12-01T00:00:00.000Z', fetchedAt: '2026-12-21T09:59:00.000Z',
+    };
+    const insight = deriveSiteDiagnosticInsights([signal], at)[0];
+    expect(insight).toMatchObject({
+      code: 'sitemap_lastmod_appears_old',
+      severity: 'info',
+      confidence: 'low',
+    });
+    expect(insight?.message).toContain('не доводить застарілість');
+    expect(insight?.evidence).toContain('Інвентар sitemap отримано: 2026-12-21T09:59:00.000Z');
+  });
+
+  it('flags future sitemap lastmod as a low-confidence timestamp anomaly', () => {
+    const signal: SiteDiagnosticSignal = {
+      kind: 'sitemap_freshness', status: 'available', checkedAt: at,
+      source: 'crawler', note: null, documentCount: 1, totalUrlCount: 2,
+      validLastmodCount: 2, newestLastmodAt: '2026-12-25T00:00:00.000Z',
+      oldestLastmodAt: '2026-12-20T00:00:00.000Z', fetchedAt: at,
+    };
+    expect(deriveSiteDiagnosticInsights([signal], at)[0]).toMatchObject({
+      code: 'sitemap_lastmod_in_future',
+      severity: 'warning',
+      confidence: 'low',
+    });
+  });
+
   it('rejects inconsistent source counts', () => {
     expect(() => googlePresenceSignalSchema.parse({
       kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null,
