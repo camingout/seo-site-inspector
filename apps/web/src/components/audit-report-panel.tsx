@@ -60,6 +60,7 @@ interface AuditReportResponse {
     documentCount: number;
     fetchFailureCount: number;
     truncated: boolean;
+    fetchedAt?: string | null;
     lastmod: {
       validCount: number;
       invalidCount: number;
@@ -539,6 +540,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                       `Валідний lastmod: ${signal.validLastmodCount ?? '—'}`,
                       `Останній lastmod: ${signal.newestLastmodAt ? dateFormat.format(new Date(signal.newestLastmodAt)) : 'не задано'}`,
                       `Найстаріший lastmod: ${signal.oldestLastmodAt ? dateFormat.format(new Date(signal.oldestLastmodAt)) : 'не задано'}`,
+                      `Sitemap отримано: ${signal.fetchedAt ? new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(signal.fetchedAt)) : 'час не зафіксовано'}`,
                     ].join(' · ');
                   }
                   return (
