@@ -22,6 +22,8 @@ describe('toCheckContext', () => {
           elementCounts: parsed.semanticStructure.elementCounts,
           landmarkCounts: parsed.semanticStructure.landmarkCounts,
           nestingIssues: parsed.semanticStructure.nestingIssues,
+          sectionsWithoutHeading: parsed.semanticStructure.sectionsWithoutHeading,
+          articlesWithoutHeading: parsed.semanticStructure.articlesWithoutHeading,
         },
         diagnostics: {
           duplicateTitleElements: 0,
