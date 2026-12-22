@@ -159,7 +159,7 @@ export default function MainAuditResult({
       className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6"
     >
       <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">
-        Health Score
+        Результат аудиту
       </p>
       {!auditId ? (
         <div className="mt-5 flex min-h-44 flex-col justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-5">
