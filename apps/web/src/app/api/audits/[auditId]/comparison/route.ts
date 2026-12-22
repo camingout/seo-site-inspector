@@ -86,11 +86,11 @@ export async function GET(_request: Request, context: { params: Promise<{ auditI
     if (!previousReport) return Response.json({ error: 'Previous audit report is invalid' }, { status: 422 });
     const [previousUrls, currentUrls] = await Promise.all([
       client.unsafe<Array<{ url: string }>>(
-        "SELECT url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
+        "SELECT original_url AS url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
         [previous.id],
       ),
       client.unsafe<Array<{ url: string }>>(
-        "SELECT url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
+        "SELECT original_url AS url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
         [current.id],
       ),
     ]);
