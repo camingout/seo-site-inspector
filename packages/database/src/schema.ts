@@ -122,6 +122,7 @@ export const audits = pgTable(
   },
   (table) => [
     index('audits_project_created_idx').on(table.projectId, table.createdAt),
+    index('audits_project_retention_idx').on(table.projectId, table.status, table.completedAt, table.createdAt),
     index('audits_status_idx').on(table.status),
     index('audits_initialization_recovery_idx')
       .on(table.initializationAttemptedAt, table.createdAt, table.id)
