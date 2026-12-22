@@ -19,6 +19,8 @@ export function toCheckContext(page: ParsedPage): CheckContext {
         elementCounts: { ...page.semanticStructure.elementCounts },
         landmarkCounts: { ...page.semanticStructure.landmarkCounts },
         nestingIssues: page.semanticStructure.nestingIssues.map((issue) => ({ ...issue })),
+        sectionsWithoutHeading: page.semanticStructure.sectionsWithoutHeading,
+        articlesWithoutHeading: page.semanticStructure.articlesWithoutHeading,
       },
       diagnostics: {
         duplicateTitleElements: page.diagnostics.duplicateTitleElements,
