@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from 'react';
 
-type SeverityCounts = { critical: number; error: number; warning: number; notice: number; recommendation: number };
+type SeverityCounts = {
+  critical: number;
+  error: number;
+  warning: number;
+  notice: number;
+  recommendation: number;
+};
+
 interface MainResultReport {
   reportKind: 'provisional_express' | 'final_full';
   generatedAt: string;
@@ -10,6 +17,13 @@ interface MainResultReport {
   summary: { findingGroups: number };
   healthScore: { overallScore: number | null; coverage: number };
   severityCounts: SeverityCounts;
+}
+
+interface LoadedReportState {
+  key: string;
+  report: MainResultReport | null;
+  loading: boolean;
+  error: string | null;
 }
 
 export default function MainAuditResult({
@@ -21,90 +35,168 @@ export default function MainAuditResult({
   hasReport: boolean;
   reportKind: 'provisional_express' | 'final_full' | null;
 }) {
-  const [report, setReport] = useState<MainResultReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadedState, setLoadedState] = useState<LoadedReportState | null>(null);
+  const reportKey = auditId && hasReport ? `${auditId}:${reportKind ?? 'unknown'}` : null;
 
   useEffect(() => {
-    if (!auditId || !hasReport) {
-      setReport(null);
-      setError(null);
-      return;
-    }
+    if (!auditId || !hasReport || !reportKey) return;
+
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
     let cancelled = false;
 
     const load = async () => {
       try {
-        setLoading(true);
-        const response = await fetch('/api/audits/' + encodeURIComponent(auditId) + '/report?page=1&pageSize=1', {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        const payload = await response.json() as MainResultReport | { error?: string };
-        if (!response.ok) throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити головний результат');
+        const response = await fetch(
+          '/api/audits/' + encodeURIComponent(auditId) + '/report?page=1&pageSize=1',
+          {
+            cache: 'no-store',
+            signal: controller.signal,
+          },
+        );
+        const payload = (await response.json()) as MainResultReport | { error?: string };
+        if (!response.ok) {
+          throw new Error(
+            'error' in payload && payload.error
+              ? payload.error
+              : 'Не вдалося завантажити головний результат',
+          );
+        }
         if (cancelled) return;
-        setReport(payload as MainResultReport);
-        setError(null);
+        setLoadedState({
+          key: reportKey,
+          report: payload as MainResultReport,
+          loading: false,
+          error: null,
+        });
       } catch (cause) {
         if (cancelled || controller.signal.aborted) return;
-        setError(cause instanceof Error ? cause.message : 'Не вдалося завантажити головний результат');
-      } finally {
-        if (!cancelled) setLoading(false);
+        setLoadedState((current) => ({
+          key: reportKey,
+          report: current?.key === reportKey ? current.report : null,
+          loading: false,
+          error: cause instanceof Error
+            ? cause.message
+            : 'Не вдалося завантажити головний результат',
+        }));
       }
     };
 
     void load();
     if (reportKind === 'provisional_express') {
-      timer = setInterval(load, 10_000);
+      timer = setInterval(() => {
+        void load();
+      }, 10_000);
     }
+
     return () => {
       cancelled = true;
       controller.abort();
       if (timer) clearInterval(timer);
     };
-  }, [auditId, hasReport, reportKind]);
+  }, [auditId, hasReport, reportKind, reportKey]);
 
+  const activeState = reportKey && loadedState?.key === reportKey ? loadedState : null;
+  const report = activeState?.report ?? null;
+  const loading = reportKey !== null && (activeState?.loading ?? true);
+  const error = activeState?.error ?? null;
   const score = report?.healthScore.overallScore;
-  const issueTotal = report ? report.severityCounts.critical + report.severityCounts.error + report.severityCounts.warning : 0;
+  const issueTotal = report
+    ? report.severityCounts.critical + report.severityCounts.error + report.severityCounts.warning
+    : 0;
 
   return (
-    <section id="main-audit-result" aria-live="polite" className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
-      <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Головний результат</p>
+    <section
+      id="main-audit-result"
+      aria-live="polite"
+      className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6"
+    >
+      <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">
+        Головний результат
+      </p>
       {!auditId ? (
         <div className="mt-5 flex min-h-44 flex-col justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-5">
-          <h2 className="text-lg font-semibold text-slate-200">Результат з’явиться після першого аудиту</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">Введіть адресу сайту у формі ліворуч і запустіть перевірку. Тут будуть Health Score та найважливіші висновки.</p>
+          <h2 className="text-lg font-semibold text-slate-200">
+            Результат з’явиться після першого аудиту
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">
+            Введіть адресу сайту у формі ліворуч і запустіть перевірку. Тут будуть Health Score та
+            найважливіші висновки.
+          </p>
         </div>
       ) : !hasReport ? (
         <div className="mt-5 flex min-h-44 flex-col justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-5">
           <h2 className="text-lg font-semibold text-slate-200">Готуємо результат аудиту</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">Щойно буде сформовано перший звіт, тут з’явиться загальна оцінка сайту. Для великих сайтів спочатку може з’явитися попередній результат Express Audit.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-400">
+            Щойно буде сформовано перший звіт, тут з’явиться загальна оцінка сайту. Для великих
+            сайтів спочатку може з’явитися попередній результат Express Audit.
+          </p>
         </div>
       ) : loading && !report ? (
         <p className="mt-5 text-sm text-slate-400">Завантажуємо головний результат…</p>
       ) : error ? (
-        <p role="alert" className="mt-5 rounded-xl border border-rose-900 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>
+        <p
+          role="alert"
+          className="mt-5 rounded-xl border border-rose-900 bg-rose-950/40 p-3 text-sm text-rose-200"
+        >
+          {error}
+        </p>
       ) : report ? (
         <div className="mt-5 space-y-4">
           {report.reportKind === 'provisional_express' ? (
-            <p className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-sm leading-5 text-amber-200">Попередній результат Express Audit. Повний аудит ще виконується; оцінка може змінитися.</p>
+            <p className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-sm leading-5 text-amber-200">
+              Попередній результат Express Audit. Повний аудит ще виконується; оцінка може
+              змінитися.
+            </p>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 bg-slate-950/70 p-4">
             <div className="min-w-0">
               <p className="text-sm text-slate-400">Health Score</p>
-              <p className="mt-1 text-sm text-slate-300">{score == null ? 'Недостатньо даних' : score >= 90 ? 'Дуже добре' : score >= 70 ? 'Є що покращити' : 'Потрібні виправлення'}</p>
-              <p className="mt-2 text-xs text-slate-500">Покриття перевірок: {Math.round(report.healthScore.coverage)}%</p>
+              <p className="mt-1 text-sm text-slate-300">
+                {score == null
+                  ? 'Недостатньо даних'
+                  : score >= 90
+                    ? 'Дуже добре'
+                    : score >= 70
+                      ? 'Є що покращити'
+                      : 'Потрібні виправлення'}
+              </p>
+              <p className="mt-2 text-xs text-slate-500">
+                Покриття перевірок: {Math.round(report.healthScore.coverage)}%
+              </p>
             </div>
-            <p className="text-4xl font-bold tabular-nums text-emerald-300">{score == null ? '—' : Math.round(score)}<span className="text-lg text-slate-500">/100</span></p>
+            <p className="text-4xl font-bold tabular-nums text-emerald-300">
+              {score == null ? '—' : Math.round(score)}
+              <span className="text-lg text-slate-500">/100</span>
+            </p>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3"><p className="text-xs text-rose-200/80">Критичні</p><p className="mt-1 text-2xl font-semibold text-rose-200">{report.severityCounts.critical}</p></div>
-            <div className="rounded-lg border border-orange-900/60 bg-orange-950/20 p-3"><p className="text-xs text-orange-200/80">Помилки</p><p className="mt-1 text-2xl font-semibold text-orange-200">{report.severityCounts.error}</p></div>
-            <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-3"><p className="text-xs text-amber-200/80">Попередження</p><p className="mt-1 text-2xl font-semibold text-amber-200">{report.severityCounts.warning}</p></div>
+            <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3">
+              <p className="text-xs text-rose-200/80">Критичні</p>
+              <p className="mt-1 text-2xl font-semibold text-rose-200">
+                {report.severityCounts.critical}
+              </p>
+            </div>
+            <div className="rounded-lg border border-orange-900/60 bg-orange-950/20 p-3">
+              <p className="text-xs text-orange-200/80">Помилки</p>
+              <p className="mt-1 text-2xl font-semibold text-orange-200">
+                {report.severityCounts.error}
+              </p>
+            </div>
+            <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-3">
+              <p className="text-xs text-amber-200/80">Попередження</p>
+              <p className="mt-1 text-2xl font-semibold text-amber-200">
+                {report.severityCounts.warning}
+              </p>
+            </div>
           </div>
-          <p className="text-sm leading-5 text-slate-400">{issueTotal ? 'Потрібно уваги: ' + issueTotal + ' критичних проблем, помилок і попереджень.' : 'Серед основних перевірок критичних проблем, помилок і попереджень не знайдено.'}</p>
+          <p className="text-sm leading-5 text-slate-400">
+            {issueTotal
+              ? 'Потрібно уваги: ' +
+                issueTotal +
+                ' критичних проблем, помилок і попереджень.'
+              : 'Серед основних перевірок критичних проблем, помилок і попереджень не знайдено.'}
+          </p>
         </div>
       ) : null}
     </section>
