@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Sql } from 'postgres';
 import { AUDIT_RETENTION, pruneAuditHistory } from './audit-retention';
+type RetentionClient = Parameters<typeof pruneAuditHistory>[0];
 
 function fakeClient(options?: { projects?: string[]; candidates?: string[] }) {
   const projects = options?.projects ?? ['project-1'];
@@ -15,7 +15,7 @@ function fakeClient(options?: { projects?: string[]; candidates?: string[] }) {
   const begin = vi.fn(async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx));
   const unsafe = vi.fn(async () => projects.map((id) => ({ id })));
   return {
-    client: { unsafe, begin } as unknown as Sql,
+    client: { unsafe, begin } as unknown as RetentionClient,
     unsafe,
     begin,
     txUnsafe,
