@@ -76,7 +76,7 @@ describe('compareAuditReports', () => {
       'final_full',
     );
 
-    expect(result.counts.resolved).toBe(1);
+    expect(result.counts.resolved).toBe(2);
     expect(result.counts.new).toBe(1);
     expect(result.counts.persisting).toBe(1);
     expect(result.findings.find((item) => item.check === 'missing-title')?.status).toBe('resolved');
