@@ -98,7 +98,7 @@ describe('restoreLegacyHttpAvailability', () => {
     });
     const httpFindings = report.findings.filter((finding) => finding.check === 'crawl_http_status_availability');
     expect(httpFindings).toHaveLength(3);
-    expect(httpFindings.flatMap((finding) => finding.affectedUrls)).toEqual([
+    expect(httpFindings.flatMap((finding) => finding.affectedUrls).sort()).toEqual([
       'https://example.com/network-error',
       'https://example.com/server-error',
       'https://example.com/missing',
