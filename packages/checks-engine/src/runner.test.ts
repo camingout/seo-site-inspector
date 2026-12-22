@@ -494,6 +494,11 @@ describe('Checks Engine registry and runner', () => {
         canonical: 'https://example.com/',
         headings: [{ level: 1, text: 'Example' }],
         images: [{ alt: 'Example image', hasAlt: true }],
+        semanticStructure: {
+          ...context.page.semanticStructure,
+          elementCounts: { ...context.page.semanticStructure.elementCounts, article: 1 },
+          articlesWithoutHeading: 0,
+        },
       },
     };
     expect(runPageChecks(complete).every((item) => item.status === 'passed')).toBe(true);
