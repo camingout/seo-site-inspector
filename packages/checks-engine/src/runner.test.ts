@@ -564,4 +564,35 @@ describe('Checks Engine registry and runner', () => {
   });
 
 
+  it('reports all invalid semantic nesting, including nested header and footer elements', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { main: 1, header: 3, footer: 2 },
+          landmarkCounts: { main: 1, header: 1, footer: 1 },
+          nestingIssues: [
+            { code: 'nested-header', element: 'header', ancestor: 'header' },
+            { code: 'footer-inside-header', element: 'footer', ancestor: 'header' },
+          ],
+        },
+      },
+    }).find((item) => item.check === 'semantic_structure');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      severity: 'warning',
+      evidence: {
+        mainCount: 1,
+        mainPlacementIssueCount: 0,
+        invalidNestingIssueCount: 2,
+        invalidNestingIssues: [
+          { code: 'nested-header', element: 'header', ancestor: 'header' },
+          { code: 'footer-inside-header', element: 'footer', ancestor: 'header' },
+        ],
+      },
+    });
+  });
+
 });
