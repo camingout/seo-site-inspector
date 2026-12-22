@@ -455,9 +455,9 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability'))
       .toMatchObject({
         status: 'insufficient_data',
-        totalChecks: 1,
+        totalChecks: 2,
         testedChecks: 0,
-        insufficientDataChecks: 1,
+        insufficientDataChecks: 2,
         penalty: 0,
       });
   });
