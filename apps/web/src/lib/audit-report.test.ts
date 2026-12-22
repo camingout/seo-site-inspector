@@ -115,10 +115,17 @@ describe('sitemap finding evidence', () => {
 
 describe('report module page mapping', () => {
   it('finds the first page for each module after applying the severity filter', () => {
-    const items = Array.from({ length: 205 }, (_, index) =>
-      finding(index === 204 ? 'semantic-structure' : 'metadata-' + index, index === 204 ? 'error' : 'warning'),
-    );
-    items[204] = { ...items[204], category: 'Semantic structure' };
+    const items: ReportFinding[] = Array.from({ length: 205 }, (_, index) => ({
+      check: 'finding_' + index,
+      category: index === 204 ? 'Semantic structure' : 'Metadata',
+      scope: 'page',
+      severity: index === 204 ? 'error' : 'warning',
+      message: 'Finding ' + index,
+      recommendation: null,
+      occurrences: 1,
+      affectedUrls: ['https://example.com/' + index],
+      evidence: [],
+    }));
     expect(getFindingModulePages(items, 100)).toEqual({ metadata: 1, semantic_structure: 3 });
     expect(getFindingModulePages(items, 100, 'error')).toEqual({ semantic_structure: 1 });
     expect(getFindingModuleSeverities(items)).toEqual({ metadata: 'warning', semantic_structure: 'error' });
