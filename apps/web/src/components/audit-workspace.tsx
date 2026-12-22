@@ -423,7 +423,7 @@ export default function AuditWorkspace() {
                   <p className="text-xs leading-5 text-slate-500">Додай правило до наявного .htaccess перед правилами CMS, не замінюючи весь файл. Переконайся, що mod_rewrite увімкнений. Для Nginx, CDN або проксі потрібне відповідне правило. Не вставляй приклад без адаптації; перевір відсутність циклів і збереження шляхів та параметрів URL.</p>
                 </div>
               ) : null}
-              {domainCheck.ready ? <p className="text-sm font-medium text-emerald-300">Основну адресу підтверджено. {domainCheck.warnings.length ? 'Недоступні варіанти залишилися окремими попередженнями.' : 'Перевірені альтернативи ведуть на неї постійними перенаправленнями.'}</p> : null}
+              {domainCheck.ready ? <p className="text-sm font-medium text-emerald-300">Основну адресу підтверджено. {domainCheck.warnings.length ? 'Недоступні варіанти залишилися окремими попередженнями.' : 'Перевірені альтернативні адреси ведуть на неї.'}</p> : null}
               <button type="button" onClick={() => void checkDomain(primaryUrl)} disabled={checkingDomain || !primaryUrl} className="w-full rounded-lg border border-slate-600 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50">
                 {checkingDomain ? 'Перевіряємо чотири адреси…' : 'Перевірити ще раз'}
               </button>
