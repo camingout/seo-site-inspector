@@ -406,7 +406,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 const moduleFindings = report.findings.filter((finding) => findingModule(finding.category) === module.module);
                 const highestSeverity = moduleFindings.reduce<Severity | null>((highest, finding) =>
                   highest === null || severityRank[finding.severity] < severityRank[highest] ? finding.severity : highest, null);
-                const canNavigate = module.failedChecks > 0 && moduleFindings.length > 0;
+                const canNavigate = moduleFindings.length > 0;
                 const className = [
                   'relative block rounded-lg border bg-slate-900/70 p-3 text-left transition-colors',
                   canNavigate ? severityOutline[highestSeverity ?? 'warning'] + ' cursor-pointer hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400' : 'border-slate-800',
