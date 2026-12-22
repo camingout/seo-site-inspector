@@ -190,6 +190,20 @@ export function deriveSiteDiagnosticInsights(
     }
   }
 
+  if (sitemap?.status === 'available' && sitemap.inventoryStatus === 'partial') {
+    insights.push({
+      code: 'sitemap_inventory_incomplete',
+      severity: 'warning',
+      confidence: 'high',
+      message: 'Інвентаризація sitemap завершилася не повністю. Кількість URL і показники lastmod можуть бути неповними; не використовуйте їх як повний опис sitemap сайту.',
+      evidence: [
+        `Документів sitemap: ${sitemap.documentCount ?? 'невідомо'}`,
+        `Помилок отримання: ${sitemap.fetchFailureCount ?? 'невідомо'}`,
+        `Обрізано за лімітом: ${sitemap.truncated === null ? 'невідомо' : sitemap.truncated ? 'так' : 'ні'}`,
+      ],
+    });
+  }
+
   if (sitemap?.status === 'available' && sitemap.totalUrlCount !== null &&
       sitemap.totalUrlCount > 0 && sitemap.validLastmodCount !== null &&
       sitemap.validLastmodCount > 0 &&
