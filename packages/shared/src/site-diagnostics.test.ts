@@ -78,10 +78,42 @@ describe('site diagnostics', () => {
     expect(insights).toEqual([]);
   });
 
+  it('reports mixed indexed and unconfirmed URLs without extrapolating to the whole site', () => {
+    const signal = googlePresenceSignalSchema.parse({
+      kind: 'google_presence', status: 'available', checkedAt: at, source: 'search', note: null,
+      checkedUrlCount: 3, indexedUrlCount: 1, evidenceUrls: [],
+      inspections: [
+        { url: 'https://example.com/', verdict: 'PASS', coverageState: 'Submitted and indexed', lastCrawlTime: at, googleCanonical: 'https://example.com/', userCanonical: 'https://example.com/', referringSitemaps: [] },
+        { url: 'https://example.com/about', verdict: 'FAIL', coverageState: 'Crawled - currently not indexed', lastCrawlTime: at, googleCanonical: null, userCanonical: 'https://example.com/about', referringSitemaps: [] },
+        { url: 'https://example.com/contact', verdict: 'NEUTRAL', coverageState: 'Unknown', lastCrawlTime: null, googleCanonical: null, userCanonical: null, referringSitemaps: [] },
+      ],
+    });
+    expect(deriveSiteDiagnosticInsights([signal], at)).toContainEqual(expect.objectContaining({
+      code: 'google_sample_has_unindexed_urls',
+      severity: 'info',
+      confidence: 'medium',
+      evidence: expect.arrayContaining(['Підтверджено в індексі: 1', 'Не підтверджено в індексі: 1']),
+    }));
+  });
+
   it('flags a domain expiration within 30 days and avoids expired-date assumptions', () => {
     const domain = { kind: 'domain_registration' as const, status: 'available' as const, checkedAt: at, source: 'rdap', note: null, registered: true, registrationAt: '2020-01-05T00:00:00.000Z', expirationAt: '2027-01-05T00:00:00.000Z', registrar: 'Example Registrar' };
     expect(deriveSiteDiagnosticInsights([domain], at)[0]?.code).toBe('domain_expiration_approaching');
     expect(deriveSiteDiagnosticInsights([{ ...domain, expirationAt: '2026-12-20T00:00:00.000Z' }], at)).toEqual([]);
+  });
+
+  it('flags low but non-zero lastmod coverage as a low-confidence maintenance hint', () => {
+    const signal: SiteDiagnosticSignal = {
+      kind: 'sitemap_freshness', status: 'available', checkedAt: at,
+      source: 'crawler', note: null, documentCount: 1, totalUrlCount: 20,
+      validLastmodCount: 7, newestLastmodAt: at, oldestLastmodAt: at, fetchedAt: at,
+    };
+    expect(deriveSiteDiagnosticInsights([signal], at)).toContainEqual(expect.objectContaining({
+      code: 'sitemap_lastmod_coverage_low',
+      severity: 'info',
+      confidence: 'low',
+      evidence: expect.arrayContaining(['Покриття lastmod: 35%']),
+    }));
   });
 
   it('notes absent lastmod without calling content stale', () => {
