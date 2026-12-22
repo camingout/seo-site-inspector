@@ -193,6 +193,43 @@ const severityStyles: Record<Severity, string> = {
   recommendation: 'border-slate-700 bg-slate-800/60 text-slate-300',
 };
 
+const severityRank: Record<Severity, number> = {
+  critical: 0,
+  error: 1,
+  warning: 2,
+  notice: 3,
+  recommendation: 4,
+};
+
+const severityOutline: Record<Severity, string> = {
+  critical: 'border-rose-500/90 shadow-[inset_0_0_0_1px_rgba(244,63,94,0.18)]',
+  error: 'border-orange-500/85 shadow-[inset_0_0_0_1px_rgba(249,115,22,0.16)]',
+  warning: 'border-amber-400/80 shadow-[inset_0_0_0_1px_rgba(251,191,36,0.14)]',
+  notice: 'border-sky-400/70',
+  recommendation: 'border-slate-500/70',
+};
+
+const findingModuleMap: Record<string, string> = {
+  crawlability: 'crawlability_indexability',
+  indexability: 'crawlability_indexability',
+  'http & status codes': 'http_status_availability',
+  'http status': 'http_status_availability',
+  canonical: 'canonical',
+  metadata: 'metadata',
+  'internal links': 'internal_links',
+  'external links': 'internal_links',
+  sitemap: 'sitemap',
+  headings: 'headings',
+  'semantic structure': 'semantic_structure',
+  images: 'images',
+  'structured data': 'structured_data',
+  'international seo': 'international_seo',
+};
+
+function findingModule(category: string): string | null {
+  return findingModuleMap[category.trim().toLowerCase()] ?? null;
+}
+
 const scoreModuleLabels: Record<string, string> = {
   crawlability_indexability: 'Обхід та індексація',
   http_status_availability: 'HTTP-статуси й доступність',
@@ -239,7 +276,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
       setLoading(true);
       setError(null);
       try {
-        const query = new URLSearchParams({ page: String(page), pageSize: '20' });
+        const query = new URLSearchParams({ page: String(page), pageSize: '100' });
         for (const [key, value] of Object.entries(linkPages)) query.set('linkPage:' + key, String(value));
         if (severity) query.set('severity', severity);
         const response = await fetch(
@@ -365,22 +402,41 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
             <summary className="cursor-pointer font-semibold text-slate-200">Як сформовано оцінку</summary>
             <p className="mt-2 text-sm leading-6 text-slate-400">{report.healthScore.explanation}</p>
             <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-              {report.healthScore.modules.map((module) => (
-                <article key={module.module} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h5 className="text-sm font-medium">{scoreModuleLabels[module.module] ?? module.module}</h5>
-                      <p className="mt-1 text-xs text-slate-500">Вага {module.weight}% · перевірено {module.testedChecks}/{module.totalChecks}</p>
+              {report.healthScore.modules.map((module) => {
+                const moduleFindings = report.findings.filter((finding) => findingModule(finding.category) === module.module);
+                const highestSeverity = moduleFindings.reduce<Severity | null>((highest, finding) =>
+                  highest === null || severityRank[finding.severity] < severityRank[highest] ? finding.severity : highest, null);
+                const canNavigate = module.failedChecks > 0 && moduleFindings.length > 0;
+                const className = [
+                  'relative block rounded-lg border bg-slate-900/70 p-3 text-left transition-colors',
+                  canNavigate ? severityOutline[highestSeverity ?? 'warning'] + ' cursor-pointer hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400' : 'border-slate-800',
+                ].join(' ');
+                const content = (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h5 className="text-sm font-medium">{scoreModuleLabels[module.module] ?? module.module}</h5>
+                        <p className="mt-1 text-xs text-slate-500">Вага {module.weight}% · перевірено {module.testedChecks}/{module.totalChecks}</p>
+                      </div>
+                      <div className="flex items-start gap-2 text-right">
+                        <span className="text-lg font-semibold tabular-nums">{module.score === null ? 'Н/Д' : Math.round(module.score) + '/' + module.weight}</span>
+                        {canNavigate ? <span aria-hidden="true" className="mt-1 text-sm text-slate-300">↗</span> : null}
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-lg font-semibold tabular-nums">{module.score === null ? 'Н/Д' : Math.round(module.score) + '/' + module.weight}</p>
-                      <p className="text-xs text-slate-500">{scoreModuleStatusLabels[module.status] ?? module.status}</p>
-                    </div>
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-400">{module.explanation}</p>
-                  <p className="mt-2 text-xs text-slate-500">Проблемних правил: {module.failedChecks} · Сторінок із проблемами: {module.affectedPages}</p>
-                </article>
-              ))}
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">{module.explanation}</p>
+                    <p className="mt-2 text-xs text-slate-500">Проблемних правил: {module.failedChecks} · Сторінок із проблемами: {module.affectedPages}</p>
+                  </>
+                );
+                return canNavigate ? (
+                  <a key={module.module} href={'#finding-module-' + module.module} aria-label={'Перейти до детального результату: ' + (scoreModuleLabels[module.module] ?? module.module)} className={className}>
+                    {content}
+                  </a>
+                ) : (
+                  <article key={module.module} className={className}>
+                    {content}
+                  </article>
+                );
+              })}
             </div>
           </details>
 
@@ -605,8 +661,17 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
               <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">
                 За вибраним рівнем критичності результатів немає.
               </p>
-            ) : report.findings.map((finding, index) => (
-              <article key={finding.check + ':' + index} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            ) : report.findings.map((finding, index) => {
+              const moduleId = findingModule(finding.category);
+              const isFirstInModule = moduleId !== null && report.findings.findIndex((item) => findingModule(item.category) === moduleId) === index;
+              return (
+                <>
+                  {isFirstInModule ? (
+                    <h5 id={'finding-module-' + moduleId} className="scroll-mt-24 rounded-lg border-b border-slate-800 pb-2 pt-3 text-base font-semibold text-slate-100">
+                      {scoreModuleLabels[moduleId] ?? moduleId}
+                    </h5>
+                  ) : null}
+                  <article key={finding.check + ':' + index} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
                     {severityLabels[finding.severity]}
@@ -799,13 +864,15 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                     </ul>
                   </details>
                 ) : null}
-              </article>
-            ))}
+                  </article>
+                </>
+              );
+            })}
           </div>
 
           <div className="mt-5 flex items-center justify-between border-t border-slate-800 pt-4">
             <p className="text-xs text-slate-500">
-              {report.pagination.total === 0 ? 'Немає результатів' : 'Показано ' + ((page - 1) * 20 + 1) + '–' + Math.min(page * 20, report.pagination.total) + ' із ' + report.pagination.total}
+              {report.pagination.total === 0 ? 'Немає результатів' : 'Показано ' + ((page - 1) * 100 + 1) + '–' + Math.min(page * 100, report.pagination.total) + ' із ' + report.pagination.total}
             </p>
             <div className="flex gap-2">
               <button
