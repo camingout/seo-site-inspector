@@ -1,5 +1,4 @@
 import { createPostgresClient } from '@seo-inspector/database';
-import type { SeoAuditReport } from '@seo-inspector/report-engine';
 import { isAuditId } from '@/lib/audit-progress';
 import { buildAuditCsv, type AuditExportRow } from '@/lib/audit-export';
 
