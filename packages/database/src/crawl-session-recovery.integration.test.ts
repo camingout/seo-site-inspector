@@ -163,7 +163,6 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
     try {
       const repository = new PostgresCrawlSessionRepository(sql!);
       const full = await repository.createOrGetSession({ auditId, kind: 'full' });
-      const express = await repository.createOrGetSession({ auditId, kind: 'express' });
       const job = await repository.enqueueJob({
         id: randomUUID(), sessionId: full.id, payload: { cursor: 'full-only' }, maxAttempts: 1,
         createdAt: '2026-01-03T00:00:00.000Z',
@@ -174,6 +173,7 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
       });
       expect(claimed).toMatchObject({ id: job.id, status: 'processing', attempts: 1 });
 
+      const express = await repository.createOrGetSession({ auditId, kind: 'express' });
       // An Express poll must not sweep the Full lease, even with a far-ahead test clock.
       const expressClaim = await repository.claimNextJob({
         sessionId: express.id, kind: 'express', workerId: 'express-worker',
