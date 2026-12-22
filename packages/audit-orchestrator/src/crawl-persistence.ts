@@ -181,11 +181,13 @@ export function restoreCrawlSessionState(
   if (invalidFields.length > 0) {
     throw new Error('Invalid or unsupported crawl initialization state: ' + invalidFields.join(', '));
   }
+  // The field-by-field validation above establishes this runtime shape.
+  const validatedOptions = initialState.options as CrawlSessionState['options'];
 
   let validatedQueueSnapshot: CrawlSessionState['queueSnapshot'];
   try {
     validatedQueueSnapshot = new UrlQueue(
-      { maxPages: initialState.options.maxPages, maxDepth: initialState.options.maxDepth },
+      { maxPages: validatedOptions.maxPages, maxDepth: validatedOptions.maxDepth },
       initialState.queueSnapshot as unknown as CrawlSessionState['queueSnapshot'],
     ).snapshot();
   } catch {
