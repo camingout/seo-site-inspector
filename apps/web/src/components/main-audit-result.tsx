@@ -19,6 +19,20 @@ interface MainResultReport {
   severityCounts: SeverityCounts;
 }
 
+interface ComparisonResponse {
+  comparison: {
+    compatibility: 'comparable' | 'different_scope';
+    scopeNote: string | null;
+    scoreDelta: number | null;
+    previousAudit: { createdAt: string; score: number | null; crawledPages: number; reportKind: string };
+    currentAudit: { crawledPages: number; reportKind: string };
+    counts: { resolved: number; new: number; persisting: number; unknown: number; changed: number };
+    findings: Array<{ status: 'resolved' | 'new' | 'persisting' | 'changed' | 'unknown'; check: string; category: string; severity: string; message: string; previousUrls: number; currentUrls: number; resolvedUrls: number; newUrls: number }>;
+  } | null;
+  message?: string;
+  error?: string;
+}
+
 interface LoadedReportState {
   key: string;
   report: MainResultReport | null;
@@ -36,6 +50,9 @@ export default function MainAuditResult({
   reportKind: 'provisional_express' | 'final_full' | null;
 }) {
   const [loadedState, setLoadedState] = useState<LoadedReportState | null>(null);
+  const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
   const reportKey = auditId && hasReport ? `${auditId}:${reportKind ?? 'unknown'}` : null;
 
   useEffect(() => {
@@ -95,6 +112,30 @@ export default function MainAuditResult({
       if (timer) clearInterval(timer);
     };
   }, [auditId, hasReport, reportKind, reportKey]);
+
+  useEffect(() => {
+    if (!auditId || !hasReport || !reportKey) {
+      setComparison(null);
+      return;
+    }
+    const controller = new AbortController();
+    setComparisonLoading(true);
+    setComparisonError(null);
+    setComparison(null);
+    fetch('/api/audits/' + encodeURIComponent(auditId) + '/comparison', {
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(async (response) => {
+      const payload = await response.json() as ComparisonResponse;
+      if (!response.ok) throw new Error(payload.error ?? 'Не вдалося порівняти аудити');
+      if (!controller.signal.aborted) setComparison(payload);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setComparisonError(cause instanceof Error ? cause.message : 'Не вдалося порівняти аудити');
+    }).finally(() => {
+      if (!controller.signal.aborted) setComparisonLoading(false);
+    });
+    return () => controller.abort();
+  }, [auditId, hasReport, reportKey]);
 
   const activeState = reportKey && loadedState?.key === reportKey ? loadedState : null;
   const report = activeState?.report ?? null;
@@ -197,6 +238,65 @@ export default function MainAuditResult({
                 ' критичних проблем, помилок і попереджень.'
               : 'Серед основних перевірок критичних проблем, помилок і попереджень не знайдено.'}
           </p>
+          <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-slate-100">Динаміка порівняно з попереднім аудитом</h3>
+                <p className="mt-1 text-xs text-slate-500">Автоматичне порівняння з останнім збереженим звітом цього сайту.</p>
+              </div>
+              {comparison?.comparison ? (
+                <span className="text-xs text-slate-400">{new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' }).format(new Date(comparison.comparison.previousAudit.createdAt))}</span>
+              ) : null}
+            </div>
+            {comparisonLoading ? <p className="mt-3 text-sm text-slate-400">Порівнюємо з попереднім аудитом…</p> : null}
+            {comparisonError ? <p role="alert" className="mt-3 text-sm text-rose-300">{comparisonError}</p> : null}
+            {!comparisonLoading && comparison?.message ? <p className="mt-3 text-sm text-slate-400">{comparison.message}</p> : null}
+            {comparison?.comparison ? (
+              <div className="mt-4 space-y-3">
+                {comparison.comparison.scopeNote ? <p className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-xs leading-5 text-amber-200">{comparison.comparison.scopeNote}</p> : null}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-lg border border-emerald-900/60 bg-emerald-950/20 p-3">
+                    <p className="text-xs text-emerald-200/80">Виправлено</p>
+                    <p className="mt-1 text-2xl font-semibold text-emerald-200">{comparison.comparison.counts.resolved}</p>
+                  </div>
+                  <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3">
+                    <p className="text-xs text-rose-200/80">Нові проблеми</p>
+                    <p className="mt-1 text-2xl font-semibold text-rose-200">{comparison.comparison.counts.new}</p>
+                  </div>
+                  <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-3">
+                    <p className="text-xs text-amber-200/80">Змінилися</p>
+                    <p className="mt-1 text-2xl font-semibold text-amber-200">{comparison.comparison.counts.changed}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-700 bg-slate-900/70 p-3">
+                    <p className="text-xs text-slate-400">Залишилися</p>
+                    <p className="mt-1 text-2xl font-semibold text-slate-200">{comparison.comparison.counts.persisting}</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
+                  <span>Health Score: {comparison.comparison.previousAudit.score == null || score == null ? '—' : Math.round(comparison.comparison.previousAudit.score) + ' → ' + Math.round(score) + ' (' + (comparison.comparison.scoreDelta! > 0 ? '+' : '') + comparison.comparison.scoreDelta + ')'}</span>
+                  <span>Сторінки: {comparison.comparison.previousAudit.crawledPages} → {comparison.comparison.currentAudit.crawledPages}</span>
+                  {comparison.comparison.counts.unknown ? <span>Невідомий статус: {comparison.comparison.counts.unknown}</span> : null}
+                </div>
+                {comparison.comparison.findings.length ? (
+                  <div className="space-y-2 border-t border-slate-800 pt-3">
+                    {comparison.comparison.findings.slice(0, 8).map((finding, index) => (
+                      <div key={finding.check + ':' + finding.category + ':' + index} className="rounded-lg border border-slate-800 px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={'rounded-full px-2 py-0.5 text-[11px] ' + (finding.status === 'resolved' ? 'bg-emerald-950 text-emerald-200' : finding.status === 'new' ? 'bg-rose-950 text-rose-200' : finding.status === 'changed' ? 'bg-amber-950 text-amber-200' : finding.status === 'unknown' ? 'bg-slate-800 text-slate-300' : 'bg-slate-800 text-slate-300')}>
+                            {({ resolved: 'Виправлено', new: 'Нове', changed: 'Змінилося', persisting: 'Залишилося', unknown: 'Невідомо' } as const)[finding.status]}
+                          </span>
+                          <span className="text-xs text-slate-500">{finding.severity}</span>
+                        </div>
+                        <p className="mt-1 text-sm text-slate-200">{finding.message}</p>
+                        <p className="mt-1 text-xs text-slate-500">URL: {finding.previousUrls} → {finding.currentUrls}{finding.resolvedUrls ? ' · зникло на ' + finding.resolvedUrls : ''}{finding.newUrls ? ' · нових ' + finding.newUrls : ''}</p>
+                      </div>
+                    ))}
+                    {comparison.comparison.findings.length > 8 ? <p className="text-xs text-slate-500">Ще {comparison.comparison.findings.length - 8} груп проблем не показано в короткому огляді.</p> : null}
+                  </div>
+                ) : <p className="text-sm text-slate-400">Зіставлених проблем не знайдено.</p>}
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </section>
