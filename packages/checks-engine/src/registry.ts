@@ -389,27 +389,30 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       }
       const mainCount = structure.landmarkCounts.main ?? structure.elementCounts.main ?? 0;
       const mainPlacementIssues = structure.nestingIssues.filter((issue) => issue.element === 'main');
-      const confirmedIssue = mainCount > 1 || mainPlacementIssues.length > 0;
+      const invalidNestingIssues = structure.nestingIssues;
+      const confirmedIssue = mainCount > 1 || invalidNestingIssues.length > 0;
       const status = confirmedIssue
         ? 'failed'
         : statusForDetectedIssue(context, false);
       return result(context, 'semantic_structure', 'semantic structure', 'warning', status,
         confirmedIssue
-          ? 'Некоректна семантична структура: main дублюється або вкладений у заборонений елемент'
+          ? 'Виявлено порушення вкладеності семантичних елементів або дублювання main'
           : status === 'insufficient_data'
             ? 'Недостатньо даних для перевірки семантичної структури'
-            : 'Не знайдено дубльованого або неправильно розміщеного main',
+            : 'Критичних порушень вкладеності семантичних елементів не знайдено',
         confirmedIssue
-          ? 'Залиште один елемент main і розміщуйте його поза article, aside, footer, header та nav.'
+          ? 'Використовуйте один main поза article, aside, footer, header та nav. Не вкладайте header або footer в інший header/footer.'
           : status === 'insufficient_data'
             ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
             : null,
         {
           mainCount,
           nestedMainCount: mainPlacementIssues.filter((issue) => issue.code === 'nested-main').length,
-          nestingIssues: mainPlacementIssues,
+          nestingIssues: invalidNestingIssues,
           mainPlacementIssueCount: mainPlacementIssues.length,
           mainPlacementIssues,
+          invalidNestingIssueCount: invalidNestingIssues.length,
+          invalidNestingIssues,
           semanticElementCounts: structure.elementCounts,
           landmarkCounts: structure.landmarkCounts,
         },
