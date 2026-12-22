@@ -90,6 +90,7 @@ interface AuditReportResponse {
         referringSitemaps: string[];
       }>;
       registered?: boolean | null;
+      registrationAt?: string | null;
       expirationAt?: string | null;
       registrar?: string | null;
       documentCount?: number | null;
@@ -526,6 +527,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   } else if (signal.status === 'available' && signal.kind === 'domain_registration') {
                     details = [
                       signal.registered === true ? 'Домен зареєстрований' : signal.registered === false ? 'Реєстрацію не підтверджено' : null,
+                      signal.registrationAt ? `Зареєстрований: ${new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' }).format(new Date(signal.registrationAt))}` : null,
                       signal.expirationAt ? `Завершення: ${new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' }).format(new Date(signal.expirationAt))}` : null,
                       signal.registrar ? `Реєстратор: ${signal.registrar}` : null,
                     ].filter(Boolean).join(' · ') || signal.note;
