@@ -2,6 +2,7 @@ import { createPostgresClient } from '@seo-inspector/database';
 import type { SeoAuditReport } from '@seo-inspector/report-engine';
 
 import { isAuditId } from '@/lib/audit-progress';
+import { restoreLegacyHttpAvailability, type LegacyHttpUrlRow } from '@/lib/legacy-http-module';
 import { getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
 
 export const runtime = 'nodejs';
@@ -71,7 +72,20 @@ export async function GET(request: Request, context: {
       );
     }
 
-    const report = parseReport(row.report);
+    let report = parseReport(row.report);
+    const httpModule = report.healthScore?.modules?.find(
+      (module) => module.module === 'http_status_availability',
+    );
+    // Older immutable report snapshots predate the per-URL HTTP check. Recover
+    // that module from URL observations already stored by the crawler.
+    if (httpModule && (httpModule.totalChecks === 0 || httpModule.status === 'not_tested')) {
+      const urlRows = await client.unsafe<LegacyHttpUrlRow[]>(
+        'SELECT normalized_url, crawl_status::text AS crawl_status, http_status, ' +
+        'failure_reason, redirect_target FROM urls WHERE audit_id = $1::uuid ORDER BY normalized_url',
+        [auditId],
+      );
+      report = restoreLegacyHttpAvailability(report, urlRows);
+    }
     const result = paginateReportFindings(report.findings, page, pageSize, severityValue);
     const severityCounts = Object.fromEntries(
       ['critical', 'error', 'warning', 'notice', 'recommendation'].map((severity) => [
