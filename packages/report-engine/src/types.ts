@@ -1,0 +1,123 @@
+import type { CheckResult } from '@seo-inspector/checks-engine';
+import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
+import type { SiteDiagnostics } from '@seo-inspector/shared';
+
+export interface ReportAuditMetadata {
+  id: string;
+  siteUrl: string;
+  startedAt: string;
+  completedAt: string;
+  /** Legacy alias for the unique URL inventory; currently equal to discoveredUrls. */
+  totalPages: number;
+  /** Number of unique URLs discovered from all crawl sources, including skipped URLs. */
+  discoveredUrls: number;
+  /** Number of HTML documents successfully parsed and passed to page checks. */
+  crawledPages: number;
+  /** Number of discovered URLs for which processing was attempted (completed + failed). */
+  attemptedUrls?: number;
+  /** Number of URLs whose queue processing completed, including HTTP errors and non-HTML responses. */
+  completedUrls?: number;
+  /** Number of URLs that failed during fetching or processing at the crawler level. */
+  failedUrls?: number;
+  /** Number of URLs intentionally not fetched, for example by robots.txt or crawl limits. */
+  skippedUrls?: number;
+  /** Number of fetched URLs that returned an HTTP status of 400 or higher. */
+  httpErrorUrls?: number;
+  /** Explicitly bounded crawl scope used when standard discovery is unavailable. */
+  auditScope?: {
+    kind: 'express';
+    reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
+    maxPages: 25;
+    maxDepth: 1;
+    selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
+    message: string;
+  };
+}
+
+export interface SitemapProfile {
+  inventory: 'complete' | 'partial';
+  sampledUrlCount: number;
+  documentCount: number;
+  fetchFailureCount: number;
+  truncated: boolean;
+  lastmod: {
+    validCount: number;
+    invalidCount: number;
+    missingCount: number;
+    validCoveragePercent: number;
+    /** Earliest valid page-level lastmod, normalized to UTC. */
+    oldestAt?: string | null;
+    /** Latest valid page-level lastmod, normalized to UTC. */
+    newestAt?: string | null;
+  };
+  pathDepthDistribution: Array<{ depth: number; urlCount: number }>;
+  localePrefixHints: Array<{ prefix: string; urlCount: number }>;
+}
+
+export interface GenerateReportInput {
+  audit: ReportAuditMetadata;
+  generatedAt: string;
+  checkResults: CheckResult[];
+  healthScore: HealthScoreResult;
+  sitemapProfile?: SitemapProfile;
+  /** Independent diagnostic observations; never used by the technical scorer. */
+  siteDiagnostics?: SiteDiagnostics;
+}
+
+export interface ReportFindingEvidence {
+  url: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface ReportFinding {
+  check: string;
+  category: string;
+  scope: CheckResult['scope'];
+  severity: CheckResult['severity'];
+  message: string;
+  recommendation: string | null;
+  occurrences: number;
+  affectedUrls: string[];
+  evidence: ReportFindingEvidence[];
+}
+
+export interface ReportSummary {
+  totalChecks: number;
+  passedChecks: number;
+  failedChecks: number;
+  skippedChecks: number;
+  insufficientDataChecks: number;
+  findingGroups: number;
+  affectedPages: number;
+}
+
+export interface SitemapCoverageSummary {
+  status: CheckResult['status'];
+  discoveredUrlCount: number;
+  inSitemapCount: number;
+  missingFromSitemapCount: number;
+  missingFromSitemapPercent: number;
+  missingUrls: string[];
+  missingUrlsTruncated: boolean;
+  coverageComplete: boolean;
+}
+
+export interface SeoAuditReport {
+  schemaVersion: '1.0';
+  generatedAt: string;
+  audit: ReportAuditMetadata;
+  summary: ReportSummary;
+  healthScore: HealthScoreResult;
+  sitemapCoverage: SitemapCoverageSummary | null;
+  /** Descriptive sitemap inventory metadata; never contributes to Health Score. */
+  sitemapProfile?: SitemapProfile;
+  /** Cross-source diagnostics, intentionally separate from technical findings and score. */
+  siteDiagnostics?: SiteDiagnostics;
+  findings: ReportFinding[];
+  recommendations: Array<{
+    check: string;
+    severity: CheckResult['severity'];
+    text: string;
+    affectedUrls: string[];
+  }>;
+}
