@@ -88,7 +88,6 @@ export function compareAuditReports(
     const sample = newGroups[0] ?? oldGroups[0];
     const resolvedUrls = [...oldUrls].filter((url) => !newUrls.has(url)).length;
     const newUrlsCount = [...newUrls].filter((url) => !oldUrls.has(url)).length;
-    const sharedUrls = [...oldUrls].filter((url) => newUrls.has(url)).length;
     let status: AuditComparison['findings'][number]['status'];
 
     const oldUrlsWereChecked = oldUrls.size > 0 && [...oldUrls].every((url) => currentInventory.has(url));
@@ -110,7 +109,6 @@ export function compareAuditReports(
       resolvedUrls: compatibility === 'comparable' && oldUrlsWereChecked ? resolvedUrls : 0,
       newUrls: newUrlsCount,
     });
-    void sharedUrls;
   }
 
   return {
