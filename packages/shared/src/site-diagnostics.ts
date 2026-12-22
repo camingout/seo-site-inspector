@@ -55,6 +55,7 @@ export const domainRegistrationSignalSchema = z.object({
   kind: z.literal('domain_registration'),
   ...diagnosticBase,
   registered: z.boolean().nullable(),
+  registrationAt: z.string().datetime({ offset: true }).nullable(),
   expirationAt: z.string().datetime({ offset: true }).nullable(),
   registrar: z.string().nullable(),
 });
