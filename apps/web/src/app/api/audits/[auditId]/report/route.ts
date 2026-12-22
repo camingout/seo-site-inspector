@@ -78,7 +78,8 @@ export async function GET(request: Request, context: {
     );
     // Older immutable report snapshots predate the per-URL HTTP check. Recover
     // that module from URL observations already stored by the crawler.
-    if (httpModule && (httpModule.totalChecks === 0 || httpModule.status === 'not_tested')) {
+    if (httpModule && httpModule.status !== 'not_applicable' &&
+        (httpModule.totalChecks === 0 || httpModule.status === 'not_tested')) {
       const urlRows = await client.unsafe<LegacyHttpUrlRow[]>(
         'SELECT normalized_url, crawl_status::text AS crawl_status, http_status, ' +
         'failure_reason, redirect_target FROM urls WHERE audit_id = $1::uuid ORDER BY normalized_url',
