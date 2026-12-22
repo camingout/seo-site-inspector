@@ -126,5 +126,7 @@ export async function pruneAuditHistory(
     auditsDeleted += deleted;
   }
 
-  return { projectsScanned, auditsDeleted };
+  const result = { projectsScanned, auditsDeleted };
+  console.info('[audit-retention] cleanup completed', result);
+  return result;
 }
