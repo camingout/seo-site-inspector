@@ -244,7 +244,16 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         expect(provisionalResponse.status).toBe(200);
         expect(provisionalPayload.reportKind).toBe('provisional_express');
 
-        // The last Full batch completes; finalization must supersede the provisional report.
+        // Full continues through its remaining durable batches.
+        const continuingFullWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(continuingFullWorker).toMatchObject({
+          express: 'idle',
+          full: 'completed',
+          provisionalReports: 0,
+          finalReports: 0,
+        });
+
+        // The last Full batch completes; finalization supersedes the provisional report.
         const finalWorker = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(finalWorker).toMatchObject({
           express: 'idle',
