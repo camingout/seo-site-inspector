@@ -478,6 +478,47 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
   },
 
   {
+    id: 'semantic_article_headings',
+    name: 'Semantic article headings',
+    description: 'Recommends a heading or accessible name for each article element.',
+    category: 'semantic structure',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'recommendation',
+    run: (context) => {
+      const structure = context.page.semanticStructure;
+      if (!structure || structure.articlesWithoutHeading === undefined) {
+        return result(context, 'semantic_article_headings', 'semantic structure', 'recommendation', 'insufficient_data',
+          'Недостатньо даних для перевірки заголовків article',
+          'Повторіть аналіз із повним витягуванням DOM.',
+          {});
+      }
+      const articleCount = structure.elementCounts.article ?? 0;
+      if (articleCount === 0) {
+        return result(context, 'semantic_article_headings', 'semantic structure', 'recommendation', 'skipped',
+          'Перевірку article пропущено: елементи відсутні',
+          null,
+          { articleCount, articlesWithoutHeading: 0 });
+      }
+      const count = structure.articlesWithoutHeading;
+      const status = statusForDetectedIssue(context, count > 0);
+      return result(context, 'semantic_article_headings', 'semantic structure', 'recommendation', status,
+        count > 0
+          ? 'Знайдено article без заголовка або доступної назви'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки заголовків article'
+            : 'Усі article мають заголовок або доступну назву',
+        count > 0
+          ? 'Додайте до article змістовний заголовок або aria-label/aria-labelledby. Кожна самостійна публікація чи матеріал має бути зрозумілим окремо від сусіднього вмісту.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
+            : null,
+        { articlesWithoutHeading: count, articleCount },
+      );
+    },
+  },
+  {
     id: 'h1_quality',
     name: 'H1 quality heuristic',
     description: 'Flags generic, unusually short, or unusually long H1 text without prescribing a statement or question format.',
