@@ -761,6 +761,47 @@ describe('fetchHttpPage', () => {
     expect(httpRequest).not.toHaveBeenCalled();
   });
 
+  it('follows a cross-authority redirect only when the exact destination origin is allowlisted', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 301, headers: { location: 'https://www.example.com/path?x=1' } },
+      { status: 200, headers: { 'content-type': 'text/html' }, chunks: ['canonical host'] },
+    ];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions).request as never;
+    }) as never);
+    vi.mocked(httpsRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTPS request');
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions).request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      allowedRedirectOrigins: ['http://example.com', 'https://example.com', 'http://www.example.com', 'https://www.example.com'],
+    });
+
+    expect(result.finalUrl).toBe('https://www.example.com/path?x=1');
+    expect(result.redirectChain).toHaveLength(1);
+    expect(options).toHaveLength(0);
+  });
+
+  it('does not allow a redirect to an origin outside the explicit domain allowlist', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 301,
+        headers: { location: 'https://attacker.example.net/steal' },
+      }).request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+      allowedRedirectOrigins: ['https://www.example.com'],
+    })).rejects.toMatchObject({ code: 'redirect_rejected' });
+    expect(httpsRequest).not.toHaveBeenCalled();
+  });
+
   it('follows cross-authority redirects when explicitly enabled for robots retrieval', async () => {
     const options: FakeResponseOptions[] = [
       { status: 302, headers: { location: 'https://cdn.example.net/robots.txt' } },
