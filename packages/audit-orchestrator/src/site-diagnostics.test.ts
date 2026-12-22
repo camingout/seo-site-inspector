@@ -10,7 +10,10 @@ describe('collectSiteDiagnostics', () => {
       }), { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
         objectClassName: 'domain',
-        events: [{ eventAction: 'expiration', eventDate: '2027-01-10T00:00:00.000Z' }],
+        events: [
+          { eventAction: 'registration', eventDate: '2020-01-10T00:00:00.000Z' },
+          { eventAction: 'expiration', eventDate: '2027-01-10T00:00:00.000Z' },
+        ],
         entities: [{
           roles: ['registrar'],
           vcardArray: ['vcard', [['fn', {}, 'text', 'Example Registrar']]],
@@ -40,6 +43,7 @@ describe('collectSiteDiagnostics', () => {
       kind: 'domain_registration',
       status: 'available',
       registered: true,
+      registrationAt: '2020-01-10T00:00:00.000Z',
       expirationAt: '2027-01-10T00:00:00.000Z',
       registrar: 'Example Registrar',
       source: 'rdap.example.test',
