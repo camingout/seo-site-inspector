@@ -42,7 +42,7 @@ integration('audit retention PostgreSQL integration', () => {
     projectIds.push(projectId, otherProjectId);
 
     await client.unsafe(
-      'INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2,$3),($4::uuid,$5,$6)',
+      'INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2::text,$3::text),($4::uuid,$5::text,$6::text)',
       [projectId, 'Retention integration', `retention-${projectId}.example.test`, otherProjectId, 'Retention other project', `retention-${otherProjectId}.example.test`],
     );
 
