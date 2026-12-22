@@ -467,7 +467,7 @@ describe('analyzeCrawlResult', () => {
       { startUrl: 'https://example.com/', mode: 'combined' },
       async (url) => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
-        if (url.endsWith('/sitemap.xml')) return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/header-noindex</loc></url></urlset>', 'application/xml');
+        if (url.endsWith('/sitemap.xml')) return response(url, 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url><url><loc>https://example.com/header-noindex</loc></url></urlset>', 'application/xml');
         const result = response(url, 200, '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
         if (url.endsWith('/header-noindex')) result.headers['x-robots-tag'] = 'googlebot: noindex, nofollow';
         return result;
