@@ -709,8 +709,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       url: result.url,
       ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
         result.check === 'crawl_page_errors' || result.check === 'sitemap_url_http_status' ||
-        result.check === 'sitemap_url_noindex' || result.check === 'internal_link_broken' ||
-        result.check === 'internal_link_target_status'
+        result.check === 'sitemap_url_noindex' || result.check === 'sitemap_url_fetchability' ||
+        result.check === 'internal_link_broken' || result.check === 'internal_link_target_status'
         ? { scoringOwner: null } : {}),
       ...(result.check === 'sitemap_url_canonical_mismatch' ? { scoringOwner: 'canonical' as const } : {}),
       ...(result.check === 'sitemap_discovered_url_coverage'
@@ -722,12 +722,6 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
               ? null
               : 'crawlability_indexability' as const,
           } : {}),
-      ...(result.check === 'sitemap_url_fetchability' &&
-        ['robots_disallow', 'robots_forbidden', 'robots_unreachable'].includes(
-          String(result.evidence.skipClassification ?? ''),
-        )
-        ? { scoringOwner: 'crawlability_indexability' as const }
-        : result.check === 'sitemap_url_fetchability' ? { scoringOwner: null } : {}),
       ...(result.check === 'robots_txt_access' && result.status === 'failed' ? {
         affectedRatio: Number(result.evidence.affectedRatio ?? 1),
       } : {}),
