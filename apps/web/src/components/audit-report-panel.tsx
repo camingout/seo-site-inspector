@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { findingModuleId } from '@/lib/audit-report';
 
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
 
@@ -119,6 +120,8 @@ interface AuditReportResponse {
     missingUrlsTruncated: boolean;
     coverageComplete: boolean;
   } | null;
+  modulePages?: Record<string, number>;
+  moduleSeverities?: Record<string, Severity>;
   findings: Array<{
     check: string;
     category: string;
@@ -211,27 +214,6 @@ const severityOutline: Record<Severity, string> = {
   recommendation: 'border-slate-500/70',
 };
 
-const findingModuleMap: Record<string, string> = {
-  crawlability: 'crawlability_indexability',
-  indexability: 'crawlability_indexability',
-  'http & status codes': 'http_status_availability',
-  'http status': 'http_status_availability',
-  canonical: 'canonical',
-  metadata: 'metadata',
-  'internal links': 'internal_links',
-  'external links': 'internal_links',
-  sitemap: 'sitemap',
-  headings: 'headings',
-  'semantic structure': 'semantic_structure',
-  images: 'images',
-  'structured data': 'structured_data',
-  'international seo': 'international_seo',
-};
-
-function findingModule(category: string): string | null {
-  return findingModuleMap[category.trim().toLowerCase()] ?? null;
-}
-
 const scoreModuleLabels: Record<string, string> = {
   crawlability_indexability: 'Обхід та індексація',
   http_status_availability: 'HTTP-статуси й доступність',
@@ -262,6 +244,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
   const [report, setReport] = useState<AuditReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingModuleNavigation, setPendingModuleNavigation] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -291,6 +274,15 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
     void load();
     return () => controller.abort();
   }, [auditId, page, severity, linkPages]);
+
+
+  useEffect(() => {
+    if (!pendingModuleNavigation || !report || report.pagination.page !== page) return;
+    const target = document.getElementById('finding-module-' + pendingModuleNavigation);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setPendingModuleNavigation(null);
+  }, [pendingModuleNavigation, page, report]);
 
   function changeSeverity(value: string) {
     setSeverity(value as Severity | '');
@@ -396,10 +388,11 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
             <p className="mt-2 text-sm leading-6 text-slate-400">{report.healthScore.explanation}</p>
             <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
               {report.healthScore.modules.map((module) => {
-                const moduleFindings = report.findings.filter((finding) => findingModule(finding.category) === module.module);
-                const highestSeverity = moduleFindings.reduce<Severity | null>((highest, finding) =>
+                const moduleFindings = report.findings.filter((finding) => findingModuleId(finding.category) === module.module);
+                const highestSeverity = report.moduleSeverities?.[module.module] ?? moduleFindings.reduce<Severity | null>((highest, finding) =>
                   highest === null || severityRank[finding.severity] < severityRank[highest] ? finding.severity : highest, null);
-                const canNavigate = moduleFindings.length > 0;
+                const targetPage = report.modulePages?.[module.module] ?? 1;
+                const canNavigate = report.modulePages?.[module.module] !== undefined;
                 const className = [
                   'relative block rounded-lg border bg-slate-900/70 p-3 text-left transition-colors',
                   canNavigate ? severityOutline[highestSeverity ?? 'warning'] + ' cursor-pointer hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400' : 'border-slate-800',
@@ -421,7 +414,20 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </>
                 );
                 return canNavigate ? (
-                  <a key={module.module} href={'#finding-module-' + module.module} aria-label={'Перейти до детального результату: ' + (scoreModuleLabels[module.module] ?? module.module)} className={className}>
+                  <a
+                    key={module.module}
+                    href={'#finding-module-' + module.module}
+                    aria-label={'Перейти до детального результату: ' + (scoreModuleLabels[module.module] ?? module.module)}
+                    className={className}
+                    onClick={(event) => {
+                      if (targetPage !== page) {
+                        event.preventDefault();
+                        setPendingModuleNavigation(module.module);
+                        setPage(targetPage);
+                        setLinkPages({});
+                      }
+                    }}
+                  >
                     {content}
                   </a>
                 ) : (
