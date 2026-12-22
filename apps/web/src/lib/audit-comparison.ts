@@ -95,7 +95,7 @@ export function compareAuditReports(
     const newUrlsWerePreviouslyChecked = newUrls.size > 0 && [...newUrls].every((url) => previousInventory.has(url));
     if (!oldGroups.length) status = newUrls.size === 0 || newUrlsWerePreviouslyChecked ? 'new' : 'unknown';
     else if (!newGroups.length) status = compatibility === 'comparable' && (oldUrls.size === 0 || oldUrlsWereChecked) ? 'resolved' : 'unknown';
-    else if (resolvedUrls || newUrlsCount || oldGroups[0].severity !== newGroups[0].severity) status = 'changed';
+    else if (resolvedUrls || newUrlsCount || (oldGroups[0]?.severity ?? sample.severity) !== (newGroups[0]?.severity ?? sample.severity)) status = 'changed';
     else status = 'persisting';
 
     counts[status] += 1;
