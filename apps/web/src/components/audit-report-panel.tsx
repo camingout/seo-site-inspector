@@ -132,6 +132,9 @@ interface AuditReportResponse {
     occurrences: number;
     affectedUrlCount: number;
     affectedUrls: string[];
+    affectedUrlsPage?: number;
+    affectedUrlsPageSize?: number;
+    affectedUrlsHasMore?: boolean;
     linkDetails?: Array<{
       sourceUrl: string | null;
       targetUrl: string;
@@ -241,6 +244,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
   const [severity, setSeverity] = useState<Severity | ''>('');
   const [page, setPage] = useState(1);
   const [linkPages, setLinkPages] = useState<Record<number, number>>({});
+  const [affectedPages, setAffectedPages] = useState<Record<number, number>>({});
   const [report, setReport] = useState<AuditReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +258,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
       try {
         const query = new URLSearchParams({ page: String(page), pageSize: '100' });
         for (const [key, value] of Object.entries(linkPages)) query.set('linkPage:' + key, String(value));
+        for (const [key, value] of Object.entries(affectedPages)) query.set('affectedPage:' + key, String(value));
         if (severity) query.set('severity', severity);
         const response = await fetch(
           '/api/audits/' + encodeURIComponent(auditId) + '/report?' + query.toString(),
@@ -273,7 +278,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
     }
     void load();
     return () => controller.abort();
-  }, [auditId, page, severity, linkPages]);
+  }, [auditId, page, severity, linkPages, affectedPages]);
 
 
   useEffect(() => {
@@ -289,6 +294,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
     setSeverity(value as Severity | '');
     setPage(1);
     setLinkPages({});
+    setAffectedPages({});
   }
 
   return (
@@ -870,14 +876,26 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 {finding.affectedUrls.length > 0 ? (
                   <details className="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
                     <summary className="cursor-pointer text-xs font-medium text-slate-300">Показати сторінки з проблемою ({finding.affectedUrlCount})</summary>
-                    <ul className="mt-2 space-y-1">
+                    <ul className="mt-2 max-h-96 space-y-1 overflow-y-auto overscroll-contain pr-2">
                       {finding.affectedUrls.map((url) => (
                         <li key={url} className="break-all text-xs text-sky-300" title={url}>{url}</li>
                       ))}
-                      {finding.affectedUrlCount > finding.affectedUrls.length ? (
-                        <li className="text-xs text-slate-500">Ще {finding.affectedUrlCount - finding.affectedUrls.length} URL у цій групі</li>
-                      ) : null}
                     </ul>
+                    {finding.affectedUrlCount > 20 ? (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                        <p className="text-xs text-slate-500">
+                          URL {(affectedPages[index] ?? 1) * 20 - 19}–{Math.min((affectedPages[index] ?? 1) * 20, finding.affectedUrlCount)} із {finding.affectedUrlCount}
+                        </p>
+                        <div className="flex gap-2">
+                          <button type="button" disabled={(affectedPages[index] ?? 1) <= 1 || loading}
+                            onClick={() => setAffectedPages((current) => ({ ...current, [index]: Math.max(1, (current[index] ?? 1) - 1) }))}
+                            className="rounded-md border border-slate-700 px-2 py-1 text-xs disabled:opacity-40">Попередні 20</button>
+                          <button type="button" disabled={!finding.affectedUrlsHasMore || loading}
+                            onClick={() => setAffectedPages((current) => ({ ...current, [index]: (current[index] ?? 1) + 1 }))}
+                            className="rounded-md border border-slate-700 px-2 py-1 text-xs disabled:opacity-40">Наступні 20</button>
+                        </div>
+                      </div>
+                    ) : null}
                   </details>
                 ) : null}
                   </article>
@@ -894,7 +912,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
               <button
                 type="button"
                 disabled={page <= 1 || loading}
-                onClick={() => { setLinkPages({}); setPage((current) => current - 1); }}
+                onClick={() => { setLinkPages({}); setAffectedPages({}); setPage((current) => current - 1); }}
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
               >
                 Назад
@@ -902,7 +920,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
               <button
                 type="button"
                 disabled={page >= report.pagination.totalPages || loading}
-                onClick={() => { setLinkPages({}); setPage((current) => current + 1); }}
+                onClick={() => { setLinkPages({}); setAffectedPages({}); setPage((current) => current + 1); }}
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-40"
               >
                 Далі
