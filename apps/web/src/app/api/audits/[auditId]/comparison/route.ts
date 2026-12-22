@@ -84,7 +84,24 @@ export async function GET(_request: Request, context: { params: Promise<{ auditI
 
     const previousReport = parseReport(previous.report);
     if (!previousReport) return Response.json({ error: 'Previous audit report is invalid' }, { status: 422 });
-    const comparison = compareAuditReports(previousReport, currentReport, previous.report_kind, current.report_kind);
+    const [previousUrls, currentUrls] = await Promise.all([
+      client.unsafe<Array<{ url: string }>>(
+        "SELECT url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
+        [previous.id],
+      ),
+      client.unsafe<Array<{ url: string }>>(
+        "SELECT url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
+        [current.id],
+      ),
+    ]);
+    const comparison = compareAuditReports(
+      previousReport,
+      currentReport,
+      previousUrls.map((row) => row.url),
+      currentUrls.map((row) => row.url),
+      previous.report_kind,
+      current.report_kind,
+    );
     return Response.json({
       comparison: {
         ...comparison,
