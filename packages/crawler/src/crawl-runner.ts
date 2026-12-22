@@ -242,8 +242,10 @@ export async function initializeCrawl(
   const missingDiscovery = robots.status === 'not_found' && sitemapConfirmedMissing;
   const sitemapUrlCount = countUniqueSitemapUrls(sitemap, startUrl);
   const siteExceedsExpressThreshold = sitemapUrlCount > EXPRESS_AUDIT_MAX_PAGES;
-  const useExpressFallback = input.allowExpressFallback !== false && mode === 'combined' &&
-    (siteExceedsExpressThreshold || missingDiscovery || sitemapInventoryIncomplete);
+  const useExpressFallback = input.allowExpressFallback !== false && (
+    siteExceedsExpressThreshold ||
+    (mode === 'combined' && (missingDiscovery || sitemapInventoryIncomplete))
+  );
   const expressReason: ExpressAuditScope['reason'] = siteExceedsExpressThreshold
     ? 'site_exceeds_express_threshold'
     : missingDiscovery
@@ -262,7 +264,7 @@ export async function initializeCrawl(
         : 'Повний перелік сторінок із sitemap не вдалося підтвердити в межах лімітів збору. Це не означає, що сайт перевищує ліміт 500 URL. Express Audit перевіряє лише головну сторінку та до 24 унікальних внутрішніх посилань із неї; посилання з дочірніх сторінок не обходяться.',
   } : undefined;
   if (auditScope) {
-    options = { ...options, maxPages: EXPRESS_AUDIT_MAX_PAGES, maxDepth: 1 };
+    options = { ...options, mode: 'combined', maxPages: EXPRESS_AUDIT_MAX_PAGES, maxDepth: 1 };
   }
 
   // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
@@ -279,7 +281,7 @@ export async function initializeCrawl(
   // Reserve the bounded queue for sitemap inventory before adding the optional
   // start URL. Otherwise a 500-URL sitemap plus a start URL omitted from it
   // would silently drop the sitemap's final entry at the queue capacity.
-  if (sitemap && mode !== 'crawl' && !auditScope) {
+  if (sitemap && options.mode !== 'crawl' && !auditScope) {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);
@@ -291,7 +293,7 @@ export async function initializeCrawl(
       }
     }
   }
-  if (mode !== 'sitemap') {
+  if (options.mode !== 'sitemap') {
     const existing = seedUrls.get(startUrl);
     if (existing) {
       if (!existing.sources.includes('start_url')) existing.sources.push('start_url');
