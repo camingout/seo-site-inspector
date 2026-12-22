@@ -90,14 +90,15 @@ describe('checkDomainVersions', () => {
     expect(result.ready).toBe(true);
   });
 
-  it('rejects temporary redirects even when they reach the selected host', async () => {
+  it('allows temporary redirects when every variant converges on the selected host', async () => {
     const probe = vi.fn(async (url: string) => {
       const parsed = new URL(url);
       return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url, 302);
     });
     const result = await checkDomainVersions(primary, primary, probe);
-    expect(result.ready).toBe(false);
-    expect(result.issues.join(' ')).toContain('тимчасове перенаправлення');
+    expect(result.ready).toBe(true);
+    expect(result.issues).toEqual([]);
+    expect(result.warnings.join(' ')).toContain('тимчасове перенаправлення');
   });
 
   it('rejects a primary host that does not return 200', async () => {
