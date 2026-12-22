@@ -23,7 +23,7 @@ A project represents one monitored site. The five-report cap is applied per proj
 2. A completed audit expires when `COALESCE(completed_at, created_at)` is older than 30 days. This measures retention from completion, with a safe fallback for legacy rows missing a completion timestamp.
 3. After age-based expiration, retain at most the five newest remaining completed audits per project, ordered by `completed_at DESC, created_at DESC, id DESC`. Delete the older excess rows.
 4. Failed and cancelled audits become eligible 24 hours after their terminal timestamp (`completed_at`, falling back to `created_at` only for legacy rows with no completion timestamp).
-5. Queued and running audits, including audits with active crawl sessions or leased jobs, are never eligible for normal retention cleanup.
+5. Queued and running audits are never eligible for normal retention cleanup. Regardless of the parent audit status, preserve an audit while it has a queued/running crawl session, queued/processing legacy or session job, or a leased page observation.
 6. A retry is a new audit execution. Retention of the older audit must not invalidate the new audit's retry provenance; nullable retry references use the existing `ON DELETE SET NULL` behavior.
 
 ## Cleanup execution
