@@ -74,20 +74,21 @@ function isExpressAuditScope(value: unknown): boolean {
     value.message.length <= 1_000;
 }
 
-function isResolvedCrawlOptions(value: unknown): value is CrawlSessionState['options'] {
-  return isRecord(value) &&
-    typeof value.startUrl === 'string' &&
-    (value.mode === 'combined' || value.mode === 'sitemap' || value.mode === 'crawl') &&
-    typeof value.includeSubdomains === 'boolean' &&
-    Number.isInteger(value.maxPages) && Number(value.maxPages) >= 1 && Number(value.maxPages) <= MAX_AUDIT_PAGES &&
-    Number.isInteger(value.concurrency) && Number(value.concurrency) >= 1 && Number(value.concurrency) <= 10 &&
-    Number.isInteger(value.timeoutMs) && Number(value.timeoutMs) >= 1_000 && Number(value.timeoutMs) <= 60_000 &&
-    Number.isInteger(value.maxHtmlBytes) && Number(value.maxHtmlBytes) >= 1_024 && Number(value.maxHtmlBytes) <= 20 * 1024 * 1024 &&
-    Number.isInteger(value.maxDepth) && Number(value.maxDepth) >= 0 && Number(value.maxDepth) <= 100 &&
-    Number.isInteger(value.maxRedirects) && Number(value.maxRedirects) >= 0 && Number(value.maxRedirects) <= 10 &&
-    typeof value.userAgent === 'string' && value.userAgent.trim().length > 0;
+function invalidResolvedCrawlOptionsFields(value: unknown): string[] {
+  if (!isRecord(value)) return ['options'];
+  const invalid: string[] = [];
+  if (typeof value.startUrl !== 'string') invalid.push('options.startUrl');
+  if (value.mode !== 'combined' && value.mode !== 'sitemap' && value.mode !== 'crawl') invalid.push('options.mode');
+  if (typeof value.includeSubdomains !== 'boolean') invalid.push('options.includeSubdomains');
+  if (!Number.isInteger(value.maxPages) || Number(value.maxPages) < 1 || Number(value.maxPages) > MAX_AUDIT_PAGES) invalid.push('options.maxPages');
+  if (!Number.isInteger(value.concurrency) || Number(value.concurrency) < 1 || Number(value.concurrency) > 10) invalid.push('options.concurrency');
+  if (!Number.isInteger(value.timeoutMs) || Number(value.timeoutMs) < 1_000 || Number(value.timeoutMs) > 60_000) invalid.push('options.timeoutMs');
+  if (!Number.isInteger(value.maxHtmlBytes) || Number(value.maxHtmlBytes) < 1_024 || Number(value.maxHtmlBytes) > 20 * 1024 * 1024) invalid.push('options.maxHtmlBytes');
+  if (!Number.isInteger(value.maxDepth) || Number(value.maxDepth) < 0 || Number(value.maxDepth) > 100) invalid.push('options.maxDepth');
+  if (!Number.isInteger(value.maxRedirects) || Number(value.maxRedirects) < 0 || Number(value.maxRedirects) > 10) invalid.push('options.maxRedirects');
+  if (typeof value.userAgent !== 'string' || !value.userAgent.trim()) invalid.push('options.userAgent');
+  return invalid;
 }
-
 function isQueueItem(value: unknown): value is UrlQueueItem {
   if (!isRecord(value)) return false;
   try {
@@ -165,20 +166,20 @@ export function restoreCrawlSessionState(
   }
 
   const initialState = initial.state;
-  if (
-    initialState.version !== 1 ||
-    !isResolvedCrawlOptions(initialState.options) ||
-    !isRecord(initialState.robots) ||
-    (initialState.sitemap !== null && !isRecord(initialState.sitemap)) ||
-    (initialState.crawlBlockedReason !== null && typeof initialState.crawlBlockedReason !== 'string') ||
-    (initialState.auditScope !== undefined && !isExpressAuditScope(initialState.auditScope)) ||
-    !isRecord(initialState.queueSnapshot) ||
-    initialState.queueSnapshot.version !== 1 ||
-    !Array.isArray(initialState.pages) ||
-    !initialState.pages.every(isCrawledPage) ||
-    !Array.isArray(initialState.queueSnapshot.items)
-  ) {
-    throw new Error('Invalid or unsupported crawl initialization state');
+  const invalidFields = [
+    ...(initialState.version !== 1 ? ['version'] : []),
+    ...invalidResolvedCrawlOptionsFields(initialState.options),
+    ...(!isRecord(initialState.robots) ? ['robots'] : []),
+    ...(initialState.sitemap !== null && !isRecord(initialState.sitemap) ? ['sitemap'] : []),
+    ...(initialState.crawlBlockedReason !== null && typeof initialState.crawlBlockedReason !== 'string' ? ['crawlBlockedReason'] : []),
+    ...(initialState.auditScope !== undefined && !isExpressAuditScope(initialState.auditScope) ? ['auditScope'] : []),
+    ...(!isRecord(initialState.queueSnapshot) ? ['queueSnapshot'] : []),
+    ...(isRecord(initialState.queueSnapshot) && initialState.queueSnapshot.version !== 1 ? ['queueSnapshot.version'] : []),
+    ...(!Array.isArray(initialState.pages) || !initialState.pages.every(isCrawledPage) ? ['pages'] : []),
+    ...(!isRecord(initialState.queueSnapshot) || !Array.isArray(initialState.queueSnapshot.items) ? ['queueSnapshot.items'] : []),
+  ];
+  if (invalidFields.length > 0) {
+    throw new Error('Invalid or unsupported crawl initialization state: ' + invalidFields.join(', '));
   }
 
   let validatedQueueSnapshot: CrawlSessionState['queueSnapshot'];
