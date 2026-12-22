@@ -539,7 +539,14 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                       signal.registrar ? `Реєстратор: ${signal.registrar}` : null,
                     ].filter(Boolean).join(' · ') || signal.note;
                   } else if (signal.status === 'available' && signal.kind === 'sitemap_freshness') {
-                    details = `Документів: ${signal.documentCount ?? '—'} · URL: ${signal.totalUrlCount ?? '—'} · Валідний lastmod: ${signal.validLastmodCount ?? '—'}`;
+                    const dateFormat = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' });
+                    details = [
+                      `Документів: ${signal.documentCount ?? '—'}`,
+                      `URL: ${signal.totalUrlCount ?? '—'}`,
+                      `Валідний lastmod: ${signal.validLastmodCount ?? '—'}`,
+                      `Останній lastmod: ${signal.newestLastmodAt ? dateFormat.format(new Date(signal.newestLastmodAt)) : 'не задано'}`,
+                      `Найстаріший lastmod: ${signal.oldestLastmodAt ? dateFormat.format(new Date(signal.oldestLastmodAt)) : 'не задано'}`,
+                    ].join(' · ');
                   }
                   return (
                     <article key={signal.kind} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
