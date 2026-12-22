@@ -353,7 +353,7 @@ describe('analyzeCrawlResult', () => {
         totalPages: 0, discoveredUrls: 0, crawledPages: 0,
       },
       generatedAt: '2026-12-18T00:02:00.000Z',
-      crawl,
+      crawl: { ...crawl, sitemap: null },
     });
 
     expect(result.checkResults.filter((item) => item.check === 'crawl_http_status_availability'))
@@ -513,7 +513,7 @@ describe('analyzeCrawlResult', () => {
         totalPages: 0, discoveredUrls: 0, crawledPages: 0,
       },
       generatedAt: '2026-12-18T00:02:00.000Z',
-      crawl,
+      crawl: { ...crawl, sitemap: null },
     });
 
     expect(result.checkResults.find((item) => item.check === 'page_indexability_directives'))
