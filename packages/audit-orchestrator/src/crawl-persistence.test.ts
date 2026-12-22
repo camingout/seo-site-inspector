@@ -46,6 +46,33 @@ describe('crawl persistence envelopes', () => {
     });
   });
 
+  it.each([
+    'robots_missing_and_sitemap_missing',
+    'sitemap_inventory_incomplete',
+    'site_exceeds_express_threshold',
+  ] as const)('restores Express scope reason %s', (reason) => {
+    const state = {
+      version: 1,
+      options: { ...validOptions, maxPages: 25, maxDepth: 1 },
+      robots: { status: 'not_found' },
+      sitemap: null,
+      pages: [],
+      queueSnapshot: { version: 1, items: [] },
+      crawlBlockedReason: null,
+      auditScope: {
+        kind: 'express',
+        reason,
+        maxPages: 25,
+        maxDepth: 1,
+        selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
+        message: 'Bounded Express test scope',
+      },
+    } as unknown as CrawlSessionState;
+
+    const restored = restoreCrawlSessionState([toCrawlInitializationPersistenceOutput(state)]);
+    expect(restored.auditScope?.reason).toBe(reason);
+  });
+
   it('persists only the current batch delta and retains page link evidence', () => {
     const batch = {
       state: { options: validOptions, robots: { status: 'not_found', parsed: null }, robotsByOrigin: { 'https://shop.example.com': { status: 'forbidden' } } } as unknown as CrawlSessionState,
