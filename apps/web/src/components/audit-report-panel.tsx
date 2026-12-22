@@ -874,7 +874,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.affectedUrls.length > 0 ? (
-                  <details className="mt-3 border-t border-slate-800 pt-3">
+                  <details className="mt-2">
                     <summary className="cursor-pointer text-xs font-medium text-slate-300">Показати сторінки з проблемою ({finding.affectedUrlCount})</summary>
                     <ul className="mt-2 max-h-96 space-y-1 overflow-y-auto overscroll-contain pr-2">
                       {finding.affectedUrls.map((url) => (
