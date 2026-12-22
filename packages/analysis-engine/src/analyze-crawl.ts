@@ -317,7 +317,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         scope: 'site',
         severity: 'recommendation',
         status: 'failed',
-        url: policy.url,
+        url: policy.url ?? `${origin}/robots.txt`,
         message: 'robots.txt не знайдено',
         recommendation: 'За потреби опублікуйте robots.txt із правилами обходу та посиланням на sitemap.xml. Відсутність файла сама по собі не блокує індексацію.',
         evidence: { status: policy.status, affectedUrlCount },
