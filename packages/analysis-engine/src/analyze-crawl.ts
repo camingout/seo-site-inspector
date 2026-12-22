@@ -689,9 +689,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       : base;
   }
   const checkResults = [...base.checkResults, ...crawlChecks, ...sitemapChecks];
-  const sitemapUrlsForScoring = new Set((input.crawl.sitemap?.entries ?? []).flatMap((entry) => {
+  const queuedUrlsForScoring = new Set(input.crawl.queue.flatMap((item) => {
     try {
-      return [normalizeUrl(entry.loc)];
+      return [normalizeUrl(item.url)];
     } catch {
       return [];
     }
@@ -718,7 +718,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       ...(result.check === 'internal_link_target_blocked' ||
         result.check === 'internal_link_target_unverified'
         ? {
-            scoringOwner: sitemapUrlsForScoring.has(normalizeUrl(result.url))
+            scoringOwner: queuedUrlsForScoring.has(normalizeUrl(result.url))
               ? null
               : 'crawlability_indexability' as const,
           } : {}),
