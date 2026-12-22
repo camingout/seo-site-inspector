@@ -158,6 +158,69 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
     }
   });
 
+  it('lets Full work for another audit proceed while Express is still pending', async () => {
+    const first = await createAudit();
+    const second = await createAudit();
+    try {
+      const repository = new PostgresCrawlSessionRepository(sql!);
+      const express = await repository.createOrGetSession({ auditId: first.auditId, kind: 'express' });
+      const blockedFull = await repository.createOrGetSession({ auditId: first.auditId, kind: 'full' });
+      const availableFull = await repository.createOrGetSession({ auditId: second.auditId, kind: 'full' });
+
+      const expressJob = await repository.enqueueJob({
+        id: randomUUID(), sessionId: express.id, payload: { cursor: 0 },
+      });
+      const blockedFullJob = await repository.enqueueJob({
+        id: randomUUID(), sessionId: blockedFull.id, payload: { cursor: 0 },
+      });
+      const availableFullJob = await repository.enqueueJob({
+        id: randomUUID(), sessionId: availableFull.id, payload: { cursor: 0 },
+      });
+      const now = Date.now();
+
+      const claimedOtherAudit = await repository.claimNextJob({
+        workerId: 'full-worker',
+        now: new Date(now + 1_000).toISOString(),
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(claimedOtherAudit).toMatchObject({
+        id: availableFullJob.id,
+        sessionId: availableFull.id,
+      });
+
+      const claimedExpress = await repository.claimNextJob({
+        sessionId: express.id,
+        workerId: 'express-worker',
+        now: new Date(now + 2_000).toISOString(),
+        leaseMs: 10_000,
+        kind: 'express',
+      });
+      expect(claimedExpress).toMatchObject({ id: expressJob.id });
+      await repository.completeJob({
+        jobId: expressJob.id,
+        leaseToken: claimedExpress!.leaseToken!,
+        now: new Date(now + 3_000).toISOString(),
+        done: true,
+      });
+
+      const claimedMatchingFull = await repository.claimNextJob({
+        workerId: 'full-worker',
+        now: new Date(now + 4_000).toISOString(),
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(claimedMatchingFull).toMatchObject({
+        id: blockedFullJob.id,
+        sessionId: blockedFull.id,
+      });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id IN ($1::uuid,$2::uuid)', [
+        first.projectId, second.projectId,
+      ]);
+    }
+  });
+
   it('does not expire leases outside a session-scoped claim', async () => {
     const { projectId, auditId } = await createAudit();
     try {
