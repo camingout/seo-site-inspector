@@ -84,15 +84,25 @@ export async function GET(_request: Request, context: { params: Promise<{ auditI
 
     const previousReport = parseReport(previous.report);
     if (!previousReport) return Response.json({ error: 'Previous audit report is invalid' }, { status: 422 });
+    const readCheckedUrls = (id: string, kind: 'final_full' | 'provisional_express') =>
+      client.unsafe<Array<{ url: string }>>(
+        `SELECT requested_url AS url
+         FROM crawl_session_pages p
+         JOIN audit_crawl_sessions s ON s.id = p.session_id
+         WHERE p.audit_id = $1::uuid
+           AND s.kind = $2::crawl_session_kind
+           AND p.queue_status = 'completed'
+         UNION
+         SELECT original_url AS url
+         FROM urls u
+         WHERE u.audit_id = $1::uuid
+           AND u.crawl_status = 'completed'
+           AND NOT EXISTS (SELECT 1 FROM crawl_session_pages WHERE audit_id = $1::uuid)`,
+        [id, kind === 'final_full' ? 'full' : 'express'],
+      );
     const [previousUrls, currentUrls] = await Promise.all([
-      client.unsafe<Array<{ url: string }>>(
-        "SELECT original_url AS url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
-        [previous.id],
-      ),
-      client.unsafe<Array<{ url: string }>>(
-        "SELECT original_url AS url FROM urls WHERE audit_id = $1::uuid AND crawl_status = 'completed'",
-        [current.id],
-      ),
+      readCheckedUrls(previous.id, previous.report_kind),
+      readCheckedUrls(current.id, current.report_kind),
     ]);
     const comparison = compareAuditReports(
       previousReport,
