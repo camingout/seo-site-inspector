@@ -82,6 +82,7 @@ export interface ParsedPage {
     maxDomDepth: number;
     nestingIssues: Array<{ code: string; element: string; ancestor: string }>;
     sectionsWithoutHeading: number;
+    articlesWithoutHeading: number;
   };
   diagnostics: {
     htmlParseErrors: HtmlParseDiagnostic[];
@@ -340,7 +341,7 @@ export function parseHtmlPage(
   if (baseStack.length > 0 && !baseElementSelected) baseTraversalTruncated = true;
 
   const baseUrl = baseHref ?? source.toString();
-  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[] }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [] }];
+  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[]; articleAncestors: number[] }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [], articleAncestors: [] }];
   const metaValues: Array<{ key: string; value: string }> = [];
   const titleValues: string[] = [];
   const canonicalValues: string[] = [];
@@ -365,7 +366,9 @@ export function parseHtmlPage(
   let maxDomDepth = 0;
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
   const sectionRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
+  const articleRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
   const headingSectionIndexes: Array<number | undefined> = [];
+  const headingArticleIndexes: Array<number | undefined> = [];
   const idNodes = new Map<string, HtmlNode>();
   const idCounts = new Map<string, number>();
 
@@ -386,6 +389,7 @@ export function parseHtmlPage(
     const attrs = attributes(node);
     const children = node.childNodes ?? [];
     let sectionIndex: number | null = null;
+    let articleIndex: number | null = null;
 
     if (tag) {
       if (tag === 'head') headSeen = true;
@@ -408,10 +412,19 @@ export function parseHtmlPage(
           ariaLabelledBy: attrs.get('aria-labelledby'),
         });
       }
+      if (tag === 'article') {
+        articleIndex = articleRecords.length;
+        articleRecords.push({
+          hasHeading: false,
+          ariaLabel: attrs.get('aria-label'),
+          ariaLabelledBy: attrs.get('aria-labelledby'),
+        });
+      }
       if (/^h[1-6]$/.test(tag)) {
         // Resolve heading names after traversal so empty headings do not name sections.
         // Associate each heading with its nearest section, never an outer ancestor.
         headingSectionIndexes.push(current.sectionAncestors.at(-1));
+        headingArticleIndexes.push(current.articleAncestors.at(-1));
       }
       const isLandmarkElement = (LANDMARK_ELEMENTS as readonly string[]).includes(tag);
       const headerOrFooterIsScoped = (tag === 'header' || tag === 'footer')
@@ -526,6 +539,7 @@ export function parseHtmlPage(
         depth: current.depth + 1,
         ancestors: tag ? [...current.ancestors, tag] : current.ancestors,
         sectionAncestors: sectionIndex === null ? current.sectionAncestors : [...current.sectionAncestors, sectionIndex],
+        articleAncestors: articleIndex === null ? current.articleAncestors : [...current.articleAncestors, articleIndex],
       });
     }
   }
@@ -560,6 +574,11 @@ export function parseHtmlPage(
         const section = sectionRecords[sectionIndex];
         if (section) section.hasHeading = true;
       }
+      const articleIndex = headingArticleIndexes[index];
+      if (articleIndex !== undefined) {
+        const article = articleRecords[articleIndex];
+        if (article) article.hasHeading = true;
+      }
     }
   }
 
@@ -568,6 +587,19 @@ export function parseHtmlPage(
     const referencedText = (section.ariaLabelledBy ?? '')
       .trim()
       .split(/\s+/)
+      .filter((id) => (idCounts.get(id) ?? 0) === 1)
+      .map((id) => idNodes.get(id))
+      .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
+      .map((referencedNode) => accessibleTextContent(referencedNode, () => { textExtractionTruncated = true; }))
+      .filter(Boolean)
+      .join(' ');
+    return !referencedText;
+  }).length;
+  const articlesWithoutHeading = articleRecords.filter((article) => {
+    if (article.hasHeading || article.ariaLabel?.trim()) return false;
+    const referencedText = (article.ariaLabelledBy ?? '')
+      .trim()
+      .split(/\\s+/)
       .filter((id) => (idCounts.get(id) ?? 0) === 1)
       .map((id) => idNodes.get(id))
       .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
@@ -611,6 +643,7 @@ export function parseHtmlPage(
       maxDomDepth,
       nestingIssues,
       sectionsWithoutHeading,
+      articlesWithoutHeading,
     },
     diagnostics: {
       htmlParseErrors: parseErrors,
