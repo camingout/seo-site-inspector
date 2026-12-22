@@ -19,6 +19,8 @@ interface AuditHistoryItem {
   totalUrls: number;
   processedUrls: number;
   hasReport: boolean;
+  healthScore: number | null;
+  reportKind: 'final_full' | 'provisional_express' | null;
 }
 
 interface AuditHistoryResponse {
@@ -625,7 +627,16 @@ export default function AuditWorkspace() {
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className="text-xs text-slate-400">{statusLabels[item.status]}</span>
-                  {item.hasReport ? <span className="rounded-full border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-300">Є звіт</span> : null}
+                  {item.hasReport ? (
+                    <span className="rounded-full border border-emerald-900 bg-emerald-950/40 px-2 py-1 text-xs text-emerald-300">
+                      {item.reportKind === 'provisional_express' ? 'Express' : 'Звіт'}
+                    </span>
+                  ) : null}
+                  {item.healthScore !== null ? (
+                    <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs tabular-nums text-slate-200">
+                      {Math.round(item.healthScore)}/100
+                    </span>
+                  ) : null}
                   {auditId === item.id ? <span className="text-xs text-sky-300">Відкрито</span> : null}
                 </span>
               </button>
