@@ -670,8 +670,8 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 За вибраним рівнем критичності результатів немає.
               </p>
             ) : report.findings.map((finding, index) => {
-              const moduleId = findingModule(finding.category);
-              const isFirstInModule = moduleId !== null && report.findings.findIndex((item) => findingModule(item.category) === moduleId) === index;
+              const moduleId = findingModuleId(finding.category);
+              const isFirstInModule = moduleId !== null && report.findings.findIndex((item) => findingModuleId(item.category) === moduleId) === index;
               return (
                 <div key={finding.check + ':' + index} className="contents">
                   {isFirstInModule ? (
