@@ -130,6 +130,20 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         now: new Date(now + 3_000).toISOString(),
         done: true,
       });
+      const waitingForProvisionalReport = await repository!.claimNextJob({
+        sessionId: blockedFull.id,
+        workerId: 'full-worker',
+        now: new Date(now + 3_500).toISOString(),
+        leaseMs: 10_000,
+        kind: 'full',
+      });
+      expect(waitingForProvisionalReport).toBeNull();
+
+      await sql!.unsafe(
+        `INSERT INTO audit_provisional_reports (audit_id,session_id,schema_version,report,generated_at)
+         VALUES ($1::uuid,$2::uuid,'1.0',$3::jsonb,$4::timestamptz)`,
+        [first.auditId, express.id, JSON.stringify({ schemaVersion: '1.0' }), new Date(now + 3_500).toISOString()],
+      );
 
       const claimedMatchingFull = await repository!.claimNextJob({
         sessionId: blockedFull.id,
