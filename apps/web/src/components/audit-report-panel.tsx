@@ -298,7 +298,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+    <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Результати</p>
@@ -686,7 +686,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                       {scoreModuleLabels[moduleId] ?? moduleId}
                     </h5>
                   ) : null}
-                  <article key={finding.check + ':' + index} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <article key={finding.check + ':' + index} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 sm:p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
                     {severityLabels[finding.severity]}
@@ -695,14 +695,14 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 </div>
                 <h5 className="mt-3 font-medium text-slate-100">{finding.message}</h5>
                 {finding.recommendation ? (
-                  <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 border-l-2 border-sky-800 pl-3">
                     <p className="text-xs font-semibold text-sky-300">Як виправити</p>
                     <p className="mt-1 text-sm leading-6 text-slate-300">{finding.recommendation}</p>
                   </div>
                 ) : null}
                 <p className="mt-3 text-xs text-slate-500">{finding.occurrences} випадків · {finding.affectedUrlCount} сторінок</p>
                 {finding.sitemapDetails && finding.sitemapDetails.length > 0 ? (
-                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі sitemap ({finding.sitemapDetailsTotal ?? finding.sitemapDetails.length})</p>
                     {finding.sitemapDetails.map((detail, detailIndex) => (
                       <div key={detail.url + ':' + detailIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
@@ -721,7 +721,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.check === 'sitemap_invalid_lastmod' && (finding.sitemapWarningDetailsTotal ?? 0) > 0 ? (
-                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Некоректні значення lastmod</p>
                     {finding.sitemapWarningDetails?.map((detail, detailIndex) => (
                       <div key={detail.url + ':' + detailIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
@@ -736,7 +736,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.linkDetails && (finding.linkDetails.length > 0 || (finding.linkDetailsTotal ?? 0) > 0) ? (
-                  <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі внутрішніх посилань</p>
                     <div
                       role="region"
@@ -773,7 +773,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.crawlFailureDetails ? (
-                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Невдалі URL обходу ({finding.crawlFailureDetails.failureCount})</p>
                     {finding.crawlFailureDetails.failures.map((failure, failureIndex) => (
                       <div key={failure.requestedUrl + ':' + failureIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
@@ -789,7 +789,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.sitemapWarningDetails && finding.sitemapWarningDetails.length > 0 ? (
-                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">
                       Некоректні значення lastmod у sitemap ({finding.sitemapWarningDetailsTotal ?? finding.sitemapWarningDetails.length})
                     </p>
@@ -808,7 +808,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.sitemapFetchFailureDetails ? (
-                  <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Помилки читання sitemap ({finding.sitemapFetchFailureDetails.failureCount})</p>
                     {finding.sitemapFetchFailureDetails.failures.map((failure, failureIndex) => (
                       <div key={failure.url + ':' + failureIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
@@ -823,7 +823,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.crawlDetails ? (
-                  <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div>
                         <p className="text-xs text-slate-500">Пропущені URL у черзі</p>
@@ -874,7 +874,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </div>
                 ) : null}
                 {finding.affectedUrls.length > 0 ? (
-                  <details className="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                  <details className="mt-3 border-t border-slate-800 pt-3">
                     <summary className="cursor-pointer text-xs font-medium text-slate-300">Показати сторінки з проблемою ({finding.affectedUrlCount})</summary>
                     <ul className="mt-2 max-h-96 space-y-1 overflow-y-auto overscroll-contain pr-2">
                       {finding.affectedUrls.map((url) => (
