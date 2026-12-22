@@ -51,7 +51,12 @@ export function compareAuditReports(
   const previousInventory = new Set(previousCheckedUrls.map((url) => normalizeUrl(url, previous.audit.siteUrl)));
   const currentInventory = new Set(currentCheckedUrls.map((url) => normalizeUrl(url, current.audit.siteUrl)));
   const comparableKinds = previousKind === currentKind;
-  const sameCoverage = previousCrawled > 0 && currentCrawled > 0;
+  const sharedInventoryCount = [...previousInventory].filter((url) => currentInventory.has(url)).length;
+  const coverageSimilarity = Math.max(previousInventory.size, currentInventory.size) > 0
+    ? sharedInventoryCount / Math.max(previousInventory.size, currentInventory.size)
+    : 0;
+  const sameCoverage = previousCrawled > 0 && currentCrawled > 0
+    && previousInventory.size > 0 && currentInventory.size > 0 && coverageSimilarity >= 0.5;
   const compatibility = comparableKinds && sameCoverage ? 'comparable' : 'different_scope';
   const scopeNote = compatibility === 'comparable'
     ? null
