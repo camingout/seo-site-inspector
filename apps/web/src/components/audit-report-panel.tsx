@@ -17,7 +17,7 @@ interface AuditReportResponse {
     httpErrorUrls?: number;
     auditScope?: {
       kind: 'express';
-      reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete';
+      reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
       maxPages: 25;
       maxDepth: 1;
       selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
