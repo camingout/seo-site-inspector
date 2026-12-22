@@ -120,7 +120,7 @@ export async function pruneAuditHistory(
            AND (
              (a.status='completed' AND (
                COALESCE(a.completed_at,a.created_at) < $2::timestamptz - ($4::int * INTERVAL '1 day')
-               OR r.position > 5
+               OR r.position > $5::int
              ))
              OR (a.status IN ('failed','cancelled')
                AND COALESCE(a.completed_at,a.created_at) < $2::timestamptz - ($6::int * INTERVAL '1 hour'))
