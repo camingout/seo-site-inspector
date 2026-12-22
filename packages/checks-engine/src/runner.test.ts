@@ -425,6 +425,27 @@ describe('Checks Engine registry and runner', () => {
     expect(nested).toMatchObject({ status: 'failed', evidence: { mainCount: 2, nestedMainCount: 1 } });
   });
 
+  it('flags main landmarks nested inside prohibited semantic containers', () => {
+    const result = runPageChecks({
+      ...context,
+      page: { ...context.page, semanticStructure: {
+        elementCounts: { main: 1, article: 1 },
+        landmarkCounts: { main: 1 },
+        nestingIssues: [{ code: 'main-inside-article', element: 'main', ancestor: 'article' }],
+      } },
+    }).find((item) => item.check === 'semantic_structure');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      severity: 'warning',
+      evidence: {
+        mainCount: 1,
+        mainPlacementIssueCount: 1,
+        mainPlacementIssues: [{ code: 'main-inside-article', element: 'main', ancestor: 'article' }],
+      },
+    });
+  });
+
   it('recommends headings or accessible names for semantic sections', () => {
     const result = runPageChecks({
       ...context,
