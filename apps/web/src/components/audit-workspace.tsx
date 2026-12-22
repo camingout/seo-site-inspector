@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { findActiveAuditId } from '@/lib/audit-history';
+import { findActiveAuditId, isAuditActive } from '@/lib/audit-history';
 import { type DomainVersionCheck } from '@/lib/domain-version-check';
 import AuditReportPanel from './audit-report-panel';
 import MainAuditResult from './main-audit-result';
@@ -225,7 +225,7 @@ export default function AuditWorkspace() {
         const result = await refreshAudit(auditId, controller.signal);
         if (cancelled || controller.signal.aborted) return;
         // A superseded/aborted response must not permanently stop live updates.
-        if (result && result.audit.status !== 'queued' && result.audit.status !== 'running') {
+        if (result && !isAuditActive(result.audit.status)) {
           shouldContinue = false;
         }
       } catch (cause) {
@@ -259,19 +259,24 @@ export default function AuditWorkspace() {
     };
   }, [auditId, refreshAudit]);
 
-  const hasActiveHistory = Boolean(history?.audits.some(
-    (item) => item.status === 'queued' || item.status === 'running',
-  ));
+  const hasActiveHistory = Boolean(history?.audits.some((item) => isAuditActive(item.status)));
 
   useEffect(() => {
     if (!hasActiveHistory) return;
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const pollHistory = async () => {
-      await refreshHistory(historyPage);
-      if (!cancelled && document.visibilityState !== 'hidden') {
-        timer = setTimeout(pollHistory, 10_000);
+      if (cancelled || inFlight || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      try {
+        await refreshHistory(historyPage);
+      } finally {
+        inFlight = false;
+        if (!cancelled && document.visibilityState !== 'hidden') {
+          timer = setTimeout(pollHistory, 10_000);
+        }
       }
     };
     const refreshWhenVisible = () => {
