@@ -625,6 +625,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
           maxPages: 25,
           maxDepth: 1,
         });
+        expect(mocks.initializeCrawl).toHaveBeenCalledTimes(1);
         auditId = createdPayload.auditId;
 
         const sessions = await database.unsafe<Array<{ kind: string }>>(
