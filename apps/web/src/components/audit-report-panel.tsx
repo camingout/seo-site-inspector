@@ -96,6 +96,9 @@ interface AuditReportResponse {
       expirationAt?: string | null;
       registrar?: string | null;
       documentCount?: number | null;
+      inventoryStatus?: 'complete' | 'partial' | null;
+      fetchFailureCount?: number | null;
+      truncated?: boolean | null;
       totalUrlCount?: number | null;
       validLastmodCount?: number | null;
       newestLastmodAt?: string | null;
@@ -548,8 +551,11 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   } else if (signal.status === 'available' && signal.kind === 'sitemap_freshness') {
                     const dateFormat = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' });
                     details = [
+                      `Стан інвентаризації: ${signal.inventoryStatus === 'complete' ? 'повна' : signal.inventoryStatus === 'partial' ? 'часткова' : 'невідомий'}`,
                       `Документів: ${signal.documentCount ?? '—'}`,
                       `URL: ${signal.totalUrlCount ?? '—'}`,
+                      `Помилок отримання: ${signal.fetchFailureCount ?? '—'}`,
+                      `Обрізано за лімітом: ${signal.truncated === null || signal.truncated === undefined ? 'невідомо' : signal.truncated ? 'так' : 'ні'}`,
                       `Валідний lastmod: ${signal.validLastmodCount ?? '—'}`,
                       `Останній lastmod: ${signal.newestLastmodAt ? dateFormat.format(new Date(signal.newestLastmodAt)) : 'не задано'}`,
                       `Найстаріший lastmod: ${signal.oldestLastmodAt ? dateFormat.format(new Date(signal.oldestLastmodAt)) : 'не задано'}`,
