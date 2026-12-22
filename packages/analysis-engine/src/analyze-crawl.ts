@@ -264,11 +264,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   // file means no declared restrictions; an unreachable/forbidden policy does
   // not prove that pages are indexable.
   for (const [origin, policy] of robotsPolicies) {
-    const affectedUrlCount = input.crawl.pages.filter((page) =>
-      new URL(page.requestedUrl).origin === origin,
+    const affectedUrlCount = input.crawl.queue.filter((item) =>
+      new URL(item.url).origin === origin,
     ).length;
-    const affectedRatio = attemptedUrlCount > 0
-      ? affectedUrlCount / attemptedUrlCount
+    const affectedRatio = input.crawl.queue.length > 0
+      ? affectedUrlCount / input.crawl.queue.length
       : origin === startOrigin ? 1 : 0;
     const policyStatus: CheckResult['status'] = policy.status === 'available' || policy.status === 'not_found'
       ? 'passed'
@@ -311,11 +311,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     });
   }
 
-  for (const page of input.crawl.pages) {
-    const origin = new URL(page.requestedUrl).origin;
+  // Evaluate every discovered URL, including robots-blocked queue entries that
+  // were intentionally never fetched and therefore have no CrawledPageResult.
+  for (const item of input.crawl.queue) {
+    const origin = new URL(item.url).origin;
     const policy = robotsPolicies.get(origin);
     const decision = policy?.status === 'available' && policy.parsed
-      ? evaluateRobotsAccess(policy.parsed, page.requestedUrl, input.crawl.userAgent)
+      ? evaluateRobotsAccess(policy.parsed, item.url, input.crawl.userAgent)
       : null;
     const accessStatus: CheckResult['status'] = decision
       ? decision.allowed ? 'passed' : 'failed'
@@ -326,16 +328,16 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       scope: 'page',
       severity: decision && !decision.allowed ? 'warning' : 'notice',
       status: accessStatus,
-      url: page.requestedUrl,
+      url: item.url,
       message: decision
         ? decision.allowed
-          ? 'robots.txt дозволяє обхід сторінки'
-          : 'Сторінка заборонена правилом robots.txt'
+          ? 'robots.txt дозволяє обхід URL'
+          : 'URL заборонено правилом robots.txt'
         : policy?.status === 'not_found'
           ? 'robots.txt відсутній: обмеження обходу не задані'
-          : 'Не вдалося підтвердити правило robots.txt для сторінки',
+          : 'Не вдалося підтвердити правило robots.txt для URL',
       recommendation: decision && !decision.allowed
-        ? 'Перевірте правило robots.txt. Якщо сторінка має бути доступною для обходу, змініть відповідне правило.'
+        ? 'Перевірте правило robots.txt. Якщо URL має бути доступним для обходу, змініть відповідне правило.'
         : accessStatus === 'insufficient_data'
           ? 'Повторіть перевірку після відновлення доступності robots.txt для цього origin.'
           : null,
@@ -345,10 +347,14 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         allowed: decision?.allowed ?? null,
         matchedRule: decision?.matchedRule ?? null,
         matchedAgent: decision?.matchedAgent ?? null,
+        queueStatus: item.status,
+        skipReason: item.skipReason ?? null,
       },
       ruleVersion: '1.0',
     });
+  }
 
+  for (const page of input.crawl.pages) {
     const mediaType = (page.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
     const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
     const hasHeaderDirective = page.xRobotsTag !== null && page.xRobotsTag !== undefined;
