@@ -66,7 +66,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isExpressAuditScope(value: unknown): boolean {
   return isRecord(value) &&
     value.kind === 'express' &&
-    (value.reason === 'robots_missing_and_sitemap_missing' || value.reason === 'sitemap_inventory_incomplete') &&
+    (value.reason === 'robots_missing_and_sitemap_missing' || value.reason === 'sitemap_inventory_incomplete' || value.reason === 'site_exceeds_express_threshold') &&
     value.maxPages === 25 &&
     value.maxDepth === 1 &&
     value.selectionStrategy === 'homepage_then_first_unique_in_scope_links_in_document_order' &&
