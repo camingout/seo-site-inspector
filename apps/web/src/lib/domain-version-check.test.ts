@@ -55,6 +55,29 @@ describe('checkDomainVersions', () => {
     ]);
   });
 
+  it('allows a permanent two-hop HTTP www redirect when it converges on the selected canonical host', async () => {
+    const probe = vi.fn(async (url: string) => {
+      const parsed = new URL(url);
+      if (parsed.origin === 'https://example.com') return response(url, url);
+      if (parsed.origin === 'http://www.example.com') {
+        const intermediate = new URL(url);
+        intermediate.protocol = 'https:';
+        const final = new URL(intermediate);
+        final.hostname = 'example.com';
+        return response(url, final.toString(), 200, [
+          { from: url, to: intermediate.toString(), status: 308 },
+          { from: intermediate.toString(), to: final.toString(), status: 308 },
+        ]);
+      }
+      return redirectResponse(url, 308);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.ready).toBe(true);
+    expect(result.duplicateHosts).toBe(false);
+    expect(result.issues).toEqual([]);
+    expect(result.warnings.join(' ')).toContain('ланцюжок містить 2 постійні перенаправлення');
+  });
+
   it('does not misclassify an unreachable www host as duplicate content', async () => {
     const probe = vi.fn(async (url: string) => {
       if (url.includes('www.')) throw new Error('DNS resolution failed');
