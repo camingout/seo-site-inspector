@@ -73,8 +73,10 @@ describe('executeCrawlSessionWorkersOnce queue isolation', () => {
     expect(mocks.runExpress).toHaveBeenCalledTimes(1);
     expect(mocks.runFull).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ express: 'queued', full: 'completed' });
-    expect(mocks.unsafe).toHaveBeenCalledTimes(1);
-    expect(String(mocks.unsafe.mock.calls[0]?.[0])).toContain('SELECT s.id,s.audit_id,s.kind');
+    expect(mocks.unsafe).toHaveBeenCalledTimes(2);
+    const finalizationQueries = mocks.unsafe.mock.calls.map(([query]) => String(query));
+    expect(finalizationQueries.some((query) => query.includes("s.kind='express'"))).toBe(true);
+    expect(finalizationQueries.some((query) => query.includes("s.kind='full'"))).toBe(true);
   });
 
   it('continues the Full queue when the Express runner throws unexpectedly', async () => {
