@@ -368,6 +368,8 @@ describe('analyzeCrawlResult', () => {
         testedChecks: 2,
         failedChecks: 0,
       });
+    expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability'))
+      .toMatchObject({ status: 'passed', score: 20, penalty: 0 });
   });
 
   it('reports URLs skipped by robots rules and crawl limits', async () => {
@@ -451,7 +453,13 @@ describe('analyzeCrawlResult', () => {
     });
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_blocked');
     expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability'))
-      .toMatchObject({ status: 'not_tested', penalty: 0 });
+      .toMatchObject({
+        status: 'insufficient_data',
+        totalChecks: 1,
+        testedChecks: 0,
+        insufficientDataChecks: 1,
+        penalty: 0,
+      });
   });
 
   it('detects X-Robots-Tag noindex on sitemap URLs', async () => {
@@ -478,6 +486,14 @@ describe('analyzeCrawlResult', () => {
       status: 'failed',
       evidence: { xRobotsTag: 'googlebot: noindex, nofollow', detectedIn: ['x_robots_tag'] },
     });
+    expect(result.checkResults.find((item) =>
+      item.check === 'page_indexability_directives' && item.url?.endsWith('/header-noindex'),
+    )).toMatchObject({
+      status: 'failed',
+      evidence: { noindexInHeader: true },
+    });
+    expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability')?.penalty)
+      .toBeGreaterThan(0);
   });
 
   it('includes duplicate child sitemap references in analysis and report findings', async () => {
@@ -592,7 +608,7 @@ describe('analyzeCrawlResult', () => {
       crawl,
     });
 
-    const sitemapModule = result.report.healthScore.modules.find((module) => module.module === 'sitemap');
+    const crawlabilityModule = result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability');
     expect(result.report.audit.crawledPages).toBe(1);
     expect(result.checkResults.find((item) => item.check === 'sitemap_url_fetchability')).toMatchObject({
       status: 'failed',
@@ -600,7 +616,8 @@ describe('analyzeCrawlResult', () => {
       severity: 'warning',
       url: 'https://example.com/blocked',
     });
-    expect(sitemapModule?.penalty).toBe(0.8);
+    expect(crawlabilityModule?.penalty).toBe(2);
+    expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty).toBe(0);
   });
 
   it('surfaces a truncated sitemap as a site-level report finding', async () => {
