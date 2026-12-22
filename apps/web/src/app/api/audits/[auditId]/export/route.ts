@@ -20,7 +20,7 @@ function csvCell(value: unknown): string {
     typeof value === 'number' || typeof value === 'boolean' ? String(value) :
     JSON.stringify(value);
   // Prevent spreadsheet formula execution for untrusted report content.
-  if (/^[\\s\\u0000-\\u001f]*[=+@\\-]/.test(text)) text = "'" + text;
+  if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
@@ -70,7 +70,7 @@ export function buildAuditCsv(row: ExportRow): string {
     }
   }
 
-  return '\\uFEFF' + lines.join('\\r\\n') + '\\r\\n';
+  return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
 export async function GET(_request: Request, context: {
