@@ -5,7 +5,15 @@ import { PostgresAuditFinalizer } from './postgres-audit-finalizer.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 const sql = databaseUrl ? createPostgresClient(databaseUrl) : null;
-const finalizer = sql ? new PostgresAuditFinalizer(sql) : null;
+const finalizer = sql ? new PostgresAuditFinalizer(sql, async ({ generatedAt }) => ({
+  generatedAt,
+  signals: [
+    { kind: 'google_presence', status: 'inconclusive', checkedAt: generatedAt, source: 'test', note: null, checkedUrlCount: null, indexedUrlCount: null, evidenceUrls: [], inspections: [] },
+    { kind: 'domain_registration', status: 'inconclusive', checkedAt: generatedAt, source: 'test', note: null, registered: null, registrationAt: null, expirationAt: null, registrar: null },
+    { kind: 'sitemap_freshness', status: 'inconclusive', checkedAt: generatedAt, source: 'test', note: null, documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
+  ],
+  insights: [],
+})) : null;
 const projectId = '11000000-0000-4000-8000-000000000001';
 const auditId = '21000000-0000-4000-8000-000000000001';
 const jobId = '31000000-0000-4000-8000-000000000001';
@@ -68,6 +76,14 @@ describe('PostgresAuditFinalizer', () => {
     const report = await finalizer!.finalize(auditId, generatedAt);
     const replay = await finalizer!.finalize(auditId, '2026-12-19T00:06:00.000Z');
     expect(replay).toEqual(report);
+    expect(report.siteDiagnostics).toMatchObject({
+      generatedAt,
+      signals: expect.arrayContaining([
+        expect.objectContaining({ kind: 'google_presence', status: 'inconclusive' }),
+        expect.objectContaining({ kind: 'domain_registration', status: 'inconclusive' }),
+        expect.objectContaining({ kind: 'sitemap_freshness', status: 'inconclusive' }),
+      ]),
+    });
     expect(report.audit).toMatchObject({
       id: auditId, siteUrl: 'https://finalizer.example/', totalPages: 1, skippedUrls: 1,
     });
