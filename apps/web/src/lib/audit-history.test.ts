@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findActiveAuditId, isLatestAuditHistoryRequest, parseAuditHistoryQuery } from './audit-history.js';
+import { findActiveAuditId, isAuditActive, isLatestAuditHistoryRequest, parseAuditHistoryQuery } from './audit-history.js';
 
 describe('audit history query parsing', () => {
   it('uses safe defaults', () => {
@@ -49,5 +49,15 @@ describe('audit history request ordering', () => {
   it('accepts only the latest request to update history state', () => {
     expect(isLatestAuditHistoryRequest(3, 3)).toBe(true);
     expect(isLatestAuditHistoryRequest(2, 3)).toBe(false);
+  });
+});
+
+describe('active audit status', () => {
+  it.each(['queued', 'running'])('keeps polling for %s audits', (status) => {
+    expect(isAuditActive(status)).toBe(true);
+  });
+
+  it.each(['completed', 'failed', 'cancelled', 'unknown'])('stops polling for %s audits', (status) => {
+    expect(isAuditActive(status)).toBe(false);
   });
 });
