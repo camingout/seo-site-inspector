@@ -40,6 +40,8 @@ export interface SitemapProfile {
   documentCount: number;
   fetchFailureCount: number;
   truncated: boolean;
+  /** Time when sitemap discovery and parsing completed. */
+  fetchedAt?: string | null;
   lastmod: {
     validCount: number;
     invalidCount: number;
