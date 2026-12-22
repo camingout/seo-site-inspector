@@ -14,7 +14,7 @@ PostgreSQL is the persistence layer. Drizzle ORM owns the typed schema and versi
 - `links`: discovered links; internal source URLs are constrained to the same audit. External targets remain plain URLs.
 - `check_runs`: independently repeatable execution of the checks engine.
 - `check_results`: normalized findings, evidence, severity, confidence, counts, and a stable fingerprint; each result belongs to a check run in the same audit.
-- `health_scores`: versioned overall score, coverage, applicable weight, and tested weight for a check run in the same audit. The overall score is nullable when no checks produced a score.
+- `health_scores`: versioned overall score, coverage, applicable weight, and tested weight for a check run in the same audit.
 - `module_scores`: transparent score, test status, and issue breakdown for each scoring module, including total, tested, skipped, and insufficient-data check counts. A module score is nullable when the module was not tested or is not applicable.
 
 ## Sitemap comparison
@@ -42,6 +42,10 @@ A URL may have several discovery sources. `url_discoveries` stores those indepen
 - JSONB is reserved for extracted structures and versioned configuration; queryable identity and status fields remain relational columns.
 - Check and scoring versions are stored with every run so old results remain interpretable.
 - Re-running checks or scoring does not require another crawl.
+
+## Audit retention
+
+The approved retention limits, eligibility rules, concurrency requirements, cleanup schedule, and comparison behavior are defined in [Data retention and audit cleanup policy](data-retention.md). Retention must delete a complete audit graph transactionally and must never remove queued or running work.
 
 ## Integrity and validation
 
