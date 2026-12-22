@@ -108,9 +108,9 @@ export function getFindingModuleSeverities(
     : findings.filter((finding) => finding.severity === severity);
   const severities: Record<string, ReportSeverity> = {};
   for (const finding of filtered) {
-    const module = findingModuleId(finding.category);
-    if (module !== null && (severities[module] === undefined || rank[finding.severity] < rank[severities[module]])) {
-      severities[module] = finding.severity;
+    const moduleId = findingModuleId(finding.category);
+    if (moduleId !== null && (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])) {
+      severities[moduleId] = finding.severity;
     }
   }
   return severities;
@@ -130,9 +130,9 @@ export function getFindingModulePages(
     : findings.filter((finding) => finding.severity === severity);
   const pages: Record<string, number> = {};
   filtered.forEach((finding, index) => {
-    const module = findingModuleId(finding.category);
-    if (module !== null && pages[module] === undefined) {
-      pages[module] = Math.floor(index / pageSize) + 1;
+    const moduleId = findingModuleId(finding.category);
+    if (moduleId !== null && pages[moduleId] === undefined) {
+      pages[moduleId] = Math.floor(index / pageSize) + 1;
     }
   });
   return pages;
