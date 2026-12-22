@@ -30,6 +30,8 @@ export interface AuditComparison {
 export function compareAuditReports(
   previous: SeoAuditReport,
   current: SeoAuditReport,
+  previousCheckedUrls: string[],
+  currentCheckedUrls: string[],
   previousKind: 'final_full' | 'provisional_express',
   currentKind: 'final_full' | 'provisional_express',
 ): AuditComparison {
@@ -46,6 +48,8 @@ export function compareAuditReports(
 
   const previousCrawled = previous.audit.crawledPages;
   const currentCrawled = current.audit.crawledPages;
+  const previousInventory = new Set(previousCheckedUrls.map((url) => normalizeUrl(url, previous.audit.siteUrl)));
+  const currentInventory = new Set(currentCheckedUrls.map((url) => normalizeUrl(url, current.audit.siteUrl)));
   const comparableKinds = previousKind === currentKind;
   const sameCoverage = previousCrawled > 0 && currentCrawled > 0;
   const compatibility = comparableKinds && sameCoverage ? 'comparable' : 'different_scope';
@@ -71,9 +75,11 @@ export function compareAuditReports(
     const sharedUrls = [...oldUrls].filter((url) => newUrls.has(url)).length;
     let status: AuditComparison['findings'][number]['status'];
 
-    if (!oldGroups.length) status = 'new';
-    else if (!newGroups.length) status = compatibility === 'comparable' ? 'resolved' : 'unknown';
-    else if (resolvedUrls || newUrlsCount) status = 'changed';
+    const oldUrlsWereChecked = oldUrls.size > 0 && [...oldUrls].every((url) => currentInventory.has(url));
+    const newUrlsWerePreviouslyChecked = newUrls.size > 0 && [...newUrls].every((url) => previousInventory.has(url));
+    if (!oldGroups.length) status = newUrlsWerePreviouslyChecked ? 'new' : 'unknown';
+    else if (!newGroups.length) status = compatibility === 'comparable' && oldUrlsWereChecked ? 'resolved' : 'unknown';
+    else if (resolvedUrls || newUrlsCount || oldGroups[0].severity !== newGroups[0].severity) status = 'changed';
     else status = 'persisting';
 
     counts[status] += 1;
@@ -87,7 +93,7 @@ export function compareAuditReports(
       message: sample.message,
       previousUrls: oldUrls.size,
       currentUrls: newUrls.size,
-      resolvedUrls: compatibility === 'comparable' ? resolvedUrls : 0,
+      resolvedUrls: compatibility === 'comparable' && oldUrlsWereChecked ? resolvedUrls : 0,
       newUrls: newUrlsCount,
     });
     void sharedUrls;
