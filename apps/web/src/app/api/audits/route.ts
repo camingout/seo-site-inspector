@@ -89,10 +89,13 @@ export async function POST(request: Request): Promise<Response> {
     if (initialState.sitemap && !initialState.auditScope) {
       validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
     }
-    // Express is a bounded provisional session, not a replacement for Full.
-    // Initialize Full independently with the normal 500-page scope and without
-    // re-triggering the Express fallback on the incomplete discovery snapshot.
-    fullState = initialState.auditScope
+    // Missing robots.txt + missing sitemap is deliberately Express-only:
+    // keep the bounded homepage/direct-links state as the final Full-owned
+    // session so this scenario never expands into a broad 500-page crawl.
+    // Other Express fallbacks (large/incomplete sitemap inventories) retain
+    // the normal Express provisional -> independently initialized Full flow.
+    const expressOnly = initialState.auditScope?.reason === 'robots_missing_and_sitemap_missing';
+    fullState = initialState.auditScope && !expressOnly
       ? await initializeCrawl({ ...crawlOptions, allowExpressFallback: false })
       : initialState;
   } catch (error) {
@@ -140,7 +143,7 @@ export async function POST(request: Request): Promise<Response> {
         createdAt,
         initialize: async () => fullState,
       });
-      if (initialState.auditScope) {
+      if (initialState.auditScope && initialState.auditScope.reason !== 'robots_missing_and_sitemap_missing') {
         await enqueueCrawlSession(repositories.express, {
           auditId,
           crawlOptions,
