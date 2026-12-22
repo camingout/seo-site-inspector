@@ -509,4 +509,21 @@ describe('parseHtmlPage', () => {
 
     expect(result.semanticStructure.traversalTruncated).toBe(true);
   });
+  it('detects header and footer elements nested inside header/footer containers', () => {
+    const result = parseHtmlPage(
+      '<header><header>Nested header</header><footer>Footer in header</footer></header>' +
+        '<footer><header>Header in footer</header><footer>Nested footer</footer></footer>' +
+        '<article><header>Valid article header</header><footer>Valid article footer</footer></article>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.nestingIssues).toEqual(expect.arrayContaining([
+      { code: 'nested-header', element: 'header', ancestor: 'header' },
+      { code: 'footer-inside-header', element: 'footer', ancestor: 'header' },
+      { code: 'header-inside-footer', element: 'header', ancestor: 'footer' },
+      { code: 'nested-footer', element: 'footer', ancestor: 'footer' },
+    ]));
+    expect(result.semanticStructure.nestingIssues).toHaveLength(4);
+  });
+
 });
