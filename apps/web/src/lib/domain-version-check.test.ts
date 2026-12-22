@@ -30,7 +30,7 @@ describe('checkDomainVersions', () => {
   });
 
   it('accepts variants permanently converging on one HTTPS host with path and query preserved', async () => {
-    const probe = vi.fn(async (url: string) => {
+    const probe = vi.fn(async (url: string, _startUrl: string) => {
       const parsed = new URL(url);
       if (parsed.origin === 'https://example.com') return response(url, url);
       return redirectResponse(url);
