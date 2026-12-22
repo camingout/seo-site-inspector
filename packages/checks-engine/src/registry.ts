@@ -373,7 +373,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
   {
     id: 'semantic_structure',
     name: 'Semantic structure',
-    description: 'Checks for duplicate or nested main landmarks.',
+    description: 'Checks main landmark count and placement within prohibited semantic containers.',
     category: 'semantic structure',
     scope: 'page',
     defaultEnabled: true,
@@ -406,6 +406,8 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
             : null,
         {
           mainCount,
+          nestedMainCount: mainPlacementIssues.filter((issue) => issue.code === 'nested-main').length,
+          nestingIssues: mainPlacementIssues,
           mainPlacementIssueCount: mainPlacementIssues.length,
           mainPlacementIssues,
           semanticElementCounts: structure.elementCounts,
