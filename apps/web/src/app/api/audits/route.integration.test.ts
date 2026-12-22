@@ -75,7 +75,7 @@ function createState(startUrl: string, express: boolean): CrawlSessionState {
     ...(express ? {
       auditScope: {
         kind: 'express' as const,
-        reason: 'robots_missing_and_sitemap_missing' as const,
+        reason: 'site_exceeds_express_threshold' as const,
         maxPages: 25 as const,
         maxDepth: 1 as const,
         selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order' as const,
