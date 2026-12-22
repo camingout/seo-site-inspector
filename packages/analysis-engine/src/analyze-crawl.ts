@@ -683,6 +683,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       : base;
   }
   const checkResults = [...base.checkResults, ...crawlChecks, ...sitemapChecks];
+  const sitemapUrlsForScoring = new Set((input.crawl.sitemap?.entries ?? []).flatMap((entry) => {
+    try {
+      return [normalizeUrl(entry.loc)];
+    } catch {
+      return [];
+    }
+  }));
   const healthScore = calculateHealthScore({
     totalPages: pages.length,
     ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),
@@ -700,10 +707,15 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'internal_link_target_status'
         ? { scoringOwner: null } : {}),
       ...(result.check === 'sitemap_url_canonical_mismatch' ? { scoringOwner: 'canonical' as const } : {}),
-      ...(result.check === 'sitemap_discovered_url_coverage' ||
-        result.check === 'internal_link_target_blocked' ||
-        result.check === 'internal_link_target_unverified'
+      ...(result.check === 'sitemap_discovered_url_coverage'
         ? { scoringOwner: 'crawlability_indexability' as const } : {}),
+      ...(result.check === 'internal_link_target_blocked' ||
+        result.check === 'internal_link_target_unverified'
+        ? {
+            scoringOwner: sitemapUrlsForScoring.has(normalizeUrl(result.url))
+              ? null
+              : 'crawlability_indexability' as const,
+          } : {}),
       ...(result.check === 'sitemap_url_fetchability' &&
         ['robots_disallow', 'robots_forbidden', 'robots_unreachable'].includes(
           String(result.evidence.skipClassification ?? ''),
