@@ -639,10 +639,26 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         const first = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(first).toMatchObject({
           express: 'idle',
-          full: 'running',
+          full: 'completed',
           provisionalReports: 0,
           finalReports: 0,
         });
+
+        // The worker outcome describes the completed batch, while the session
+        // remains running until its queued continuation has been processed.
+        const progressDuringFull = await getProgress(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const progressPayload = await progressDuringFull.json() as {
+          audit: { status: string };
+          reportKind: string | null;
+          sessions: { express: { status: string } | null; full: { status: string } | null };
+        };
+        expect(progressPayload.audit.status).toBe('running');
+        expect(progressPayload.reportKind).toBeNull();
+        expect(progressPayload.sessions.express).toBeNull();
+        expect(progressPayload.sessions.full).toMatchObject({ status: 'running' });
 
         const second = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(second).toMatchObject({
