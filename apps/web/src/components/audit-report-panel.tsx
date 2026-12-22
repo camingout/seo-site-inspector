@@ -602,13 +602,16 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                   <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
                     {severityLabels[finding.severity]}
                   </span>
-                  <span className="text-xs text-slate-500">{finding.category} · {finding.check}</span>
+                  <span className="text-xs text-slate-500">Знайдено на {finding.affectedUrlCount} сторінках</span>
                 </div>
                 <h5 className="mt-3 font-medium text-slate-100">{finding.message}</h5>
-                {finding.recommendation ? <p className="mt-2 text-sm leading-6 text-slate-400">{finding.recommendation}</p> : null}
-                <p className="mt-3 text-xs text-slate-500">
-                  {finding.occurrences} спрацювань · {finding.affectedUrlCount} URL
-                </p>
+                {finding.recommendation ? (
+                  <div className="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                    <p className="text-xs font-semibold text-sky-300">Як виправити</p>
+                    <p className="mt-1 text-sm leading-6 text-slate-300">{finding.recommendation}</p>
+                  </div>
+                ) : null}
+                <p className="mt-3 text-xs text-slate-500">{finding.occurrences} випадків · {finding.affectedUrlCount} сторінок</p>
                 {finding.sitemapDetails && finding.sitemapDetails.length > 0 ? (
                   <div className="mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі sitemap ({finding.sitemapDetailsTotal ?? finding.sitemapDetails.length})</p>
@@ -775,14 +778,17 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                   </div>
                 ) : null}
                 {finding.affectedUrls.length > 0 ? (
-                  <ul className="mt-2 space-y-1">
-                    {finding.affectedUrls.map((url) => (
-                      <li key={url} className="truncate text-xs text-sky-300" title={url}>{url}</li>
-                    ))}
-                    {finding.affectedUrlCount > finding.affectedUrls.length ? (
-                      <li className="text-xs text-slate-500">Ще {finding.affectedUrlCount - finding.affectedUrls.length} URL у цій групі</li>
-                    ) : null}
-                  </ul>
+                  <details className="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                    <summary className="cursor-pointer text-xs font-medium text-slate-300">Показати сторінки з проблемою ({finding.affectedUrlCount})</summary>
+                    <ul className="mt-2 space-y-1">
+                      {finding.affectedUrls.map((url) => (
+                        <li key={url} className="break-all text-xs text-sky-300" title={url}>{url}</li>
+                      ))}
+                      {finding.affectedUrlCount > finding.affectedUrls.length ? (
+                        <li className="text-xs text-slate-500">Ще {finding.affectedUrlCount - finding.affectedUrls.length} URL у цій групі</li>
+                      ) : null}
+                    </ul>
+                  </details>
                 ) : null}
               </article>
             ))}
