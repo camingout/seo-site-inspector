@@ -14,6 +14,8 @@ interface AuditHistoryRow {
   total_urls: number;
   processed_urls: number;
   has_report: boolean;
+  health_score: string | number | null;
+  report_kind: 'final_full' | 'provisional_express' | null;
 }
 
 function toIso(value: Date | string | null): string | null {
@@ -46,8 +48,16 @@ export async function GET(request: Request): Promise<Response> {
           a.completed_at,
           COALESCE(u.total_urls, 0)::int AS total_urls,
           COALESCE(u.processed_urls, 0)::int AS processed_urls,
-          EXISTS (SELECT 1 FROM audit_reports r WHERE r.audit_id = a.id) AS has_report
+          COALESCE(r.report, provisional.report) IS NOT NULL AS has_report,
+          COALESCE(r.report, provisional.report)->'healthScore'->>'overallScore' AS health_score,
+          CASE WHEN r.report IS NOT NULL THEN 'final_full'
+               WHEN provisional.report IS NOT NULL THEN 'provisional_express' ELSE NULL END AS report_kind
         FROM audits a
+        LEFT JOIN audit_reports r ON r.audit_id = a.id
+        LEFT JOIN LATERAL (
+          SELECT report FROM audit_provisional_reports
+          WHERE audit_id = a.id ORDER BY generated_at DESC LIMIT 1
+        ) provisional ON TRUE
         LEFT JOIN LATERAL (
           SELECT
             COUNT(*) AS total_urls,
@@ -74,6 +84,10 @@ export async function GET(request: Request): Promise<Response> {
         totalUrls: row.total_urls,
         processedUrls: row.processed_urls,
         hasReport: row.has_report,
+        healthScore: row.health_score === null || row.health_score === '' || !Number.isFinite(Number(row.health_score))
+          ? null
+          : Number(row.health_score),
+        reportKind: row.report_kind,
       })),
       pagination: {
         page,
