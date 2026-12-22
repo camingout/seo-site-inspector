@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAuditCsv } from './route.js';
+import { buildAuditCsv } from '@/lib/audit-export';
 
 describe('audit CSV export', () => {
   it('exports report summary, module scores and every affected URL', () => {
