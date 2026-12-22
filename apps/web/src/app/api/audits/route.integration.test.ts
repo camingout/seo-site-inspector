@@ -386,7 +386,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
         // Once Express is finalized, Full can run and fail independently.
         const second = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
         expect(second).toMatchObject({
-          express: 'idle',
+          express: 'completed',
           full: 'failed',
           provisionalReports: 1,
         });
