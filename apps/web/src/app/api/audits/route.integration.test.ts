@@ -592,6 +592,7 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
       const siteUrl = `https://${domain}/`;
       const database = createPostgresClient();
 
+      mocks.initializeCrawl.mockClear();
       mocks.checkDomainVersions.mockResolvedValue({
         domain,
         primaryUrl: siteUrl,
