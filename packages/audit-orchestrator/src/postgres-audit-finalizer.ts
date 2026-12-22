@@ -357,7 +357,8 @@ export class PostgresAuditFinalizer {
         "WHERE id=$2::uuid AND status='running'",
         [timestamp, auditId],
       );
-      return analysis.report;
+      // Return the same enriched report that was persisted, including independent site diagnostics.
+      return report;
     });
   }
 
