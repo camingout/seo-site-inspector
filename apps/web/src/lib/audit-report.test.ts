@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportFinding } from '@seo-inspector/report-engine';
-import { getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
+import { getFindingModulePages, getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
 
 function finding(check: string, severity: ReportFinding['severity']): ReportFinding {
   return {
@@ -109,5 +109,17 @@ describe('sitemap finding evidence', () => {
       finalUrl: 'https://cdn.example.com/sitemap.xml',
       redirectCount: 1,
     }]);
+  });
+});
+
+
+describe('report module page mapping', () => {
+  it('finds the first page for each module after applying the severity filter', () => {
+    const items = Array.from({ length: 205 }, (_, index) =>
+      finding(index === 204 ? 'semantic-structure' : 'metadata-' + index, index === 204 ? 'error' : 'warning'),
+    );
+    items[204] = { ...items[204], category: 'Semantic structure' };
+    expect(getFindingModulePages(items, 100)).toEqual({ metadata: 1, semantic_structure: 3 });
+    expect(getFindingModulePages(items, 100, 'error')).toEqual({ semantic_structure: 1 });
   });
 });
