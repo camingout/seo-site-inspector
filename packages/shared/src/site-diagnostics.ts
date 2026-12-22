@@ -177,5 +177,36 @@ export function deriveSiteDiagnosticInsights(
     });
   }
 
+  // Old lastmod values are a maintenance hint, not proof that the site content
+  // is stale: a site may legitimately remain unchanged for months.
+  if (sitemap?.status === 'available' && sitemap.newestLastmodAt) {
+    const newestLastmodAt = Date.parse(sitemap.newestLastmodAt);
+    const ageDays = (at - newestLastmodAt) / 86_400_000;
+    if (ageDays > 180) {
+      insights.push({
+        code: 'sitemap_lastmod_appears_old',
+        severity: 'info',
+        confidence: 'low',
+        message: 'Найновіше значення lastmod у sitemap старше 180 днів. Перевірте, чи sitemap оновлюється після змін контенту; це саме по собі не доводить застарілість сторінок.',
+        evidence: [
+          `Найновіший lastmod: ${sitemap.newestLastmodAt}`,
+          `Вік за lastmod: приблизно ${Math.floor(ageDays)} днів`,
+          ...(sitemap.fetchedAt ? [`Інвентар sitemap отримано: ${sitemap.fetchedAt}`] : []),
+        ],
+      });
+    } else if (ageDays < -1) {
+      insights.push({
+        code: 'sitemap_lastmod_in_future',
+        severity: 'warning',
+        confidence: 'low',
+        message: 'Найновіший lastmod у sitemap знаходиться більш ніж на добу в майбутньому відносно часу аудиту. Перевірте генератор sitemap і часові налаштування.',
+        evidence: [
+          `Найновіший lastmod: ${sitemap.newestLastmodAt}`,
+          `Час аудиту: ${generatedAt}`,
+        ],
+      });
+    }
+  }
+
   return insights;
 }
