@@ -86,6 +86,11 @@ integration('audit retention PostgreSQL integration', () => {
       status: 'cancelled',
       ageMs: 25 * 60 * 60 * 1_000,
     });
+    const activeFailed = await addAudit({
+      projectId,
+      status: 'failed',
+      ageMs: 30 * 60 * 60 * 1_000,
+    });
     const recentCancelled = await addAudit({
       projectId,
       status: 'cancelled',
@@ -103,6 +108,10 @@ integration('audit retention PostgreSQL integration', () => {
       ageMs: 100 * 24 * 60 * 60 * 1_000,
       completed: false,
     });
+    await client.unsafe(
+      "INSERT INTO audit_crawl_sessions (audit_id,kind,status) VALUES ($1::uuid,'full','running')",
+      [activeFailed],
+    );
     const otherRecent = await addAudit({
       projectId: otherProjectId,
       status: 'completed',
@@ -142,7 +151,7 @@ integration('audit retention PostgreSQL integration', () => {
     const retainedCompleted = retained.filter((audit) => audit.status === 'completed').map((audit) => audit.id);
     expect(retainedCompleted).toHaveLength(5);
     expect(retainedCompleted).toEqual(expect.arrayContaining(recentCompleted.slice(0, 5)));
-    expect(retained.map((audit) => audit.id)).toEqual(expect.arrayContaining([recentCancelled, oldQueued, oldRunning]));
+    expect(retained.map((audit) => audit.id)).toEqual(expect.arrayContaining([recentCancelled, oldQueued, oldRunning, activeFailed]));
     expect(retained.map((audit) => audit.id)).not.toEqual(expect.arrayContaining([expiredCompleted, oldFailed, oldCancelled, ...recentCompleted.slice(5)]));
 
     const otherProjectRows = await client.unsafe<Array<{ id: string }>>(
