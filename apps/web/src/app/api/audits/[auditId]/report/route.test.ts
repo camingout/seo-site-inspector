@@ -117,4 +117,54 @@ describe('GET /api/audits/[auditId]/report', () => {
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     expect(response.status).toBe(409);
   });
+  it('restores a legacy HTTP module from persisted URL observations', async () => {
+    const legacyReport = {
+      ...report,
+      summary: {
+        totalChecks: 4, passedChecks: 4, failedChecks: 0, skippedChecks: 0,
+        insufficientDataChecks: 0, findingGroups: 0, affectedPages: 0,
+      },
+      healthScore: {
+        version: '1.0', overallScore: null, coverage: 0,
+        applicableWeight: 100, testedWeight: 0, criticalIssues: 0,
+        explanation: 'Legacy score',
+        modules: [{
+          module: 'http_status_availability', weight: 15, score: null, penalty: 0,
+          status: 'not_tested', totalChecks: 0, testedChecks: 0,
+          insufficientDataChecks: 0, skippedChecks: 0, failedChecks: 0,
+          affectedPages: 0, explanation: 'У цьому аудиті модуль не перевірявся.',
+        }],
+      },
+      findings: [],
+      recommendations: [],
+    };
+    mocks.unsafe
+      .mockResolvedValueOnce([{
+        status: 'completed',
+        report: legacyReport,
+        report_kind: 'final_full',
+      }])
+      .mockResolvedValueOnce([{
+        normalized_url: 'https://example.com/',
+        crawl_status: 'completed',
+        http_status: 200,
+        failure_reason: null,
+        redirect_target: null,
+      }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.healthScore.modules[0]).toMatchObject({
+      module: 'http_status_availability',
+      score: 15,
+      totalChecks: 1,
+      testedChecks: 1,
+      status: 'passed',
+    });
+    expect(mocks.unsafe).toHaveBeenCalledTimes(2);
+    expect(mocks.unsafe.mock.calls[1]?.[0]).toContain('FROM urls');
+  });
+
 });
