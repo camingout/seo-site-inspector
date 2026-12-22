@@ -37,7 +37,11 @@ import { POST } from './route.js';
 import { GET as getProgress } from './[auditId]/route.js';
 import { GET as getReport } from './[auditId]/report/route.js';
 
-function createState(startUrl: string, express: boolean): CrawlSessionState {
+function createState(
+  startUrl: string,
+  express: boolean,
+  reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold' = 'site_exceeds_express_threshold',
+): CrawlSessionState {
   const maxPages = express ? 25 : 500;
   const maxDepth = express ? 1 : 2;
   const queue = new UrlQueue({ maxPages, maxDepth });
@@ -75,7 +79,7 @@ function createState(startUrl: string, express: boolean): CrawlSessionState {
     ...(express ? {
       auditScope: {
         kind: 'express' as const,
-        reason: 'site_exceeds_express_threshold' as const,
+        reason,
         maxPages: 25 as const,
         maxDepth: 1 as const,
         selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order' as const,
@@ -580,4 +584,135 @@ describe('POST audit to independent session reports (PostgreSQL E2E)', () => {
     },
   );
 
+
+  it.skipIf(!databaseAvailable)(
+    'completes a bounded Express-only report when robots.txt and sitemap are both missing',
+    async () => {
+      const domain = `e2e-express-only-${randomUUID()}.example`;
+      const siteUrl = `https://${domain}/`;
+      const database = createPostgresClient();
+
+      mocks.checkDomainVersions.mockResolvedValue({
+        domain,
+        primaryUrl: siteUrl,
+        suggestedPrimaryUrl: siteUrl,
+        ready: true,
+        duplicateHosts: false,
+        requiresPrimaryChoice: false,
+        probes: [],
+        warnings: [],
+        issues: [],
+      });
+      mocks.initializeCrawl.mockImplementation(async (options: CrawlRunnerOptions) =>
+        createState(options.startUrl, true, 'robots_missing_and_sitemap_missing'));
+      mocks.processCrawlBatch.mockImplementation(async (state: CrawlSessionState) => nextBatch(state));
+      mocks.executeCrawlSessionWorkersOnce.mockResolvedValue('deferred');
+
+      const actualWorker = await vi.importActual<typeof import('@/lib/session-audit-worker')>(
+        '@/lib/session-audit-worker',
+      );
+
+      let auditId: string | undefined;
+      try {
+        const created = await POST(sameOriginRequest(siteUrl));
+        const createdPayload = await created.json() as {
+          auditId: string;
+          auditScope: { reason: string; maxPages: number; maxDepth: number };
+        };
+        expect(created.status).toBe(202);
+        expect(createdPayload.auditScope).toMatchObject({
+          reason: 'robots_missing_and_sitemap_missing',
+          maxPages: 25,
+          maxDepth: 1,
+        });
+        auditId = createdPayload.auditId;
+
+        const sessions = await database.unsafe<Array<{ kind: string }>>(
+          'SELECT kind::text AS kind FROM audit_crawl_sessions WHERE audit_id=$1::uuid ORDER BY kind',
+          [auditId],
+        );
+        expect(sessions).toEqual([{ kind: 'full' }]);
+
+        const workerOptions = { processBatch: mocks.processCrawlBatch };
+        const first = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(first).toMatchObject({
+          express: 'idle',
+          full: 'running',
+          provisionalReports: 0,
+          finalReports: 0,
+        });
+
+        const second = await actualWorker.executeCrawlSessionWorkersOnce(database, workerOptions);
+        expect(second).toMatchObject({
+          express: 'idle',
+          full: 'completed',
+          provisionalReports: 0,
+          finalReports: 1,
+        });
+
+        const progressResponse = await getProgress(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const progress = await progressResponse.json() as {
+          audit: { status: string };
+          reportKind: string | null;
+          sessions: { express: { status: string } | null; full: { status: string } | null };
+        };
+        expect(progress.audit.status).toBe('completed');
+        expect(progress.reportKind).toBe('final_full');
+        expect(progress.sessions.express).toBeNull();
+        expect(progress.sessions.full).toMatchObject({ status: 'completed' });
+
+        const reportResponse = await getReport(
+          new Request(`https://inspector.integration.test/api/audits/${auditId}/report`),
+          { params: Promise.resolve({ auditId }) },
+        );
+        const report = await reportResponse.json() as {
+          reportKind: string;
+          audit: {
+            totalPages: number;
+            auditScope: { reason: string; maxPages: number; maxDepth: number };
+          };
+        };
+        expect(reportResponse.status).toBe(200);
+        expect(report.reportKind).toBe('final_full');
+        expect(report.audit.totalPages).toBe(2);
+        expect(report.audit.auditScope).toMatchObject({
+          reason: 'robots_missing_and_sitemap_missing',
+          maxPages: 25,
+          maxDepth: 1,
+        });
+
+        const persisted = await database.unsafe<Array<{
+          audit_status: string;
+          session_count: number;
+          express_sessions: number;
+          full_pages: number;
+          provisional_reports: number;
+          final_reports: number;
+        }>>(
+          `SELECT a.status::text AS audit_status,
+            (SELECT count(*)::int FROM audit_crawl_sessions WHERE audit_id=a.id) AS session_count,
+            (SELECT count(*)::int FROM audit_crawl_sessions WHERE audit_id=a.id AND kind='express') AS express_sessions,
+            (SELECT count(*)::int FROM crawl_session_pages p JOIN audit_crawl_sessions s ON s.id=p.session_id WHERE s.audit_id=a.id AND s.kind='full' AND p.queue_status='completed') AS full_pages,
+            (SELECT count(*)::int FROM audit_provisional_reports WHERE audit_id=a.id) AS provisional_reports,
+            (SELECT count(*)::int FROM audit_reports WHERE audit_id=a.id) AS final_reports
+           FROM audits a WHERE a.id=$1::uuid`,
+          [auditId],
+        );
+        expect(persisted[0]).toEqual({
+          audit_status: 'completed',
+          session_count: 1,
+          express_sessions: 0,
+          full_pages: 2,
+          provisional_reports: 0,
+          final_reports: 1,
+        });
+      } finally {
+        await database.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+        await database.end();
+      }
+    },
+  );
 });
