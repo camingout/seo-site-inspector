@@ -498,6 +498,32 @@ describe('analyzeCrawlResult', () => {
       .toBe(0);
   });
 
+  it('reports semantic articles that have no heading or accessible name', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200,
+          '<html><head><title>Article page</title></head><body><main><article><p>Article content</p></article></main></body></html>'),
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-article-heading', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl: { ...crawl, sitemap: null },
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'semantic_article_headings'))
+      .toMatchObject({
+        status: 'failed',
+        severity: 'recommendation',
+        evidence: { articleCount: 1, articlesWithoutHeading: 1 },
+      });
+  });
+
   it('scores meta noindex on crawled pages even when the URL is not in a sitemap', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
