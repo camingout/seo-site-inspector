@@ -86,6 +86,7 @@ export function compareAuditReports(
     for (const finding of oldGroups) previousSeverityCounts[finding.severity] += 1;
     for (const finding of newGroups) currentSeverityCounts[finding.severity] += 1;
     const sample = newGroups[0] ?? oldGroups[0];
+    if (!sample) continue;
     const resolvedUrls = [...oldUrls].filter((url) => !newUrls.has(url)).length;
     const newUrlsCount = [...newUrls].filter((url) => !oldUrls.has(url)).length;
     let status: AuditComparison['findings'][number]['status'];
