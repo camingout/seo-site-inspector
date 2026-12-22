@@ -55,6 +55,23 @@ describe('collectSiteDiagnostics', () => {
   });
 
 
+  it('preserves the actual sitemap inventory completion timestamp', async () => {
+    const result = await collectSiteDiagnostics({
+      siteUrl: 'https://sitemap-fetched-at-unique.com/',
+      generatedAt: '2026-12-21T12:00:00.000Z',
+      sitemapProfile: {
+        inventory: 'complete', sampledUrlCount: 4, documentCount: 1,
+        fetchFailureCount: 0, truncated: false,
+        fetchedAt: '2026-12-21T11:58:30.000Z',
+        lastmod: { validCount: 4, invalidCount: 0, missingCount: 0, validCoveragePercent: 100,
+          oldestAt: '2026-12-01T00:00:00.000Z', newestAt: '2026-12-20T00:00:00.000Z' },
+        pathDepthDistribution: [{ depth: 1, urlCount: 4 }], localePrefixHints: [],
+      },
+    }, vi.fn().mockRejectedValue(new Error('RDAP unavailable')));
+    expect(result.signals.find((signal) => signal.kind === 'sitemap_freshness'))
+      .toMatchObject({ fetchedAt: '2026-12-21T11:58:30.000Z' });
+  });
+
   it('refreshes checkedAt when reusing cached RDAP facts in a later audit', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
