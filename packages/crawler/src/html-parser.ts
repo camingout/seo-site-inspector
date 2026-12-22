@@ -128,6 +128,11 @@ const NESTING_RULES = [
   { element: 'main', ancestor: 'footer', code: 'main-inside-footer' },
   { element: 'main', ancestor: 'header', code: 'main-inside-header' },
   { element: 'main', ancestor: 'nav', code: 'main-inside-nav' },
+  // HTML header/footer elements cannot be descendants of another header/footer.
+  { element: 'header', ancestor: 'header', code: 'nested-header' },
+  { element: 'header', ancestor: 'footer', code: 'header-inside-footer' },
+  { element: 'footer', ancestor: 'header', code: 'footer-inside-header' },
+  { element: 'footer', ancestor: 'footer', code: 'nested-footer' },
 ] as const;
 
 function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
