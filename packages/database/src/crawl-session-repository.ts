@@ -424,6 +424,15 @@ export class PostgresCrawlSessionRepository {
             OR (j.status='processing' AND j.lease_expires_at <= $1::timestamptz AND j.retry_count < j.max_attempts))
            AND ($2::crawl_session_kind IS NULL OR s.kind=$2::crawl_session_kind)
            AND ($3::uuid IS NULL OR j.session_id=$3::uuid)
+           AND (
+             s.kind <> 'full'
+             OR NOT EXISTS (
+               SELECT 1 FROM audit_crawl_sessions express_session
+               WHERE express_session.audit_id=s.audit_id
+                 AND express_session.kind='express'
+                 AND express_session.status IN ('queued','running')
+             )
+           )
          ORDER BY j.available_at,j.created_at,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED`,
         [input.now, input.kind ?? null, input.sessionId ?? null],
       );
