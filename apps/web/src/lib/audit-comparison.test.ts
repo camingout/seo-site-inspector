@@ -38,7 +38,7 @@ function report(
     sitemapCoverage: null,
     findings,
     recommendations: [],
-  } as SeoAuditReport;
+  } as unknown as SeoAuditReport;
 }
 
 function finding(check: string, url: string, severity: 'critical' | 'error' | 'warning' = 'error') {
@@ -52,7 +52,7 @@ function finding(check: string, url: string, severity: 'critical' | 'error' | 'w
     occurrences: 1,
     affectedUrls: [url],
     evidence: [],
-  } as SeoAuditReport['findings'][number];
+  } as unknown as SeoAuditReport['findings'][number];
 }
 
 describe('compareAuditReports', () => {
