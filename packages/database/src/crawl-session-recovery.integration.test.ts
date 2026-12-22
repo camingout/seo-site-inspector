@@ -203,6 +203,11 @@ describe.skipIf(!sql)('PostgreSQL crawl session lease recovery', () => {
         now: new Date(now + 3_000).toISOString(),
         done: true,
       });
+      await sql!.unsafe(
+        `INSERT INTO audit_provisional_reports (audit_id,session_id,schema_version,report,generated_at)
+         VALUES ($1::uuid,$2::uuid,'1.0',$3::jsonb,$4::timestamptz)`,
+        [first.auditId, express.id, JSON.stringify({ schemaVersion: '1.0' }), new Date(now + 3_000).toISOString()],
+      );
 
       const claimedMatchingFull = await repository.claimNextJob({
         sessionId: blockedFull.id,
