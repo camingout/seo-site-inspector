@@ -268,7 +268,9 @@ export default function AuditWorkspace() {
       await startAudit();
       return;
     }
-    await checkDomain('');
+    // If the user selected a canonical host, re-check that exact choice instead
+    // of silently clearing it and reverting to automatic detection.
+    await checkDomain(domainCheck ? primaryUrl : '');
   }
 
   async function startAudit() {
@@ -428,7 +430,7 @@ export default function AuditWorkspace() {
             </div>
           ) : null}
           <button type="submit" disabled={checkingDomain || submitting || retrying || isActive} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
-            {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : domainCheck?.ready ? 'Запустити SEO-аудит' : 'Перевірити сайт і перейти до запуску'}
+            {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : domainCheck?.ready ? 'Запустити SEO-аудит' : domainCheck && primaryUrl ? 'Перевірити вибрану основну адресу' : domainCheck ? 'Обери основну адресу для перевірки' : 'Перевірити сайт і перейти до запуску'}
           </button>
         </form>
       </section>
