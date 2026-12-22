@@ -119,6 +119,7 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
 
       const claimedMatchingFull = await repository!.claimNextJob({
+        sessionId: blockedFull.id,
         workerId: 'full-worker', now: new Date(now + 4_000).toISOString(),
         leaseMs: 10_000, kind: 'full',
       });
