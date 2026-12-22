@@ -23,7 +23,12 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     // Express/Full session queues. Both workers share the same DB connection.
     const legacyOutcome = await executeAuditWorkerOnce(client);
     const sessionOutcome = await executeCrawlSessionWorkersOnce(client);
-    const retention = await pruneAuditHistory(client);
+    let retention = null;
+    try {
+      retention = await pruneAuditHistory(client);
+    } catch {
+      // Cleanup is retried on the next scheduled worker run; completed audits stay valid.
+    }
     return Response.json({
       legacy: legacyOutcome.status,
       sessions: sessionOutcome,
