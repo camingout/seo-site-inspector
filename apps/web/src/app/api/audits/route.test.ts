@@ -126,7 +126,7 @@ describe('POST /api/audits independent crawl sessions', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: projectId }])
       .mockResolvedValueOnce([]);
-    const clientUnsafe = vi.fn().mockResolvedValue([{ status: 'running' }]);
+    const clientUnsafe = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ status: 'running' }]);
     const begin = vi.fn(async (callback: (tx: { unsafe: typeof txUnsafe }) => Promise<void>) =>
       callback({ unsafe: txUnsafe }));
     const client = { begin, unsafe: clientUnsafe, end: vi.fn().mockResolvedValue(undefined) };
