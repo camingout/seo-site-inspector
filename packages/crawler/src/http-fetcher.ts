@@ -395,7 +395,6 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', currentUrl);
     }
 
-    const redirectUrl = new URL(location, current);
     const allowedRedirectOrigins = new Set((options.allowedRedirectOrigins ?? []).flatMap((origin) => {
       try {
         const parsed = new URL(origin);
@@ -406,7 +405,12 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
         return [];
       }
     }));
-    const allowListedCrossOrigin = allowedRedirectOrigins.has(redirectUrl.origin);
+    let allowListedCrossOrigin = false;
+    try {
+      allowListedCrossOrigin = allowedRedirectOrigins.has(new URL(location, current).origin);
+    } catch {
+      // validateRedirectTarget below returns the canonical redirect_rejected error.
+    }
     const next = validateRedirectTarget(
       location,
       currentUrl,
