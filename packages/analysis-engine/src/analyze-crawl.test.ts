@@ -322,11 +322,52 @@ describe('analyzeCrawlResult', () => {
       expect.objectContaining({ requestedUrl: 'https://example.com/offline', error: 'Connection reset' }),
     ]));
     expect(result.report.findings.map((item) => item.check)).toContain('crawl_page_errors');
-    expect(result.report.healthScore.modules.find((module) => module.module === 'http_status_availability')?.penalty)
-      .toBeLessThan(15 * 0.275);
+    expect(result.report.healthScore.modules.find((module) => module.module === 'http_status_availability'))
+      .toMatchObject({
+        status: 'issues_found',
+        totalChecks: 3,
+        testedChecks: 3,
+        failedChecks: 1,
+        penalty: 2.75,
+      });
     expect(result.report.audit).toMatchObject({
       attemptedUrls: 3, completedUrls: 2, failedUrls: 1, skippedUrls: 0, httpErrorUrls: 1,
     });
+  });
+
+  it('scores successful HTTP responses so the availability module is not N/A', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, '<html><body><a href="/about">About</a><h1>Home</h1></body></html>');
+        }
+        return response(url, 200, '<html><body><h1>About</h1></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-http-success', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.filter((item) => item.check === 'crawl_http_status_availability'))
+      .toHaveLength(2);
+    expect(result.checkResults.filter((item) => item.check === 'crawl_http_status_availability')
+      .every((item) => item.status === 'passed')).toBe(true);
+    expect(result.report.healthScore.modules.find((module) => module.module === 'http_status_availability'))
+      .toMatchObject({
+        status: 'passed',
+        score: 15,
+        totalChecks: 2,
+        testedChecks: 2,
+        failedChecks: 0,
+      });
   });
 
   it('reports URLs skipped by robots rules and crawl limits', async () => {
