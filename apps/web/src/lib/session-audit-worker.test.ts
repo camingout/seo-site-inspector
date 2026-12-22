@@ -64,6 +64,19 @@ describe('executeCrawlSessionWorkersOnce queue isolation', () => {
     vi.restoreAllMocks();
   });
 
+  it('does not let an unrelated pending Express queue block Full work', async () => {
+    mocks.runExpress.mockResolvedValueOnce({ status: 'queued' });
+    mocks.runFull.mockResolvedValueOnce({ status: 'completed' });
+
+    const result = await executeCrawlSessionWorkersOnce(setupClient());
+
+    expect(mocks.runExpress).toHaveBeenCalledTimes(1);
+    expect(mocks.runFull).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ express: 'queued', full: 'completed' });
+    expect(mocks.unsafe).toHaveBeenCalledTimes(1);
+    expect(String(mocks.unsafe.mock.calls[0]?.[0])).toContain('SELECT s.id,s.audit_id,s.kind');
+  });
+
   it('continues the Full queue when the Express runner throws unexpectedly', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.runExpress.mockRejectedValueOnce(new Error('Express repository unavailable'));
