@@ -264,6 +264,10 @@ export default function AuditWorkspace() {
     event.preventDefault();
     setError(null);
     if (!siteUrl.trim()) { setError('Вкажи адресу сайту.'); return; }
+    if (domainCheck?.ready) {
+      await startAudit();
+      return;
+    }
     await checkDomain('');
   }
 
@@ -423,14 +427,9 @@ export default function AuditWorkspace() {
               </button>
             </div>
           ) : null}
-          <button type="submit" disabled={checkingDomain || submitting || retrying || isActive} className="flex w-full items-center justify-center rounded-xl bg-sky-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
-            {checkingDomain ? 'Перевіряємо адреси…' : isActive ? 'Аудит уже виконується' : 'Перевірити адреси сайту'}
+          <button type="submit" disabled={checkingDomain || submitting || retrying || isActive} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+            {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : domainCheck?.ready ? 'Запустити SEO-аудит' : 'Перевірити сайт і перейти до запуску'}
           </button>
-          {domainCheck?.ready ? (
-            <button type="button" onClick={() => void startAudit()} disabled={submitting || checkingDomain || isActive} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50">
-              {submitting ? 'Створюємо аудит…' : 'Почати SEO-аудит'}
-            </button>
-          ) : null}
         </form>
       </section>
 
