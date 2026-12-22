@@ -99,7 +99,6 @@ describe('compareAuditReports', () => {
     expect(result.counts.resolved).toBe(0);
   });
 
-
   it('calculates score delta from the rounded scores shown in the comparison', () => {
     const previous = report('old', [], 2, 94.6);
     const current = report('new', [], 2, 100);
