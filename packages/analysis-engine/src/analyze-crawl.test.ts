@@ -494,6 +494,8 @@ describe('analyzeCrawlResult', () => {
     });
     expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability')?.penalty)
       .toBeGreaterThan(0);
+    expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty)
+      .toBe(0);
   });
 
   it('scores meta noindex on crawled pages even when the URL is not in a sitemap', async () => {
