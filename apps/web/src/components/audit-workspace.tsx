@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { findActiveAuditId } from '@/lib/audit-history';
 import { type DomainVersionCheck } from '@/lib/domain-version-check';
 import AuditReportPanel from './audit-report-panel';
+import MainAuditResult from './main-audit-result';
 import AuditUrlInventory from './audit-url-inventory';
 
 type AuditStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -323,12 +324,7 @@ export default function AuditWorkspace() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      {audit?.hasReport && audit.reportKind ? (
-        <div className="lg:col-span-2">
-          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
-        </div>
-      ) : null}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
+      <section id="new-audit-form" className="scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
         <div className="mb-6">
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Новий аудит</p>
           <h2 className="mt-2 text-2xl font-semibold">Перевір свій сайт</h2>
@@ -436,7 +432,15 @@ export default function AuditWorkspace() {
         </form>
       </section>
 
-      <section className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+      <MainAuditResult auditId={auditId} hasReport={Boolean(audit?.hasReport && audit.reportKind)} reportKind={audit?.reportKind ?? null} />
+
+      {audit?.hasReport && audit.reportKind ? (
+        <div className="lg:col-span-2">
+          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} showSummary={false} />
+        </div>
+      ) : null}
+
+      <section className="lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Моніторинг</p>
@@ -597,6 +601,7 @@ export default function AuditWorkspace() {
                 onClick={() => {
                   setError(null);
                   auditRequestId.current += 1;
+                  document.getElementById('main-audit-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   if (auditId === item.id) {
                     void refreshAudit(item.id).catch((cause: unknown) => {
                       setError(cause instanceof Error ? cause.message : 'Не вдалося відкрити аудит');
