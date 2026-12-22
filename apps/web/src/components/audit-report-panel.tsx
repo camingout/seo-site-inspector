@@ -732,18 +732,25 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 {finding.linkDetails && (finding.linkDetails.length > 0 || (finding.linkDetailsTotal ?? 0) > 0) ? (
                   <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі внутрішніх посилань</p>
-                    {finding.linkDetails.length > 0 ? finding.linkDetails.map((link, linkIndex) => (
-                      <div key={link.targetUrl + ':' + linkIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
-                        <p className="break-all text-xs text-sky-300">Ціль: {link.targetUrl}</p>
-                        {link.sourceUrl ? <p className="break-all text-xs text-slate-400">Джерело: {link.sourceUrl}</p> : null}
-                        <p className="text-xs text-slate-500">Входжень: {link.occurrences}{link.targetStatus !== null ? ' · HTTP ' + link.targetStatus : ''}</p>
-                        {link.anchorTexts.length > 0 ? (
-                          <p className="text-xs text-slate-400">Анкор: {link.anchorTexts.join(' · ')}</p>
-                        ) : <p className="text-xs text-slate-500">Текст анкора відсутній</p>}
-                        {link.finalUrl && link.finalUrl !== link.targetUrl ? <p className="break-all text-xs text-amber-300">Кінцева URL: {link.finalUrl}</p> : null}
-                        {link.robotsMatchedRule ? <p className="text-xs text-amber-300">Правило robots.txt: {link.robotsMatchedRule}</p> : null}
-                      </div>
-                    )) : <p className="text-xs text-slate-500">На цій сторінці немає деталей для цього типу проблем.</p>}
+                    <div
+                      role="region"
+                      aria-label="Список внутрішніх посилань"
+                      tabIndex={0}
+                      className="max-h-96 space-y-3 overflow-y-auto overscroll-contain pr-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-sky-500"
+                    >
+                      {finding.linkDetails.length > 0 ? finding.linkDetails.map((link, linkIndex) => (
+                        <div key={link.targetUrl + ':' + linkIndex} className="space-y-1 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                          <p className="break-all text-xs text-sky-300">Ціль: {link.targetUrl}</p>
+                          {link.sourceUrl ? <p className="break-all text-xs text-slate-400">Джерело: {link.sourceUrl}</p> : null}
+                          <p className="text-xs text-slate-500">Входжень: {link.occurrences}{link.targetStatus !== null ? ' · HTTP ' + link.targetStatus : ''}</p>
+                          {link.anchorTexts.length > 0 ? (
+                            <p className="text-xs text-slate-400">Анкор: {link.anchorTexts.join(' · ')}</p>
+                          ) : <p className="text-xs text-slate-500">Текст анкора відсутній</p>}
+                          {link.finalUrl && link.finalUrl !== link.targetUrl ? <p className="break-all text-xs text-amber-300">Кінцева URL: {link.finalUrl}</p> : null}
+                          {link.robotsMatchedRule ? <p className="text-xs text-amber-300">Правило robots.txt: {link.robotsMatchedRule}</p> : null}
+                        </div>
+                      )) : <p className="text-xs text-slate-500">На цій сторінці немає деталей для цього типу проблем.</p>}
+                    </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
                       <p className="text-xs text-slate-500">
                         Джерела {finding.linkDetailsTotal === 0 ? 'відсутні' : (((linkPages[index] ?? 1) - 1) * 20 + 1) + '–' + Math.min((linkPages[index] ?? 1) * 20, finding.linkDetailsTotal ?? finding.linkDetails.length)} із {finding.linkDetailsTotal ?? finding.linkDetails.length}
