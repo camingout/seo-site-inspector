@@ -3,7 +3,7 @@ import type { SeoAuditReport } from '@seo-inspector/report-engine';
 
 import { isAuditId } from '@/lib/audit-progress';
 import { restoreLegacyHttpAvailability, type LegacyHttpUrlRow } from '@/lib/legacy-http-module';
-import { getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
+import { getFindingModulePages, getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
 
 export const runtime = 'nodejs';
 
@@ -105,6 +105,7 @@ export async function GET(request: Request, context: {
       sitemapCoverage: report.sitemapCoverage,
       sitemapProfile: report.sitemapProfile ?? null,
       siteDiagnostics: report.siteDiagnostics ?? null,
+      modulePages: getFindingModulePages(report.findings, pageSize, severityValue),
       severityCounts,
       findings: result.findings.map((finding, findingIndex) => {
         const linkPage = Number(params.get('linkPage:' + findingIndex) ?? '1');
