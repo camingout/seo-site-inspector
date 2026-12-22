@@ -219,7 +219,7 @@ export async function collectSiteDiagnostics(
     validLastmodCount: input.sitemapProfile.lastmod.validCount,
     newestLastmodAt: input.sitemapProfile.lastmod.newestAt ?? null,
     oldestLastmodAt: input.sitemapProfile.lastmod.oldestAt ?? null,
-    fetchedAt: null,
+    fetchedAt: input.sitemapProfile.fetchedAt ?? null,
   } : {
     kind: 'sitemap_freshness',
     status: 'inconclusive',
