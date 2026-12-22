@@ -42,6 +42,17 @@ describe('checkDomainVersions', () => {
     expect(result.issues).toEqual([]);
     expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerPath), expect.any(String));
     expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerQuery), expect.any(String));
+    // Every initial and path-preservation request must establish its own scope,
+    // including HTTP and www variants; no global crawler scope relaxation is needed.
+    for (const [requestedUrl, startUrl] of probe.mock.calls) {
+      expect(startUrl).toBe(requestedUrl);
+    }
+    expect(probe.mock.calls.slice(0, 4).map(([url]) => url)).toEqual([
+      'http://example.com/',
+      'https://example.com/',
+      'http://www.example.com/',
+      'https://www.example.com/',
+    ]);
   });
 
   it('does not misclassify an unreachable www host as duplicate content', async () => {

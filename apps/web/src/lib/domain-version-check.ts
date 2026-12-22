@@ -26,7 +26,7 @@ export interface DomainVersionCheck {
 
 type ProbeFetcher = (url: string, startUrl: string) => Promise<HttpFetchResult>;
 
-function normalizeDomainInput(input: string): { domain: string; startUrl: string } {
+function normalizeDomainInput(input: string): { domain: string } {
   let parsed: URL;
   try {
     parsed = new URL(input);
@@ -40,7 +40,7 @@ function normalizeDomainInput(input: string): { domain: string; startUrl: string
   if (!domain || isIP(domain) !== 0 || domain.includes(':')) {
     throw new Error('Перевірка версій домену підтримує доменні імена, а не IP-адреси.');
   }
-  return { domain, startUrl: 'https://' + domain + '/' };
+  return { domain };
 }
 
 function normalizePrimary(input: string | undefined, domain: string): string | null {
@@ -91,7 +91,7 @@ export async function checkDomainVersions(
   primaryInput?: string,
   probe: ProbeFetcher = defaultProbe,
 ): Promise<DomainVersionCheck> {
-  const { domain, startUrl } = normalizeDomainInput(input);
+  const { domain } = normalizeDomainInput(input);
   const primaryUrl = normalizePrimary(primaryInput, domain);
   const urls = [
     'http://' + domain + '/',
@@ -102,7 +102,9 @@ export async function checkDomainVersions(
 
   const probes = await Promise.all(urls.map(async (url): Promise<DomainProbe> => {
     try {
-      const result = await probe(url, startUrl);
+      // Each protocol/host variant is its own narrowly scoped probe. This lets HTTP
+      // variants be checked without weakening the crawler's global origin/port policy.
+      const result = await probe(url, url);
       return {
         url,
         status: result.status,
@@ -134,7 +136,8 @@ export async function checkDomainVersions(
       const pathUrl = new URL(item.url);
       pathUrl.pathname = pathProbePath;
       pathUrl.search = pathProbeQuery;
-      const result = await probe(pathUrl.toString(), startUrl);
+      const pathProbeUrl = pathUrl.toString();
+      const result = await probe(pathProbeUrl, pathProbeUrl);
       const final = new URL(result.finalUrl);
       item.pathPreserved = final.pathname === pathProbePath && final.search === pathProbeQuery;
       item.pathProbeError = null;
