@@ -10,6 +10,7 @@ export interface SitemapCheckContext {
     duplicateDocumentAliases?: Array<{ normalizedFinalUrl: string; requestedUrls: string[] }>;
     truncated?: boolean;
     failures: Array<{ url: string; reason: string; code: string }>;
+    references?: Array<{ url: string; source: 'default' | 'configured' | 'robots_txt' | 'sitemap_index' }>;
     warnings?: Array<{ url: string; reason: string; code: string }>;
     documents?: Array<{ url: string; finalUrl: string; redirectCount: number }>;
   } | null;
@@ -76,8 +77,22 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
   // A failed child sitemap means the collected inventory is only a partial
   // sample. Positive duplicate findings remain valid, but an empty result
   // cannot prove the whole sitemap tree is duplicate-free.
-  const relevantFailures = sitemap.failures.filter((failure) => failure.code !== 'outside_scope');
-  const inventoryIncomplete = sitemap.truncated === true || relevantFailures.length > 0;
+  const defaultSitemapUrls = new Set((sitemap.references ?? [])
+    .filter((reference) => reference.source === 'default')
+    .map((reference) => normalized(reference.url))
+    .filter((url): url is string => url !== null));
+  const defaultNotFoundFailures = sitemap.failures.filter((failure) =>
+    failure.code === 'http_error' &&
+    failure.reason === 'HTTP status 404' &&
+    defaultSitemapUrls.has(normalized(failure.url) ?? ''),
+  );
+  const relevantFailures = sitemap.failures.filter((failure) =>
+    failure.code !== 'outside_scope' && !defaultNotFoundFailures.includes(failure),
+  );
+  const noSitemapFound = sitemap.documents?.length === 0 &&
+    defaultNotFoundFailures.length > 0 &&
+    relevantFailures.length === 0;
+  const inventoryIncomplete = sitemap.truncated === true || relevantFailures.length > 0 || noSitemapFound;
 
   if (sitemap.truncated === true) {
     add(makeResult(
@@ -125,15 +140,37 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
 
   // URLs deliberately excluded by the configured crawl scope are not failed
   // sitemap fetches and must not make an otherwise complete inventory look broken.
-  const ignoredOutOfScopeCount = sitemap.failures.length - relevantFailures.length;
+  const ignoredOutOfScopeCount = sitemap.failures.filter((failure) => failure.code === 'outside_scope').length;
   const seriousFailures = relevantFailures.some((failure) => ['http_error', 'invalid_xml', 'fetch_failed', 'unsupported_content', 'decompression_failed', 'decompressed_too_large'].includes(failure.code));
   add(makeResult(
-    'sitemap_fetch_errors', 'site', context.siteUrl, seriousFailures ? 'error' : 'warning',
-    relevantFailures.length > 0 ? 'failed' : sitemap.truncated === true ? 'insufficient_data' : 'passed',
-    relevantFailures.length > 0 ? 'Під час читання sitemap виявлено помилки' : 'Помилок читання sitemap у межах дозволеної області не виявлено',
-    relevantFailures.length > 0 ? 'Виправте недоступні або некоректні sitemap-документи та перевірте URL у деталях.' : null,
-    { failureCount: relevantFailures.length, failures: relevantFailures, ignoredOutOfScopeCount },
+    'sitemap_fetch_errors', 'site', context.siteUrl,
+    seriousFailures ? 'error' : relevantFailures.length > 0 ? 'warning' : 'notice',
+    relevantFailures.length > 0 ? 'failed' : inventoryIncomplete ? 'insufficient_data' : 'passed',
+    relevantFailures.length > 0
+      ? 'Під час читання sitemap виявлено помилки'
+      : noSitemapFound
+        ? 'Sitemap не знайдено у стандартних місцях; перевірки його структури недоступні'
+        : 'Помилок читання sitemap у межах дозволеної області не виявлено',
+    relevantFailures.length > 0
+      ? 'Виправте недоступні або некоректні sitemap-документи та перевірте URL у деталях.'
+      : null,
+    {
+      failureCount: relevantFailures.length,
+      failures: relevantFailures,
+      ignoredOutOfScopeCount,
+      ignoredDefaultNotFoundCount: defaultNotFoundFailures.length,
+      noSitemapFound,
+    },
   ));
+
+  if (noSitemapFound) {
+    add(makeResult(
+      'sitemap_missing_recommendation', 'site', context.siteUrl, 'recommendation', 'failed',
+      'Sitemap не знайдено у стандартних місцях',
+      'Для сайту корисно опублікувати sitemap.xml, додати його URL до robots.txt та підтримувати список актуальних canonical URL. Відсутність sitemap сама по собі не забороняє індексацію.',
+      { probedDefaultUrls: defaultNotFoundFailures.map((failure) => failure.url) },
+    ));
+  }
 
   const invalidLastmod = (sitemap.warnings ?? []).filter((warning) => warning.code === 'invalid_lastmod');
   add(makeResult(
