@@ -154,6 +154,36 @@ describe('sitemap page limit', () => {
     expect(fullState.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'))).toHaveLength(26);
   });
 
+  it.each(['sitemap', 'crawl'] as const)(
+    'uses the bounded combined Express pass before the selected %s Full Audit',
+    async (mode) => {
+      const entries = Array.from({ length: 26 }, (_, i) =>
+        `<url><loc>https://example.com/page-${i}</loc></url>`,
+      ).join('');
+      const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
+      const fetchDocument = async (url: string) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+        throw new Error(`Unexpected initialization request: ${url}`);
+      };
+
+      const expressState = await initializeCrawl(
+        { startUrl: 'https://example.com/', mode },
+        fetchDocument,
+      );
+      expect(expressState.auditScope?.reason).toBe('site_exceeds_express_threshold');
+      expect(expressState.options).toMatchObject({ mode: 'combined', maxPages: 25, maxDepth: 1 });
+      expect(expressState.queueSnapshot.items.map((item) => item.url)).toEqual(['https://example.com/']);
+
+      const fullState = await initializeCrawl(
+        { startUrl: 'https://example.com/', mode, allowExpressFallback: false },
+        fetchDocument,
+      );
+      expect(fullState.auditScope).toBeUndefined();
+      expect(fullState.options.mode).toBe(mode);
+    },
+  );
+
   it('keeps every sitemap URL inside the page cap when the start URL is not listed', async () => {
     const entries = Array.from({ length: 500 }, (_, i) =>
       `<url><loc>https://example.com/sitemap-page-${i}</loc></url>`,
