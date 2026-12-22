@@ -307,7 +307,18 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Результати</p>
           <h3 className="mt-2 text-2xl font-semibold">SEO-звіт</h3>
         </div>
-        {report ? <p className="text-xs text-slate-500">Сформовано: {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(report.generatedAt))}</p> : null}
+        {report ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-slate-500">Сформовано: {new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(report.generatedAt))}</p>
+            <a
+              href={'/api/audits/' + encodeURIComponent(auditId) + '/export'}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800"
+              download
+            >
+              Експортувати CSV
+            </a>
+          </div>
+        ) : null}
       </div>
 
       {loading && !report ? <p className="mt-6 text-sm text-slate-400">Завантажуємо результати…</p> : null}
