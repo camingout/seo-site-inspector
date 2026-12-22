@@ -12,7 +12,7 @@ describe('site diagnostics', () => {
   it('does not turn unavailable or inconclusive sources into negative facts', () => {
     const signals: SiteDiagnosticSignal[] = [
       { kind: 'google_presence', status: 'unavailable', checkedAt: at, source: 'search', note: null, checkedUrlCount: null, indexedUrlCount: null, evidenceUrls: [], inspections: [] },
-      { kind: 'domain_registration', status: 'inconclusive', checkedAt: at, source: 'rdap', note: null, registered: null, expirationAt: null, registrar: null },
+      { kind: 'domain_registration', status: 'inconclusive', checkedAt: at, source: 'rdap', note: null, registered: null, registrationAt: null, expirationAt: null, registrar: null },
       { kind: 'sitemap_freshness', status: 'unavailable', checkedAt: at, source: 'sitemap', note: null, documentCount: null, totalUrlCount: null, validLastmodCount: null, newestLastmodAt: null, oldestLastmodAt: null, fetchedAt: null },
     ];
     expect(signals.map((signal) => siteDiagnosticSignalSchema.parse(signal))).toHaveLength(3);
@@ -79,7 +79,7 @@ describe('site diagnostics', () => {
   });
 
   it('flags a domain expiration within 30 days and avoids expired-date assumptions', () => {
-    const domain = { kind: 'domain_registration' as const, status: 'available' as const, checkedAt: at, source: 'rdap', note: null, registered: true, expirationAt: '2027-01-05T00:00:00.000Z', registrar: 'Example Registrar' };
+    const domain = { kind: 'domain_registration' as const, status: 'available' as const, checkedAt: at, source: 'rdap', note: null, registered: true, registrationAt: '2020-01-05T00:00:00.000Z', expirationAt: '2027-01-05T00:00:00.000Z', registrar: 'Example Registrar' };
     expect(deriveSiteDiagnosticInsights([domain], at)[0]?.code).toBe('domain_expiration_approaching');
     expect(deriveSiteDiagnosticInsights([{ ...domain, expirationAt: '2026-12-20T00:00:00.000Z' }], at)).toEqual([]);
   });
