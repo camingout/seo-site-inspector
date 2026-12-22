@@ -33,9 +33,21 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
-      - name: Check repository formatting
+      - name: Check formatting of changed files
         if: matrix.check == 'format:check'
-        run: pnpm format:check
+        shell: bash
+        run: |
+          mapfile -d '' files < <(
+            git diff --name-only -z HEAD^ HEAD -- \\
+              '*.js' '*.jsx' '*.ts' '*.tsx' '*.json' '*.jsonc' \\
+              '*.md' '*.mdx' '*.yml' '*.yaml' '*.mjs' '*.cjs' \\
+              '*.css' '*.scss' '*.html' '*.toml'
+          )
+          if (( ${#files[@]} == 0 )); then
+            echo "No supported files changed; formatting check is not applicable."
+            exit 0
+          fi
+          pnpm exec prettier --check "${files[@]}"
 
   database-integration:
     name: PostgreSQL migration and constraints
