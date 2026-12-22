@@ -179,9 +179,13 @@ export async function POST(request: Request): Promise<Response> {
     let worker: { express: string; full: string; provisionalReports: number; finalReports: number } | 'deferred' = 'deferred';
     try {
       worker = await executeCrawlSessionWorkersOnce(client);
-      await pruneAuditHistory(client);
     } catch {
       worker = 'deferred';
+    }
+    try {
+      await pruneAuditHistory(client);
+    } catch {
+      // Retention is retried by the scheduled worker and must not invalidate the audit.
     }
 
     const auditRows = await client.unsafe<Array<{ status: string }>>(
