@@ -309,6 +309,21 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       },
       ruleVersion: '1.0',
     });
+
+    if (policy.status === 'not_found') {
+      addCrawlCheck({
+        check: 'robots_txt_missing_recommendation',
+        category: 'crawlability',
+        scope: 'site',
+        severity: 'recommendation',
+        status: 'failed',
+        url: policy.url,
+        message: 'robots.txt не знайдено',
+        recommendation: 'За потреби опублікуйте robots.txt із правилами обходу та посиланням на sitemap.xml. Відсутність файла сама по собі не блокує індексацію.',
+        evidence: { status: policy.status, affectedUrlCount },
+        ruleVersion: '1.0',
+      });
+    }
   }
 
   // Evaluate every discovered URL, including robots-blocked queue entries that
