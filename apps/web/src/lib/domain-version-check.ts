@@ -209,7 +209,7 @@ export async function checkDomainVersions(
           issues.push(item.url + ': використовується тимчасове перенаправлення. Потрібен постійний 301 або 308.');
         }
         if (item.redirectChain.length > 1) {
-          issues.push(item.url + ': забагато перенаправлень (' + item.redirectChain.length + '). Скороти ланцюжок до одного переходу.');
+          warnings.push(item.url + ': ланцюжок містить ' + item.redirectChain.length + ' постійні перенаправлення. Це не блокує аудит, оскільки всі переходи ведуть на обрану основну адресу; для швидшої відповіді сервера ланцюжок можна скоротити.');
         }
       }
       if (item.status !== null && item.status >= 400) {
