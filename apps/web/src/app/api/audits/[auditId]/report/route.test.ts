@@ -167,4 +167,33 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(mocks.unsafe.mock.calls[1]?.[0]).toContain('FROM urls');
   });
 
+  it('returns the first findings page for each report module', async () => {
+    const findings = Array.from({ length: 101 }, (_, index) => ({
+      check: 'finding_' + index,
+      category: index === 100 ? 'Semantic structure' : 'Metadata',
+      scope: 'page',
+      severity: 'warning',
+      message: 'Finding ' + index,
+      recommendation: null,
+      occurrences: 1,
+      affectedUrls: ['https://example.com/' + index],
+      evidence: [],
+    }));
+    mocks.unsafe.mockResolvedValue([{
+      status: 'completed',
+      report: { ...report, findings },
+      report_kind: 'final_full',
+    }]);
+
+    const response = await GET(
+      new Request(`https://inspector.example/api/audits/${auditId}/report?page=1&pageSize=100`),
+      { params: Promise.resolve({ auditId }) },
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.findings).toHaveLength(100);
+    expect(payload.modulePages).toEqual({ metadata: 1, semantic_structure: 2 });
+  });
+
 });
