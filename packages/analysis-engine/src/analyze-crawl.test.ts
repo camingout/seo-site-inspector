@@ -496,6 +496,34 @@ describe('analyzeCrawlResult', () => {
       .toBeGreaterThan(0);
   });
 
+  it('scores meta noindex on crawled pages even when the URL is not in a sitemap', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl' },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200,
+          '<html><head><meta name="robots" content="noindex,follow"><title>Home</title></head><body><h1>Home</h1></body></html>'),
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-meta-noindex', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'page_indexability_directives'))
+      .toMatchObject({
+        status: 'failed',
+        severity: 'warning',
+        evidence: { metaRobots: 'noindex,follow', noindexInMeta: true, noindexInHeader: false },
+      });
+    expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability'))
+      .toMatchObject({ status: 'issues_found', penalty: 2, score: 18 });
+  });
+
   it('includes duplicate child sitemap references in analysis and report findings', async () => {
     const requested: string[] = [];
     const crawl = await runCrawl(
@@ -889,6 +917,8 @@ describe('analyzeCrawlResult', () => {
       'internal_link_broken', 'internal_link_redirect', 'internal_link_target_blocked',
     ]));
     expect(result.report.healthScore.modules.find((module) => module.module === 'internal_links')?.penalty)
+      .toBeGreaterThan(0);
+    expect(result.report.healthScore.modules.find((module) => module.module === 'crawlability_indexability')?.penalty)
       .toBeGreaterThan(0);
   });
   it.each([300, 302])(
