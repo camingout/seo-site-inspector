@@ -23,3 +23,26 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes report-target-pulse {
+  0%, 100% {
+    border-color: rgb(51 65 85);
+    background-color: rgb(15 23 42 / 0.35);
+  }
+  35% {
+    border-color: rgb(56 189 248 / 0.9);
+    background-color: rgb(14 116 144 / 0.18);
+  }
+}
+
+[id^='finding-module-']:target {
+  border: 1px solid rgb(56 189 248 / 0.7);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  animation: report-target-pulse 1.8s ease-out;
+}
