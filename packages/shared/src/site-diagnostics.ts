@@ -11,7 +11,7 @@ const diagnosticBase = {
   status: diagnosticCollectionStatusSchema,
   checkedAt: z.string().datetime({ offset: true }),
   source: z.string().min(1),
-  note: z.string().nullable().default(null),
+  note: z.string().nullable().optional(),
 };
 
 export const googleUrlInspectionEvidenceSchema = z.object({
@@ -65,9 +65,9 @@ export const sitemapFreshnessSignalSchema = z.object({
   kind: z.literal('sitemap_freshness'),
   ...diagnosticBase,
   documentCount: z.number().int().nonnegative().nullable(),
-  inventoryStatus: z.enum(['complete', 'partial']).nullable().default(null),
-  fetchFailureCount: z.number().int().nonnegative().nullable().default(null),
-  truncated: z.boolean().nullable().default(null),
+  inventoryStatus: z.enum(['complete', 'partial']).nullable().optional(),
+  fetchFailureCount: z.number().int().nonnegative().nullable().optional(),
+  truncated: z.boolean().nullable().optional(),
   totalUrlCount: z.number().int().nonnegative().nullable(),
   validLastmodCount: z.number().int().nonnegative().nullable(),
   newestLastmodAt: z.string().datetime({ offset: true }).nullable(),
