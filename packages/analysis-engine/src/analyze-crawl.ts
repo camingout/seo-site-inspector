@@ -88,6 +88,71 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     if (!disabledChecks.has(check.check)) crawlChecks.push(check);
   };
 
+  // Every attempted URL contributes an explicit HTTP availability result.
+  // This keeps a healthy crawl from leaving the 15% module as N/A / 0 of 0.
+  const attemptedUrlCount = input.crawl.pages.length;
+  const isHttpAvailabilityFailure = (page: typeof input.crawl.pages[number]) =>
+    page.error !== null ||
+    (page.status !== null && (
+      page.status < 200 ||
+      page.status >= 400 ||
+      (page.status >= 300 && page.status < 400) ||
+      [204, 205, 206, 304].includes(page.status)
+    ));
+  const httpAvailabilityFailureCount = input.crawl.pages.filter(isHttpAvailabilityFailure).length;
+  const httpAvailabilityFailureRatio = attemptedUrlCount > 0
+    ? httpAvailabilityFailureCount / attemptedUrlCount
+    : 0;
+
+  for (const page of input.crawl.pages) {
+    const status = page.status;
+    const failed = isHttpAvailabilityFailure(page);
+    const checkStatus: CheckResult['status'] = failed
+      ? 'failed'
+      : status === null ? 'insufficient_data' : 'passed';
+    const isServerOrRequestFailure = page.error !== null || (status !== null && status >= 400);
+    const isIncompleteResponse = status !== null && (
+      status < 200 || (status >= 300 && status < 400) || [204, 205, 206, 304].includes(status)
+    );
+
+    addCrawlCheck({
+      check: 'crawl_http_status_availability',
+      category: 'http & status codes',
+      scope: 'page',
+      severity: isServerOrRequestFailure ? 'error' : isIncompleteResponse ? 'warning' : 'notice',
+      status: checkStatus,
+      url: page.requestedUrl,
+      message: page.error
+        ? 'Не вдалося отримати HTTP-відповідь сторінки'
+        : status === null
+          ? 'HTTP-статус сторінки не вдалося визначити'
+          : status >= 400
+            ? `Сторінка повертає HTTP ${status}`
+            : isIncompleteResponse
+              ? `HTTP ${status}: відповідь не є повним успішним документом сторінки`
+              : `HTTP ${status}: сервер успішно відповів`,
+      recommendation: failed
+        ? page.error
+          ? 'Перевірте DNS, TLS, мережеву доступність і стабільність сервера для цього URL.'
+          : status !== null && status >= 400
+            ? 'Відновіть сторінку або налаштуйте коректну постійну переадресацію, якщо URL змінився.'
+            : 'Переконайтеся, що URL повертає повну відповідь сторінки; усуньте некоректний 3xx без переходу або статус без повного представлення.'
+        : null,
+      evidence: {
+        status,
+        finalUrl: page.finalUrl,
+        redirectCount: page.redirectChain.length,
+        contentType: page.contentType,
+        error: page.error,
+        skipReason: page.skipReason,
+        attemptedUrlCount,
+        failureCount: httpAvailabilityFailureCount,
+        failureRatio: httpAvailabilityFailureRatio,
+      },
+      ruleVersion: '1.0',
+    });
+  }
+
   if (partialContentResponses.length > 0) {
     addCrawlCheck({
       check: 'crawl_partial_content_responses',
@@ -486,12 +551,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: result.severity,
       status: result.status,
       url: result.url,
-      ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ? { scoringOwner: null } : {}),
-      ...(result.check === 'crawl_page_errors' ? {
-        affectedRatio: Math.min(
-          Number(result.evidence.failureCount ?? 0) / Math.max(audit.attemptedUrls ?? 0, 1),
-          1,
-        ),
+      ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' || result.check === 'crawl_page_errors' ? { scoringOwner: null } : {}),
+      ...(result.check === 'crawl_http_status_availability' && result.status === 'failed' ? {
+        affectedRatio: Number(result.evidence.failureRatio ?? 0),
       } : {}),
       ...(result.check === 'sitemap_discovered_url_coverage' ? {
         // A partial crawl is a biased sample: retain observed missing URLs as
