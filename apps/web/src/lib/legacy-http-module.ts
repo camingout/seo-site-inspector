@@ -123,16 +123,14 @@ export function restoreLegacyHttpAvailability(
   const modules = report.healthScore.modules.map((module) =>
     module.module === 'http_status_availability' ? restoredModule : module,
   );
-  const applicable = modules.filter((module) => module.status !== 'not_applicable');
-  const applicableWeight = applicable.reduce((sum, module) => sum + module.weight, 0);
-  const testedWeight = applicable.reduce((sum, module) => {
-    if (module.score === null || module.totalChecks === 0) return sum;
-    return sum + module.weight * (module.testedChecks / module.totalChecks);
-  }, 0);
-  const earnedPoints = applicable.reduce((sum, module) => {
-    if (module.score === null || module.totalChecks === 0) return sum;
-    return sum + module.score * (module.testedChecks / module.totalChecks);
-  }, 0);
+  const moduleCoverage = restoredModule.totalChecks > 0
+    ? restoredModule.testedChecks / restoredModule.totalChecks : 0;
+  const applicableWeight = report.healthScore.applicableWeight;
+  const testedWeight = round(report.healthScore.testedWeight + weight * moduleCoverage);
+  const previousEarnedPoints = report.healthScore.overallScore === null
+    ? 0
+    : report.healthScore.overallScore * report.healthScore.testedWeight / 100;
+  const earnedPoints = previousEarnedPoints + restoredModule.score! * moduleCoverage;
   const overallScore = testedWeight > 0
     ? round(Math.min(100, Math.max(0, (earnedPoints / testedWeight) * 100)))
     : null;
