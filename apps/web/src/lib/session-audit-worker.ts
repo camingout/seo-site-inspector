@@ -84,18 +84,9 @@ export async function executeCrawlSessionWorkersOnce(
     }
   };
   const expressOutcome = await runQueue(expressRunner, 'express');
-  // Do not start any Full session while an Express session is still queued or
-  // running. This guarantees that large-site audits can publish their bounded
-  // provisional result before the corresponding Full work begins.
-  const pendingExpress = await client.unsafe<Array<{ pending: boolean }>>(
-    `SELECT EXISTS (
-       SELECT 1 FROM audit_crawl_sessions
-       WHERE kind='express' AND status IN ('queued','running')
-     ) AS pending`,
-  );
-  const fullOutcome = pendingExpress[0]?.pending
-    ? { status: 'waiting_for_express' }
-    : await runQueue(fullRunner, 'full');
+  // The Full queue claim is scoped in SQL: a Full session waits only for an
+  // Express session belonging to the same audit. Other audits can progress.
+  const fullOutcome = await runQueue(fullRunner, 'full');
 
   const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client, collectSiteDiagnostics);
   const fullFinalizer = new PostgresAuditFinalizer(client, collectSiteDiagnostics);
