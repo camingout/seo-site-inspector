@@ -738,8 +738,6 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       ...(result.check === 'internal_link_redirect' &&
         sitemapUrlsForScoring.has(normalizeUrl(result.url))
         ? { scoringOwner: null } : {}),
-      ...(result.check === 'sitemap_discovered_url_coverage'
-        ? { scoringOwner: 'crawlability_indexability' as const } : {}),
       ...(result.check === 'internal_link_target_blocked' ||
         result.check === 'internal_link_target_unverified'
         ? {
