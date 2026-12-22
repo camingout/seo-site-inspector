@@ -13,8 +13,12 @@ export interface RecoverableAudit {
   status: string;
 }
 
+export function isAuditActive(status: string): boolean {
+  return status === 'queued' || status === 'running';
+}
+
 export function findActiveAuditId(audits: readonly RecoverableAudit[]): string | null {
-  return audits.find((audit) => audit.status === 'queued' || audit.status === 'running')?.id ?? null;
+  return audits.find((audit) => isAuditActive(audit.status))?.id ?? null;
 }
 
 export function parseAuditHistoryQuery(params: URLSearchParams): AuditHistoryQuery | null {
