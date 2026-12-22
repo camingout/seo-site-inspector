@@ -7,6 +7,13 @@ import { buildSitemapProfile } from './sitemap-profile.js';
 import { toCheckContext } from './crawler-adapter.js';
 import type { AuditAnalysisResult } from './types.js';
 
+function hasNoIndexDirective(value: string | null | undefined): boolean {
+  return (value ?? '').split(/[,\\s:;]+/).some((directive) => {
+    const normalized = directive.toLowerCase();
+    return normalized === 'noindex' || normalized === 'none';
+  });
+}
+
 export interface AnalyzeCrawlResultInput {
   audit: ReportAuditMetadata;
   generatedAt: string;
@@ -245,6 +252,142 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       message: 'Обхід сайту повністю або частково заблоковано',
       recommendation: 'Перевірте доступність robots.txt і правила обходу; переконайтеся, що аудит має дозвіл сканувати потрібні сторінки.',
       evidence: { reason: input.crawl.crawlBlockedReason },
+      ruleVersion: '1.0',
+    });
+  }
+
+  const startOrigin = new URL(input.crawl.startUrl).origin;
+  const robotsPolicies = new Map(Object.entries(input.crawl.robotsByOrigin ?? {}));
+  if (!robotsPolicies.has(startOrigin)) robotsPolicies.set(startOrigin, input.crawl.robots);
+
+  // robots.txt is an access policy, not an indexation directive. A missing
+  // file means no declared restrictions; an unreachable/forbidden policy does
+  // not prove that pages are indexable.
+  for (const [origin, policy] of robotsPolicies) {
+    const affectedUrlCount = input.crawl.pages.filter((page) =>
+      new URL(page.requestedUrl).origin === origin,
+    ).length;
+    const affectedRatio = attemptedUrlCount > 0
+      ? affectedUrlCount / attemptedUrlCount
+      : origin === startOrigin ? 1 : 0;
+    const policyStatus: CheckResult['status'] = policy.status === 'available' || policy.status === 'not_found'
+      ? 'passed'
+      : policy.status === 'unavailable' || policy.status === 'forbidden'
+        ? 'failed'
+        : 'insufficient_data';
+    addCrawlCheck({
+      check: 'robots_txt_access',
+      category: 'crawlability',
+      scope: 'site',
+      severity: policy.status === 'forbidden' ? 'error'
+        : policy.status === 'unavailable' ? 'warning' : 'notice',
+      status: policyStatus,
+      url: policy.url,
+      message: policy.status === 'available'
+        ? 'robots.txt доступний, правила обходу можна перевірити'
+        : policy.status === 'not_found'
+          ? 'robots.txt не знайдено; відсутність файла сама по собі не забороняє обхід'
+          : policy.status === 'forbidden'
+            ? 'Доступ до robots.txt заборонено HTTP 401/403'
+            : policy.status === 'unavailable'
+              ? `robots.txt повернув HTTP ${policy.httpStatus ?? 'невідомий статус'}; правила не вдалося прочитати`
+              : 'Не вдалося перевірити robots.txt через мережеву або серверну помилку',
+      recommendation: policy.status === 'forbidden'
+        ? 'Відкрийте robots.txt для читання пошуковими роботами або перевірте, чи захист авторизацією встановлено навмисно.'
+        : policy.status === 'unavailable'
+          ? 'Налаштуйте robots.txt так, щоб він повертав коректну відповідь 200 або 404 без помилок доступу.'
+          : policy.status === 'unreachable'
+            ? 'Відновіть доступність robots.txt і повторіть аудит; правила обходу поки неможливо підтвердити.'
+            : null,
+      evidence: {
+        status: policy.status,
+        httpStatus: policy.httpStatus,
+        finalUrl: policy.finalUrl,
+        failureReason: policy.failureReason,
+        affectedUrlCount,
+        affectedRatio,
+      },
+      ruleVersion: '1.0',
+    });
+  }
+
+  for (const page of input.crawl.pages) {
+    const origin = new URL(page.requestedUrl).origin;
+    const policy = robotsPolicies.get(origin);
+    const decision = policy?.status === 'available' && policy.parsed
+      ? evaluateRobotsAccess(policy.parsed, page.requestedUrl, input.crawl.userAgent)
+      : null;
+    const accessStatus: CheckResult['status'] = decision
+      ? decision.allowed ? 'passed' : 'failed'
+      : policy?.status === 'not_found' ? 'passed' : 'insufficient_data';
+    addCrawlCheck({
+      check: 'robots_page_access',
+      category: 'crawlability',
+      scope: 'page',
+      severity: decision && !decision.allowed ? 'warning' : 'notice',
+      status: accessStatus,
+      url: page.requestedUrl,
+      message: decision
+        ? decision.allowed
+          ? 'robots.txt дозволяє обхід сторінки'
+          : 'Сторінка заборонена правилом robots.txt'
+        : policy?.status === 'not_found'
+          ? 'robots.txt відсутній: обмеження обходу не задані'
+          : 'Не вдалося підтвердити правило robots.txt для сторінки',
+      recommendation: decision && !decision.allowed
+        ? 'Перевірте правило robots.txt. Якщо сторінка має бути доступною для обходу, змініть відповідне правило.'
+        : accessStatus === 'insufficient_data'
+          ? 'Повторіть перевірку після відновлення доступності robots.txt для цього origin.'
+          : null,
+      evidence: {
+        robotsUrl: policy?.url ?? null,
+        robotsStatus: policy?.status ?? 'unknown',
+        allowed: decision?.allowed ?? null,
+        matchedRule: decision?.matchedRule ?? null,
+        matchedAgent: decision?.matchedAgent ?? null,
+      },
+      ruleVersion: '1.0',
+    });
+
+    const mediaType = (page.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+    const hasHeaderDirective = page.xRobotsTag !== null && page.xRobotsTag !== undefined;
+    if (!isHtml && !hasHeaderDirective) continue;
+
+    const metaNoindex = hasNoIndexDirective(page.parsed?.metaRobots);
+    const headerNoindex = hasNoIndexDirective(page.xRobotsTag);
+    const noindex = metaNoindex || headerNoindex;
+    const metadataAvailable = page.parsed !== null &&
+      !page.parsed.semanticStructure.metadataTraversalTruncated;
+    const directiveStatus: CheckResult['status'] = noindex
+      ? 'failed'
+      : isHtml
+        ? metadataAvailable ? 'passed' : 'insufficient_data'
+        : 'passed';
+    addCrawlCheck({
+      check: 'page_indexability_directives',
+      category: 'crawlability',
+      scope: 'page',
+      severity: 'warning',
+      status: directiveStatus,
+      url: page.requestedUrl,
+      message: noindex
+        ? 'Сторінка містить директиву noindex або none'
+        : directiveStatus === 'insufficient_data'
+          ? 'Не вдалося повністю перевірити meta robots сторінки'
+          : 'Директиву noindex або none не виявлено',
+      recommendation: noindex
+        ? 'Переконайтеся, що сторінка справді має бути виключена з індексу. Якщо ні — приберіть noindex/none з meta robots або X-Robots-Tag.'
+        : directiveStatus === 'insufficient_data'
+          ? 'Повторіть перевірку після усунення обмежень витягування HTML.'
+          : null,
+      evidence: {
+        metaRobots: page.parsed?.metaRobots ?? null,
+        xRobotsTag: page.xRobotsTag ?? null,
+        noindexInMeta: metaNoindex,
+        noindexInHeader: headerNoindex,
+        metadataAvailable,
+      },
       ruleVersion: '1.0',
     });
   }
@@ -551,7 +694,25 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: result.severity,
       status: result.status,
       url: result.url,
-      ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' || result.check === 'crawl_page_errors' ? { scoringOwner: null } : {}),
+      ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
+        result.check === 'crawl_page_errors' || result.check === 'sitemap_url_http_status' ||
+        result.check === 'sitemap_url_noindex' || result.check === 'internal_link_broken' ||
+        result.check === 'internal_link_target_status'
+        ? { scoringOwner: null } : {}),
+      ...(result.check === 'sitemap_url_canonical_mismatch' ? { scoringOwner: 'canonical' as const } : {}),
+      ...(result.check === 'sitemap_discovered_url_coverage' ||
+        result.check === 'internal_link_target_blocked' ||
+        result.check === 'internal_link_target_unverified'
+        ? { scoringOwner: 'crawlability_indexability' as const } : {}),
+      ...(result.check === 'sitemap_url_fetchability' &&
+        ['robots_disallow', 'robots_forbidden', 'robots_unreachable'].includes(
+          String(result.evidence.skipClassification ?? ''),
+        )
+        ? { scoringOwner: 'crawlability_indexability' as const }
+        : result.check === 'sitemap_url_fetchability' ? { scoringOwner: null } : {}),
+      ...(result.check === 'robots_txt_access' && result.status === 'failed' ? {
+        affectedRatio: Number(result.evidence.affectedRatio ?? 1),
+      } : {}),
       ...(result.check === 'crawl_http_status_availability' && result.status === 'failed' ? {
         affectedRatio: Number(result.evidence.failureRatio ?? 0),
       } : {}),
