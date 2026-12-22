@@ -191,13 +191,12 @@ export default function AuditWorkspace() {
   }, [historyPage]);
 
   const refreshAudit = useCallback(async (id: string, signal?: AbortSignal) => {
-    const requestId = ++auditRequestId.current;
     const response = await fetch('/api/audits/' + encodeURIComponent(id), {
       cache: 'no-store',
       signal: signal ?? null,
     });
     const payload = await response.json() as AuditProgressResponse | { error?: string };
-    if (signal?.aborted || requestId !== auditRequestId.current) return null;
+    if (signal?.aborted) return null;
     if (!response.ok) {
       throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту');
     }
@@ -208,31 +207,90 @@ export default function AuditWorkspace() {
   useEffect(() => {
     if (!auditId) return;
     let cancelled = false;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
 
+    const schedule = (delay: number) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void poll(), delay);
+    };
+
     const poll = async () => {
+      if (cancelled || controller.signal.aborted || document.visibilityState === 'hidden' || inFlight) return;
+      inFlight = true;
+      let nextDelay = 5_000;
+      let shouldContinue = true;
       try {
         const result = await refreshAudit(auditId, controller.signal);
-        if (cancelled || !result) return;
-        if (result.audit.status === 'queued' || result.audit.status === 'running') {
-          timer = setTimeout(poll, 5_000);
+        if (cancelled || controller.signal.aborted) return;
+        // A superseded/aborted response must not permanently stop live updates.
+        if (result && result.audit.status !== 'queued' && result.audit.status !== 'running') {
+          shouldContinue = false;
         }
       } catch (cause) {
         if (cancelled || controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : 'Помилка оновлення прогресу');
-        timer = setTimeout(poll, 10_000);
+        nextDelay = 10_000;
+      } finally {
+        inFlight = false;
+        if (!cancelled && !controller.signal.aborted && shouldContinue && document.visibilityState !== 'hidden') {
+          schedule(nextDelay);
+        }
       }
     };
 
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        if (timer) clearTimeout(timer);
+        void poll();
+      }
+    };
+
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
     void poll();
     return () => {
       cancelled = true;
       controller.abort();
-      auditRequestId.current += 1;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', refreshWhenVisible);
       if (timer) clearTimeout(timer);
     };
   }, [auditId, refreshAudit]);
+
+  const hasActiveHistory = Boolean(history?.audits.some(
+    (item) => item.status === 'queued' || item.status === 'running',
+  ));
+
+  useEffect(() => {
+    if (!hasActiveHistory) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const pollHistory = async () => {
+      await refreshHistory(historyPage);
+      if (!cancelled && document.visibilityState !== 'hidden') {
+        timer = setTimeout(pollHistory, 10_000);
+      }
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        if (timer) clearTimeout(timer);
+        void pollHistory();
+      }
+    };
+
+    timer = setTimeout(pollHistory, 10_000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', refreshWhenVisible);
+      if (timer) clearTimeout(timer);
+    };
+  }, [hasActiveHistory, historyPage, refreshHistory]);
 
   async function checkDomain(primary = primaryUrl) {
     const requestId = ++domainCheckRequestId.current;
@@ -429,8 +487,8 @@ export default function AuditWorkspace() {
               </button>
             </div>
           ) : null}
-          <button type="submit" disabled={checkingDomain || submitting || retrying || isActive} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
-            {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : isActive ? 'Аудит уже виконується' : domainCheck?.ready ? 'Запустити SEO-аудит' : domainCheck && primaryUrl ? 'Перевірити вибрану основну адресу' : domainCheck ? 'Обери основну адресу для перевірки' : 'Перевірити сайт і перейти до запуску'}
+          <button type="submit" disabled={checkingDomain || submitting || retrying} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+            {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : domainCheck?.ready ? 'Запустити SEO-аудит' : domainCheck && primaryUrl ? 'Перевірити вибрану основну адресу' : domainCheck ? 'Обери основну адресу для перевірки' : 'Перевірити сайт і перейти до запуску'}
           </button>
         </form>
       </section>
