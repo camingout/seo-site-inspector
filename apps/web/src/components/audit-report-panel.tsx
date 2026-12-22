@@ -225,7 +225,7 @@ function ReportMetric({ label, value }: { label: string; value: string | number 
   );
 }
 
-export default function AuditReportPanel({ auditId }: { auditId: string }) {
+export default function AuditReportPanel({ auditId, showSummary = true }: { auditId: string; showSummary?: boolean }) {
   const [severity, setSeverity] = useState<Severity | ''>('');
   const [page, setPage] = useState(1);
   const [linkPages, setLinkPages] = useState<Record<number, number>>({});
@@ -305,7 +305,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
               </p>
             </div>
           ) : null}
-          <section aria-label="Підсумок SEO-аудиту" className="mt-6 rounded-2xl border border-slate-700 bg-slate-950/70 p-5 sm:p-6">
+          {showSummary ? <section aria-label="Підсумок SEO-аудиту" className="mt-6 rounded-2xl border border-slate-700 bg-slate-950/70 p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">
@@ -359,7 +359,7 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
                 Частину перевірок не вдалося виконати або для них недостатньо даних. Оцінку слід розглядати разом із показником покриття.
               </p>
             ) : null}
-          </section>
+          </section> : null}
 
           <details className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
             <summary className="cursor-pointer font-semibold text-slate-200">Як сформовано оцінку</summary>
