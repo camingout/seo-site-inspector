@@ -94,6 +94,28 @@ export function findingModuleId(category: string): string | null {
   return findingModuleByCategory[category.trim().toLowerCase()] ?? null;
 }
 
+
+/** Returns the highest finding severity for each module across the filtered report. */
+export function getFindingModuleSeverities(
+  findings: ReportFinding[],
+  severity: ReportSeverity | null = null,
+): Record<string, ReportSeverity> {
+  const rank: Record<ReportSeverity, number> = {
+    critical: 0, error: 1, warning: 2, notice: 3, recommendation: 4,
+  };
+  const filtered = severity === null
+    ? findings
+    : findings.filter((finding) => finding.severity === severity);
+  const severities: Record<string, ReportSeverity> = {};
+  for (const finding of filtered) {
+    const module = findingModuleId(finding.category);
+    if (module !== null && (severities[module] === undefined || rank[finding.severity] < rank[severities[module]])) {
+      severities[module] = finding.severity;
+    }
+  }
+  return severities;
+}
+
 /** Maps each module to the first findings page containing one of its findings. */
 export function getFindingModulePages(
   findings: ReportFinding[],
