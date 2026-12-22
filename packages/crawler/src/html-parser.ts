@@ -123,6 +123,11 @@ const LANDMARK_ELEMENTS = ['main', 'nav', 'header', 'footer', 'aside'] as const;
 
 const NESTING_RULES = [
   { element: 'main', ancestor: 'main', code: 'nested-main' },
+  { element: 'main', ancestor: 'article', code: 'main-inside-article' },
+  { element: 'main', ancestor: 'aside', code: 'main-inside-aside' },
+  { element: 'main', ancestor: 'footer', code: 'main-inside-footer' },
+  { element: 'main', ancestor: 'header', code: 'main-inside-header' },
+  { element: 'main', ancestor: 'nav', code: 'main-inside-nav' },
 ] as const;
 
 function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
