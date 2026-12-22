@@ -26,6 +26,11 @@ interface ComparisonResponse {
     scoreDelta: number | null;
     previousAudit: { createdAt: string; score: number | null; crawledPages: number; reportKind: string };
     currentAudit: { crawledPages: number; reportKind: string };
+    severityCounts: {
+      previous: Record<string, number>;
+      current: Record<string, number>;
+      delta: Record<string, number>;
+    };
     counts: { resolved: number; new: number; persisting: number; unknown: number; changed: number };
     findings: Array<{ status: 'resolved' | 'new' | 'persisting' | 'changed' | 'unknown'; check: string; category: string; severity: string; message: string; previousUrls: number; currentUrls: number; resolvedUrls: number; newUrls: number }>;
   } | null;
@@ -275,6 +280,9 @@ export default function MainAuditResult({
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
                   <span>Health Score: {comparison.comparison.previousAudit.score == null || score == null ? '—' : Math.round(comparison.comparison.previousAudit.score) + ' → ' + Math.round(score) + ' (' + (comparison.comparison.scoreDelta! > 0 ? '+' : '') + comparison.comparison.scoreDelta + ')'}</span>
                   <span>Сторінки: {comparison.comparison.previousAudit.crawledPages} → {comparison.comparison.currentAudit.crawledPages}</span>
+                  <span>Критичні: {comparison.comparison.severityCounts.previous.critical} → {comparison.comparison.severityCounts.current.critical}</span>
+                  <span>Помилки: {comparison.comparison.severityCounts.previous.error} → {comparison.comparison.severityCounts.current.error}</span>
+                  <span>Попередження: {comparison.comparison.severityCounts.previous.warning} → {comparison.comparison.severityCounts.current.warning}</span>
                   {comparison.comparison.counts.unknown ? <span>Невідомий статус: {comparison.comparison.counts.unknown}</span> : null}
                 </div>
                 {comparison.comparison.findings.length ? (
