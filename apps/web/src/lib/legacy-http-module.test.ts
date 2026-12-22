@@ -68,8 +68,8 @@ describe('restoreLegacyHttpAvailability', () => {
       url('https://example.com/contact', 200),
     ]);
 
-    const module = report.healthScore.modules.find((item) => item.module === 'http_status_availability');
-    expect(module).toMatchObject({
+    const httpModule = report.healthScore.modules.find((item) => item.module === 'http_status_availability');
+    expect(httpModule).toMatchObject({
       weight: 15, score: 15, penalty: 0, status: 'passed',
       totalChecks: 3, testedChecks: 3, failedChecks: 0, affectedPages: 0,
     });
