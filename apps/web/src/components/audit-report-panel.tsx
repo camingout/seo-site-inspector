@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { findingModuleId } from '@/lib/audit-report';
 
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
@@ -244,7 +244,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
   const [report, setReport] = useState<AuditReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pendingModuleNavigation, setPendingModuleNavigation] = useState<string | null>(null);
+  const pendingModuleNavigation = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -277,12 +277,13 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
 
 
   useEffect(() => {
-    if (!pendingModuleNavigation || !report || report.pagination.page !== page) return;
-    const target = document.getElementById('finding-module-' + pendingModuleNavigation);
+    const moduleId = pendingModuleNavigation.current;
+    if (!moduleId || !report || report.pagination.page !== page) return;
+    const target = document.getElementById('finding-module-' + moduleId);
     if (!target) return;
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setPendingModuleNavigation(null);
-  }, [pendingModuleNavigation, page, report]);
+    pendingModuleNavigation.current = null;
+  }, [page, report]);
 
   function changeSeverity(value: string) {
     setSeverity(value as Severity | '');
@@ -422,7 +423,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                     onClick={(event) => {
                       if (targetPage !== page) {
                         event.preventDefault();
-                        setPendingModuleNavigation(module.module);
+                        pendingModuleNavigation.current = module.module;
                         setPage(targetPage);
                         setLinkPages({});
                       }
