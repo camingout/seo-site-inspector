@@ -665,7 +665,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
               const moduleId = findingModule(finding.category);
               const isFirstInModule = moduleId !== null && report.findings.findIndex((item) => findingModule(item.category) === moduleId) === index;
               return (
-                <>
+                <div key={finding.check + ':' + index} className="contents">
                   {isFirstInModule ? (
                     <h5 id={'finding-module-' + moduleId} className="scroll-mt-24 rounded-lg border-b border-slate-800 pb-2 pt-3 text-base font-semibold text-slate-100">
                       {scoreModuleLabels[moduleId] ?? moduleId}
@@ -865,7 +865,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </details>
                 ) : null}
                   </article>
-                </>
+                </div>
               );
             })}
           </div>
