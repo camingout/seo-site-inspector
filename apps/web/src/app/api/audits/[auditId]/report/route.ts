@@ -37,7 +37,7 @@ export async function GET(request: Request, context: {
   const linkPageSize = 20;
   const affectedUrlPageSize = 20;
   for (const [key, value] of params.entries()) {
-    if (key.startsWith('affectedPage:') && (!/^\\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
+    if (key.startsWith('affectedPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
       return Response.json({ error: 'Affected URL pagination value is out of range' }, { status: 400 });
     }
     if (key.startsWith('linkPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
