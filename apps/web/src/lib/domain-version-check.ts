@@ -73,12 +73,21 @@ function isPermanentChain(chain: HttpRedirectHop[]): boolean {
 }
 
 async function defaultProbe(url: string, startUrl: string): Promise<HttpFetchResult> {
+  const parsed = new URL(url);
+  const domain = parsed.hostname.toLowerCase().replace(/^www\\./, '');
+  const allowedRedirectOrigins = [
+    'http://' + domain,
+    'https://' + domain,
+    'http://www.' + domain,
+    'https://www.' + domain,
+  ];
   return fetchHttpPage(url, {
     startUrl,
     maxRedirects: 5,
     timeoutMs: 12_000,
     maxBytes: 256 * 1_024,
     userAgent: 'SEO-Site-Inspector/1.0 (+domain-version-check)',
+    allowedRedirectOrigins,
   });
 }
 
