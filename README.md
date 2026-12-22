@@ -59,4 +59,5 @@ Database schema, repositories, and Drizzle migration tooling are implemented. CI
 ## Documentation
 
 - [Foundation architecture](docs/architecture/foundation.md)
+- [Data retention and audit cleanup policy](docs/architecture/data-retention.md)
 - [Crawler security baseline](docs/security/crawler-threat-model.md)
