@@ -83,6 +83,8 @@ export interface SitemapFetchWarning {
 }
 
 export interface SitemapTreeResult {
+  /** Timestamp when sitemap discovery and parsing completed. */
+  fetchedAt?: string;
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
   warnings: SitemapFetchWarning[];
@@ -588,5 +590,6 @@ export async function fetchSitemapTree(
       requestedUrls: [...aliases].sort(),
     }));
 
+  result.fetchedAt = new Date().toISOString();
   return result;
 }
