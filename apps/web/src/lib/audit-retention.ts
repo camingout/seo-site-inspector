@@ -38,6 +38,23 @@ export async function pruneAuditHistory(
      WHERE EXISTS (
        SELECT 1 FROM audits a
        WHERE a.project_id = p.id
+         AND NOT EXISTS (
+           SELECT 1 FROM audit_crawl_sessions s
+           WHERE s.audit_id=a.id AND s.status IN ('queued','running')
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM crawl_jobs j
+           WHERE j.audit_id=a.id AND j.status IN ('queued','processing')
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM crawl_session_jobs j
+           JOIN audit_crawl_sessions s ON s.id=j.session_id
+           WHERE s.audit_id=a.id AND j.status IN ('queued','processing')
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM page_observations o
+           WHERE o.audit_id=a.id AND o.status='leased'
+         )
          AND (
            (a.status = 'completed' AND (
              COALESCE(a.completed_at, a.created_at) < $1::timestamptz - ($3::int * INTERVAL '1 day')
@@ -83,6 +100,23 @@ export async function pruneAuditHistory(
          FROM audits a
          LEFT JOIN ranked r ON r.id=a.id
          WHERE a.project_id=$1::uuid
+           AND NOT EXISTS (
+             SELECT 1 FROM audit_crawl_sessions s
+             WHERE s.audit_id=a.id AND s.status IN ('queued','running')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM crawl_jobs j
+             WHERE j.audit_id=a.id AND j.status IN ('queued','processing')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM crawl_session_jobs j
+             JOIN audit_crawl_sessions s ON s.id=j.session_id
+             WHERE s.audit_id=a.id AND j.status IN ('queued','processing')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM page_observations o
+             WHERE o.audit_id=a.id AND o.status='leased'
+           )
            AND (
              (a.status='completed' AND (
                COALESCE(a.completed_at,a.created_at) < $2::timestamptz - ($4::int * INTERVAL '1 day')
