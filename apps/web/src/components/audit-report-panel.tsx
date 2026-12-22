@@ -244,15 +244,6 @@ const scoreModuleLabels: Record<string, string> = {
   international_seo: 'Міжнародне SEO',
 };
 
-const scoreModuleStatusLabels: Record<string, string> = {
-  passed: 'Без проблем',
-  issues_found: 'Є проблеми',
-  partially_tested: 'Перевірено частково',
-  not_applicable: 'Не застосовується',
-  not_tested: 'Не перевірено',
-  insufficient_data: 'Недостатньо даних',
-};
-
 function ReportMetric({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
