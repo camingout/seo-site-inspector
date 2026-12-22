@@ -20,6 +20,8 @@ export interface HttpFetcherOptions {
   validateRedirect?: (targetUrl: string) => string | null | Promise<string | null>;
   /** Allows cross-authority redirects for RFC 9309 robots.txt retrieval only. */
   allowCrossOriginRedirects?: boolean;
+  /** Exact additional origins permitted as redirect destinations for a narrowly scoped diagnostic. */
+  allowedRedirectOrigins?: readonly string[];
 }
 
 export interface HttpRedirectHop {
@@ -393,12 +395,24 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', currentUrl);
     }
 
+    const redirectUrl = new URL(location, current);
+    const allowedRedirectOrigins = new Set((options.allowedRedirectOrigins ?? []).flatMap((origin) => {
+      try {
+        const parsed = new URL(origin);
+        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password ||
+            parsed.pathname !== '/' || parsed.search || parsed.hash) return [];
+        return [parsed.origin];
+      } catch {
+        return [];
+      }
+    }));
+    const allowListedCrossOrigin = allowedRedirectOrigins.has(redirectUrl.origin);
     const next = validateRedirectTarget(
       location,
       currentUrl,
       options.startUrl,
       options.includeSubdomains ?? false,
-      options.allowCrossOriginRedirects ?? false,
+      (options.allowCrossOriginRedirects ?? false) || allowListedCrossOrigin,
     );
     if (!next.ok) {
       throw new HttpFetcherError(`Redirect rejected: ${next.reason}`, 'redirect_rejected', currentUrl);
