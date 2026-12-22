@@ -159,7 +159,7 @@ export default function MainAuditResult({
       className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6"
     >
       <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">
-        Головний результат
+        Health Score
       </p>
       {!auditId ? (
         <div className="mt-5 flex min-h-44 flex-col justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-5">
@@ -211,16 +211,16 @@ export default function MainAuditResult({
               <p className="mt-2 text-xs text-slate-500">
                 Покриття перевірок: {Math.round(report.healthScore.coverage)}%
               </p>
-            </div>
-            <p className="text-4xl font-bold tabular-nums text-emerald-300">
-              {score == null ? '—' : Math.round(score)}
-              <span className="text-lg text-slate-500">/100</span>
-            </p>
             {comparison?.comparison ? (
               <p className="mt-2 text-xs text-slate-400">
                 Попередній результат: {comparison.comparison.previousAudit.score == null ? "—" : Math.round(comparison.comparison.previousAudit.score)} · Зміна: {comparison.comparison.scoreDelta == null ? "—" : (comparison.comparison.scoreDelta > 0 ? "+" : "") + comparison.comparison.scoreDelta + " балів"}
               </p>
             ) : null}
+            </div>
+            <p className="text-4xl font-bold tabular-nums text-emerald-300">
+              {score == null ? '—' : Math.round(score)}
+              <span className="text-lg text-slate-500">/100</span>
+            </p>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3">
