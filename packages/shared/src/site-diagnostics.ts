@@ -11,7 +11,7 @@ const diagnosticBase = {
   status: diagnosticCollectionStatusSchema,
   checkedAt: z.string().datetime({ offset: true }),
   source: z.string().min(1),
-  note: z.string().nullable().optional(),
+  note: z.string().nullable().default(null),
 };
 
 export const googleUrlInspectionEvidenceSchema = z.object({
