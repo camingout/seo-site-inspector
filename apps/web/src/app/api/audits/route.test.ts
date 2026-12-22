@@ -197,7 +197,7 @@ describe('POST /api/audits independent crawl sessions', () => {
     }));
     expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledWith(client);
     expect(client.end).toHaveBeenCalled();
-
+  });
 
   it('keeps missing-robots-and-sitemap audits Express-bounded without creating a second crawl session', async () => {
     const projectId = '11000000-0000-4000-8000-000000000002';
@@ -267,5 +267,5 @@ describe('POST /api/audits independent crawl sessions', () => {
     await expect(enqueueArgs?.initialize?.(enqueueArgs.crawlOptions)).resolves.toBe(boundedState);
     expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledWith(client);
     expect(client.end).toHaveBeenCalled();
-  });  });
+  });
 });
