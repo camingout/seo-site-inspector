@@ -215,6 +215,9 @@ export async function collectSiteDiagnostics(
       ? 'Використано повний інвентар sitemap, зібраний під час обходу.'
       : 'Інвентар sitemap частковий; висновки обмежені зібраною вибіркою.',
     documentCount: input.sitemapProfile.documentCount,
+    inventoryStatus: input.sitemapProfile.inventory,
+    fetchFailureCount: input.sitemapProfile.fetchFailureCount,
+    truncated: input.sitemapProfile.truncated,
     totalUrlCount: input.sitemapProfile.sampledUrlCount,
     validLastmodCount: input.sitemapProfile.lastmod.validCount,
     newestLastmodAt: input.sitemapProfile.lastmod.newestAt ?? null,
