@@ -244,6 +244,28 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
   });
 
+  it('identifies articles without a heading or accessible name', () => {
+    const result = parseHtmlPage(
+      '<article><p>Unnamed</p></article>' +
+        '<article aria-label="Named article"><p>Named</p></article>' +
+        '<article><h2>Article heading</h2></article>' +
+        '<article aria-labelledby="external-article-heading"><p>Referenced</p></article>' +
+        '<h2 id="external-article-heading">External article name</h2>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.articlesWithoutHeading).toBe(1);
+  });
+
+  it('does not use a nested article heading to name its outer article', () => {
+    const result = parseHtmlPage(
+      '<article><p>Outer content</p><article><h2>Inner heading</h2></article></article>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.articlesWithoutHeading).toBe(1);
+  });
+
   it('requires aria-labelledby to resolve to an element with text before naming a section', () => {
     const result = parseHtmlPage(
       '<section aria-labelledby="missing-heading"><p>Missing reference</p></section>' +
