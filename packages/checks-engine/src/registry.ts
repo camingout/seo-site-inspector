@@ -373,7 +373,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
   {
     id: 'semantic_structure',
     name: 'Semantic structure',
-    description: 'Checks main landmark count and placement within prohibited semantic containers.',
+    description: 'Checks main landmark count and prohibited nesting of main, header, and footer elements.',
     category: 'semantic structure',
     scope: 'page',
     defaultEnabled: true,
