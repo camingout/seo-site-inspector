@@ -3,6 +3,7 @@ import { createPostgresClient } from '@seo-inspector/database';
 import { isAuthorizedCronRequest } from '@/lib/cron-auth';
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
 import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
+import { pruneAuditHistory } from '@/lib/audit-retention';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -22,9 +23,11 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     // Express/Full session queues. Both workers share the same DB connection.
     const legacyOutcome = await executeAuditWorkerOnce(client);
     const sessionOutcome = await executeCrawlSessionWorkersOnce(client);
+    const retention = await pruneAuditHistory(client);
     return Response.json({
       legacy: legacyOutcome.status,
       sessions: sessionOutcome,
+      retention,
     });
   } catch {
     return Response.json({ error: 'Worker execution failed' }, { status: 500 });
