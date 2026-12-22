@@ -20,7 +20,7 @@ A project represents one monitored site. The five-report cap is applied per proj
 ## Eligibility and ordering
 
 1. Only audits with terminal status `completed` participate in the completed-report count and age policy.
-2. A completed audit expires when its `created_at` (or the explicitly selected completion timestamp, consistently applied) is older than 30 days.
+2. A completed audit expires when `COALESCE(completed_at, created_at)` is older than 30 days. This measures retention from completion, with a safe fallback for legacy rows missing a completion timestamp.
 3. After age-based expiration, retain at most the five newest remaining completed audits per project, ordered by `completed_at DESC, created_at DESC, id DESC`. Delete the older excess rows.
 4. Failed and cancelled audits become eligible 24 hours after their terminal timestamp (`completed_at`, falling back to `created_at` only for legacy rows with no completion timestamp).
 5. Queued and running audits, including audits with active crawl sessions or leased jobs, are never eligible for normal retention cleanup.
