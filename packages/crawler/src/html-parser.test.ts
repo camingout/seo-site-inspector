@@ -407,6 +407,25 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('detects main landmarks nested inside prohibited semantic containers', () => {
+    const result = parseHtmlPage(
+      '<article><main>Article main</main></article>' +
+        '<aside><main>Aside main</main></aside>' +
+        '<header><main>Header main</main></header>' +
+        '<footer><main>Footer main</main></footer>' +
+        '<nav><main>Navigation main</main></nav>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.nestingIssues).toEqual(expect.arrayContaining([
+      { code: 'main-inside-article', element: 'main', ancestor: 'article' },
+      { code: 'main-inside-aside', element: 'main', ancestor: 'aside' },
+      { code: 'main-inside-header', element: 'main', ancestor: 'header' },
+      { code: 'main-inside-footer', element: 'main', ancestor: 'footer' },
+      { code: 'main-inside-nav', element: 'main', ancestor: 'nav' },
+    ]));
+  });
+
   it('uses HTML error recovery for malformed markup and returns parse diagnostics', () => {
     const result = parseHtmlPage('<html><head><title>Broken</title><body><p>One<p>Two</body></html>', 'https://example.com/');
 
