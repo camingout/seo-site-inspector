@@ -696,6 +696,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       return [];
     }
   }));
+  const sitemapUrlsForScoring = new Set((input.crawl.sitemap?.entries ?? []).flatMap((entry) => {
+    try {
+      return [normalizeUrl(entry.loc)];
+    } catch {
+      return [];
+    }
+  }));
   const healthScore = calculateHealthScore({
     totalPages: pages.length,
     ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),
@@ -713,6 +720,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'internal_link_broken' || result.check === 'internal_link_target_status'
         ? { scoringOwner: null } : {}),
       ...(result.check === 'sitemap_url_canonical_mismatch' ? { scoringOwner: 'canonical' as const } : {}),
+      ...(result.check === 'internal_link_redirect' &&
+        sitemapUrlsForScoring.has(normalizeUrl(result.url))
+        ? { scoringOwner: null } : {}),
       ...(result.check === 'sitemap_discovered_url_coverage'
         ? { scoringOwner: 'crawlability_indexability' as const } : {}),
       ...(result.check === 'internal_link_target_blocked' ||
