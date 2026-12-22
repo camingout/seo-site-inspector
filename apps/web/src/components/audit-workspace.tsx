@@ -246,7 +246,7 @@ export default function AuditWorkspace() {
     };
 
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') {
+      if (isDocumentVisible()) {
         if (timer) clearTimeout(timer);
         void poll();
       }
@@ -273,19 +273,19 @@ export default function AuditWorkspace() {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const pollHistory = async () => {
-      if (cancelled || inFlight || document.visibilityState === 'hidden') return;
+      if (cancelled || inFlight || !isDocumentVisible()) return;
       inFlight = true;
       try {
         await refreshHistory(historyPage);
       } finally {
         inFlight = false;
-        if (!cancelled && document.visibilityState !== 'hidden') {
+        if (!cancelled && isDocumentVisible()) {
           timer = setTimeout(pollHistory, 10_000);
         }
       }
     };
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') {
+      if (isDocumentVisible()) {
         if (timer) clearTimeout(timer);
         void pollHistory();
       }
