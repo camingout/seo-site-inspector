@@ -495,8 +495,13 @@ describe('Checks Engine registry and runner', () => {
         headings: [{ level: 1, text: 'Example' }],
         images: [{ alt: 'Example image', hasAlt: true }],
         semanticStructure: {
-          ...context.page.semanticStructure,
-          elementCounts: { ...context.page.semanticStructure.elementCounts, article: 1 },
+          elementCounts: {
+            ...(context.page.semanticStructure?.elementCounts ?? {}),
+            article: 1,
+          },
+          landmarkCounts: context.page.semanticStructure?.landmarkCounts ?? {},
+          nestingIssues: context.page.semanticStructure?.nestingIssues ?? [],
+          sectionsWithoutHeading: context.page.semanticStructure?.sectionsWithoutHeading ?? 0,
           articlesWithoutHeading: 0,
         },
       },
