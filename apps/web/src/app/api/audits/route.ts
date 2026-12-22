@@ -8,6 +8,7 @@ import {
 import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
 
 import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
+import { pruneAuditHistory } from '@/lib/audit-retention';
 import { checkDomainVersions } from '@/lib/domain-version-check';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
 
@@ -178,6 +179,7 @@ export async function POST(request: Request): Promise<Response> {
     let worker: { express: string; full: string; provisionalReports: number; finalReports: number } | 'deferred' = 'deferred';
     try {
       worker = await executeCrawlSessionWorkersOnce(client);
+      await pruneAuditHistory(client);
     } catch {
       worker = 'deferred';
     }
