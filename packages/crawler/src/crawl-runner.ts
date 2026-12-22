@@ -7,6 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
+import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -43,6 +44,8 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
+  /** Fetch canonical and hreflang targets of sampled sitemap representatives only. */
+  followRelationshipTargets?: boolean;
 }
 
 export interface CrawledPageResult {
@@ -89,6 +92,7 @@ export interface ResolvedCrawlOptions {
   maxDepth: number;
   maxRedirects: number;
   userAgent: string;
+  followRelationshipTargets?: boolean;
 }
 
 /** Serializable state required to resume a crawl without repeating initialization. */
@@ -132,7 +136,26 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
     concurrency: boundedInteger(input.concurrency, 3, 1, 10),
     maxRedirects: boundedInteger(input.maxRedirects, 5, 0, 10),
     userAgent: input.userAgent ?? 'SEO-Site-Inspector',
+    ...(input.followRelationshipTargets ? { followRelationshipTargets: true } : {}),
   };
+}
+
+function templateStructureSignature(page: ParsedPage): string {
+  const presentElements = Object.keys(page.semanticStructure.elementCounts)
+    .filter((name) => (page.semanticStructure.elementCounts[name] ?? 0) > 0)
+    .sort();
+  const landmarks = Object.keys(page.semanticStructure.landmarkCounts)
+    .filter((name) => (page.semanticStructure.landmarkCounts[name] ?? 0) > 0)
+    .sort();
+  const headingLevels = [...new Set(page.headings.map((heading) => heading.level))].sort();
+  return JSON.stringify({
+    presentElements,
+    landmarks,
+    headingLevels,
+    hasCanonical: Boolean(page.canonical),
+    hasDescription: Boolean(page.metaDescription),
+    hasHreflang: page.hreflang.length > 0,
+  });
 }
 
 function hasNoFollowDirective(value: string | null | undefined): boolean {
@@ -492,6 +515,27 @@ export async function processCrawlBatch(
         const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
           hasNoFollowDirective(responseXRobotsTag);
 
+        if (options.followRelationshipTargets && item.depth === 0) {
+          const relationshipTargets = new Set<string>();
+          for (const rawTarget of [
+            parsed.canonical,
+            ...parsed.hreflang.map((alternate) => alternate.resolvedUrl),
+          ]) {
+            if (!rawTarget) continue;
+            try {
+              const target = normalizeUrl(new URL(rawTarget, response.finalUrl).toString());
+              if (isWithinCrawlScope(target, startUrl, includeSubdomains)) relationshipTargets.add(target);
+            } catch {
+              // Invalid canonical/hreflang targets remain visible to the SEO checks.
+            }
+          }
+          for (const target of relationshipTargets) {
+            const targetRobots = await ensureOriginRobots(target);
+            if (robotsRejection(targetRobots, target)) continue;
+            queue.enqueue(target, item.depth + 1, 'internal_link');
+          }
+        }
+
         if (mode !== 'sitemap' && !pageDisallowsFollowing) for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
           // A link-level rel="nofollow" applies to this edge even when the
@@ -559,6 +603,43 @@ export async function processCrawlBatch(
     }
   };
   await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
+
+  if (options.followRelationshipTargets && state.sitemap) {
+    const plan = createTemplateAuditPlan(state.sitemap.entries, startUrl);
+    for (const template of plan.templates) {
+      if (template.candidateUrls.length <= template.selectedUrls.length) continue;
+      const initialSampleFinished = template.selectedUrls.every((url) => {
+        const item = queue.get(url);
+        return !item || ['completed', 'failed', 'skipped'].includes(item.status);
+      });
+      if (!initialSampleFinished) continue;
+
+      const initialPages = pages.filter((page) =>
+        template.selectedUrls.includes(page.requestedUrl) && page.parsed !== null,
+      );
+      const initialSignatures = new Set(initialPages.map((page) => templateStructureSignature(page.parsed!)));
+      if (initialSignatures.size <= 1) continue;
+      const additionalPages = pages.filter((page) =>
+        template.candidateUrls.includes(page.requestedUrl) &&
+        !template.selectedUrls.includes(page.requestedUrl) &&
+        page.parsed !== null,
+      );
+      // One adaptive expansion round is enough to confirm whether the
+      // observed structural divergence repeats without turning this mode into a full crawl.
+      if (additionalPages.length > 0) continue;
+
+      const alreadySelectedCount = template.candidateUrls.filter((url) => {
+        const item = queue.get(url);
+        return item !== null && item.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON;
+      }).length;
+      if (alreadySelectedCount >= 10) continue;
+      const expansionCount = Math.min(2, 10 - alreadySelectedCount);
+      const additionalUrls = template.candidateUrls.filter((url) =>
+        queue.get(url)?.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
+      ).slice(0, expansionCount);
+      for (const url of additionalUrls) queue.enqueue(url, 0, 'internal_link');
+    }
+  }
 
   pages.sort((a, b) => a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl));
   const nextQueueSnapshot = queue.snapshot();

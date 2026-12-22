@@ -1,4 +1,5 @@
 import { createPostgresClient } from '@seo-inspector/database';
+import { TEMPLATE_AUDIT_UNSELECTED_REASON } from '@seo-inspector/crawler';
 import { parseAuditHistoryQuery } from '@/lib/audit-history';
 
 export const runtime = 'nodejs';
@@ -60,13 +61,16 @@ export async function GET(request: Request): Promise<Response> {
         ) provisional ON TRUE
         LEFT JOIN LATERAL (
           SELECT
-            COUNT(*) AS total_urls,
-            COUNT(*) FILTER (WHERE crawl_status IN ('completed', 'skipped', 'failed')) AS processed_urls
-          FROM urls WHERE audit_id = a.id
+            COUNT(*) FILTER (WHERE NOT (a.configuration->>'auditType' = 'template_deep' AND u.skip_reason = $3)) AS total_urls,
+            COUNT(*) FILTER (
+              WHERE NOT (a.configuration->>'auditType' = 'template_deep' AND u.skip_reason = $3)
+                AND u.crawl_status IN ('completed', 'skipped', 'failed')
+            ) AS processed_urls
+          FROM urls u WHERE u.audit_id = a.id
         ) u ON TRUE
         ORDER BY a.created_at DESC, a.id DESC
         LIMIT $1 OFFSET $2`,
-        [pageSize, offset],
+        [pageSize, offset, TEMPLATE_AUDIT_UNSELECTED_REASON],
       ),
       client.unsafe<Array<{ total: number }>>('SELECT COUNT(*)::int AS total FROM audits'),
     ]);

@@ -85,6 +85,10 @@ const statusLabels: Record<AuditStatus, string> = {
   cancelled: 'Скасовано',
 };
 
+function isDocumentVisible(): boolean {
+  return document.visibilityState === 'visible';
+}
+
 function formatDate(value: string | null): string {
   if (!value) return '—';
   return new Intl.DateTimeFormat('uk-UA', {
@@ -118,6 +122,7 @@ function htaccessSnippet(primaryUrl: string, domain: string): string {
 export default function AuditWorkspace() {
   const [siteUrl, setSiteUrl] = useState('');
   const [mode, setMode] = useState<'combined' | 'sitemap' | 'crawl'>('combined');
+  const [auditType, setAuditType] = useState<'full' | 'template_deep'>('full');
   const [domainCheck, setDomainCheck] = useState<DomainVersionCheck | null>(null);
   const [primaryUrl, setPrimaryUrl] = useState('');
   const [checkingDomain, setCheckingDomain] = useState(false);
@@ -217,7 +222,7 @@ export default function AuditWorkspace() {
     };
 
     const poll = async () => {
-      if (cancelled || controller.signal.aborted || document.visibilityState === 'hidden' || inFlight) return;
+      if (cancelled || controller.signal.aborted || !isDocumentVisible() || inFlight) return;
       inFlight = true;
       let nextDelay = 5_000;
       let shouldContinue = true;
@@ -234,7 +239,7 @@ export default function AuditWorkspace() {
         nextDelay = 10_000;
       } finally {
         inFlight = false;
-        if (!cancelled && !controller.signal.aborted && shouldContinue && document.visibilityState !== 'hidden') {
+        if (!cancelled && !controller.signal.aborted && shouldContinue && isDocumentVisible()) {
           schedule(nextDelay);
         }
       }
@@ -325,10 +330,13 @@ export default function AuditWorkspace() {
 
   async function submitAudit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const selectedAuditType = submitter?.value === 'template_deep' ? 'template_deep' : 'full';
+    setAuditType(selectedAuditType);
     setError(null);
     if (!siteUrl.trim()) { setError('Вкажи адресу сайту.'); return; }
     if (domainCheck?.ready) {
-      await startAudit();
+      await startAudit(selectedAuditType);
       return;
     }
     // If the user selected a canonical host, re-check that exact choice instead
@@ -336,7 +344,7 @@ export default function AuditWorkspace() {
     await checkDomain(domainCheck ? primaryUrl : '');
   }
 
-  async function startAudit() {
+  async function startAudit(selectedAuditType: 'full' | 'template_deep' = auditType) {
     const selectedPrimary = domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
     if (!domainCheck?.ready || !selectedPrimary) return;
     const requestId = ++auditRequestId.current;
@@ -344,7 +352,7 @@ export default function AuditWorkspace() {
     try {
       const response = await fetch('/api/audits', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ siteUrl: selectedPrimary, primaryUrl: selectedPrimary, mode }),
+        body: JSON.stringify({ siteUrl: selectedPrimary, primaryUrl: selectedPrimary, mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode, auditType: selectedAuditType }),
       });
       const payload = await response.json() as { auditId?: string; error?: string; status?: string };
       if (!response.ok || !payload.auditId) throw new Error(payload.error ?? 'Не вдалося створити аудит');
@@ -422,7 +430,7 @@ export default function AuditWorkspace() {
 
           <div>
             <label htmlFor="audit-mode" className="mb-2 block text-sm font-medium text-slate-300">
-              Джерело URL
+              Джерело URL для повного аудиту
             </label>
             <select
               id="audit-mode"
@@ -492,9 +500,17 @@ export default function AuditWorkspace() {
               </button>
             </div>
           ) : null}
-          <button type="submit" disabled={checkingDomain || submitting || retrying} className="flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
-            {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : domainCheck?.ready ? 'Запустити SEO-аудит' : domainCheck && primaryUrl ? 'Перевірити вибрану основну адресу' : domainCheck ? 'Обери основну адресу для перевірки' : 'Перевірити сайт і перейти до запуску'}
-          </button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button type="submit" name="auditType" value="full" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+              {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : domainCheck?.ready ? 'Повний аудит сайту' : 'Повний аудит сайту'}
+            </button>
+            <button type="submit" name="auditType" value="template_deep" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-sky-500/70 bg-sky-950/50 px-4 py-3 text-center font-semibold text-sky-100 transition hover:bg-sky-900/70 disabled:cursor-not-allowed disabled:opacity-50">
+              Глибокий аудит шаблонів
+            </button>
+          </div>
+          <p className="text-xs leading-5 text-slate-500">
+            Повний аудит обходить усі доступні URL. Глибокий аудит групує URL із sitemap за шаблонами та поглиблено перевіряє репрезентативні сторінки.
+          </p>
         </form>
       </section>
 

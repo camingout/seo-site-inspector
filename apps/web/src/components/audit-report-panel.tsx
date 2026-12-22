@@ -9,6 +9,13 @@ interface AuditReportResponse {
   reportKind: 'provisional_express' | 'final_full';
   generatedAt: string;
   audit: {
+    auditType?: 'full' | 'template_deep';
+    templateAudit?: {
+      inventoryUrlCount: number;
+      selectedUrlCount: number;
+      checkedUrlCount: number;
+      templates: Array<{ key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[]; checkedUrlCount: number; selectionReason: string }>;
+    };
     discoveredUrls: number;
     crawledPages: number;
     attemptedUrls?: number;
@@ -126,6 +133,12 @@ interface AuditReportResponse {
   modulePages?: Record<string, number>;
   moduleSeverities?: Record<string, Severity>;
   findings: Array<{
+    templateAssessment?: {
+      classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+      templateKeys: string[];
+      matchedRepresentativeCount: number;
+      templateUrlCount: number;
+    };
     check: string;
     category: string;
     scope: string;
@@ -347,6 +360,39 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 головна сторінка та перші унікальні внутрішні посилання в порядку документа.
               </p>
             </div>
+          ) : null}
+          {report.audit.auditType === 'template_deep' && report.audit.templateAudit ? (
+            <section aria-label="Покриття шаблонів" className="mt-6 rounded-2xl border border-sky-900/60 bg-sky-950/20 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Глибокий аудит шаблонів</p>
+                  <h4 className="mt-2 text-lg font-semibold text-slate-100">Покриття типів сторінок</h4>
+                  <p className="mt-1 text-sm text-slate-400">
+                    У sitemap знайдено {report.audit.templateAudit.inventoryUrlCount} URL. Відібрано {report.audit.templateAudit.selectedUrlCount} представників у {report.audit.templateAudit.templates.length} групах; HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[34rem] text-left text-sm">
+                  <thead className="text-xs text-slate-500">
+                    <tr><th className="pb-2 pr-4 font-medium">Шаблон</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 font-medium">Вибірка</th></tr>
+                  </thead>
+                  <tbody>
+                    {report.audit.templateAudit.templates.map((template) => (
+                      <tr key={template.key} className="border-t border-slate-800">
+                        <td className="py-3 pr-4"><span className="font-medium text-slate-200">{template.label}</span><p className="mt-1 text-xs text-slate-500">{template.key}</p></td>
+                        <td className="py-3 pr-4 tabular-nums text-slate-300">{template.urlCount}</td>
+                        <td className="py-3 pr-4 tabular-nums text-slate-300">{template.checkedUrlCount} / {template.selectedUrls.length}</td>
+                        <td className="py-3 text-xs text-slate-400">{template.selectionReason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-amber-200/90">
+                Висновки стосуються поглиблено перевірених URL. Кількість URL у шаблоні показує потенційне охоплення, але не означає, що кожна сторінка групи була завантажена й перевірена.
+              </p>
+            </section>
           ) : null}
           {showSummary ? <section aria-label="Підсумок SEO-аудиту" className="mt-6 rounded-2xl border border-slate-700 bg-slate-950/70 p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -709,6 +755,15 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                     {severityLabels[finding.severity]}
                   </span>
                   <span className="text-xs text-slate-500">Знайдено на {finding.affectedUrlCount} сторінках</span>
+                  {finding.templateAssessment ? (
+                    <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">
+                      {finding.templateAssessment.classification === 'confirmed_template_problem'
+                        ? 'Підтверджена проблема шаблону'
+                        : finding.templateAssessment.classification === 'likely_systemic_problem'
+                          ? 'Ймовірно системна проблема'
+                          : 'Проблема окремої сторінки'}
+                    </span>
+                  ) : null}
                 </div>
                 <h5 className="mt-3 font-medium text-slate-100">{finding.message}</h5>
                 {finding.recommendation ? (

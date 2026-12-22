@@ -1,9 +1,11 @@
 export type RequestedAuditMode = 'combined' | 'sitemap' | 'crawl';
+export type RequestedAuditType = 'full' | 'template_deep';
 
 export interface CreateAuditRequest {
   siteUrl: string;
   primaryUrl?: string;
   mode: RequestedAuditMode;
+  auditType: RequestedAuditType;
   includeSubdomains: boolean;
   maxPages?: number;
   concurrency?: number;
@@ -56,6 +58,11 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
     return { ok: false, error: 'primaryUrl must be a URL no longer than 2048 characters' };
   }
 
+  const auditType = value.auditType ?? 'full';
+  if (auditType !== 'full' && auditType !== 'template_deep') {
+    return { ok: false, error: 'auditType must be full or template_deep' };
+  }
+
   const mode = value.mode ?? 'combined';
   if (mode !== 'combined' && mode !== 'sitemap' && mode !== 'crawl') {
     return { ok: false, error: 'mode must be combined, sitemap, or crawl' };
@@ -82,7 +89,8 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
     value: {
       siteUrl: value.siteUrl.trim(),
       ...(typeof value.primaryUrl === 'string' ? { primaryUrl: value.primaryUrl.trim() } : {}),
-      mode,
+      mode: auditType === 'template_deep' ? 'sitemap' : mode,
+      auditType,
       includeSubdomains: value.includeSubdomains ?? false,
       ...(value.maxPages !== undefined ? { maxPages: value.maxPages as number } : {}),
       ...(value.concurrency !== undefined ? { concurrency: value.concurrency as number } : {}),

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   checkDomainVersions: vi.fn(),
   executeAuditWorkerOnce: vi.fn(),
   initializeCrawl: vi.fn(),
+  createTemplateAuditPlan: vi.fn(),
   validateSitemapPageLimit: vi.fn(),
   createPostgresCrawlSessionRepository: vi.fn(),
   createPostgresCrawlSessionJobRepositories: vi.fn(),
@@ -26,6 +27,8 @@ vi.mock('@/lib/audit-worker', () => ({
 
 vi.mock('@seo-inspector/crawler', () => ({
   initializeCrawl: mocks.initializeCrawl,
+  createTemplateAuditPlan: mocks.createTemplateAuditPlan,
+  TEMPLATE_AUDIT_UNSELECTED_REASON: 'URL не вибрано для поглибленої перевірки шаблону; інвентаризацію враховано.',
   normalizeUrl: (url: string) => new URL(url).toString(),
   validateSitemapPageLimit: mocks.validateSitemapPageLimit,
 }));

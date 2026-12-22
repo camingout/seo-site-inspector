@@ -119,6 +119,7 @@ export async function GET(request: Request, context: {
         const affectedUrlOffset = (affectedUrlPage - 1) * affectedUrlPageSize;
         return ({
         check: finding.check,
+        ...(finding.templateAssessment ? { templateAssessment: finding.templateAssessment } : {}),
         category: finding.category,
         scope: finding.scope,
         severity: finding.severity,

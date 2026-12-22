@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UrlQueue } from './url-queue.js';
+import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 
 describe('UrlQueue', () => {
+  it('promotes an unselected sitemap URL when it is a canonical or hreflang target', () => {
+    const queue = new UrlQueue({ maxPages: 10, maxDepth: 2 });
+    const url = 'https://example.com/uk/page';
+    queue.enqueue(url, 0, 'sitemap');
+    queue.skip(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+    expect(queue.enqueue(url, 1, 'internal_link').status).toBe('queued');
+  });
+
+
   it('deduplicates URLs and retains discovery sources', () => {
     const queue = new UrlQueue();
     queue.enqueue('https://example.com/a', 2, 'sitemap');

@@ -1,4 +1,5 @@
 import { normalizeUrl } from './url-normalizer.js';
+import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 
 export type UrlQueueStatus = 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
 
@@ -111,6 +112,16 @@ export class UrlQueue {
     if (['queued', 'processing', 'completed', 'failed'].includes(stored.status)) {
       this.removeOverflowSample(stored.url);
       return this.copy(stored);
+    }
+    if (
+      stored.status === 'skipped' &&
+      stored.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON &&
+      normalizedSource === 'internal_link'
+    ) {
+      // A canonical or hreflang target can be promoted from the unselected
+      // sitemap inventory into the relationship-validation fetch set.
+      stored.status = 'discovered';
+      delete stored.skipReason;
     }
     if (stored.status === 'skipped' && !['Maximum crawl depth reached', 'Maximum page count reached'].includes(stored.skipReason ?? '')) return this.copy(stored);
 

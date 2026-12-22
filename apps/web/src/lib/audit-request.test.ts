@@ -5,7 +5,18 @@ describe('create audit request validation', () => {
   it('accepts a valid URL and applies safe defaults', () => {
     expect(parseCreateAuditRequest({ siteUrl: 'https://example.com' })).toEqual({
       ok: true,
-      value: { siteUrl: 'https://example.com', mode: 'combined', includeSubdomains: false },
+      value: { siteUrl: 'https://example.com', mode: 'combined', auditType: 'full', includeSubdomains: false },
+    });
+  });
+
+  it('forces sitemap discovery for template deep audits', () => {
+    expect(parseCreateAuditRequest({
+      siteUrl: 'https://example.com',
+      mode: 'crawl',
+      auditType: 'template_deep',
+    })).toMatchObject({
+      ok: true,
+      value: { auditType: 'template_deep', mode: 'sitemap' },
     });
   });
 
@@ -47,6 +58,7 @@ describe('create audit request validation', () => {
     [{ siteUrl: 'javascript:alert(1)' }, 'HTTP or HTTPS'],
     [{ siteUrl: 'https://user:pass@example.com' }, 'credentials'],
     [{ siteUrl: 'https://example.com', mode: 'unknown' }, 'mode'],
+    [{ siteUrl: 'https://example.com', auditType: 'sample' }, 'auditType'],
     [{ siteUrl: 'https://example.com', maxPages: 0 }, 'maxPages'],
     [{ siteUrl: 'https://example.com', maxPages: 501 }, 'maxPages'],
     [{ siteUrl: 'https://example.com', concurrency: 11 }, 'concurrency'],

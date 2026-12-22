@@ -5,7 +5,7 @@ import {
   PostgresAuditJobRepository,
 } from '@seo-inspector/audit-orchestrator';
 import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
-import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState } from '@seo-inspector/crawler';
+import { createTemplateAuditPlan, initializeCrawl, normalizeUrl, TEMPLATE_AUDIT_UNSELECTED_REASON, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
 
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
 import { isSameOriginRequest, parseCreateAuditRequest } from '@/lib/audit-request';
@@ -102,6 +102,7 @@ export async function POST(
       const parsed = parseCreateAuditRequest({
         siteUrl: source.start_url,
         mode,
+        auditType: stored.auditType === 'template_deep' ? 'template_deep' : 'full',
         includeSubdomains: stored.includeSubdomains,
         maxPages: stored.maxPages,
         concurrency: stored.concurrency,
@@ -125,6 +126,7 @@ export async function POST(
         startUrl: siteUrl,
         mode: parsed.value.mode,
         includeSubdomains: parsed.value.includeSubdomains,
+        ...(parsed.value.auditType === 'template_deep' ? { followRelationshipTargets: true } : {}),
         ...(parsed.value.maxPages !== undefined ? { maxPages: parsed.value.maxPages } : {}),
         ...(parsed.value.concurrency !== undefined ? { concurrency: parsed.value.concurrency } : {}),
         ...(parsed.value.timeoutMs !== undefined ? { timeoutMs: parsed.value.timeoutMs } : {}),
@@ -139,7 +141,7 @@ export async function POST(
         "VALUES ($1::uuid,$2::uuid,$3,$4::audit_mode,'queued',$5::jsonb,$6::uuid,$7::timestamptz,$7::timestamptz)",
         [
           newAuditId, source.project_id, siteUrl, databaseMode(parsed.value.mode),
-          JSON.stringify(crawlOptions), sourceAuditId, createdAt,
+          JSON.stringify({ ...crawlOptions, auditType: parsed.value.auditType }), sourceAuditId, createdAt,
         ],
       );
       return { auditId: newAuditId, status: 'queued', reused: false as const, crawlOptions, createdAt };
@@ -161,9 +163,37 @@ export async function POST(
     }
 
     let initialState: CrawlSessionState;
+    let templateAuditPlan: TemplateAuditPlan | undefined;
     try {
-      initialState = await initializeCrawl(retry.crawlOptions);
+      initialState = await initializeCrawl({
+        ...retry.crawlOptions,
+        ...(retry.crawlOptions.followRelationshipTargets ? { allowExpressFallback: false } : {}),
+      });
       if (initialState.sitemap) validateSitemapPageLimit(initialState.sitemap, undefined, retry.crawlOptions.startUrl);
+      if (retry.crawlOptions.followRelationshipTargets) {
+        if (!initialState.sitemap || initialState.sitemap.entries.length === 0) {
+          throw new Error('Для повторного глибокого аудиту потрібен доступний sitemap.');
+        }
+        templateAuditPlan = createTemplateAuditPlan(initialState.sitemap.entries, retry.crawlOptions.startUrl);
+        if (templateAuditPlan.inventoryUrlCount === 0 || templateAuditPlan.selectedUrlCount === 0) {
+          throw new Error('У sitemap не знайдено придатних URL для повторного глибокого аудиту.');
+        }
+        const selectedUrls = new Set(templateAuditPlan.templates.flatMap((group) => group.selectedUrls));
+        initialState = {
+          ...initialState,
+          queueSnapshot: {
+            ...initialState.queueSnapshot,
+            items: initialState.queueSnapshot.items.map((item) => {
+              if (selectedUrls.has(item.url) || item.status !== 'queued') return item;
+              return { ...item, status: 'skipped' as const, skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON, updatedAt: Date.now() };
+            }),
+          },
+        };
+        await client.unsafe(
+          'UPDATE audits SET configuration=configuration || $1::jsonb WHERE id=$2::uuid',
+          [JSON.stringify({ templateAudit: templateAuditPlan }), retry.auditId],
+        );
+      }
     } catch (error) {
       await client.unsafe(
         'DELETE FROM audits WHERE id=$1::uuid AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)',

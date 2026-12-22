@@ -1,4 +1,5 @@
 import { createPostgresClient } from '@seo-inspector/database';
+import { TEMPLATE_AUDIT_UNSELECTED_REASON } from '@seo-inspector/crawler';
 
 import { calculateAuditProgress, isAuditId } from '@/lib/audit-progress';
 
@@ -198,7 +199,7 @@ export async function GET(
             COUNT(*) FILTER (WHERE queue_status = 'discovered') AS discovered_urls,
             COUNT(*) FILTER (WHERE queue_status = 'queued') AS queued_urls,
             COUNT(*) FILTER (WHERE queue_status = 'processing') AS processing_urls
-          FROM crawl_session_pages WHERE session_id = cs.id
+          FROM crawl_session_pages WHERE session_id = cs.id AND skip_reason IS DISTINCT FROM $2
         ) p ON TRUE
         LEFT JOIN LATERAL (
           SELECT
@@ -211,7 +212,7 @@ export async function GET(
         ) j ON TRUE
         WHERE cs.audit_id = $1::uuid
         ORDER BY CASE cs.kind WHEN 'full' THEN 0 ELSE 1 END`,
-        [auditId],
+        [auditId, TEMPLATE_AUDIT_UNSELECTED_REASON],
       )
       : [];
 

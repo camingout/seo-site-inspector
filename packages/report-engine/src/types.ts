@@ -2,7 +2,24 @@ import type { CheckResult } from '@seo-inspector/checks-engine';
 import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
 import type { SiteDiagnostics } from '@seo-inspector/shared';
 
+export interface TemplateAuditReportMetadata {
+  inventoryUrlCount: number;
+  selectedUrlCount: number;
+  checkedUrlCount: number;
+  templates: Array<{
+    key: string;
+    label: string;
+    urlCount: number;
+    selectedUrls: string[];
+    checkedUrls: string[];
+    checkedUrlCount: number;
+    selectionReason: string;
+  }>;
+}
+
 export interface ReportAuditMetadata {
+  auditType?: 'full' | 'template_deep';
+  templateAudit?: TemplateAuditReportMetadata;
   id: string;
   siteUrl: string;
   startedAt: string;
@@ -72,6 +89,12 @@ export interface ReportFindingEvidence {
 }
 
 export interface ReportFinding {
+  templateAssessment?: {
+    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+    templateKeys: string[];
+    matchedRepresentativeCount: number;
+    templateUrlCount: number;
+  };
   check: string;
   category: string;
   scope: CheckResult['scope'];

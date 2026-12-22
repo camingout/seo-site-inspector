@@ -87,6 +87,7 @@ function invalidResolvedCrawlOptionsFields(value: unknown): string[] {
   if (!Number.isInteger(value.maxDepth) || Number(value.maxDepth) < 0 || Number(value.maxDepth) > 100) invalid.push('options.maxDepth');
   if (!Number.isInteger(value.maxRedirects) || Number(value.maxRedirects) < 0 || Number(value.maxRedirects) > 10) invalid.push('options.maxRedirects');
   if (typeof value.userAgent !== 'string' || !value.userAgent.trim()) invalid.push('options.userAgent');
+  if (value.followRelationshipTargets !== undefined && typeof value.followRelationshipTargets !== 'boolean') invalid.push('options.followRelationshipTargets');
   return invalid;
 }
 function isQueueItem(value: unknown): value is UrlQueueItem {
