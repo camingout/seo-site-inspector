@@ -1,4 +1,6 @@
-import type { Sql } from 'postgres';
+import type { createPostgresClient } from '@seo-inspector/database';
+
+type PostgresClient = ReturnType<typeof createPostgresClient>;
 
 export const AUDIT_RETENTION = {
   completedMaxCount: 5,
@@ -22,7 +24,7 @@ export interface AuditRetentionResult {
  * deleting the audit graph.
  */
 export async function pruneAuditHistory(
-  client: Sql,
+  client: PostgresClient,
   now = new Date(),
 ): Promise<AuditRetentionResult> {
   if (!Number.isFinite(now.getTime())) throw new TypeError('now must be a valid date');
