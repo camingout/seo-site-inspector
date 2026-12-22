@@ -1,4 +1,4 @@
-import type postgres from 'postgres';
+import type { Sql } from 'postgres';
 
 export const AUDIT_RETENTION = {
   completedMaxCount: 5,
@@ -22,7 +22,7 @@ export interface AuditRetentionResult {
  * deleting the audit graph.
  */
 export async function pruneAuditHistory(
-  client: postgres.Sql,
+  client: Sql,
   now = new Date(),
 ): Promise<AuditRetentionResult> {
   if (!Number.isFinite(now.getTime())) throw new TypeError('now must be a valid date');
@@ -56,8 +56,7 @@ export async function pruneAuditHistory(
          )
      )
      ORDER BY p.id
-     LIMIT $2
-     FOR UPDATE SKIP LOCKED`,
+     LIMIT $2`,
     [timestamp, AUDIT_RETENTION.projectBatchSize],
   );
 
@@ -101,10 +100,6 @@ export async function pruneAuditHistory(
 
       // These optional references intentionally use restrictive FKs to retain
       // evidence while a URL exists. Null them before cascading the audit.
-      await tx.unsafe(
-        'UPDATE links SET target_url_id=NULL WHERE audit_id=$1::uuid AND target_url_id IS NOT NULL',
-        [ids[0]],
-      );
       // Handle every candidate in the same transaction (array UUID comparison).
       await tx.unsafe(
         'UPDATE links SET target_url_id=NULL WHERE audit_id=ANY($1::uuid[]) AND target_url_id IS NOT NULL',
