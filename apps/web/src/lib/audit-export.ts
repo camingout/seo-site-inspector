@@ -1,3 +1,5 @@
+import type { SeoAuditReport } from '@seo-inspector/report-engine';
+
 export interface AuditExportRow {
   start_url: string;
   mode: string;
@@ -6,20 +8,6 @@ export interface AuditExportRow {
   completed_at: Date | string | null;
   report: SeoAuditReport | string | null;
   report_kind: 'final_full' | 'provisional_express' | null;
-}
-
-function csvCell(value: unknown): string {
-  let text = value === null || value === undefined ? '' :
-    typeof value === 'string' ? value :
-    typeof value === 'number' || typeof value === 'boolean' ? String(value) :
-    JSON.stringify(value);
-  // Prevent spreadsheet formula execution for untrusted report content.
-  if (/^[\s\u0000-\u001f]*[=+@-]/.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
-
-function csvRow(values: unknown[]): string {
-  return values.map(csvCell).join(',');
 }
 
 function csvCell(value: unknown): string {
