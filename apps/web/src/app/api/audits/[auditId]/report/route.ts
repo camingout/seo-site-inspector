@@ -35,7 +35,11 @@ export async function GET(request: Request, context: {
   const page = Number(pageValue);
   const pageSize = Number(pageSizeValue);
   const linkPageSize = 20;
+  const affectedUrlPageSize = 20;
   for (const [key, value] of params.entries()) {
+    if (key.startsWith('affectedPage:') && (!/^\\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
+      return Response.json({ error: 'Affected URL pagination value is out of range' }, { status: 400 });
+    }
     if (key.startsWith('linkPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
       return Response.json({ error: 'Link pagination value is out of range' }, { status: 400 });
     }
@@ -111,6 +115,8 @@ export async function GET(request: Request, context: {
       findings: result.findings.map((finding, findingIndex) => {
         const linkPage = Number(params.get('linkPage:' + findingIndex) ?? '1');
         const linkOffset = (linkPage - 1) * linkPageSize;
+        const affectedUrlPage = Number(params.get('affectedPage:' + findingIndex) ?? '1');
+        const affectedUrlOffset = (affectedUrlPage - 1) * affectedUrlPageSize;
         return ({
         check: finding.check,
         category: finding.category,
@@ -120,7 +126,10 @@ export async function GET(request: Request, context: {
         recommendation: finding.recommendation,
         occurrences: finding.occurrences,
         affectedUrlCount: finding.affectedUrls.length,
-        affectedUrls: finding.affectedUrls.slice(0, 5),
+        affectedUrls: finding.affectedUrls.slice(affectedUrlOffset, affectedUrlOffset + affectedUrlPageSize),
+        affectedUrlsPage: affectedUrlPage,
+        affectedUrlsPageSize: affectedUrlPageSize,
+        affectedUrlsHasMore: affectedUrlOffset + affectedUrlPageSize < finding.affectedUrls.length,
         ...(['sitemap_duplicate_urls', 'sitemap_duplicate_documents', 'sitemap_duplicate_references',
           'sitemap_document_aliases', 'sitemap_document_redirect'].includes(finding.check) ? {
           sitemapDetails: getSitemapFindingDetails(finding).slice(0, 50),
