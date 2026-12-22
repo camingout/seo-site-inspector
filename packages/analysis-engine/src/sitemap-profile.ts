@@ -64,6 +64,7 @@ export function buildSitemapProfile(sitemap: SitemapTreeResult): SitemapProfile 
     documentCount: sitemap.documents.length,
     fetchFailureCount,
     truncated: sitemap.truncated,
+    ...(sitemap.fetchedAt ? { fetchedAt: sitemap.fetchedAt } : {}),
     lastmod: {
       validCount: validLastmodCount,
       invalidCount: invalidLastmodCount,
