@@ -72,6 +72,50 @@ export function isInternalLinkFinding(check: string): boolean {
   ].includes(check);
 }
 
+
+const findingModuleByCategory: Record<string, string> = {
+  crawlability: 'crawlability_indexability',
+  indexability: 'crawlability_indexability',
+  'http & status codes': 'http_status_availability',
+  'http status': 'http_status_availability',
+  canonical: 'canonical',
+  metadata: 'metadata',
+  'internal links': 'internal_links',
+  'external links': 'internal_links',
+  sitemap: 'sitemap',
+  headings: 'headings',
+  'semantic structure': 'semantic_structure',
+  images: 'images',
+  'structured data': 'structured_data',
+  'international seo': 'international_seo',
+};
+
+export function findingModuleId(category: string): string | null {
+  return findingModuleByCategory[category.trim().toLowerCase()] ?? null;
+}
+
+/** Maps each module to the first findings page containing one of its findings. */
+export function getFindingModulePages(
+  findings: ReportFinding[],
+  pageSize: number,
+  severity: ReportSeverity | null = null,
+): Record<string, number> {
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new RangeError('pageSize must be an integer between 1 and 100');
+  }
+  const filtered = severity === null
+    ? findings
+    : findings.filter((finding) => finding.severity === severity);
+  const pages: Record<string, number> = {};
+  filtered.forEach((finding, index) => {
+    const module = findingModuleId(finding.category);
+    if (module !== null && pages[module] === undefined) {
+      pages[module] = Math.floor(index / pageSize) + 1;
+    }
+  });
+  return pages;
+}
+
 export interface ReportFindingPage {
   findings: ReportFinding[];
   page: number;
