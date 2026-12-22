@@ -75,7 +75,7 @@ describe('checkDomainVersions', () => {
     expect(result.ready).toBe(true);
     expect(result.duplicateHosts).toBe(false);
     expect(result.issues).toEqual([]);
-    expect(result.warnings.join(' ')).toContain('ланцюжок містить 2 постійні перенаправлення');
+    expect(result.warnings.join(' ')).toContain('ланцюжок містить 2 перенаправлення');
   });
 
   it('does not misclassify an unreachable www host as duplicate content', async () => {
