@@ -557,6 +557,11 @@ export default function AuditWorkspace() {
         )}
       </section>
 
+      {audit?.hasReport && audit.reportKind ? (
+        <div className="lg:col-span-2">
+          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
+        </div>
+      ) : null}
       <section className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -653,11 +658,6 @@ export default function AuditWorkspace() {
         ) : null}
       </section>
       {audit ? <AuditUrlInventory key={audit.audit.id} auditId={audit.audit.id} /> : null}
-      {audit?.hasReport && audit.reportKind ? (
-        <div className="lg:col-span-2">
-          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
-        </div>
-      ) : null}
     </div>
   );
 }
