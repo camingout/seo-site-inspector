@@ -118,6 +118,8 @@ describe('POST /api/audits domain preflight', () => {
 
 
 describe('POST /api/audits independent crawl sessions', () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it('durably enqueues Full and bounded Express sessions before running either queue', async () => {
     const projectId = '11000000-0000-4000-8000-000000000001';
     const txUnsafe = vi.fn()
@@ -132,7 +134,7 @@ describe('POST /api/audits independent crawl sessions', () => {
     const fullQueue = { kind: 'full' };
     const expressQueue = { kind: 'express' };
     const expressState = {
-      auditScope: { kind: 'express', maxPages: 25, maxDepth: 1 },
+      auditScope: { kind: 'express', reason: 'site_exceeds_express_threshold', maxPages: 25, maxDepth: 1 },
       sitemap: null,
     };
     const fullState = {
@@ -195,5 +197,75 @@ describe('POST /api/audits independent crawl sessions', () => {
     }));
     expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledWith(client);
     expect(client.end).toHaveBeenCalled();
-  });
+
+
+  it('keeps missing-robots-and-sitemap audits Express-bounded without creating a second crawl session', async () => {
+    const projectId = '11000000-0000-4000-8000-000000000002';
+    const txUnsafe = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: projectId }])
+      .mockResolvedValueOnce([]);
+    const clientUnsafe = vi.fn().mockResolvedValue([{ status: 'running' }]);
+    const begin = vi.fn(async (callback: (tx: { unsafe: typeof txUnsafe }) => Promise<void>) =>
+      callback({ unsafe: txUnsafe }));
+    const client = { begin, unsafe: clientUnsafe, end: vi.fn().mockResolvedValue(undefined) };
+    const fullQueue = { kind: 'full' };
+    const expressQueue = { kind: 'express' };
+    const boundedState = {
+      auditScope: {
+        kind: 'express',
+        reason: 'robots_missing_and_sitemap_missing',
+        maxPages: 25,
+        maxDepth: 1,
+        selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
+        message: 'Express-only scope',
+      },
+      options: { maxPages: 25, maxDepth: 1 },
+      sitemap: null,
+    };
+    const workerResult = {
+      express: 'idle',
+      full: 'completed',
+      provisionalReports: 0,
+      finalReports: 1,
+    };
+
+    mocks.createPostgresClient.mockReturnValue(client);
+    mocks.checkDomainVersions.mockResolvedValue({
+      domain: 'example.com',
+      primaryUrl: 'https://example.com/',
+      suggestedPrimaryUrl: 'https://example.com/',
+      ready: true,
+      duplicateHosts: false,
+      requiresPrimaryChoice: false,
+      probes: [],
+      warnings: [],
+      issues: [],
+    });
+    mocks.initializeCrawl.mockResolvedValueOnce(boundedState);
+    mocks.createPostgresCrawlSessionRepository.mockReturnValue({ marker: 'sessions' });
+    mocks.createPostgresCrawlSessionJobRepositories.mockReturnValue({ full: fullQueue, express: expressQueue });
+    mocks.enqueueCrawlSession.mockResolvedValue({ job: {}, state: {} });
+    mocks.executeCrawlSessionWorkersOnce.mockResolvedValue(workerResult);
+
+    const response = await POST(request({ siteUrl: 'https://example.com/' }));
+    const payload = await response.json() as {
+      auditId: string;
+      auditScope: { reason: string; maxPages: number; maxDepth: number };
+    };
+
+    expect(response.status).toBe(202);
+    expect(payload.auditScope).toMatchObject({ reason: 'robots_missing_and_sitemap_missing', maxPages: 25, maxDepth: 1 });
+    expect(mocks.initializeCrawl).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueCrawlSession).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueCrawlSession).toHaveBeenCalledWith(fullQueue, expect.objectContaining({
+      auditId: payload.auditId,
+      crawlOptions: expect.objectContaining({ allowExpressFallback: false }),
+      initialize: expect.any(Function),
+    }));
+    const enqueueArgs = mocks.enqueueCrawlSession.mock.calls[0]?.[1];
+    await expect(enqueueArgs?.initialize?.(enqueueArgs.crawlOptions)).resolves.toBe(boundedState);
+    expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledWith(client);
+    expect(client.end).toHaveBeenCalled();
+  });  });
 });
