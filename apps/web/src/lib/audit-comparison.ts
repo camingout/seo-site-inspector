@@ -118,7 +118,7 @@ export function compareAuditReports(
     compatibility,
     scopeNote,
     scoreDelta: previous.healthScore.overallScore === null || current.healthScore.overallScore === null
-      ? null : Math.round((current.healthScore.overallScore - previous.healthScore.overallScore) * 10) / 10,
+      ? null : Math.round(current.healthScore.overallScore) - Math.round(previous.healthScore.overallScore),
     severityCounts: {
       previous: previousSeverityCounts,
       current: currentSeverityCounts,
