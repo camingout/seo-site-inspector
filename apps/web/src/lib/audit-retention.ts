@@ -38,7 +38,7 @@ export async function pruneAuditHistory(
        WHERE a.project_id = p.id
          AND (
            (a.status = 'completed' AND (
-             COALESCE(a.completed_at, a.created_at) < $1::timestamptz - INTERVAL '30 days'
+             COALESCE(a.completed_at, a.created_at) < $1::timestamptz - ($3::int * INTERVAL '1 day')
              OR a.id IN (
                SELECT ranked.id FROM (
                  SELECT id, ROW_NUMBER() OVER (
@@ -48,16 +48,16 @@ export async function pruneAuditHistory(
                  FROM audits
                  WHERE project_id = p.id AND status = 'completed'
                ) ranked
-               WHERE ranked.position > 5
+               WHERE ranked.position > $4::int
              )
            ))
            OR (a.status IN ('failed','cancelled')
-             AND COALESCE(a.completed_at, a.created_at) < $1::timestamptz - INTERVAL '24 hours')
+             AND COALESCE(a.completed_at, a.created_at) < $1::timestamptz - ($5::int * INTERVAL '1 hour'))
          )
      )
      ORDER BY p.id
      LIMIT $2`,
-    [timestamp, AUDIT_RETENTION.projectBatchSize],
+    [timestamp, AUDIT_RETENTION.projectBatchSize, AUDIT_RETENTION.completedMaxAgeDays, AUDIT_RETENTION.completedMaxCount, AUDIT_RETENTION.terminalFailureHours],
   );
 
   for (const project of projectRows) {
