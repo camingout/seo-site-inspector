@@ -68,9 +68,6 @@ function originUrl(url: string | null): string | null {
   }
 }
 
-function isPermanentChain(chain: HttpRedirectHop[]): boolean {
-  return chain.every((hop) => hop.status === 301 || hop.status === 308);
-}
 
 async function defaultProbe(url: string, startUrl: string): Promise<HttpFetchResult> {
   const parsed = new URL(url);
@@ -205,11 +202,11 @@ export async function checkDomainVersions(
         issues.push(item.url + ' перенаправляється на основну адресу, але та повертає HTTP ' + item.status + ' замість 200 OK.');
       }
       if (item.url !== selectedPrimary && item.finalUrl && originUrl(item.finalUrl) === selectedPrimary) {
-        if (!isPermanentChain(item.redirectChain)) {
-          issues.push(item.url + ': використовується тимчасове перенаправлення. Потрібен постійний 301 або 308.');
+        if (item.redirectChain.some((hop) => hop.status !== 301 && hop.status !== 308)) {
+          warnings.push(item.url + ': використовується тимчасове перенаправлення. У SEO-конфігурації зазвичай краще використовувати постійний 301 або 308, якщо це підтримує платформа.');
         }
         if (item.redirectChain.length > 1) {
-          warnings.push(item.url + ': ланцюжок містить ' + item.redirectChain.length + ' постійні перенаправлення. Це не блокує аудит, оскільки всі переходи ведуть на обрану основну адресу; для швидшої відповіді сервера ланцюжок можна скоротити.');
+          warnings.push(item.url + ': ланцюжок містить ' + item.redirectChain.length + ' перенаправлення. Це не блокує аудит і не знижує оцінку: усі переходи ведуть на обрану основну адресу. За можливості ланцюжок можна скоротити, але це залежить від можливостей хостингу та платформи.');
         }
       }
       if (item.status !== null && item.status >= 400) {
