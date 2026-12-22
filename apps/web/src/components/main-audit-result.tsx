@@ -253,6 +253,7 @@ export default function MainAuditResult({
         </div>
       ) : null}
     </section>
+    {(comparisonLoading || comparisonError || comparison?.comparison || comparison?.message) ? (
     <details className="lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
       <summary className="cursor-pointer list-none text-base font-semibold text-slate-100 marker:hidden">
         Порівняння з попереднім аудитом
@@ -323,6 +324,7 @@ export default function MainAuditResult({
           </div>
       </div>
     </details>
+    ) : null}
     </>
   );
 }
