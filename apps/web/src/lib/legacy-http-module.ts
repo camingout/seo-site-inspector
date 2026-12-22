@@ -31,7 +31,8 @@ export function restoreLegacyHttpAvailability(
   const existingModule = report.healthScore.modules.find(
     (module) => module.module === 'http_status_availability',
   );
-  if (!existingModule || (existingModule.totalChecks > 0 && existingModule.status !== 'not_tested')) {
+  if (!existingModule || existingModule.status === 'not_applicable' ||
+      (existingModule.totalChecks > 0 && existingModule.status !== 'not_tested')) {
     return report;
   }
 
