@@ -278,7 +278,7 @@ export default function MainAuditResult({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
-                  <span>Health Score: {comparison.comparison.previousAudit.score == null || score == null ? '—' : Math.round(comparison.comparison.previousAudit.score) + ' → ' + Math.round(score) + ' (' + (comparison.comparison.scoreDelta! > 0 ? '+' : '') + comparison.comparison.scoreDelta + ')'}</span>
+                  <span>Health Score: {comparison.comparison.previousAudit.score == null || score == null ? '—' : Math.round(comparison.comparison.previousAudit.score) + ' → ' + Math.round(score) + ' (' + (comparison.comparison.scoreDelta! > 0 ? '+' : '') + comparison.comparison.scoreDelta + ' балів)'}</span>
                   <span>Сторінки: {comparison.comparison.previousAudit.crawledPages} → {comparison.comparison.currentAudit.crawledPages}</span>
                   <span>Критичні: {comparison.comparison.severityCounts.previous.critical} → {comparison.comparison.severityCounts.current.critical}</span>
                   <span>Помилки: {comparison.comparison.severityCounts.previous.error} → {comparison.comparison.severityCounts.current.error}</span>
