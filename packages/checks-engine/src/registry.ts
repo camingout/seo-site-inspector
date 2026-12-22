@@ -388,23 +388,29 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
           {});
       }
       const mainCount = structure.landmarkCounts.main ?? structure.elementCounts.main ?? 0;
-      const nestedMain = structure.nestingIssues.filter((issue) => issue.code === 'nested-main');
-      const confirmedIssue = mainCount > 1 || nestedMain.length > 0;
+      const mainPlacementIssues = structure.nestingIssues.filter((issue) => issue.element === 'main');
+      const confirmedIssue = mainCount > 1 || mainPlacementIssues.length > 0;
       const status = confirmedIssue
         ? 'failed'
         : statusForDetectedIssue(context, false);
       return result(context, 'semantic_structure', 'semantic structure', 'warning', status,
         confirmedIssue
-          ? 'Некоректна семантична структура: знайдено дублікати або вкладені main'
+          ? 'Некоректна семантична структура: main дублюється або вкладений у заборонений елемент'
           : status === 'insufficient_data'
             ? 'Недостатньо даних для перевірки семантичної структури'
-            : 'Не знайдено дубльованих або вкладених main',
+            : 'Не знайдено дубльованого або неправильно розміщеного main',
         confirmedIssue
-          ? 'Залиште один основний елемент main без вкладених main.'
+          ? 'Залиште один елемент main і розміщуйте його поза article, aside, footer, header та nav.'
           : status === 'insufficient_data'
             ? 'Повторіть аналіз після усунення обмежень DOM-витягування.'
             : null,
-        { mainCount, nestedMainCount: nestedMain.length, nestingIssues: nestedMain, semanticElementCounts: structure.elementCounts, landmarkCounts: structure.landmarkCounts },
+        {
+          mainCount,
+          mainPlacementIssueCount: mainPlacementIssues.length,
+          mainPlacementIssues,
+          semanticElementCounts: structure.elementCounts,
+          landmarkCounts: structure.landmarkCounts,
+        },
       );
     },
   },
