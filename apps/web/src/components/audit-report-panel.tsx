@@ -686,7 +686,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                       {scoreModuleLabels[moduleId] ?? moduleId}
                     </h5>
                   ) : null}
-                  <article key={finding.check + ':' + index} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 sm:p-4">
+                  <article key={finding.check + ':' + index} className="border-b border-slate-800 pb-4 last:border-0 sm:rounded-xl sm:border sm:bg-slate-950/50 sm:p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
                     {severityLabels[finding.severity]}
