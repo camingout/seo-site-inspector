@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportFinding } from '@seo-inspector/report-engine';
-import { getFindingModulePages, getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
+import { getFindingModulePages, getFindingModuleSeverities, getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
 
 function finding(check: string, severity: ReportFinding['severity']): ReportFinding {
   return {
@@ -121,5 +121,6 @@ describe('report module page mapping', () => {
     items[204] = { ...items[204], category: 'Semantic structure' };
     expect(getFindingModulePages(items, 100)).toEqual({ metadata: 1, semantic_structure: 3 });
     expect(getFindingModulePages(items, 100, 'error')).toEqual({ semantic_structure: 1 });
+    expect(getFindingModuleSeverities(items)).toEqual({ metadata: 'warning', semantic_structure: 'error' });
   });
 });
