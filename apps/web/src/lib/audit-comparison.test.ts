@@ -6,6 +6,7 @@ function report(
   id: string,
   findings: SeoAuditReport['findings'],
   crawledPages = 2,
+  overallScore = id === 'old' ? 60 : 80,
 ): SeoAuditReport {
   return {
     schemaVersion: '1.0',
@@ -29,7 +30,7 @@ function report(
       affectedPages: findings.reduce((sum, finding) => sum + finding.affectedUrls.length, 0),
     },
     healthScore: {
-      overallScore: id === 'old' ? 60 : 80,
+      overallScore,
       coverage: 100,
       criticalIssues: 0,
       explanation: '',
@@ -96,6 +97,25 @@ describe('compareAuditReports', () => {
 
     expect(result.counts.unknown).toBe(1);
     expect(result.counts.resolved).toBe(0);
+  });
+
+
+  it('calculates score delta from the rounded scores shown in the comparison', () => {
+    const previous = report('old', [], 2, 94.6);
+    const current = report('new', [], 2, 100);
+
+    const result = compareAuditReports(
+      previous,
+      current,
+      ['https://example.com/'],
+      ['https://example.com/'],
+      'final_full',
+      'final_full',
+    );
+
+    expect(Math.round(result.previousAudit.score!)).toBe(95);
+    expect(Math.round(result.currentAudit.score!)).toBe(100);
+    expect(result.scoreDelta).toBe(5);
   });
 
   it('marks different report kinds as different scope', () => {
