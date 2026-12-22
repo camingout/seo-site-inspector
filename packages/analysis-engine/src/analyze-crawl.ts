@@ -8,7 +8,7 @@ import { toCheckContext } from './crawler-adapter.js';
 import type { AuditAnalysisResult } from './types.js';
 
 function hasNoIndexDirective(value: string | null | undefined): boolean {
-  return (value ?? '').split(/[,\\s:;]+/).some((directive) => {
+  return (value ?? '').split(/[,\s:;]+/).some((directive) => {
     const normalized = directive.toLowerCase();
     return normalized === 'noindex' || normalized === 'none';
   });
@@ -98,7 +98,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   // Every attempted URL contributes an explicit HTTP availability result.
   // This keeps a healthy crawl from leaving the 15% module as N/A / 0 of 0.
   const attemptedUrlCount = input.crawl.pages.length;
-  const isHttpAvailabilityFailure = (page: typeof input.crawl.pages[number]) =>
+  const isHttpAvailabilityFailure = (page: (typeof input.crawl.pages)[number]) =>
     page.error !== null ||
     (page.status !== null && (
       page.status < 200 ||
