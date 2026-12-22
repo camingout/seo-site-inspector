@@ -13,7 +13,7 @@ export const EXPRESS_AUDIT_MAX_PAGES = 25;
 
 export interface ExpressAuditScope {
   kind: 'express';
-  reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete';
+  reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
   maxPages: 25;
   maxDepth: 1;
   selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
@@ -240,20 +240,26 @@ export async function initializeCrawl(
     sitemap.failures.length > 0 &&
     sitemap.failures.every((failure) => failure.code === 'http_error' && failure.reason === 'HTTP status 404');
   const missingDiscovery = robots.status === 'not_found' && sitemapConfirmedMissing;
+  const sitemapUrlCount = countUniqueSitemapUrls(sitemap, startUrl);
+  const siteExceedsExpressThreshold = sitemapUrlCount > EXPRESS_AUDIT_MAX_PAGES;
   const useExpressFallback = input.allowExpressFallback !== false && mode === 'combined' &&
-    (missingDiscovery || sitemapInventoryIncomplete);
-  const expressReason: ExpressAuditScope['reason'] = missingDiscovery
-    ? 'robots_missing_and_sitemap_missing'
-    : 'sitemap_inventory_incomplete';
+    (siteExceedsExpressThreshold || missingDiscovery || sitemapInventoryIncomplete);
+  const expressReason: ExpressAuditScope['reason'] = siteExceedsExpressThreshold
+    ? 'site_exceeds_express_threshold'
+    : missingDiscovery
+      ? 'robots_missing_and_sitemap_missing'
+      : 'sitemap_inventory_incomplete';
   const auditScope: ExpressAuditScope | undefined = useExpressFallback ? {
     kind: 'express',
     reason: expressReason,
     maxPages: EXPRESS_AUDIT_MAX_PAGES,
     maxDepth: 1,
     selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order',
-    message: expressReason === 'robots_missing_and_sitemap_missing'
-      ? 'Базові вимоги до SEO-підготовки сайту не забезпечені або не підтверджені. Express Audit перевіряє лише головну сторінку та до 24 унікальних внутрішніх посилань із неї; посилання з дочірніх сторінок не обходяться.'
-      : 'Повний перелік сторінок із sitemap не вдалося підтвердити в межах лімітів збору. Це не означає, що сайт перевищує ліміт 500 URL. Express Audit перевіряє лише головну сторінку та до 24 унікальних внутрішніх посилань із неї; посилання з дочірніх сторінок не обходяться.',
+    message: expressReason === 'site_exceeds_express_threshold'
+      ? `У sitemap підтверджено ${sitemapUrlCount} унікальних сторінок. Спочатку виконується Express Audit на головній сторінці та до 24 прямих внутрішніх посиланнях; після нього автоматично продовжиться Full Audit.`
+      : expressReason === 'robots_missing_and_sitemap_missing'
+        ? 'Базові вимоги до SEO-підготовки сайту не забезпечені або не підтверджені. Express Audit перевіряє лише головну сторінку та до 24 унікальних внутрішніх посилань із неї; посилання з дочірніх сторінок не обходяться.'
+        : 'Повний перелік сторінок із sitemap не вдалося підтвердити в межах лімітів збору. Це не означає, що сайт перевищує ліміт 500 URL. Express Audit перевіряє лише головну сторінку та до 24 унікальних внутрішніх посилань із неї; посилання з дочірніх сторінок не обходяться.',
   } : undefined;
   if (auditScope) {
     options = { ...options, maxPages: EXPRESS_AUDIT_MAX_PAGES, maxDepth: 1 };
@@ -262,7 +268,6 @@ export async function initializeCrawl(
   // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
   // A large sitemap with many included subdomains must not trigger thousands of
   // policy requests before the audit is rejected.
-  const sitemapUrlCount = countUniqueSitemapUrls(sitemap, startUrl);
   if (sitemapUrlCount > MAX_AUDIT_PAGES) {
     throw new SitemapPageLimitError(sitemapUrlCount);
   }
