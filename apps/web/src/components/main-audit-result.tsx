@@ -152,6 +152,7 @@ export default function MainAuditResult({
     : 0;
 
   return (
+    <>
     <section
       id="main-audit-result"
       aria-live="polite"
@@ -215,6 +216,11 @@ export default function MainAuditResult({
               {score == null ? '—' : Math.round(score)}
               <span className="text-lg text-slate-500">/100</span>
             </p>
+            {comparison?.comparison ? (
+              <p className="mt-2 text-xs text-slate-400">
+                Попередній результат: {comparison.comparison.previousAudit.score == null ? "—" : Math.round(comparison.comparison.previousAudit.score)} · Зміна: {comparison.comparison.scoreDelta == null ? "—" : (comparison.comparison.scoreDelta > 0 ? "+" : "") + comparison.comparison.scoreDelta + " балів"}
+              </p>
+            ) : null}
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3">
@@ -243,6 +249,16 @@ export default function MainAuditResult({
                 ' критичних проблем, помилок і попереджень.'
               : 'Серед основних перевірок критичних проблем, помилок і попереджень не знайдено.'}
           </p>
+
+        </div>
+      ) : null}
+    </section>
+    <details className="lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+      <summary className="cursor-pointer list-none text-base font-semibold text-slate-100 marker:hidden">
+        Порівняння з попереднім аудитом
+        <span className="ml-2 text-xs font-normal text-slate-500">Натисни, щоб розгорнути деталі</span>
+      </summary>
+      <div className="mt-4">
           <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -305,8 +321,8 @@ export default function MainAuditResult({
               </div>
             ) : null}
           </div>
-        </div>
-      ) : null}
-    </section>
+      </div>
+    </details>
+    </>
   );
 }
