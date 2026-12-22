@@ -5,7 +5,7 @@ import { AUDIT_RETENTION, pruneAuditHistory } from './audit-retention';
 function fakeClient(options?: { projects?: string[]; candidates?: string[] }) {
   const projects = options?.projects ?? ['project-1'];
   const candidates = options?.candidates ?? ['audit-old'];
-  const txUnsafe = vi.fn(async (query: string) => {
+  const txUnsafe = vi.fn(async (query: string, _params?: unknown[]) => {
     if (query.includes('SELECT id FROM projects')) return [{ id: 'project-1' }];
     if (query.includes('WITH ranked')) return candidates.map((id) => ({ id }));
     if (query.includes('DELETE FROM audits')) return candidates.map((id) => ({ id }));
@@ -41,11 +41,11 @@ describe('pruneAuditHistory', () => {
     expect(fake.begin).toHaveBeenCalledOnce();
     expect(fake.txUnsafe.mock.calls[0]?.[0]).toContain('FOR UPDATE');
     const statements = fake.txUnsafe.mock.calls.map(([query]) => query);
-    expect(statements.some(([query]) => query.includes('UPDATE links'))).toBe(true);
-    expect(statements.some(([query]) => query.includes('UPDATE check_results'))).toBe(true);
-    expect(statements.some(([query]) => query.includes('UPDATE sitemap_entries'))).toBe(true);
-    expect(statements.some(([query]) => query.includes('UPDATE crawl_session_pages'))).toBe(true);
-    expect(statements.at(-1)?.[0]).toContain('DELETE FROM audits WHERE id=ANY($1::uuid[])');
+    expect(statements.some((query) => query.includes('UPDATE links'))).toBe(true);
+    expect(statements.some((query) => query.includes('UPDATE check_results'))).toBe(true);
+    expect(statements.some((query) => query.includes('UPDATE sitemap_entries'))).toBe(true);
+    expect(statements.some((query) => query.includes('UPDATE crawl_session_pages'))).toBe(true);
+    expect(statements.at(-1)).toContain('DELETE FROM audits WHERE id=ANY($1::uuid[])');
     expect(fake.txUnsafe.mock.calls.at(-1)?.[1]).toEqual([['audit-old', 'audit-failed']]);
   });
 
