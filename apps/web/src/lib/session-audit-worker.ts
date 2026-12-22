@@ -84,42 +84,66 @@ export async function executeCrawlSessionWorkersOnce(
     }
   };
   const expressOutcome = await runQueue(expressRunner, 'express');
-  // The Full queue claim is scoped in SQL: a Full session waits only for an
-  // Express session belonging to the same audit. Other audits can progress.
-  const fullOutcome = await runQueue(fullRunner, 'full');
 
   const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client, collectSiteDiagnostics);
   const fullFinalizer = new PostgresAuditFinalizer(client, collectSiteDiagnostics);
-  const ready = await client.unsafe<Array<{ id: string; audit_id: string; kind: 'express' | 'full' }>>(
-    `SELECT s.id,s.audit_id,s.kind
-     FROM audit_crawl_sessions s
-     WHERE s.status='completed'
-       AND ((s.kind='express' AND NOT EXISTS (
-         SELECT 1 FROM audit_provisional_reports r WHERE r.audit_id=s.audit_id AND r.session_id=s.id
-       )) OR (s.kind='full' AND NOT EXISTS (
-         SELECT 1 FROM audit_reports r WHERE r.audit_id=s.audit_id
-       )))
-     ORDER BY s.completed_at NULLS LAST,s.created_at,s.id
-     LIMIT $1`,
-    [positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 10, 100)],
-  );
-
+  const finalizationLimit = positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 10, 100);
   let provisionalReports = 0;
-  let finalReports = 0;
-  for (const session of ready) {
-    try {
-      if (session.kind === 'express') {
+  try {
+    const readyExpress = await client.unsafe<Array<{ id: string; audit_id: string }>>(
+      `SELECT s.id,s.audit_id
+       FROM audit_crawl_sessions s
+       WHERE s.kind='express' AND s.status='completed'
+         AND NOT EXISTS (
+           SELECT 1 FROM audit_provisional_reports r
+           WHERE r.audit_id=s.audit_id AND r.session_id=s.id
+         )
+       ORDER BY s.completed_at NULLS LAST,s.created_at,s.id
+       LIMIT $1`,
+      [finalizationLimit],
+    );
+    for (const session of readyExpress) {
+      try {
         await provisionalFinalizer.finalizeExpress(session.audit_id);
         provisionalReports += 1;
-      } else {
+      } catch (error) {
+        console.error(`Unable to finalize Express crawl session ${session.id}.`, error);
+      }
+    }
+  } catch (error) {
+    // The database claim gate keeps matching Full sessions queued until their
+    // provisional report exists, while unrelated audits can still progress.
+    console.error('Unable to query completed Express sessions for finalization.', error);
+  }
+
+  // Finalize Express before claiming Full work so the provisional report is
+  // durable and visible before the corresponding Full audit starts.
+  const fullOutcome = await runQueue(fullRunner, 'full');
+  let finalReports = 0;
+  try {
+    const readyFull = await client.unsafe<Array<{ id: string; audit_id: string }>>(
+      `SELECT s.id,s.audit_id
+       FROM audit_crawl_sessions s
+       WHERE s.kind='full' AND s.status='completed'
+         AND NOT EXISTS (
+           SELECT 1 FROM audit_reports r WHERE r.audit_id=s.audit_id
+         )
+       ORDER BY s.completed_at NULLS LAST,s.created_at,s.id
+       LIMIT $1`,
+      [finalizationLimit],
+    );
+    for (const session of readyFull) {
+      try {
         await fullFinalizer.finalizeFullSession(session.audit_id, session.id);
         finalReports += 1;
+      } catch (error) {
+        // A single malformed/contended audit must not prevent other ready sessions
+        // from being finalized on this worker invocation.
+        console.error(`Unable to finalize Full crawl session ${session.id}.`, error);
       }
-    } catch (error) {
-      // A single malformed/contended audit must not prevent other ready sessions
-      // from being finalized on this worker invocation.
-      console.error(`Unable to finalize ${session.kind} crawl session ${session.id}.`, error);
     }
+  } catch (error) {
+    console.error('Unable to query completed Full sessions for finalization.', error);
   }
 
   return {
