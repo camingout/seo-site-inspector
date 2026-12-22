@@ -90,7 +90,7 @@ function registrarName(body: Record<string, unknown>): string | null {
 async function collectDomainSignal(domain: string | null, generatedAt: string, fetcher: typeof fetch): Promise<SiteDiagnostics['signals'][number]> {
   const checkedAt = generatedAt;
   if (!domain) {
-    return { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: 'IANA RDAP', note: 'Не вдалося визначити публічний домен для RDAP-перевірки.', registered: null, expirationAt: null, registrar: null };
+    return { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: 'IANA RDAP', note: 'Не вдалося визначити публічний домен для RDAP-перевірки.', registered: null, registrationAt: null, expirationAt: null, registrar: null };
   }
   const cached = rdapCache.get(domain);
   if (cached && cached.expiresAt > Date.now()) {
@@ -102,33 +102,38 @@ async function collectDomainSignal(domain: string | null, generatedAt: string, f
     const services = await getBootstrap(fetcher);
     const base = rdapBaseForDomain(domain, services);
     if (!base) {
-      signal = { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: 'IANA RDAP', note: 'Для доменної зони не знайдено RDAP-сервер у реєстрі IANA.', registered: null, expirationAt: null, registrar: null };
+      signal = { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: 'IANA RDAP', note: 'Для доменної зони не знайдено RDAP-сервер у реєстрі IANA.', registered: null, registrationAt: null, expirationAt: null, registrar: null };
     } else {
       const endpoint = new URL('domain/' + encodeURIComponent(domain), base).toString();
       const { response, body } = await fetchJson(endpoint, fetcher);
       if (response.status === 404) {
-        signal = { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: new URL(base).host, note: 'RDAP-сервер не підтвердив запис домену; це не трактується як доказ незареєстрованості.', registered: null, expirationAt: null, registrar: null };
+        signal = { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: new URL(base).host, note: 'RDAP-сервер не підтвердив запис домену; це не трактується як доказ незареєстрованості.', registered: null, registrationAt: null, expirationAt: null, registrar: null };
       } else if (!response.ok || typeof body !== 'object' || body === null) {
-        signal = { kind: 'domain_registration', status: 'unavailable', checkedAt, source: new URL(base).host, note: 'RDAP-сервер не повернув придатні дані про домен.', registered: null, expirationAt: null, registrar: null };
+        signal = { kind: 'domain_registration', status: 'unavailable', checkedAt, source: new URL(base).host, note: 'RDAP-сервер не повернув придатні дані про домен.', registered: null, registrationAt: null, expirationAt: null, registrar: null };
       } else if ((body as Record<string, unknown>).objectClassName !== 'domain') {
-        signal = { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: new URL(base).host, note: 'RDAP-відповідь не має очікуваного типу об’єкта domain.', registered: null, expirationAt: null, registrar: null };
+        signal = { kind: 'domain_registration', status: 'inconclusive', checkedAt, source: new URL(base).host, note: 'RDAP-відповідь не має очікуваного типу об’єкта domain.', registered: null, registrationAt: null, expirationAt: null, registrar: null };
       } else {
         const record = body as Record<string, unknown>;
         const events = Array.isArray(record.events) ? record.events : [];
+        const registration = events.find((event) => typeof event === 'object' && event !== null &&
+          String((event as Record<string, unknown>).eventAction).toLowerCase() === 'registration');
         const expiration = events.find((event) => typeof event === 'object' && event !== null &&
           String((event as Record<string, unknown>).eventAction).toLowerCase() === 'expiration');
+        const registrationDate = registration && typeof (registration as Record<string, unknown>).eventDate === 'string'
+          ? new Date((registration as Record<string, unknown>).eventDate as string) : null;
         const expirationDate = expiration && typeof (expiration as Record<string, unknown>).eventDate === 'string'
           ? new Date((expiration as Record<string, unknown>).eventDate as string) : null;
         signal = {
           kind: 'domain_registration', status: 'available', checkedAt, source: new URL(base).host, note: null,
           registered: true,
+          registrationAt: registrationDate && Number.isFinite(registrationDate.getTime()) ? registrationDate.toISOString() : null,
           expirationAt: expirationDate && Number.isFinite(expirationDate.getTime()) ? expirationDate.toISOString() : null,
           registrar: registrarName(record),
         };
       }
     }
   } catch {
-    signal = { kind: 'domain_registration', status: 'unavailable', checkedAt, source: 'IANA RDAP', note: 'RDAP-перевірка не завершилася: таймаут, мережева помилка або некоректна відповідь.', registered: null, expirationAt: null, registrar: null };
+    signal = { kind: 'domain_registration', status: 'unavailable', checkedAt, source: 'IANA RDAP', note: 'RDAP-перевірка не завершилася: таймаут, мережева помилка або некоректна відповідь.', registered: null, registrationAt: null, expirationAt: null, registrar: null };
   }
   if (rdapCache.size >= MAX_CACHE_ENTRIES) rdapCache.delete(rdapCache.keys().next().value as string);
   rdapCache.set(domain, { signal, expiresAt: Date.now() + (signal.status === 'available' ? RDAP_TTL_MS : FAILURE_TTL_MS) });
