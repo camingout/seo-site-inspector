@@ -13,9 +13,11 @@ function page(url: string, overrides: Partial<CheckContext['page']> = {}): Check
       headings: [{ level: 1, text: 'Page heading' }],
       images: [{ alt: 'A descriptive image', hasAlt: true }],
       semanticStructure: {
-        elementCounts: { main: 1 },
+        elementCounts: { main: 1, article: 0 },
         landmarkCounts: { main: 1 },
         nestingIssues: [],
+        sectionsWithoutHeading: 0,
+        articlesWithoutHeading: 0,
       },
       diagnostics: {
         duplicateTitleElements: 0,
