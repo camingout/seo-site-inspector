@@ -94,10 +94,10 @@ export default function MainAuditResult({
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 bg-slate-950/70 p-4">
             <div className="min-w-0">
               <p className="text-sm text-slate-400">Health Score</p>
-              <p className="mt-1 text-sm text-slate-300">{score === null ? 'Недостатньо даних' : score >= 90 ? 'Дуже добре' : score >= 70 ? 'Є що покращити' : 'Потрібні виправлення'}</p>
+              <p className="mt-1 text-sm text-slate-300">{score == null ? 'Недостатньо даних' : score >= 90 ? 'Дуже добре' : score >= 70 ? 'Є що покращити' : 'Потрібні виправлення'}</p>
               <p className="mt-2 text-xs text-slate-500">Покриття перевірок: {Math.round(report.healthScore.coverage)}%</p>
             </div>
-            <p className="text-4xl font-bold tabular-nums text-emerald-300">{score === null ? '—' : Math.round(score)}<span className="text-lg text-slate-500">/100</span></p>
+            <p className="text-4xl font-bold tabular-nums text-emerald-300">{score == null ? '—' : Math.round(score)}<span className="text-lg text-slate-500">/100</span></p>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3"><p className="text-xs text-rose-200/80">Критичні</p><p className="mt-1 text-2xl font-semibold text-rose-200">{report.severityCounts.critical}</p></div>
