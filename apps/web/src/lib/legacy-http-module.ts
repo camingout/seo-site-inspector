@@ -1,5 +1,5 @@
 import type { SeoAuditReport, ReportFinding } from '@seo-inspector/report-engine';
-import { SEVERITY_PENALTY_FACTORS } from '@seo-inspector/scoring-engine';
+const HTTP_SEVERITY_PENALTY_FACTORS = { error: 0.275, warning: 0.1, notice: 0.03 } as const;
 
 export interface LegacyHttpUrlRow {
   normalized_url: string;
@@ -100,7 +100,7 @@ export function restoreLegacyHttpAvailability(
   const failureRatio = failures.length / outcomes.length;
   const penalty = highestSeverity === null
     ? 0
-    : round(Math.min(weight, weight * SEVERITY_PENALTY_FACTORS[highestSeverity] * failureRatio));
+    : round(Math.min(weight, weight * HTTP_SEVERITY_PENALTY_FACTORS[highestSeverity] * failureRatio));
   const failedUrls = [...new Set(failures.map((item) => item.url))].sort();
   const restoredModule = {
     ...existingModule,
