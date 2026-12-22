@@ -323,6 +323,11 @@ export default function AuditWorkspace() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      {audit?.hasReport && audit.reportKind ? (
+        <div className="lg:col-span-2">
+          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
+        </div>
+      ) : null}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
         <div className="mb-6">
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Новий аудит</p>
@@ -557,11 +562,6 @@ export default function AuditWorkspace() {
         )}
       </section>
 
-      {audit?.hasReport && audit.reportKind ? (
-        <div className="lg:col-span-2">
-          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} />
-        </div>
-      ) : null}
       <section className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
