@@ -305,54 +305,97 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
               </p>
             </div>
           ) : null}
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <ReportMetric label={report.reportKind === 'provisional_express' ? 'Попередній Health Score' : 'Health Score'} value={report.healthScore.overallScore === null ? 'Н/Д' : Math.round(report.healthScore.overallScore) + '/100'} />
-            <ReportMetric label="Покриття перевірок" value={Math.round(report.healthScore.coverage) + '%'} />
-            <ReportMetric label="Критичні спрацювання" value={report.healthScore.criticalIssues} />
-            <ReportMetric label="Груп результатів" value={report.summary.findingGroups} />
-            <ReportMetric label="Зачеплено сторінок" value={report.summary.affectedPages} />
-          </div>
-
-          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-semibold">Складові Health Score</h4>
-              <p className="text-xs text-slate-500">{report.healthScore.explanation}</p>
+          <section aria-label="Підсумок SEO-аудиту" className="mt-6 rounded-2xl border border-slate-700 bg-slate-950/70 p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">
+                  {report.reportKind === 'provisional_express' ? 'Попередній результат' : 'Головний результат'}
+                </p>
+                <h4 className="mt-2 text-xl font-semibold text-slate-100">Наскільки добре підготовлений ваш сайт?</h4>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+                  Health Score показує, як сайт пройшов технічні SEO-перевірки. Це не прогноз позицій у Google і не гарантія потрапляння до пошуку.
+                </p>
+              </div>
+              <div className="min-w-36 rounded-xl border border-slate-700 bg-slate-900 px-5 py-4 text-center">
+                <p className="text-xs text-slate-400">Health Score</p>
+                <p className="mt-1 text-4xl font-bold tabular-nums text-emerald-300">
+                  {report.healthScore.overallScore === null ? '—' : Math.round(report.healthScore.overallScore)}
+                  <span className="text-lg text-slate-500">/100</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  {report.healthScore.overallScore === null ? 'Недостатньо даних' : report.healthScore.overallScore >= 90 ? 'Дуже добре' : report.healthScore.overallScore >= 70 ? 'Є що покращити' : 'Потрібні виправлення'}
+                </p>
+              </div>
             </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-rose-900/60 bg-rose-950/20 p-4">
+                <p className="text-xs text-rose-200/80">Критичні проблеми</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-rose-200">{report.severityCounts.critical}</p>
+                <p className="mt-1 text-xs text-slate-400">Виправити насамперед</p>
+              </div>
+              <div className="rounded-xl border border-orange-900/60 bg-orange-950/20 p-4">
+                <p className="text-xs text-orange-200/80">Помилки</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-orange-200">{report.severityCounts.error}</p>
+                <p className="mt-1 text-xs text-slate-400">Можуть заважати SEO</p>
+              </div>
+              <div className="rounded-xl border border-amber-900/60 bg-amber-950/20 p-4">
+                <p className="text-xs text-amber-200/80">Попередження</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-amber-200">{report.severityCounts.warning}</p>
+                <p className="mt-1 text-xs text-slate-400">Рекомендовано перевірити</p>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4 text-sm">
+              <p className="text-slate-300">
+                {report.healthScore.overallScore === 100 && report.severityCounts.critical + report.severityCounts.error + report.severityCounts.warning === 0
+                  ? 'За перевіреними правилами проблем не виявлено.'
+                  : report.summary.findingGroups === 0
+                    ? 'Проблемних результатів не знайдено серед виконаних перевірок.'
+                    : 'Знайдено ' + report.summary.findingGroups + ' груп результатів, що потребують уваги.'}
+              </p>
+              <p className="text-xs text-slate-500">Перевірено {report.audit.crawledPages} HTML-сторінок · покриття правил {Math.round(report.healthScore.coverage)}%</p>
+            </div>
+            {report.healthScore.coverage < 100 || report.healthScore.overallScore === null ? (
+              <p className="mt-3 rounded-lg border border-amber-800/70 bg-amber-950/20 p-3 text-xs leading-5 text-amber-200">
+                Частину перевірок не вдалося виконати або для них недостатньо даних. Оцінку слід розглядати разом із показником покриття.
+              </p>
+            ) : null}
+          </section>
+
+          <details className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+            <summary className="cursor-pointer font-semibold text-slate-200">Як сформовано оцінку</summary>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{report.healthScore.explanation}</p>
             <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
               {report.healthScore.modules.map((module) => (
                 <article key={module.module} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h5 className="text-sm font-medium">{scoreModuleLabels[module.module] ?? module.module}</h5>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Вага {module.weight}% · SEO-перевірок виконано {module.testedChecks}/{module.totalChecks}
-                      </p>
+                      <p className="mt-1 text-xs text-slate-500">Вага {module.weight}% · перевірено {module.testedChecks}/{module.totalChecks}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-lg font-semibold tabular-nums">{module.score === null ? 'Н/Д' : Math.round(module.score) + '/' + module.weight}</p>
                       <p className="text-xs text-slate-500">{scoreModuleStatusLabels[module.status] ?? module.status}</p>
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-                    <span>Правил із проблемами: {module.failedChecks}</span>
-                    <span>Зачеплено сторінок: {module.affectedPages}</span>
-                    {module.skippedChecks > 0 ? <span>Пропущено: {module.skippedChecks}</span> : null}
-                    {module.insufficientDataChecks > 0 ? <span>Без даних: {module.insufficientDataChecks}</span> : null}
-                  </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-400">{module.explanation}</p>
+                  <p className="mt-2 text-xs text-slate-500">Проблемних правил: {module.failedChecks} · Сторінок із проблемами: {module.affectedPages}</p>
                 </article>
               ))}
             </div>
-          </div>
+          </details>
 
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <ReportMetric label="URL у реєстрі обходу" value={report.audit.discoveredUrls} />
-            <ReportMetric label="Отримано HTTP-відповідь" value={report.audit.completedUrls ?? report.audit.attemptedUrls ?? 0} />
-            <ReportMetric label="HTML-сторінок" value={report.audit.crawledPages} />
-            <ReportMetric label="Помилки обробки" value={report.audit.failedUrls ?? 0} />
-            <ReportMetric label="HTTP 4xx/5xx" value={report.audit.httpErrorUrls ?? 0} />
-            <ReportMetric label="Пропущено URL" value={report.audit.skippedUrls ?? 0} />
-          </div>
+          <details className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+            <summary className="cursor-pointer font-semibold text-slate-200">Технічні показники обходу</summary>
+            <p className="mt-2 text-sm text-slate-400">Ці числа описують роботу перевірки, а не якість сайту самі по собі.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <ReportMetric label="Знайдено URL" value={report.audit.discoveredUrls} />
+              <ReportMetric label="Отримано відповідь" value={report.audit.completedUrls ?? report.audit.attemptedUrls ?? 0} />
+              <ReportMetric label="HTML-сторінок" value={report.audit.crawledPages} />
+              <ReportMetric label="Помилки обробки" value={report.audit.failedUrls ?? 0} />
+              <ReportMetric label="HTTP 4xx/5xx" value={report.audit.httpErrorUrls ?? 0} />
+              <ReportMetric label="Пропущено URL" value={report.audit.skippedUrls ?? 0} />
+            </div>
+          </details>
 
           {report.sitemapProfile ? (
             <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
@@ -528,17 +571,11 @@ export default function AuditReportPanel({ auditId }: { auditId: string }) {
             </div>
           ) : null}
 
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
-            {(Object.keys(severityLabels) as Severity[]).map((item) => (
-              <div key={item} className="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
-                <p className="text-xs text-slate-500">{severityLabels[item]}</p>
-                <p className="mt-1 font-semibold tabular-nums">{report.severityCounts[item]}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <h4 className="font-semibold">Результати перевірок</h4>
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-xl font-semibold">Що потрібно виправити</h4>
+              <p className="mt-1 text-sm text-slate-400">Почніть із критичних проблем, потім переходьте до помилок і попереджень. Відкрийте пункт, щоб побачити сторінки та спосіб виправлення.</p>
+            </div>
             <label className="flex items-center gap-2 text-sm text-slate-400">
               Критичність
               <select
