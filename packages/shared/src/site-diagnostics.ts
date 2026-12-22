@@ -130,6 +130,27 @@ export function deriveSiteDiagnosticInsights(
     google.inspections.length === google.checkedUrlCount &&
     google.inspections.every((inspection) => inspection.verdict === 'FAIL');
 
+  const explicitIndexedCount = google?.inspections.filter((inspection) => inspection.verdict === 'PASS').length ?? 0;
+  const explicitNotIndexedCount = google?.inspections.filter((inspection) => inspection.verdict === 'FAIL').length ?? 0;
+
+  // Mixed samples are useful diagnostics too: report only the observed sample,
+  // never extrapolate its ratio to the entire site.
+  if (google?.status === 'available' && google.inspections.length > 0 &&
+      explicitIndexedCount > 0 && explicitNotIndexedCount > 0) {
+    insights.push({
+      code: 'google_sample_has_unindexed_urls',
+      severity: 'info',
+      confidence: 'medium',
+      message: 'У перевіреній вибірці є як URL із підтвердженою індексацією, так і URL без підтвердження індексації. Це не описує стан усього сайту.',
+      evidence: [
+        `Перевірено URL: ${google.inspections.length}`,
+        `Підтверджено в індексі: ${explicitIndexedCount}`,
+        `Не підтверджено в індексі: ${explicitNotIndexedCount}`,
+        `Джерело: ${google.source}`,
+      ],
+    });
+  }
+
   if (google?.status === 'available' && googleSampleIsConclusive &&
       google.checkedUrlCount !== null && google.checkedUrlCount > 0 && google.indexedUrlCount === 0) {
     insights.push({
@@ -164,6 +185,23 @@ export function deriveSiteDiagnosticInsights(
         evidence: [`Дата завершення: ${domain.expirationAt}`, `Джерело: ${domain.source}`],
       });
     }
+  }
+
+  if (sitemap?.status === 'available' && sitemap.totalUrlCount !== null &&
+      sitemap.totalUrlCount > 0 && sitemap.validLastmodCount !== null &&
+      sitemap.validLastmodCount > 0 &&
+      sitemap.validLastmodCount / sitemap.totalUrlCount < 0.5) {
+    insights.push({
+      code: 'sitemap_lastmod_coverage_low',
+      severity: 'info',
+      confidence: 'low',
+      message: 'Менше половини URL у перевіреному інвентарі sitemap мають валідний lastmod. Перевірте генерацію метаданих; відсутність lastmod не означає, що сторінки не оновлюються.',
+      evidence: [
+        `URL у sitemap: ${sitemap.totalUrlCount}`,
+        `Валідних lastmod: ${sitemap.validLastmodCount}`,
+        `Покриття lastmod: ${Math.round((sitemap.validLastmodCount / sitemap.totalUrlCount) * 100)}%`,
+      ],
+    });
   }
 
   if (sitemap?.status === 'available' && sitemap.totalUrlCount !== null &&
