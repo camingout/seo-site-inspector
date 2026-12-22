@@ -224,7 +224,7 @@ export default function AuditWorkspace() {
       try {
         const result = await refreshAudit(auditId, controller.signal);
         if (cancelled || controller.signal.aborted) return;
-        // A superseded/aborted response must not permanently stop live updates.
+        // A missing response is tolerated; active audits keep their polling cycle.
         if (result && !isAuditActive(result.audit.status)) {
           shouldContinue = false;
         }
