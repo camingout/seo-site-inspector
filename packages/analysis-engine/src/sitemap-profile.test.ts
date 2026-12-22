@@ -109,4 +109,11 @@ describe('buildSitemapProfile', () => {
     expect(profile.sampledUrlCount).toBe(4);
   });
 
+  it('preserves when sitemap inventory fetching completed', () => {
+    const profile = buildSitemapProfile(sitemap({
+      fetchedAt: '2026-12-21T11:58:30.000Z',
+    }));
+    expect(profile.fetchedAt).toBe('2026-12-21T11:58:30.000Z');
+  });
+
 });
