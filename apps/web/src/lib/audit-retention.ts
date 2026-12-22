@@ -62,8 +62,7 @@ export async function pruneAuditHistory(
 
   for (const project of projectRows) {
     const deleted = await client.begin(async (tx) => {
-      // The outer query locks only the selected project rows; re-lock inside
-      // this transaction to make the serialization boundary explicit.
+      // Serialize cleanup for this project and re-evaluate candidates after locking.
       const locked = await tx.unsafe<Array<{ id: string }>>(
         'SELECT id FROM projects WHERE id=$1::uuid FOR UPDATE',
         [project.id],
@@ -84,16 +83,16 @@ export async function pruneAuditHistory(
          WHERE a.project_id=$1::uuid
            AND (
              (a.status='completed' AND (
-               COALESCE(a.completed_at,a.created_at) < $2::timestamptz - INTERVAL '30 days'
+               COALESCE(a.completed_at,a.created_at) < $2::timestamptz - ($4::int * INTERVAL '1 day')
                OR r.position > 5
              ))
              OR (a.status IN ('failed','cancelled')
-               AND COALESCE(a.completed_at,a.created_at) < $2::timestamptz - INTERVAL '24 hours')
+               AND COALESCE(a.completed_at,a.created_at) < $2::timestamptz - ($6::int * INTERVAL '1 hour'))
            )
          ORDER BY COALESCE(a.completed_at,a.created_at),a.created_at,a.id
          LIMIT $3
          FOR UPDATE OF a SKIP LOCKED`,
-        [project.id, timestamp, AUDIT_RETENTION.auditBatchSizePerProject],
+        [project.id, timestamp, AUDIT_RETENTION.auditBatchSizePerProject, AUDIT_RETENTION.completedMaxAgeDays, AUDIT_RETENTION.completedMaxCount, AUDIT_RETENTION.terminalFailureHours],
       );
       const ids = candidates.map((row) => row.id);
       if (ids.length === 0) return 0;
