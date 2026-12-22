@@ -93,18 +93,18 @@ describe('restoreLegacyHttpAvailability', () => {
 
     const module = report.healthScore.modules.find((item) => item.module === 'http_status_availability');
     expect(module).toMatchObject({
-      score: 12.94, penalty: 2.06, status: 'issues_found',
+      score: 11.91, penalty: 3.09, status: 'issues_found',
       totalChecks: 4, testedChecks: 4, failedChecks: 1, affectedPages: 3,
     });
     const httpFindings = report.findings.filter((finding) => finding.check === 'crawl_http_status_availability');
-    expect(httpFindings).toHaveLength(2);
+    expect(httpFindings).toHaveLength(3);
     expect(httpFindings.flatMap((finding) => finding.affectedUrls)).toEqual([
       'https://example.com/network-error',
       'https://example.com/server-error',
       'https://example.com/missing',
     ].sort());
     expect(report.summary.failedChecks).toBe(4);
-    expect(report.summary.findingGroups).toBe(3);
+    expect(report.summary.findingGroups).toBe(4);
   });
 
   it('leaves reports unchanged when there are no attempted URL observations', () => {
