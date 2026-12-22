@@ -496,8 +496,11 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       }
       const articleCount = structure.elementCounts.article ?? 0;
       if (articleCount === 0) {
-        return result(context, 'semantic_article_headings', 'semantic structure', 'recommendation', 'skipped',
-          'Перевірку article пропущено: елементи відсутні',
+        const status = context.page.diagnostics.traversalTruncated ? 'insufficient_data' : 'skipped';
+        return result(context, 'semantic_article_headings', 'semantic structure', 'recommendation', status,
+          status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки article через обмежене DOM-витягування'
+            : 'Перевірку article пропущено: елементи відсутні',
           null,
           { articleCount, articlesWithoutHeading: 0 });
       }
