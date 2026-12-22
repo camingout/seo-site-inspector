@@ -81,11 +81,18 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
     .filter((reference) => reference.source === 'default')
     .map((reference) => normalized(reference.url))
     .filter((url): url is string => url !== null));
-  const defaultNotFoundFailures = sitemap.failures.filter((failure) =>
-    failure.code === 'http_error' &&
-    failure.reason === 'HTTP status 404' &&
-    defaultSitemapUrls.has(normalized(failure.url) ?? ''),
-  );
+  const declaredSitemapUrls = new Set((sitemap.references ?? [])
+    .filter((reference) => reference.source !== 'default')
+    .map((reference) => normalized(reference.url))
+    .filter((url): url is string => url !== null));
+  const defaultNotFoundFailures = sitemap.failures.filter((failure) => {
+    const url = normalized(failure.url);
+    return failure.code === 'http_error' &&
+      failure.reason === 'HTTP status 404' &&
+      url !== null &&
+      defaultSitemapUrls.has(url) &&
+      !declaredSitemapUrls.has(url);
+  });
   const relevantFailures = sitemap.failures.filter((failure) =>
     failure.code !== 'outside_scope' && !defaultNotFoundFailures.includes(failure),
   );
