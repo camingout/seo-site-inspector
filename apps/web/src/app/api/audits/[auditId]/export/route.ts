@@ -46,10 +46,10 @@ export function buildAuditCsv(row: ExportRow): string {
     csvRow(['Підсумок', 'Health Score', '', report.healthScore.overallScore ?? 'Недостатньо даних', 'Покриття перевірок: ' + report.healthScore.coverage + '%', report.healthScore.explanation, '', '', '']),
   ];
 
-  for (const module of report.healthScore.modules ?? []) {
+  for (const scoreModule of report.healthScore.modules ?? []) {
     lines.push(csvRow([
-      'Модуль', module.module, module.module, module.status,
-      module.explanation, '', module.testedChecks, module.affectedPages, '',
+      'Модуль', scoreModule.module, scoreModule.module, scoreModule.status,
+      scoreModule.explanation, '', scoreModule.testedChecks, scoreModule.affectedPages, '',
     ]));
   }
 
