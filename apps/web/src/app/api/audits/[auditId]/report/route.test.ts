@@ -197,4 +197,68 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(payload.moduleSeverities).toEqual({ metadata: 'warning', semantic_structure: 'warning' });
   });
 
+  it('returns all 16 affected URLs instead of truncating the visible list at five', async () => {
+    const affectedUrls = Array.from({ length: 16 }, (_, index) => `https://example.com/page-${index + 1}/`);
+    mocks.unsafe.mockResolvedValue([{
+      status: 'completed',
+      report: {
+        ...report,
+        findings: [{
+          check: 'metadata_missing_title',
+          category: 'Metadata',
+          scope: 'page',
+          severity: 'warning',
+          message: 'Missing title',
+          recommendation: null,
+          occurrences: 16,
+          affectedUrls,
+          evidence: [],
+        }],
+      },
+      report_kind: 'final_full',
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.findings[0].affectedUrlCount).toBe(16);
+    expect(payload.findings[0].affectedUrls).toEqual(affectedUrls);
+    expect(payload.findings[0].affectedUrlsHasMore).toBe(false);
+  });
+
+  it('paginates affected URLs in batches of 20 when a finding has more than 20 pages', async () => {
+    const affectedUrls = Array.from({ length: 26 }, (_, index) => `https://example.com/page-${index + 1}/`);
+    mocks.unsafe.mockResolvedValue([{
+      status: 'completed',
+      report: {
+        ...report,
+        findings: [{
+          check: 'metadata_missing_title',
+          category: 'Metadata',
+          scope: 'page',
+          severity: 'warning',
+          message: 'Missing title',
+          recommendation: null,
+          occurrences: 26,
+          affectedUrls,
+          evidence: [],
+        }],
+      },
+      report_kind: 'final_full',
+    }]);
+
+    const response = await GET(
+      new Request(`https://inspector.example/api/audits/${auditId}/report?affectedPage:0=2`),
+      { params: Promise.resolve({ auditId }) },
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.findings[0].affectedUrlCount).toBe(26);
+    expect(payload.findings[0].affectedUrls).toEqual(affectedUrls.slice(20));
+    expect(payload.findings[0].affectedUrlsPage).toBe(2);
+    expect(payload.findings[0].affectedUrlsHasMore).toBe(false);
+  });
+
 });
