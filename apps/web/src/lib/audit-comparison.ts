@@ -22,7 +22,11 @@ export interface AuditComparison {
   compatibility: 'comparable' | 'different_scope';
   scopeNote: string | null;
   scoreDelta: number | null;
-  severityDelta: Record<Severity, number>;
+  severityCounts: {
+    previous: Record<Severity, number>;
+    current: Record<Severity, number>;
+    delta: Record<Severity, number>;
+  };
   counts: { resolved: number; new: number; persisting: number; unknown: number; changed: number };
   findings: Array<{ status: 'resolved' | 'new' | 'persisting' | 'changed' | 'unknown'; check: string; category: string; severity: Severity; message: string; previousUrls: number; currentUrls: number; resolvedUrls: number; newUrls: number }>;
 }
@@ -66,7 +70,12 @@ export function compareAuditReports(
 
   const keys = new Set([...previousByKey.keys(), ...currentByKey.keys()]);
   const findings: AuditComparison['findings'] = [];
-  const severityDelta: Record<Severity, number> = { critical: 0, error: 0, warning: 0, notice: 0, recommendation: 0 };
+  const previousSeverityCounts: Record<Severity, number> = {
+    critical: 0, error: 0, warning: 0, notice: 0, recommendation: 0,
+  };
+  const currentSeverityCounts: Record<Severity, number> = {
+    critical: 0, error: 0, warning: 0, notice: 0, recommendation: 0,
+  };
   const counts = { resolved: 0, new: 0, persisting: 0, unknown: 0, changed: 0 };
 
   for (const key of keys) {
@@ -74,6 +83,8 @@ export function compareAuditReports(
     const newGroups = currentByKey.get(key) ?? [];
     const oldUrls = new Set(oldGroups.flatMap((item) => item.affectedUrls).map((url) => normalizeUrl(url, previous.audit.siteUrl)));
     const newUrls = new Set(newGroups.flatMap((item) => item.affectedUrls).map((url) => normalizeUrl(url, current.audit.siteUrl)));
+    for (const finding of oldGroups) previousSeverityCounts[finding.severity] += 1;
+    for (const finding of newGroups) currentSeverityCounts[finding.severity] += 1;
     const sample = newGroups[0] ?? oldGroups[0];
     const resolvedUrls = [...oldUrls].filter((url) => !newUrls.has(url)).length;
     const newUrlsCount = [...newUrls].filter((url) => !oldUrls.has(url)).length;
@@ -88,8 +99,6 @@ export function compareAuditReports(
     else status = 'persisting';
 
     counts[status] += 1;
-    if (status === 'resolved') severityDelta[sample.severity] -= 1;
-    if (status === 'new') severityDelta[sample.severity] += 1;
     findings.push({
       status,
       check: sample.check,
@@ -111,7 +120,17 @@ export function compareAuditReports(
     scopeNote,
     scoreDelta: previous.healthScore.overallScore === null || current.healthScore.overallScore === null
       ? null : Math.round((current.healthScore.overallScore - previous.healthScore.overallScore) * 10) / 10,
-    severityDelta,
+    severityCounts: {
+      previous: previousSeverityCounts,
+      current: currentSeverityCounts,
+      delta: {
+        critical: currentSeverityCounts.critical - previousSeverityCounts.critical,
+        error: currentSeverityCounts.error - previousSeverityCounts.error,
+        warning: currentSeverityCounts.warning - previousSeverityCounts.warning,
+        notice: currentSeverityCounts.notice - previousSeverityCounts.notice,
+        recommendation: currentSeverityCounts.recommendation - previousSeverityCounts.recommendation,
+      },
+    },
     counts,
     findings: findings.sort((a, b) => {
       const order = { new: 0, changed: 1, persisting: 2, resolved: 3, unknown: 4 };
