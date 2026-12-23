@@ -134,6 +134,7 @@ export default function AuditWorkspace() {
   const historyRequestId = useRef(0);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
   const auditRequestId = useRef(0);
+  const requestedAuditType = useRef<'full' | 'template_deep'>('full');
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -331,7 +332,10 @@ export default function AuditWorkspace() {
   async function submitAudit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const selectedAuditType = submitter?.value === 'template_deep' ? 'template_deep' : 'full';
+    // The submitter field is not consistently exposed by every browser/React event path.
+    // Capture the clicked audit button explicitly so template_deep can never silently
+    // fall back to the default full audit.
+    const selectedAuditType = requestedAuditType.current;
     setAuditType(selectedAuditType);
     setError(null);
     if (!siteUrl.trim()) { setError('Вкажи адресу сайту.'); return; }
@@ -422,7 +426,7 @@ export default function AuditWorkspace() {
               type="url"
               required
               value={siteUrl}
-              onChange={(event) => { domainCheckRequestId.current += 1; setCheckingDomain(false); setSiteUrl(event.target.value); setDomainCheck(null); setPrimaryUrl(''); }}
+              onChange={(event) => { domainCheckRequestId.current += 1; setCheckingDomain(false); setSiteUrl(event.target.value); requestedAuditType.current = 'full'; setDomainCheck(null); setPrimaryUrl(''); }}
               placeholder="https://example.com"
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
             />
@@ -503,17 +507,17 @@ export default function AuditWorkspace() {
             </div>
           ) : null}
           {!domainCheck ? (
-            <button type="submit" name="action" value="primary_check" disabled={checkingDomain || submitting || retrying || !siteUrl.trim()} className="flex min-h-14 w-full items-center justify-center rounded-xl bg-sky-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="submit" name="action" value="primary_check" onClick={() => { requestedAuditType.current = 'full'; }} disabled={checkingDomain || submitting || retrying || !siteUrl.trim()} className="flex min-h-14 w-full items-center justify-center rounded-xl bg-sky-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
               {checkingDomain ? 'Перевіряємо основну адресу…' : 'Первинна перевірка сайту'}
             </button>
           ) : null}
           {domainCheck?.ready ? (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
-                <button type="submit" name="auditType" value="full" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" name="auditType" value="full" onClick={() => { requestedAuditType.current = 'full'; }} disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
                   {submitting ? 'Створюємо аудит…' : 'Повний аудит сайту'}
                 </button>
-                <button type="submit" name="auditType" value="template_deep" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-sky-500/70 bg-sky-950/50 px-4 py-3 text-center font-semibold text-sky-100 transition hover:bg-sky-900/70 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" name="auditType" value="template_deep" onClick={() => { requestedAuditType.current = 'template_deep'; }} disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-sky-500/70 bg-sky-950/50 px-4 py-3 text-center font-semibold text-sky-100 transition hover:bg-sky-900/70 disabled:cursor-not-allowed disabled:opacity-50">
                   {submitting ? 'Створюємо аудит…' : 'Глибокий аудит шаблонів'}
                 </button>
               </div>
