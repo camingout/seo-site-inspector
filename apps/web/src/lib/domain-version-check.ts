@@ -39,7 +39,7 @@ function diagnoseStage(error: unknown): DomainProbeStage {
       error.code === 'dns_returned_invalid_address') return 'validation';
   if (error.code === 'redirect_rejected' || error.code === 'too_many_redirects') return 'redirect';
   if (error.code === 'request_timeout' || error.code === 'request_failed') {
-    return /\\b(SSL|TLS|CERT|CERTIFICATE|HANDSHAKE|ERR_TLS)\\b/i.test(error.message) ? 'tls' : 'connection';
+    return /\b(SSL|TLS|CERT|CERTIFICATE|HANDSHAKE|ERR_TLS)\b/i.test(error.message) ? 'tls' : 'connection';
   }
   return 'unknown';
 }
