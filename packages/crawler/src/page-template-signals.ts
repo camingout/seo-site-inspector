@@ -43,6 +43,13 @@ function localTypeName(value: string): string {
   return tail.toLowerCase();
 }
 
+const SUPPORTING_SCHEMA_TYPES = new Set([
+  'webpage', 'website', 'webpageelement', 'organization', 'person',
+  'breadcrumblist', 'sitenavigationelement', 'offer', 'aggregateoffer',
+  'brand', 'imageobject', 'review', 'aggregaterating', 'rating',
+  'postaladdress', 'contactpoint',
+]);
+
 interface JsonLdEntityRecord {
   id: string | null;
   types: string[];
@@ -173,14 +180,8 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
   // Without an explicit relationship, ignore common supporting graph nodes
   // when one clear content entity remains. Do not guess between competing
   // content entities such as Article and Product.
-  const supportingTypes = new Set([
-    'webpage', 'website', 'webpageelement', 'organization', 'person',
-    'breadcrumblist', 'sitenavigationelement', 'offer', 'aggregateoffer',
-    'brand', 'imageobject', 'review', 'aggregaterating', 'rating',
-    'postaladdress', 'contactpoint',
-  ]);
   const entityTypes = entities.flatMap((entity) => entity.types);
-  const contentTypes = new Set(entityTypes.filter((type) => !supportingTypes.has(type)));
+  const contentTypes = new Set(entityTypes.filter((type) => !SUPPORTING_SCHEMA_TYPES.has(type)));
   // Collection schemas are useful listing signals, but an unrelated ItemList
   // can also appear on an Article or other content page (for example, related
   // resources). Prefer the collection only when Product is the sole other
@@ -214,19 +215,24 @@ export function summarizeStructuredData(input: {
   const jsonLdSummary = collectJsonLdTypeSummary(input.jsonLd);
   const types = jsonLdSummary.types;
   const primaryTypes = new Set(jsonLdSummary.primaryTypes);
-  for (const value of input.microdataTypes ?? []) {
+  const nonJsonLdPrimaryCandidates = new Set<string>();
+  for (const value of [...(input.microdataTypes ?? []), ...(input.rdfaTypes ?? [])]) {
     for (const type of value.split(/\s+/).filter(Boolean)) {
       const normalized = localTypeName(type);
       types.add(normalized);
-      primaryTypes.add(normalized);
+      if (!SUPPORTING_SCHEMA_TYPES.has(normalized)) nonJsonLdPrimaryCandidates.add(normalized);
     }
   }
-  for (const value of input.rdfaTypes ?? []) {
-    for (const type of value.split(/\s+/).filter(Boolean)) {
-      const normalized = localTypeName(type);
-      types.add(normalized);
-      primaryTypes.add(normalized);
-    }
+
+  // An explicit JSON-LD main entity takes precedence over Microdata/RDFa
+  // supporting entities. If JSON-LD contains competing content entities,
+  // keep the primary type ambiguous rather than letting secondary markup
+  // arbitrarily resolve the conflict. Otherwise use a single unambiguous
+  // Microdata/RDFa type as the fallback.
+  const jsonLdHasContentEntity = [...jsonLdSummary.types]
+    .some((type) => !SUPPORTING_SCHEMA_TYPES.has(type));
+  if (primaryTypes.size === 0 && !jsonLdHasContentEntity && nonJsonLdPrimaryCandidates.size === 1) {
+    for (const type of nonJsonLdPrimaryCandidates) primaryTypes.add(type);
   }
   return {
     types: [...types].sort(),
