@@ -14,6 +14,8 @@ export type PageTemplateType =
 
 export interface StructuredDataSummary {
   types: string[];
+  /** Schema types identified as the page's main entity; empty means ambiguous. */
+  primaryTypes?: string[];
   jsonLdTypeCount: number;
   microdataTypeCount: number;
   rdfaTypeCount: number;
