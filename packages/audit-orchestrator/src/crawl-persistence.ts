@@ -373,6 +373,9 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
   if (counts.discovered > 0 || counts.queued > 0 || counts.processing > 0) {
     throw new Error('Cannot finalize a crawl session while URLs remain unprocessed');
   }
+  if (state.templateAudit && state.templateAudit.phase !== 'completed') {
+    throw new Error('Cannot finalize Template Deep Audit before template discovery is completed');
+  }
   return {
     startUrl: state.options.startUrl,
     mode: state.options.mode,
