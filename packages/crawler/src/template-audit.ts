@@ -261,9 +261,10 @@ export function createTemplateAuditPlan(
 }
 
 /**
- * Adapt the initial URL-shape sample using HTML classifier signals. A second
- * atomic sitemap group validates each URL-shape bucket; a third is admitted
- * only when the first two observations disagree or remain inconclusive.
+ * Adapt the initial URL-shape sample using HTML classifier signals. Probe up
+ * to three complete atomic sitemap groups per URL-shape bucket. The third
+ * probe is intentional even when the first two agree: it can reveal a third
+ * template that a two-sample comparison would miss.
  */
 export function expandTemplateAuditPlan(
   plan: TemplateAuditPlan,
@@ -277,21 +278,6 @@ export function expandTemplateAuditPlan(
   const terminal = new Set(terminalUrls);
   const promotedUrls: string[] = [];
   const groupIsTerminal = (urls: readonly string[]) => urls.every((url) => terminal.has(url));
-  const groupSignature = (urls: readonly string[]) => [...new Set(urls.map((url) => {
-    const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
-    if (!signal) return 'unavailable';
-    return JSON.stringify({
-      type: signal.type,
-      schemaTypes: [...signal.schemaTypes].sort(),
-      structuralFingerprint: [...signal.structuralFingerprint].sort(),
-    });
-  }))].sort().join('||');
-  const groupIsInconclusive = (urls: readonly string[]) => urls.some((url) => {
-    const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
-    return !signal || signal.type === 'unknown' || signal.confidence < 0.45 ||
-      signal.structuralFingerprint.length === 0;
-  });
-
   const templates = plan.templates.map((template) => {
     const selected = new Set(template.selectedUrls);
     // Older persisted sessions predate candidateGroups; keep them resumable.
