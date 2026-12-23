@@ -340,6 +340,36 @@ describe('parseHtmlPage', () => {
     }
   });
 
+  it('does not guess when explicit JSON-LD main-entity relationships identify competing content types', () => {
+    const article = { '@type': 'Article', '@id': 'https://example.com/page#article' };
+    const product = { '@type': 'Product', '@id': 'https://example.com/page#product' };
+    const linkedPage = {
+      '@type': 'WebPage',
+      '@id': 'https://example.com/page',
+      mainEntity: [
+        { '@id': article['@id'] },
+        { '@id': product['@id'] },
+      ],
+    };
+    const reverseLinkedEntities = [
+      { ...article, mainEntityOfPage: { '@id': 'https://example.com/page' } },
+      { ...product, mainEntityOfPage: { '@id': 'https://example.com/page' } },
+    ];
+
+    for (const graph of [
+      [linkedPage, article, product],
+      reverseLinkedEntities,
+    ]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/page',
+      );
+
+      expect(result.structuredData.primaryTypes).toEqual([]);
+      expect(result.pageTemplateSignal.type).toBe('unknown');
+    }
+  });
+
   it('recognizes Product items nested inside an ItemList JSON-LD structure', () => {
     const result = parseHtmlPage(
       '<script type="application/ld+json">' + JSON.stringify({
