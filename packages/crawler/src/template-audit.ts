@@ -61,7 +61,7 @@ function isLanguagePrefix(value: string): boolean {
   const normalized = value.toLowerCase();
   const language = normalized.split('-', 1)[0] ?? normalized;
   return LANGUAGE_PREFIXES.has(language) &&
-    /^[a-z]{2}(?:-[a-z]{2})?$/i.test(normalized);
+    /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?$/i.test(normalized);
 }
 
 function templateKey(segments: string[], siblingCounts: Map<string, Set<string>>): string {
@@ -94,6 +94,22 @@ export function createTemplateAuditPlan(
 ): TemplateAuditPlan {
   const normalizedStartUrl = normalizeUrl(startUrl);
   const unique = new Map<string, Candidate>();
+  // A single language-looking first segment may be a real route (for example
+  // /it/). Only collapse locale prefixes when the sitemap demonstrates at
+  // least two distinct locale prefixes; HTML hreflang discovery handles any
+  // additional counterparts for selected representatives.
+  const localePrefixes = new Set<string>();
+  for (const entry of entries) {
+    try {
+      const url = normalizeUrl(entry.loc);
+      if (!isWithinCrawlScope(url, startUrl)) continue;
+      const firstSegment = new URL(url).pathname.split('/').filter(Boolean)[0];
+      if (firstSegment && isLanguagePrefix(firstSegment)) localePrefixes.add(firstSegment.toLowerCase());
+    } catch {
+      // Invalid sitemap locations are handled by the ordinary sitemap checks.
+    }
+  }
+  const hasMultipleLocalePrefixes = localePrefixes.size >= 2;
 
   for (const entry of entries) {
     try {
@@ -107,7 +123,7 @@ export function createTemplateAuditPlan(
           });
       // Treat known locale prefixes as a language dimension, not as a
       // different page template (/en/product and /ru/product are siblings).
-      if (segments.length > 0 && isLanguagePrefix(segments[0]!)) segments = segments.slice(1);
+      if (hasMultipleLocalePrefixes && segments.length > 0 && localePrefixes.has(segments[0]!.toLowerCase())) segments = segments.slice(1);
       const logicalKey = '/' + segments.join('/');
       const lastmod = entry.lastmod ? Date.parse(entry.lastmod) : 0;
       unique.set(url, {
