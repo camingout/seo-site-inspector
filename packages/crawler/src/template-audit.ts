@@ -1,6 +1,8 @@
 import { normalizeUrl } from './url-normalizer.js';
 import { isWithinCrawlScope } from './url-scope.js';
 
+export const MAX_TEMPLATE_AUDIT_PAGES = 25;
+
 export const TEMPLATE_AUDIT_UNSELECTED_REASON = 'URL не вибрано для поглибленої перевірки шаблону; інвентаризацію враховано.';
 
 export interface TemplateSitemapEntry {
@@ -139,23 +141,78 @@ export function createTemplateAuditPlan(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, values]) => {
       const limit = values.length >= 25 ? 5 : values.length >= 6 ? 3 : values.length;
-      const selected = chooseRepresentatives(values, limit);
+      const candidates = chooseRepresentatives(values, limit);
       return {
         key,
         label: key === '/' ? 'Головна сторінка' : key,
         urlCount: values.length,
-        selectedUrls: selected.map((item) => item.url),
+        candidates,
         candidateUrls: [...values].sort((a, b) => b.lastmod - a.lastmod || a.url.localeCompare(b.url)).map((item) => item.url),
-        selectionReason: values.length > limit
-          ? 'Репрезентативна вибірка за датою оновлення та розподілом URL'
-          : 'Перевірено всі URL цієї групи',
       };
     });
+
+  // The cap applies to the whole discovery phase, not independently to each
+  // URL pattern. Always reserve the first slot for the homepage when present.
+  const selectedByKey = new Map<string, Candidate[]>();
+  let remaining = MAX_TEMPLATE_AUDIT_PAGES;
+  const homepage = templates.find((template) => template.key === '/');
+  if (homepage?.candidates[0]) {
+    selectedByKey.set(homepage.key, [homepage.candidates[0]]);
+    remaining -= 1;
+  }
+
+  // Give each distinct template one representative before spending the
+  // remaining budget on additional examples. Larger groups are prioritized
+  // deterministically if a site exposes more than 25 distinct URL patterns.
+  const otherTemplates = templates
+    .filter((template) => template.key !== '/')
+    .sort((a, b) => b.urlCount - a.urlCount || a.key.localeCompare(b.key));
+  for (const template of otherTemplates) {
+    if (remaining <= 0) break;
+    const first = template.candidates[0];
+    if (!first) continue;
+    selectedByKey.set(template.key, [first]);
+    remaining -= 1;
+  }
+
+  // Round-robin expansion avoids allowing one large template to consume the
+  // remaining slots while other selected templates receive no second sample.
+  let sampleIndex = 1;
+  while (remaining > 0) {
+    let added = false;
+    for (const template of otherTemplates) {
+      if (remaining <= 0) break;
+      const candidate = template.candidates[sampleIndex];
+      const selected = selectedByKey.get(template.key);
+      if (!candidate || !selected || selected.length >= template.candidates.length) continue;
+      selected.push(candidate);
+      remaining -= 1;
+      added = true;
+    }
+    if (!added) break;
+    sampleIndex += 1;
+  }
+
+  const plannedTemplates = templates.map((template) => {
+    const selected = selectedByKey.get(template.key) ?? [];
+    return {
+      key: template.key,
+      label: template.label,
+      urlCount: template.urlCount,
+      selectedUrls: selected.map((item) => item.url),
+      candidateUrls: template.candidateUrls,
+      selectionReason: selected.length === 0
+        ? 'Шаблон не потрапив до вибірки через глобальний ліміт 25 HTML-сторінок'
+        : selected.length < template.urlCount
+          ? 'Репрезентативна вибірка в межах глобального ліміту 25 HTML-сторінок'
+          : 'Перевірено всі URL цієї групи',
+    };
+  });
 
   return {
     version: 1,
     inventoryUrlCount: candidates.length,
-    selectedUrlCount: templates.reduce((sum, item) => sum + item.selectedUrls.length, 0),
-    templates,
+    selectedUrlCount: plannedTemplates.reduce((sum, item) => sum + item.selectedUrls.length, 0),
+    templates: plannedTemplates,
   };
 }
