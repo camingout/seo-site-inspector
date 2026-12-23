@@ -214,7 +214,7 @@ export function createTemplateAuditPlan(
     for (const template of otherTemplates) {
       if (remaining <= 0) break;
       const selectedKeys = selectedUnitKeys.get(template.key) ?? new Set<string>();
-      const unit = template.units.find((candidate) => !selectedKeys.has(candidate.logicalKey));
+      const unit = template.units.find((candidate) => !selectedKeys.has(candidate.logicalKey) && candidate.candidates.length <= remaining);
       if (!unit || !selectUnit(template, unit)) continue;
       added = true;
     }
