@@ -76,7 +76,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
                   ? 'http_error' as const
                   : page?.status !== null && page?.status !== undefined && page.status >= 300 && page.status < 400
                     ? 'redirect' as const
-                    : page?.status !== null && [204, 205, 304].includes(page.status)
+                    : page?.status !== null && page?.status !== undefined && [204, 205, 304].includes(page.status)
                       ? 'no_content' as const
                       : page?.status === 206
                         ? 'partial_content' as const
@@ -91,13 +91,14 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
                                 : page
                                   ? 'not_parsed' as const
                                   : 'not_attempted' as const;
-              const reason = page?.error ?? page?.skipReason ?? queueItem?.skipReason ??
-                (outcome === 'http_error' ? `HTTP ${page?.status}`
+              const outcomeReason =
+                outcome === 'http_error' ? `HTTP ${page?.status}`
                   : outcome === 'redirect' ? `HTTP ${page?.status}: redirect response was not followed`
                     : outcome === 'no_content' ? `HTTP ${page?.status}: response has no usable document body`
                       : outcome === 'partial_content' ? 'HTTP 206: partial content is not treated as a complete HTML document'
                         : outcome === 'non_html' ? `Unsupported document content type: ${page?.contentType}`
-                          : null);
+                          : null;
+              const reason = page?.error ?? outcomeReason ?? page?.skipReason ?? queueItem?.skipReason ?? null;
               return {
                 url,
                 outcome,
