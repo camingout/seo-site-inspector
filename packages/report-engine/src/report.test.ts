@@ -271,7 +271,6 @@ describe('generateSeoAuditReport', () => {
       templateKeys: ['/product/:slug'],
       matchedRepresentativeCount: 3,
       checkedRepresentativeCount: 3,
-      templateUrlCount: 60,
     });
 
     const likely = generateSeoAuditReport({
@@ -343,7 +342,6 @@ describe('generateSeoAuditReport', () => {
       templateKeys: ['/:page'],
       matchedRepresentativeCount: 2,
       checkedRepresentativeCount: 2,
-      templateUrlCount: 20,
     });
   });
 
@@ -388,7 +386,6 @@ describe('generateSeoAuditReport', () => {
       classification: 'confirmed_template_problem',
       matchedRepresentativeCount: 3,
       checkedRepresentativeCount: 3,
-      templateUrlCount: 4,
     });
   });
 
