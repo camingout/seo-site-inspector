@@ -66,29 +66,6 @@ function templateKey(candidate: Candidate, siblingCounts: Map<string, Set<string
   return '/' + segments.join('/');
 }
 
-function chooseRepresentatives(candidates: Candidate[], limit: number): Candidate[] {
-  const sorted = [...candidates].sort((a, b) =>
-    b.lastmod - a.lastmod || a.url.localeCompare(b.url),
-  );
-  if (sorted.length <= limit) return sorted;
-  const chosen = new Map<string, Candidate>();
-  const add = (candidate: Candidate | undefined) => {
-    if (candidate) chosen.set(candidate.url, candidate);
-  };
-  add(sorted[0]);
-  add(sorted[Math.floor((sorted.length - 1) / 2)]);
-  add(sorted.at(-1));
-  if (limit > 3) {
-    add(sorted[Math.floor(sorted.length / 4)]);
-    add(sorted[Math.floor((sorted.length * 3) / 4)]);
-  }
-  for (const candidate of sorted) {
-    if (chosen.size >= limit) break;
-    add(candidate);
-  }
-  return [...chosen.values()].slice(0, limit);
-}
-
 /**
  * Builds a deterministic sitemap-first template sampling plan.
  * URL shapes are inferred conservatively from path depth, stable prefixes,
@@ -140,8 +117,12 @@ export function createTemplateAuditPlan(
   const templates = [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, values]) => {
-      const limit = values.length >= 25 ? 5 : values.length >= 6 ? 3 : values.length;
-      const candidates = chooseRepresentatives(values, limit);
+      // Keep the full ordered candidate list in the plan. The global 25-page
+      // budget is applied below, so per-template candidate truncation would
+      // leave discovery slots unused on sites with only a few large templates.
+      const candidates = [...values].sort((a, b) =>
+        b.lastmod - a.lastmod || a.url.localeCompare(b.url),
+      );
       return {
         key,
         label: key === '/' ? 'Головна сторінка' : key,
