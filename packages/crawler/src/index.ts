@@ -38,6 +38,8 @@ export { discoverSiteUrls } from './site-discovery.js';
 export type { SiteDiscoveryOptions, SiteDiscoveryResult, SiteDiscoveryUrl, RobotsAccessStatus } from './site-discovery.js';
 
 export { parseHtmlPage } from './html-parser.js';
+export { summarizeStructuredData, inferPageTemplateSignal } from './page-template-signals.js';
+export type { StructuredDataSummary, PageTemplateSignal, PageTemplateType } from './page-template-signals.js';
 export type {
   HtmlParserOptions,
   HtmlParseDiagnostic,
