@@ -9,6 +9,7 @@ interface AuditProgressRow {
   id: string;
   start_url: string;
   mode: string;
+  configuration: unknown;
   status: string;
   created_at: Date | string;
   started_at: Date | string | null;
@@ -110,6 +111,7 @@ export async function GET(
         a.id,
         a.start_url,
         a.mode::text AS mode,
+        a.configuration,
         a.status::text AS status,
         a.created_at,
         a.started_at,
@@ -239,6 +241,20 @@ export async function GET(
           failed: audit.failed_urls,
         };
     const progress = calculateAuditProgress(status, counts);
+    const configuration = audit.configuration && typeof audit.configuration === 'object' && !Array.isArray(audit.configuration)
+      ? audit.configuration as Record<string, unknown>
+      : {};
+    const auditType = configuration.auditType === 'template_deep' ? 'template_deep' : 'full';
+    const templateAuditConfig = configuration.templateAudit && typeof configuration.templateAudit === 'object' && !Array.isArray(configuration.templateAudit)
+      ? configuration.templateAudit as Record<string, unknown>
+      : null;
+    const templateAudit = auditType === 'template_deep' && templateAuditConfig
+      ? {
+          inventoryUrlCount: Number(templateAuditConfig.inventoryUrlCount) || 0,
+          selectedUrlCount: Number(templateAuditConfig.selectedUrlCount) || 0,
+          templateCount: Number(templateAuditConfig.templateCount) || 0,
+        }
+      : null;
     const reportKind = audit.has_final_report
       ? 'final_full'
       : audit.has_provisional_report ? 'provisional_express' : null;
@@ -248,12 +264,14 @@ export async function GET(
         id: audit.id,
         siteUrl: audit.start_url,
         mode: audit.mode,
+        auditType,
         status,
         createdAt: toIso(audit.created_at),
         startedAt: toIso(audit.started_at),
         completedAt: status === 'completed' ? toIso(audit.completed_at) : null,
       },
       progress,
+      templateAudit,
       urls: {
         completed: counts.completed,
         skipped: counts.skipped,
