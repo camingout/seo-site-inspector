@@ -72,7 +72,6 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
       templateKeys: matchedTemplates.map((template) => template.key),
       matchedRepresentativeCount,
       checkedRepresentativeCount,
-      templateUrlCount: matchedTemplates.reduce((sum, template) => sum + template.urlCount, 0),
     },
   };
 }
