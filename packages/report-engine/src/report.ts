@@ -35,61 +35,37 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   const affected = new Set(finding.affectedUrls);
   const clusters = audit.templateAudit.templates.flatMap((template) => {
     const checked = new Set(template.checkedUrls);
-    const signals = template.detectedSignals;
-    const clustersForTemplate: Array<{
-      template: typeof template;
-      groups: Array<{ urls: string[]; matchedUrls: string[] }>;
-    }> = [];
-
-    if (signals === undefined) {
-      // Legacy reports have no HTML signal metadata or locale-group identity.
-      // Treat each checked URL as a separate representative, as older versions did.
-      const groups = [...new Set(template.checkedUrls)].map((url) => ({
-        urls: [url],
-        matchedUrls: affected.has(url) ? [url] : [],
-      }));
-      if (groups.some((group) => group.matchedUrls.length > 0)) {
-        clustersForTemplate.push({ template, groups });
-      }
-      return clustersForTemplate;
-    }
-
     const representativeGroups = template.representativeGroups?.length
       ? template.representativeGroups
       : template.checkedUrls.map((url) => [url]);
-    const covered = new Set<string>();
-
-    for (const signal of signals) {
-      const signalUrls = new Set(signal.representativeUrls);
-      for (const url of signalUrls) covered.add(url);
-      const groups = representativeGroups
-        .map((group) => group.filter((url) => signalUrls.has(url) && checked.has(url)))
-        .filter((group) => group.length > 0)
-        .map((urls) => ({
-          urls,
-          matchedUrls: urls.filter((url) => affected.has(url)),
+    const signals = template.detectedSignals;
+    const signalKeysForGroup = (urls: string[]) => {
+      if (signals === undefined) return ['legacy'];
+      const urlSet = new Set(urls);
+      const keys = signals
+        .filter((signal) => signal.representativeUrls.some((url) => urlSet.has(url)))
+        .map((signal) => signal.key ?? JSON.stringify({
+          type: signal.type,
+          evidence: [...signal.evidence].sort(),
         }));
-      if (groups.some((group) => group.matchedUrls.length > 0)) {
-        clustersForTemplate.push({ template, groups });
-      }
+      return keys.length > 0 ? [...new Set(keys)].sort() : ['unclassified'];
+    };
+
+    const buckets = new Map<string, Array<{ urls: string[]; matchedUrls: string[] }>>();
+    for (const representativeGroup of representativeGroups) {
+      const urls = representativeGroup.filter((url) => checked.has(url));
+      if (urls.length === 0) continue;
+      // All checked locale variants stay in one logical sample, even if their
+      // HTML classifiers produced different signal fingerprints.
+      const signature = JSON.stringify(signalKeysForGroup(urls));
+      const bucket = buckets.get(signature) ?? [];
+      bucket.push({ urls, matchedUrls: urls.filter((url) => affected.has(url)) });
+      buckets.set(signature, bucket);
     }
 
-    const unclassifiedUrls = template.checkedUrls.filter((url) => !covered.has(url));
-    if (unclassifiedUrls.length > 0) {
-      const unclassified = new Set(unclassifiedUrls);
-      const groups = representativeGroups
-        .map((group) => group.filter((url) => unclassified.has(url) && checked.has(url)))
-        .filter((group) => group.length > 0)
-        .map((urls) => ({
-          urls,
-          matchedUrls: urls.filter((url) => affected.has(url)),
-        }));
-      if (groups.some((group) => group.matchedUrls.length > 0)) {
-        clustersForTemplate.push({ template, groups });
-      }
-    }
-
-    return clustersForTemplate;
+    return [...buckets.values()]
+      .filter((groups) => groups.some((group) => group.matchedUrls.length > 0))
+      .map((groups) => ({ template, groups }));
   });
   if (clusters.length === 0) return finding;
 
