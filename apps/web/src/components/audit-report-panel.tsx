@@ -268,9 +268,16 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
 
   useEffect(() => {
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+
+    const scheduleRefresh = () => {
+      if (!stopped && !controller.signal.aborted) {
+        timer = setTimeout(() => void load(), 10_000);
+      }
+    };
+
     async function load() {
-      setLoading(true);
-      setError(null);
       try {
         const query = new URLSearchParams({ page: String(page), pageSize: '100' });
         for (const [key, value] of Object.entries(linkPages)) query.set('linkPage:' + key, String(value));
@@ -284,16 +291,34 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
         if (!response.ok) {
           throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити звіт');
         }
-        setReport(payload as AuditReportResponse);
+        if (controller.signal.aborted) return;
+        const nextReport = payload as AuditReportResponse;
+        setReport(nextReport);
+        setError(null);
+        if (nextReport.reportKind === 'provisional_express') {
+          scheduleRefresh();
+        } else {
+          stopped = true;
+          if (timer) clearTimeout(timer);
+        }
       } catch (cause) {
         if (controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : 'Не вдалося завантажити звіт');
+        // Retry transient failures so the final report can appear without a reload.
+        scheduleRefresh();
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }
+
+    setLoading(true);
+    setError(null);
     void load();
-    return () => controller.abort();
+    return () => {
+      stopped = true;
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
   }, [auditId, page, severity, linkPages, affectedPages]);
 
 
