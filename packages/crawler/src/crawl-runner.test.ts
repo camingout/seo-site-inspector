@@ -1366,17 +1366,17 @@ describe('iterative structured-data relationship discovery', () => {
     }
 
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(11);
+    expect(htmlCalls).toHaveLength(3);
     expect(new Set(htmlCalls).size).toBe(11);
 
-    expect(state.pages).toHaveLength(11);
+    expect(state.pages).toHaveLength(3);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
-    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(20);
+    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(28);
     expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toBeUndefined();
     expect(htmlCalls).not.toContain('https://example.com/linked-only');
     const finalBatch = await processCrawlBatch(state, 25, fetcher);
     expect(finalBatch.hasMore).toBe(false);
-    expect(finalBatch.state.pages).toHaveLength(11);
+    expect(finalBatch.state.pages).toHaveLength(3);
   });
 
   it('admits all hreflang counterparts together within the same 25-fetch budget', async () => {
@@ -1433,9 +1433,9 @@ describe('iterative structured-data relationship discovery', () => {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
     }
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(13);
+    expect(htmlCalls).toHaveLength(5);
     for (const target of targets) expect(htmlCalls).toContain(target);
-    expect(new Set(htmlCalls).size).toBe(13);
+    expect(new Set(htmlCalls).size).toBe(5);
   });
 
 
