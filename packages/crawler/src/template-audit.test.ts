@@ -190,42 +190,46 @@ describe('createTemplateAuditPlan', () => {
   });
 
 
-  it('probes a third atomic representative even when the first two HTML signals match', () => {
+  it('probes up to ten atomic representatives when HTML signals agree', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/' },
-      ...Array.from({ length: 6 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
+      ...Array.from({ length: 12 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
     ], 'https://example.com/');
     const group = plan.templates.find((item) => item.key === '/:page')!;
-    const first = group.candidateGroups[0]![0]!;
-    const second = group.candidateGroups[1]![0]!;
-    const third = group.candidateGroups[2]![0]!;
-    const signal = (type: 'article' | 'product', fingerprint: string[]) => ({
-      type, confidence: 0.9, evidence: [type], schemaTypes: [type], platformHints: [], structuralFingerprint: fingerprint,
-    });
-    const page = (requestedUrl: string, type: 'article' | 'product', fingerprint: string[]) => ({
-      requestedUrl, parsed: { pageTemplateSignal: signal(type, fingerprint) },
-    });
-    const firstExpansion = expandTemplateAuditPlan(
-      plan, [page(first, 'article', ['article', 'content'])], [first], plan.selectedUrlCount, 25,
+    const signal = {
+      type: 'article' as const,
+      confidence: 0.9,
+      evidence: ['Article structure'],
+      schemaTypes: ['article'],
+      platformHints: [],
+      structuralFingerprint: ['article', 'content'],
+    };
+    const selected = [group.candidateGroups[0]![0]!];
+    let currentPlan = plan;
+
+    for (let count = 1; count < 10; count += 1) {
+      const result = expandTemplateAuditPlan(
+        currentPlan,
+        selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+        selected,
+        currentPlan.selectedUrlCount,
+        25,
+      );
+      expect(result.promotedUrls).toEqual([group.candidateGroups[count]![0]!]);
+      currentPlan = result.plan;
+      selected.push(group.candidateGroups[count]![0]!);
+    }
+
+    const finalResult = expandTemplateAuditPlan(
+      currentPlan,
+      selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selected,
+      currentPlan.selectedUrlCount,
+      25,
     );
-    expect(firstExpansion.promotedUrls).toEqual([second]);
-    const secondExpansion = expandTemplateAuditPlan(
-      firstExpansion.plan,
-      [page(first, 'article', ['article', 'content']), page(second, 'article', ['article', 'content'])],
-      [first, second], firstExpansion.plan.selectedUrlCount, 25,
-    );
-    expect(secondExpansion.promotedUrls).toEqual([third]);
-    const thirdExpansion = expandTemplateAuditPlan(
-      secondExpansion.plan,
-      [
-        page(first, 'article', ['article', 'content']),
-        page(second, 'article', ['article', 'content']),
-        page(third, 'product', ['product', 'gallery']),
-      ],
-      [first, second, third], secondExpansion.plan.selectedUrlCount + 1, 25,
-    );
-    expect(thirdExpansion.promotedUrls).toEqual([]);
-    expect(thirdExpansion.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(2);
+    expect(finalResult.promotedUrls).toEqual([]);
+    expect(finalResult.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(1);
+    expect(finalResult.plan.selectedUrlCount).toBe(11);
   });
 
   it('does not partially promote a locale group when it cannot fit the remaining budget', () => {
