@@ -166,11 +166,14 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
 }
 
 function templateStructureSignature(page: ParsedPage): string {
+  // Site-wide chrome is intentionally excluded: header, footer and nav
+  // are not page-template distinctions for technical SEO analysis.
+  const siteChrome = new Set(['header', 'footer', 'nav']);
   const presentElements = Object.keys(page.semanticStructure.elementCounts)
-    .filter((name) => (page.semanticStructure.elementCounts[name] ?? 0) > 0)
+    .filter((name) => (page.semanticStructure.elementCounts[name] ?? 0) > 0 && !siteChrome.has(name))
     .sort();
   const landmarks = Object.keys(page.semanticStructure.landmarkCounts)
-    .filter((name) => (page.semanticStructure.landmarkCounts[name] ?? 0) > 0)
+    .filter((name) => (page.semanticStructure.landmarkCounts[name] ?? 0) > 0 && !siteChrome.has(name))
     .sort();
   const headingLevels = [...new Set(page.headings.map((heading) => heading.level))].sort();
   return JSON.stringify({
@@ -870,9 +873,9 @@ export async function processCrawlBatch(
     }
   }
 
-  // Adapt the selected representatives using actual HTML template signals.
-  // Each URL-shape group is sampled sequentially up to ten atomic groups,
-  // even when the HTML signals match, subject to the global 25-page ceiling.
+  // Adapt the selected representatives using semantic HTML template signals.
+  // Sampling stops once another representative confirms the same template;
+  // additional candidates are fetched only when a new semantic variant appears.
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   let adaptivePromotedUrls: string[] = [];
   if (state.templateAudit?.phase === 'discovery') {
