@@ -55,6 +55,18 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
   });
 
+  it('adds and prioritizes the audited start URL when it is missing from the sitemap', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/blog/article-one' },
+      { loc: 'https://example.com/blog/article-two' },
+    ], 'https://example.com/uk/');
+
+    expect(plan.inventoryUrlCount).toBe(3);
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
+      'https://example.com/uk/',
+    ]);
+  });
+
   it('deduplicates normalized URLs and excludes unrelated hosts', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/page' },
