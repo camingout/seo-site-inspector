@@ -104,8 +104,8 @@ export async function POST(request: Request): Promise<Response> {
         throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
       }
       const selectedUrls = new Set(templateAuditPlan.templates.flatMap((group) => group.selectedUrls));
-      const selectedOrder = new Map(
-        templateAuditPlan.templates.flatMap((group) => group.selectedUrls).map((url, index) => [url, index]),
+      const selectedOrder = new Map<string, number>(
+        templateAuditPlan.templates.flatMap((group) => group.selectedUrls).map((url, index) => [url, index] as const),
       );
       initialState = {
         ...initialState,
@@ -116,7 +116,17 @@ export async function POST(request: Request): Promise<Response> {
           items: initialState.queueSnapshot.items.map((item) => {
             if (selectedUrls.has(item.url)) {
               const order = selectedOrder.get(item.url);
-              return order === undefined ? item : {
+              if (order === undefined) return item;
+              if (item.status === 'skipped' && item.skipReason === 'Maximum page count reached') {
+                const { skipReason: _skipReason, ...rest } = item;
+                return {
+                  ...rest,
+                  status: 'queued' as const,
+                  discoveredAt: order,
+                  updatedAt: Math.max(item.updatedAt, order),
+                };
+              }
+              return {
                 ...item,
                 discoveredAt: order,
                 updatedAt: Math.max(item.updatedAt, order),
