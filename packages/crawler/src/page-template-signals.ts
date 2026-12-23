@@ -85,7 +85,6 @@ export function summarizeStructuredData(input: {
 export function inferPageTemplateSignal(input: {
   structuredData: StructuredDataSummary;
   elementCounts: Record<string, number>;
-  headings: Array<{ level: number; text: string }>;
   hasFilterControls?: boolean;
   hasProductCards?: boolean;
 }): PageTemplateSignal {
