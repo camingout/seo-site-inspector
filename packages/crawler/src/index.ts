@@ -57,5 +57,5 @@ export type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueOverflowS
 export { initializeCrawl, processCrawlBatch, runCrawl, validateSitemapPageLimit, SitemapPageLimitError, MAX_AUDIT_PAGES } from './crawl-runner.js';
 export type { CrawlMode, CrawlRunnerOptions, CrawlRunnerResult, CrawledPageResult, CrawlSessionState, CrawlBatchResult, TemplateAuditSession } from './crawl-runner.js';
 
-export { createTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
+export { createTemplateAuditPlan, includeTemplateHreflangGroup, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 export type { TemplateSitemapEntry, TemplateAuditGroup, TemplateAuditPlan } from './template-audit.js';
