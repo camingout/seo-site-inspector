@@ -14,6 +14,28 @@ function hasNoIndexDirective(value: string | null | undefined): boolean {
   });
 }
 
+function buildTemplateRepresentativeGroups(
+  selectedUrls: readonly string[],
+  candidateGroups: readonly string[][],
+  hreflangGroups: readonly string[][],
+): string[][] {
+  const selected = new Set(selectedUrls);
+  const groups: string[][] = [];
+  for (const rawGroup of [...candidateGroups, ...hreflangGroups]) {
+    const incoming = new Set(rawGroup.filter((url) => selected.has(url)));
+    if (incoming.size === 0) continue;
+    const overlapping = groups.filter((group) => group.some((url) => incoming.has(url)));
+    const merged = new Set([...incoming, ...overlapping.flat()]);
+    for (const group of overlapping) groups.splice(groups.indexOf(group), 1);
+    groups.push([...merged]);
+  }
+  const covered = new Set(groups.flat());
+  for (const url of selectedUrls) {
+    if (!covered.has(url)) groups.push([url]);
+  }
+  return groups.map((group) => selectedUrls.filter((url) => group.includes(url)));
+}
+
 export interface AnalyzeCrawlResultInput {
   audit: ReportAuditMetadata;
   generatedAt: string;
@@ -65,6 +87,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             selectedUrls: template.selectedUrls,
             checkedUrls,
             checkedUrlCount: checkedUrls.length,
+            representativeGroups: buildTemplateRepresentativeGroups(
+              template.selectedUrls,
+              template.candidateGroups ?? [],
+              template.hreflangGroups ?? [],
+            ),
             representativeResults: template.selectedUrls.map((url) => {
               const page = input.crawl.pages.find((item) => item.requestedUrl === url);
               const queueItem = input.crawl.queue.find((item) => item.url === url);
