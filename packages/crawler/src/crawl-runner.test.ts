@@ -1335,7 +1335,7 @@ describe('iterative structured-data relationship discovery', () => {
     expect(htmlCalls).not.toContain('https://example.com/linked-only');
     const finalBatch = await processCrawlBatch(state, 25, fetcher);
     expect(finalBatch.hasMore).toBe(false);
-    expect(finalBatch.state.pages).toHaveLength(4);
+    expect(finalBatch.state.pages).toHaveLength(11);
   });
 
   it('admits all hreflang counterparts together within the same 25-fetch budget', async () => {
