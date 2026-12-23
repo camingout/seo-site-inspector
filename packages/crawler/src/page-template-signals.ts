@@ -164,6 +164,7 @@ export function summarizeStructuredData(input: {
   }
   return {
     types: [...types].sort(),
+    primaryTypes: [...primaryTypes].sort(),
     jsonLdTypeCount: input.jsonLd.filter((item) => item.valid && item.parsed !== null).length,
     microdataTypeCount: input.microdataTypes?.length ?? 0,
     rdfaTypeCount: input.rdfaTypes?.length ?? 0,
