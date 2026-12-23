@@ -39,7 +39,7 @@ export const crawlSessionStatusEnum = pgEnum('crawl_session_status', [
   'failed',
   'cancelled',
 ]);
-export const urlSourceEnum = pgEnum('url_source', ['start_url', 'sitemap', 'internal_link']);
+export const urlSourceEnum = pgEnum('url_source', ['start_url', 'sitemap', 'internal_link', 'structured_data_relationship']);
 export const sitemapEntryStatusEnum = pgEnum('sitemap_entry_status', [
   'valid',
   'invalid',

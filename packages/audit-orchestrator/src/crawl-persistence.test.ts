@@ -89,6 +89,9 @@ describe('crawl persistence envelopes', () => {
       newDiscoverySources: [{
         url: 'https://example.com/about',
         source: 'internal_link',
+      }, {
+        url: 'https://example.com/about',
+        source: 'structured_data_relationship',
       }],
       processed: 1,
       hasMore: true,
@@ -153,7 +156,7 @@ describe('crawl persistence envelopes', () => {
           url: 'https://example.com/about',
           depth: 1,
           status: 'queued',
-          sources: ['internal_link'],
+          sources: ['internal_link', 'structured_data_relationship'],
           discoveredAt: 2,
           updatedAt: 2,
           attempts: 0,
@@ -201,7 +204,7 @@ describe('crawl persistence envelopes', () => {
     });
     expect(restored.queueSnapshot.items).toMatchObject([
       { url: 'https://example.com/', status: 'completed', sources: ['start_url'] },
-      { url: 'https://example.com/about', status: 'completed', sources: ['internal_link'] },
+      { url: 'https://example.com/about', status: 'completed', sources: ['internal_link', 'structured_data_relationship'] },
     ]);
   });
 

@@ -2,7 +2,7 @@ import { normalizeUrl } from './url-normalizer.js';
 import { isWithinCrawlScope } from './url-scope.js';
 import { parseSitemap, type SitemapLocation } from './sitemap-parser.js';
 
-export type DiscoverySource = 'start_url' | 'sitemap' | 'internal_link';
+export type DiscoverySource = 'start_url' | 'sitemap' | 'internal_link' | 'structured_data_relationship';
 
 export interface DiscoveredUrl {
   normalizedUrl: string;

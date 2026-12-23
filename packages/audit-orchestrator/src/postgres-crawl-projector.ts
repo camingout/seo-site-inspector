@@ -20,7 +20,7 @@ type Page = {
   redirectChain: CrawlSessionState['pages'][number]['redirectChain'];
   error: string | null; skipReason: string | null;
 };
-type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' };
+type Discovery = { url: string; source: 'start_url' | 'sitemap' | 'internal_link' | 'structured_data_relationship' };
 type RobotsPolicy = Pick<CrawlSessionState, 'robots'> & { userAgent: string };
 type RobotsPoliciesByOrigin = Record<string, RobotsFetchResult>;
 
@@ -311,7 +311,7 @@ export async function projectCrawlOutput(
     for (const item of queueItems) {
       const urlId=ids.get(item.url)!;
       for (const source of item.sources) {
-        if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
+        if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link' && source !== 'structured_data_relationship') continue;
         await tx.unsafe(
           `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
            VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
@@ -355,7 +355,7 @@ export async function projectCrawlOutput(
       [urlId,auditId,item.url],
     );
     for (const source of item.sources) {
-      if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link') continue;
+      if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link' && source !== 'structured_data_relationship') continue;
       await tx.unsafe(
         `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
          VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)

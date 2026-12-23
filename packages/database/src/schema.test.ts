@@ -18,6 +18,7 @@ import {
   projects,
   sitemapEntries,
   urlDiscoveries,
+  urlSourceEnum,
   urls,
   linkTypeEnum,
 } from './schema';
@@ -112,6 +113,7 @@ describe('database schema', () => {
   });
 
   it('preserves sitemap entries and multiple discovery sources', () => {
+    expect(urlSourceEnum.enumValues).toContain('structured_data_relationship');
     expect(columnNames(sitemapEntries)).toEqual(
       expect.arrayContaining(['sitemap_url', 'raw_url', 'normalized_url', 'status', 'validation_error']),
     );

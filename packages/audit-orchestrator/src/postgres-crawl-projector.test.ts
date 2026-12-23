@@ -167,7 +167,7 @@ describe('projectCrawlOutput', () => {
         robots, robotsByOrigin: {},
         queueSnapshot: { items: [{
           url: 'https://example.com/', depth: 0, status: 'queued',
-          sources: ['start_url', 'sitemap'],
+          sources: ['start_url', 'sitemap', 'structured_data_relationship'],
         }] },
         sitemap: null,
       },
@@ -181,7 +181,9 @@ describe('projectCrawlOutput', () => {
     expect(initialPage?.parameters).toContain(sessionId);
     expect(initialPage?.parameters).toContain('https://example.com/');
     expect(initialPage?.parameters).toContain('queued');
-    expect(JSON.parse(String(initialPage?.parameters[6]))).toEqual(['start_url', 'sitemap']);
+    expect(JSON.parse(String(initialPage?.parameters[6]))).toEqual(['start_url', 'sitemap', 'structured_data_relationship']);
+    expect(statements.filter(({ query }) => query.includes('INSERT INTO url_discoveries')).map(({ parameters }) => parameters[2]))
+      .toContain('structured_data_relationship');
 
     statements.length = 0;
     const batch = {
