@@ -12,18 +12,26 @@ export interface StructuredDataRelationship {
 
 type JsonRecord = Record<string, unknown>;
 
-function records(value: unknown, output: JsonRecord[] = [], seen = new Set<object>()): JsonRecord[] {
-  if (!value || typeof value !== 'object' || seen.has(value as object)) return output;
-  seen.add(value as object);
-  if (Array.isArray(value)) {
-    for (const item of value) records(item, output, seen);
-    return output;
-  }
-  const record = value as JsonRecord;
-  output.push(record);
-  for (const [key, nested] of Object.entries(record)) {
-    if (key !== '@context') records(nested, output, seen);
-  }
+function records(value: unknown): JsonRecord[] {
+  const output: JsonRecord[] = [];
+  const seen = new Set<object>();
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== 'object' || seen.has(node as object)) return;
+    seen.add(node as object);
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    const record = node as JsonRecord;
+    output.push(record);
+    // @graph is the common JSON-LD container for independently described
+    // entities. Traverse all object-valued properties so references can be
+    // resolved against graph nodes regardless of their declaration order.
+    for (const [key, child] of Object.entries(record)) {
+      if (key !== '@context') visit(child);
+    }
+  };
+  visit(value);
   return output;
 }
 
