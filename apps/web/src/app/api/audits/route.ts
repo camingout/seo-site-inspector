@@ -118,13 +118,14 @@ export async function POST(request: Request): Promise<Response> {
               const order = selectedOrder.get(item.url);
               if (order === undefined) return item;
               if (item.status === 'skipped' && item.skipReason === 'Maximum page count reached') {
-                const { skipReason: _skipReason, ...rest } = item;
-                return {
-                  ...rest,
+                const promoted = {
+                  ...item,
                   status: 'queued' as const,
                   discoveredAt: order,
                   updatedAt: Math.max(item.updatedAt, order),
                 };
+                delete promoted.skipReason;
+                return promoted;
               }
               return {
                 ...item,
