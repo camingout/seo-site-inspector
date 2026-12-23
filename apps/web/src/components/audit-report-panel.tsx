@@ -446,7 +446,22 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                             </div>
                           )}
                         </td>
-                        <td className="py-3 text-xs text-slate-400">{template.selectionReason}</td>
+                        <td className="py-3 text-xs text-slate-400">
+                          <p>{template.selectionReason}</p>
+                          <ul className="mt-2 space-y-2">
+                            {template.selectedUrls.map((url) => {
+                              const checked = template.checkedUrls.includes(url);
+                              return (
+                                <li key={url} className="min-w-64">
+                                  <a href={url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a>
+                                  <p className={checked ? 'mt-0.5 text-emerald-300' : 'mt-0.5 text-amber-300'}>
+                                    {checked ? 'HTML перевірено' : 'HTML не потрапив до перевірених'}
+                                  </p>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
