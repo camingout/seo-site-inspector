@@ -298,6 +298,46 @@ describe('generateSeoAuditReport', () => {
     expect(fullAudit.findings[0]?.templateAssessment).toBeUndefined();
   });
 
+  it('does not count hreflang variants of one logical page as independent template representatives', () => {
+    const englishUrl = 'https://example.com/en/product/chain/';
+    const ukrainianUrl = 'https://example.com/uk/product/chain/';
+    const templateAudit = {
+      inventoryUrlCount: 2,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/product/:slug',
+        label: 'Product',
+        urlCount: 2,
+        selectedUrls: [englishUrl, ukrainianUrl],
+        checkedUrls: [englishUrl, ukrainianUrl],
+        checkedUrlCount: 2,
+        representativeGroups: [[englishUrl, ukrainianUrl]],
+        selectionReason: 'Complete hreflang group',
+        detectedSignals: [{
+          type: 'product',
+          confidence: 0.92,
+          evidence: ['Schema.org Product', 'product gallery'],
+          representativeUrls: [englishUrl, ukrainianUrl],
+        }],
+      }],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({ url: englishUrl }), check({ url: ukrainianUrl })],
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment).toEqual({
+      classification: 'individual_url_issue',
+      templateKeys: ['/product/:slug'],
+      matchedRepresentativeCount: 1,
+      checkedRepresentativeCount: 1,
+    });
+  });
+
   it('does not combine different HTML signal groups into one systemic template finding', () => {
     const firstUrl = 'https://example.com/page-one/';
     const secondUrl = 'https://example.com/page-two/';
