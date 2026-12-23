@@ -340,6 +340,23 @@ describe('parseHtmlPage', () => {
     }
   });
 
+  it('does not infer a product listing from a generic ItemList without Product entities', () => {
+    for (const collectionType of ['ItemList', 'CollectionPage']) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': collectionType,
+          name: 'Editorial resources',
+          itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@type': 'Article', headline: 'Guide' } }],
+        }) + '</script>',
+        'https://example.com/resources',
+      );
+
+      expect(result.structuredData.primaryTypes).toContain(collectionType.toLowerCase());
+      expect(result.pageTemplateSignal.type).not.toBe('product_listing');
+    }
+  });
+
   it('uses ItemList or CollectionPage as the primary type over graph Product card entities', () => {
     for (const collectionType of ['ItemList', 'CollectionPage']) {
       const collection = { '@type': collectionType, '@id': 'https://example.com/category#list' };
