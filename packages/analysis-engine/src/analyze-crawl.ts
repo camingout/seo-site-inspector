@@ -554,7 +554,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     sourceUrl: string;
     targetUrl: string;
     targetLanguage: string;
-    reason: 'target_not_crawled' | 'target_not_parsed';
+    reason: 'target_not_crawled' | 'target_not_parsed' | 'source_language_unavailable';
   }> = [];
   let hreflangPairCount = 0;
 
@@ -611,6 +611,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             reason: 'reverse_language_mismatch',
           });
         }
+      } else {
+        hreflangReciprocityUnknown.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          reason: 'source_language_unavailable',
+        });
       }
     }
   }
