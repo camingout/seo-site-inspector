@@ -22,7 +22,7 @@ export interface TemplateAuditGroup {
   /** Hreflang locale groups discovered from fetched representative HTML, including URLs absent from sitemap. */
   hreflangGroups?: string[][];
   /** HTML-derived signals observed on selected representatives. */
-  detectedSignals?: Array<{ type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+  detectedSignals?: Array<{ key: string; type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>;
   selectionReason: string;
 }
 
