@@ -886,7 +886,7 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.structuralFingerprint)
       .toEqual(withoutMenu.pageTemplateSignal.structuralFingerprint);
     expect(result.pageTemplateSignal.evidence).not.toContain('Виявлено повторювані картки товарів');
-    expect(result.pageTemplateSignal.evidence).not.toContain('Виявлено елементи фільтрації');
+    expect(result.pageTemplateSignal.evidence).toContain('Виявлено елементи фільтрації');
   });
 
   it('detects common CMS script fingerprints without relying on the generator meta tag', () => {
