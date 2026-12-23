@@ -52,15 +52,25 @@ export type HttpFetcherErrorCode =
   | 'dns_returned_invalid_address'
   | 'redirect_rejected'
   | 'too_many_redirects'
+  | 'redirect_loop'
   | 'request_timeout'
   | 'response_too_large'
   | 'request_failed';
+
+export interface HttpFetcherDiagnostics {
+  status?: number;
+  responseHeaders?: { location?: string; contentType?: string; contentLength?: string; server?: string };
+  bytesReceived?: number;
+  responseComplete?: boolean;
+  redirectChain?: HttpRedirectHop[];
+}
 
 export class HttpFetcherError extends Error {
   constructor(
     message: string,
     public readonly code: HttpFetcherErrorCode,
     public readonly url: string,
+    public readonly diagnostics?: HttpFetcherDiagnostics,
   ) {
     super(message);
     this.name = 'HttpFetcherError';
@@ -211,6 +221,10 @@ function requestOnce(
     const hostHeader = url.host;
     let settled = false;
     let request: ClientRequest | undefined;
+    let responseStatus: number | undefined;
+    let responseHeaders: IncomingHttpHeaders | undefined;
+    let bytesReceived = 0;
+    let responseComplete = false;
     const deadline = setTimeout(() => {
       request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
     }, timeoutMs);
@@ -219,7 +233,19 @@ function requestOnce(
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
-      reject(error);
+      const enriched = error instanceof HttpFetcherError ? error : new HttpFetcherError(error.message, 'request_failed', url.toString());
+      reject(new HttpFetcherError(enriched.message, enriched.code, enriched.url, {
+        ...enriched.diagnostics,
+        ...(responseStatus === undefined ? {} : { status: responseStatus }),
+        ...(responseHeaders === undefined ? {} : { responseHeaders: {
+          ...(typeof responseHeaders.location === 'string' ? { location: responseHeaders.location } : {}),
+          ...(typeof responseHeaders['content-type'] === 'string' ? { contentType: responseHeaders['content-type'] } : {}),
+          ...(typeof responseHeaders['content-length'] === 'string' ? { contentLength: responseHeaders['content-length'] } : {}),
+          ...(typeof responseHeaders.server === 'string' ? { server: responseHeaders.server } : {}),
+        } }),
+        bytesReceived,
+        responseComplete,
+      }));
     };
 
     const requestOptions = {
@@ -249,6 +275,8 @@ function requestOnce(
       request = requestFn(requestOptions, (response) => {
       const status = response.statusCode ?? 0;
       const headers = response.headers;
+      responseStatus = status;
+      responseHeaders = headers;
 
       if (REDIRECT_STATUSES.has(status) && typeof headers.location === 'string') {
         discardRedirectResponseBody(response);
@@ -285,6 +313,7 @@ function requestOnce(
         if (settled) return;
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         totalBytes += buffer.length;
+        bytesReceived = totalBytes;
         if (totalBytes > maxBytes) {
           response.destroy();
           request?.destroy();
@@ -297,6 +326,7 @@ function requestOnce(
       response.on('end', () => {
         if (settled) return;
         settled = true;
+        responseComplete = true;
         clearTimeout(deadline);
         resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
       });
@@ -357,6 +387,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
 
   let currentUrl = initial.url;
   const redirectChain: HttpRedirectHop[] = [];
+  const visitedUrls = new Set<string>([currentUrl]);
   // The timeout bounds the entire fetch, including DNS resolution and every redirect hop.
   const deadlineAt = Date.now() + timeoutMs;
 
@@ -376,7 +407,18 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     if (requestBudgetMs <= 0) {
       throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
     }
-    const response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent);
+    let response: RawResponse;
+    try {
+      response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent);
+    } catch (error) {
+      if (error instanceof HttpFetcherError) {
+        throw new HttpFetcherError(error.message, error.code, error.url, {
+          ...error.diagnostics,
+          redirectChain: [...redirectChain],
+        });
+      }
+      throw error;
+    }
     const location = response.headers.location;
 
     if (!REDIRECT_STATUSES.has(response.status) || typeof location !== 'string') {
@@ -392,7 +434,16 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     }
 
     if (redirectCount >= maxRedirects) {
-      throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', currentUrl);
+      throw new HttpFetcherError('Too many redirects (limit: ' + maxRedirects + ')', 'too_many_redirects', currentUrl, {
+        status: response.status,
+        responseHeaders: {
+          ...(typeof location === 'string' ? { location } : {}),
+          ...(typeof response.headers['content-type'] === 'string' ? { contentType: response.headers['content-type'] } : {}),
+          ...(typeof response.headers['content-length'] === 'string' ? { contentLength: response.headers['content-length'] } : {}),
+          ...(typeof response.headers.server === 'string' ? { server: response.headers.server } : {}),
+        },
+        redirectChain: [...redirectChain],
+      });
     }
 
     const allowedRedirectOrigins = new Set((options.allowedRedirectOrigins ?? []).flatMap((origin) => {
@@ -426,7 +477,19 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       throw new HttpFetcherError(`Redirect target rejected: ${policyRejection}`, 'redirect_rejected', next.url);
     }
 
-    redirectChain.push({ from: currentUrl, to: next.url, status: response.status });
+    const hop = { from: currentUrl, to: next.url, status: response.status };
+    redirectChain.push(hop);
+    if (visitedUrls.has(next.url)) {
+      throw new HttpFetcherError('Redirect loop detected: URL repeated in redirect chain', 'redirect_loop', next.url, {
+        status: response.status,
+        responseHeaders: {
+          location,
+          ...(typeof response.headers.server === 'string' ? { server: response.headers.server } : {}),
+        },
+        redirectChain: [...redirectChain],
+      });
+    }
+    visitedUrls.add(next.url);
     currentUrl = next.url;
   }
 }

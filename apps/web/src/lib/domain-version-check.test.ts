@@ -171,4 +171,26 @@ describe('checkDomainVersions', () => {
     expect(result.probes.every((item) => item.pathProbeFinalUrl?.includes(markerPath))).toBe(true);
   });
 
+
+  it('exposes redirect-loop diagnostics from the HTTP transport', async () => {
+    const probe = vi.fn(async (url: string) => {
+      throw new HttpFetcherError('Redirect loop detected: URL repeated in redirect chain', 'redirect_loop', url, {
+        status: 302,
+        responseHeaders: { location: '/ua/' },
+        bytesReceived: 0,
+        responseComplete: false,
+        redirectChain: [
+          { from: url, to: 'https://example.com/ua/', status: 302 },
+          { from: 'https://example.com/ua/', to: 'https://example.com/ua/', status: 302 },
+        ],
+      });
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    const failed = result.probes.filter((item) => item.errorCode === 'redirect_loop');
+    expect(failed).toHaveLength(4);
+    expect(failed.every((item) => item.stage === 'redirect')).toBe(true);
+    expect(failed.every((item) => item.diagnostics?.status === 302)).toBe(true);
+    expect(failed.every((item) => item.diagnostics?.redirectChain?.length === 2)).toBe(true);
+  });
+
 });
