@@ -27,6 +27,8 @@ export interface PageTemplateSignal {
   confidence: number;
   evidence: string[];
   schemaTypes: string[];
+  platformHints: string[];
+  structuralFingerprint: string[];
 }
 
 function localTypeName(value: string): string {
@@ -89,6 +91,8 @@ export function inferPageTemplateSignal(input: {
   elementCounts: Record<string, number>;
   hasFilterControls?: boolean;
   hasProductCards?: boolean;
+  platformHints?: readonly string[];
+  structuralFingerprint?: readonly string[];
 }): PageTemplateSignal {
   const types = new Set(input.structuredData.types);
   const scores = new Map<PageTemplateType, { score: number; evidence: string[] }>();
@@ -121,7 +125,9 @@ export function inferPageTemplateSignal(input: {
 
   const ranked = [...scores.entries()].sort((a, b) => b[1].score - a[1].score);
   const winner = ranked[0];
-  if (!winner) return { type: 'unknown', confidence: 0, evidence: [], schemaTypes: input.structuredData.types };
+  const platformHints = [...new Set(input.platformHints ?? [])].sort();
+  const structuralFingerprint = [...new Set(input.structuralFingerprint ?? [])].sort();
+  if (!winner) return { type: 'unknown', confidence: 0, evidence: [], schemaTypes: input.structuredData.types, platformHints, structuralFingerprint };
 
   const secondScore = ranked[1]?.[1].score ?? 0;
   const confidence = Math.max(0, Math.min(0.99, winner[1].score / (winner[1].score + secondScore + 2)));
@@ -130,5 +136,7 @@ export function inferPageTemplateSignal(input: {
     confidence: Number(confidence.toFixed(2)),
     evidence: winner[1].evidence,
     schemaTypes: input.structuredData.types,
+    platformHints,
+    structuralFingerprint,
   };
 }
