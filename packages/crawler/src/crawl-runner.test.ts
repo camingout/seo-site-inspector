@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
-import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
+import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
