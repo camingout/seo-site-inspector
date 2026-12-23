@@ -1448,4 +1448,45 @@ describe('analyzeCrawlResult', () => {
     expect(pageTemplate?.detectedSignals?.some((signal) => signal.representativeUrls.includes('https://example.com/page-2.html'))).toBe(true);
   });
 
+  it('reports hreflang counterparts that are discovered but absent from the sitemap', async () => {
+    const sitemapUrls = ['https://example.com/', 'https://example.com/page'];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const hreflangUrls = ['https://example.com/uk/', 'https://example.com/ru/'];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home</title><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Home</h1></body></html>');
+        }
+        return response(url, 200, `<html><head><title>${url}</title></head><body><main><h1>Page</h1></main></body></html>`);
+      },
+    );
+
+    expect(crawl.templateAudit?.phase).toBe('completed');
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-hreflang-outside-sitemap', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.report.audit.templateAudit).toMatchObject({
+      inventoryUrlCount: 2,
+      selectedUrlCount: 4,
+      checkedUrlCount: 4,
+    });
+    const homepageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/');
+    expect(homepageTemplate?.hreflangGroups).toEqual(expect.arrayContaining([
+      expect.arrayContaining(['https://example.com/', ...hreflangUrls]),
+    ]));
+    expect(homepageTemplate?.hreflangOnlyUrls).toEqual(expect.arrayContaining(hreflangUrls));
+    expect(homepageTemplate?.checkedUrls).toEqual(expect.arrayContaining(hreflangUrls));
+  });
+
 });
