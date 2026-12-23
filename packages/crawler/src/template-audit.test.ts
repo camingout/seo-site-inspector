@@ -29,7 +29,7 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((item) => item.key === '/shop/:slug')?.urlCount).toBe(2);
   });
 
-  it('separates flat .html product URLs from non-html category pages', () => {
+  it('keeps flat product-like and category-like URLs together until HTML signals are inspected', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/moto-helmets' },
       { loc: 'https://example.com/moto-jackets' },
@@ -39,9 +39,9 @@ describe('createTemplateAuditPlan', () => {
     ], 'https://example.com/');
 
     expect(plan.inventoryUrlCount).toBe(5);
-    expect(plan.templates.find((item) => item.key === '/:category')?.urlCount).toBe(2);
-    expect(plan.templates.find((item) => item.key === '/:product.html')?.urlCount).toBe(3);
-    expect(plan.templates.find((item) => item.key === '/:product.html')?.selectedUrls).toHaveLength(3);
+    expect(plan.templates).toHaveLength(1);
+    expect(plan.templates[0]?.key).toBe('/:page');
+    expect(plan.templates[0]?.urlCount).toBe(5);
   });
 
   it('keeps .html product templates distinct from non-html URLs at the same nested path', () => {
