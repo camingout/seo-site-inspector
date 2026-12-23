@@ -1642,6 +1642,7 @@ describe('analyzeCrawlResult', () => {
     const pageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/:page');
     expect(pageTemplate?.checkedUrlCount).toBe(3);
     expect(pageTemplate?.detectedSignals?.map((signal) => signal.type)).toEqual(expect.arrayContaining(['article', 'product']));
+    expect(pageTemplate?.detectedSignals?.every((signal) => signal.key.length > 0)).toBe(true);
     expect(pageTemplate?.detectedSignals?.some((signal) => signal.representativeUrls.includes('https://example.com/page-2.html'))).toBe(true);
   });
 
