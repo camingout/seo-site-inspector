@@ -1645,6 +1645,39 @@ describe('analyzeCrawlResult', () => {
     expect(pageTemplate?.detectedSignals?.some((signal) => signal.representativeUrls.includes('https://example.com/page-2.html'))).toBe(true);
   });
 
+  it('explains why selected Template Deep Audit representatives were not checked', async () => {
+    const urls = ['https://example.com/', 'https://example.com/article-1', 'https://example.com/article-2'];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/article-2') return response(url, 503, 'Unavailable', 'text/plain');
+        return response(url, 200, '<html><head><title>Article</title></head><body><main><h1>Article</h1></main></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-fetch-details', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    const representatives = result.report.audit.templateAudit?.templates.flatMap((template) => template.representativeResults ?? []);
+    expect(representatives?.find((item) => item.url === 'https://example.com/article-2')).toMatchObject({
+      outcome: 'http_error',
+      httpStatus: 503,
+      reason: 'HTTP 503',
+    });
+    expect(representatives?.find((item) => item.url === 'https://example.com/')).toMatchObject({
+      outcome: 'checked',
+      httpStatus: 200,
+    });
+  });
+
   it('reports hreflang counterparts that are discovered but absent from the sitemap', async () => {
     const sitemapUrls = ['https://example.com/', 'https://example.com/page'];
     const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
