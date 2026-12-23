@@ -275,6 +275,51 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.type).toBe('product_listing');
   });
 
+  it('uses mainEntity links to identify the primary JSON-LD page entity regardless of graph order', () => {
+    const webpage = {
+      '@type': 'WebPage',
+      '@id': 'https://example.com/story',
+      mainEntity: { '@id': 'https://example.com/story#article' },
+    };
+    const article = {
+      '@type': 'Article',
+      '@id': 'https://example.com/story#article',
+      mainEntityOfPage: { '@id': 'https://example.com/story' },
+    };
+    const organization = { '@type': 'Organization', '@id': 'https://example.com/#publisher' };
+    const product = { '@type': 'Product', '@id': 'https://example.com/product/helmet' };
+
+    for (const graph of [
+      [webpage, article, organization, product],
+      [product, organization, article, webpage],
+    ]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/story',
+      );
+
+      expect(result.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'article', 'organization', 'product']));
+      expect(result.structuredData.primaryTypes).toEqual(['article']);
+      expect(result.pageTemplateSignal.type).toBe('article');
+    }
+  });
+
+  it('does not guess between competing JSON-LD content entities without a main-entity relationship', () => {
+    const article = { '@type': 'Article', '@id': 'https://example.com/page#article' };
+    const product = { '@type': 'Product', '@id': 'https://example.com/page#product' };
+
+    for (const graph of [[article, product], [product, article]]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/page',
+      );
+
+      expect(result.structuredData.types).toEqual(['article', 'product']);
+      expect(result.structuredData.primaryTypes).toEqual([]);
+      expect(result.pageTemplateSignal.type).toBe('unknown');
+    }
+  });
+
   it('classifies repeated Product Microdata entities as a product listing', () => {
     const result = parseHtmlPage(
       '<main><div class="product-grid">' +
