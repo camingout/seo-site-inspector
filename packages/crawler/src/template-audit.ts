@@ -288,17 +288,9 @@ export function expandTemplateAuditPlan(
     let shouldProbe = false;
     if (selectedGroups.length > 0 && selectedGroups.length < 3) {
       const latestGroup = selectedGroups[selectedGroups.length - 1]!;
-      if (groupIsTerminal(latestGroup)) {
-        if (selectedGroups.length === 1) shouldProbe = true;
-        else {
-          const first = selectedGroups[0]!;
-          const second = selectedGroups[1]!;
-          if (groupIsTerminal(first) && groupIsTerminal(second)) {
-            shouldProbe = groupSignature(first) !== groupSignature(second) ||
-              groupIsInconclusive(first) || groupIsInconclusive(second);
-          }
-        }
-      }
+      // Sequential probing keeps the global budget predictable and guarantees
+      // that a third distinct template is not hidden by two matching samples.
+      shouldProbe = groupIsTerminal(latestGroup);
     }
     if (shouldProbe && remaining > 0) {
       const nextGroup = candidateGroups.find((group) => !group.some((url) => selected.has(url)));
