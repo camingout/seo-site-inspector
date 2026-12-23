@@ -468,6 +468,44 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+  it('recommends headings or accessible names for semantic articles', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { article: 3 },
+          landmarkCounts: {},
+          nestingIssues: [],
+          articlesWithoutHeading: 2,
+        },
+      },
+    }).find((item) => item.check === 'semantic_article_headings');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      severity: 'recommendation',
+      evidence: { articlesWithoutHeading: 2, articleCount: 3 },
+    });
+  });
+
+  it('skips semantic article heading checks when the page has no article elements', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { main: 1 },
+          landmarkCounts: { main: 1 },
+          nestingIssues: [],
+          articlesWithoutHeading: 0,
+        },
+      },
+    }).find((item) => item.check === 'semantic_article_headings');
+
+    expect(result).toMatchObject({ status: 'skipped', severity: 'recommendation' });
+  });
+
   it('passes a confirmed main landmark even when unrelated DOM traversal is truncated', () => {
     const result = runPageChecks({
       ...context,
