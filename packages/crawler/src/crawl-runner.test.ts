@@ -1397,6 +1397,42 @@ describe('iterative structured-data relationship discovery', () => {
     expect(new Set(htmlCalls).size).toBe(6);
   });
 
+
+  it('rejects the entire hreflang group when any counterpart is blocked by robots.txt', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
+    const targets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
+    const htmlCalls: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) {
+        return response(url, 200, 'User-agent: *\nDisallow: /ru/', 'text/plain');
+      }
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+      htmlCalls.push(url);
+      return response(url, 200, url === 'https://example.com/'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="ru" href="/ru/home/"></head><body><h1>Home</h1></body></html>'
+        : '<html><body><h1>Locale page</h1></body></html>');
+    };
+
+    let state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      fetcher,
+    );
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+
+    expect(htmlCalls).toEqual(['https://example.com/']);
+    for (const target of targets) {
+      expect(state.queueSnapshot.items.some((item) => item.url === target)).toBe(false);
+      expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(target);
+    }
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(1);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.hreflangGroups ?? [])).toHaveLength(0);
+  });
+
   it('replaces a complete sitemap locale group when hreflang targets need the full 25-page budget', async () => {
     const localeUrls = [
       'https://example.com/uk/zz-locale/page',
