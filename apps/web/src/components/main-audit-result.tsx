@@ -49,10 +49,12 @@ export default function MainAuditResult({
   auditId,
   hasReport,
   reportKind,
+  siteUrl,
 }: {
   auditId: string | null;
   hasReport: boolean;
   reportKind: 'provisional_express' | 'final_full' | null;
+  siteUrl: string | null;
 }) {
   const [loadedState, setLoadedState] = useState<LoadedReportState | null>(null);
   const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
@@ -158,9 +160,12 @@ export default function MainAuditResult({
       aria-live="polite"
       className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6"
     >
-      <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">
-        Результат аудиту
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">
+          Результат аудиту
+        </p>
+        {siteUrl ? <p className="max-w-full break-all rounded-lg border border-sky-900/70 bg-sky-950/30 px-3 py-2 text-sm font-semibold text-sky-200">Сайт: {siteUrl}</p> : null}
+      </div>
       {!auditId ? (
         <div className="mt-5 flex min-h-44 flex-col justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-5">
           <h2 className="text-lg font-semibold text-slate-200">
