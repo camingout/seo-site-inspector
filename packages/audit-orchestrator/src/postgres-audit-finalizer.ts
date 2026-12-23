@@ -284,7 +284,10 @@ export class PostgresAuditFinalizer {
           urls: finding.affectedUrls.filter((url) => template.checkedUrls.includes(url)),
         })).filter((match) => match.urls.length > 0);
         if (matches.length === 0) return finding;
-        const matchedRepresentativeCount = matches.reduce((total, match) => total + match.urls.length, 0);
+        const matchedUrls = new Set(matches.flatMap((match) => match.urls));
+        const checkedUrls = new Set(matches.flatMap((match) => match.template.checkedUrls));
+        const matchedRepresentativeCount = matchedUrls.size;
+        const checkedRepresentativeCount = checkedUrls.size;
         const templateUrlCount = matches.reduce((total, match) => total + match.template.urlCount, 0);
         const classification = matches.some((match) => match.urls.length >= 2)
           ? 'confirmed_template_problem' as const
