@@ -699,7 +699,8 @@ export async function processCrawlBatch(
   const newDiscoverySources: Array<{ url: string; source: DiscoverySource }> = nextQueueSnapshot.items.flatMap((item) =>
     item.sources
       .filter((source): source is DiscoverySource =>
-        (source === 'start_url' || source === 'sitemap' || source === 'internal_link') &&
+        (source === 'start_url' || source === 'sitemap' || source === 'internal_link' ||
+          source === 'structured_data_relationship') &&
         !previousSources.has(JSON.stringify([item.url, source])),
       )
       .map((source) => ({ url: item.url, source })),
