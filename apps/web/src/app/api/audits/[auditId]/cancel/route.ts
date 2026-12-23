@@ -40,34 +40,9 @@ export async function POST(
          WHERE audit_id=$3::uuid AND status IN ('queued','running')`,
         [now, reason, auditId],
       );
-      // Pending session jobs are no longer eligible for claiming. Keep already-processing
-      // jobs leased; their in-flight request may finish, but cannot revive a cancelled session.
-      await tx.unsafe(
-        `UPDATE crawl_session_jobs j
-         SET status='failed', last_error=$1, completed_at=$2::timestamptz,
-             lease_token=NULL, lease_owner=NULL, lease_expires_at=NULL, updated_at=$2::timestamptz
-         FROM audit_crawl_sessions s
-         WHERE j.session_id=s.id AND s.audit_id=$3::uuid AND j.status='queued'`,
-        [reason, now, auditId],
-      );
-      await tx.unsafe(
-        `UPDATE crawl_session_pages
-         SET queue_status='skipped', skip_reason=$1
-         WHERE audit_id=$2::uuid AND queue_status IN ('discovered','queued')`,
-        [reason, auditId],
-      );
-      // Also close any legacy queue rows from audits created before session queues.
-      await tx.unsafe(
-        `UPDATE crawl_jobs SET status='failed', last_error=$1, completed_at=$2::timestamptz,
-             lease_token=NULL, lease_owner=NULL, lease_expires_at=NULL, updated_at=$2::timestamptz
-         WHERE audit_id=$3::uuid AND status='queued'`,
-        [reason, now, auditId],
-      );
-      await tx.unsafe(
-        `UPDATE urls SET crawl_status='skipped', skip_reason=$1
-         WHERE audit_id=$2::uuid AND crawl_status IN ('discovered','queued')`,
-        [reason, auditId],
-      );
+      // Workers claim jobs only while their parent session (or legacy audit) is
+      // queued/running. Keeping queue rows and leases untouched avoids racing a
+      // batch that is already in flight; the terminal status gates all new claims.
       await tx.unsafe(
         `UPDATE audits SET status='cancelled', completed_at=$1::timestamptz,
              error_message=$2 WHERE id=$3::uuid AND status IN ('queued','running')`,
