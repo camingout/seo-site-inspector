@@ -25,7 +25,7 @@ describe('createTemplateAuditPlan', () => {
     ], 'https://example.com/');
     expect(plan.inventoryUrlCount).toBe(5);
     expect(plan.templates.find((item) => item.key === '/')?.selectedUrls).toHaveLength(1);
-    expect(plan.templates.find((item) => item.key === '/:category')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/:page')?.urlCount).toBe(2);
     expect(plan.templates.find((item) => item.key === '/shop/:slug')?.urlCount).toBe(2);
   });
 
