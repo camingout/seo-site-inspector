@@ -1,15 +1,21 @@
 import { isIP } from 'node:net';
 import { fetchHttpPage, HttpFetcherError, type HttpFetchResult, type HttpRedirectHop, type HttpFetcherErrorCode } from '@seo-inspector/crawler';
 
+export type DomainProbeStage = 'dns' | 'connection' | 'tls' | 'http' | 'redirect' | 'validation' | 'unknown';
+
 export interface DomainProbe {
   url: string;
+  stage: DomainProbeStage | null;
   status: number | null;
   finalUrl: string | null;
   redirectChain: HttpRedirectHop[];
   error: string | null;
   errorCode: HttpFetcherErrorCode | null;
   pathPreserved: boolean | null;
+  pathProbeStatus: number | null;
+  pathProbeFinalUrl: string | null;
   pathProbeError: string | null;
+  pathProbeErrorCode: HttpFetcherErrorCode | null;
 }
 
 export interface DomainVersionCheck {
@@ -25,6 +31,18 @@ export interface DomainVersionCheck {
 }
 
 type ProbeFetcher = (url: string, startUrl: string) => Promise<HttpFetchResult>;
+
+function diagnoseStage(error: unknown): DomainProbeStage {
+  if (!(error instanceof HttpFetcherError)) return 'unknown';
+  if (error.code.startsWith('dns_')) return 'dns';
+  if (error.code === 'invalid_target' || error.code === 'dns_resolved_non_public_ip' ||
+      error.code === 'dns_returned_invalid_address') return 'validation';
+  if (error.code === 'redirect_rejected' || error.code === 'too_many_redirects') return 'redirect';
+  if (error.code === 'request_timeout' || error.code === 'request_failed') {
+    return /\\b(SSL|TLS|CERT|CERTIFICATE|HANDSHAKE|ERR_TLS)\\b/i.test(error.message) ? 'tls' : 'connection';
+  }
+  return 'unknown';
+}
 
 function normalizeDomainInput(input: string): { domain: string } {
   let parsed: URL;
@@ -113,24 +131,32 @@ export async function checkDomainVersions(
       const result = await probe(url, url);
       return {
         url,
+        stage: 'http',
         status: result.status,
         finalUrl: result.finalUrl,
         redirectChain: result.redirectChain,
         error: null,
         errorCode: null,
         pathPreserved: null,
+        pathProbeStatus: null,
+        pathProbeFinalUrl: null,
         pathProbeError: null,
+        pathProbeErrorCode: null,
       };
     } catch (error) {
       return {
         url,
+        stage: diagnoseStage(error),
         status: null,
         finalUrl: null,
         redirectChain: [],
         error: error instanceof Error ? error.message.slice(0, 300) : 'Не вдалося підключитися до адреси.',
         errorCode: error instanceof HttpFetcherError ? error.code : null,
         pathPreserved: null,
+        pathProbeStatus: null,
+        pathProbeFinalUrl: null,
         pathProbeError: null,
+        pathProbeErrorCode: null,
       };
     }
   }));
@@ -145,11 +171,17 @@ export async function checkDomainVersions(
       const pathProbeUrl = pathUrl.toString();
       const result = await probe(pathProbeUrl, pathProbeUrl);
       const final = new URL(result.finalUrl);
+      item.pathProbeStatus = result.status;
+      item.pathProbeFinalUrl = result.finalUrl;
       item.pathPreserved = final.pathname === pathProbePath && final.search === pathProbeQuery;
       item.pathProbeError = null;
+      item.pathProbeErrorCode = null;
     } catch (error) {
       item.pathPreserved = null;
+      item.pathProbeStatus = null;
+      item.pathProbeFinalUrl = null;
       item.pathProbeError = error instanceof Error ? error.message.slice(0, 300) : 'Не вдалося перевірити шлях і параметри.';
+      item.pathProbeErrorCode = error instanceof HttpFetcherError ? error.code : null;
       if (error instanceof HttpFetcherError && (error.code === 'too_many_redirects' || error.code === 'redirect_rejected')) item.pathPreserved = false;
     }
   }));
