@@ -435,11 +435,11 @@ export default function AuditWorkspace() {
         </form>
       </section>
 
-      <MainAuditResult auditId={auditId} hasReport={Boolean(audit?.hasReport && audit.reportKind)} reportKind={audit?.reportKind ?? null} />
+      <MainAuditResult auditId={auditId} hasReport={Boolean(audit?.hasReport && audit.reportKind)} reportKind={audit?.reportKind ?? null} siteUrl={audit?.audit.siteUrl ?? null} />
 
       {audit?.hasReport && audit.reportKind ? (
         <div className="lg:col-span-2">
-          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} showSummary={false} />
+          <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} siteUrl={audit.audit.siteUrl} showSummary={false} />
         </div>
       ) : null}
 
