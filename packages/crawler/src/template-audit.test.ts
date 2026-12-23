@@ -230,7 +230,7 @@ describe('createTemplateAuditPlan', () => {
     expect(result.plan.selectedUrlCount).toBe(new Set(result.plan.templates.flatMap((item) => item.selectedUrls)).size);
   });
 
-  it('probes up to ten atomic representatives when HTML signals agree', () => {
+  it('stops adaptive sampling after a second representative confirms the same semantic template', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/' },
       ...Array.from({ length: 12 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
@@ -247,29 +247,27 @@ describe('createTemplateAuditPlan', () => {
     const selected = [group.candidateGroups[0]![0]!];
     let currentPlan = plan;
 
-    for (let count = 1; count < 10; count += 1) {
-      const result = expandTemplateAuditPlan(
-        currentPlan,
-        selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
-        selected,
-        currentPlan.selectedUrlCount,
-        25,
-      );
-      expect(result.promotedUrls).toEqual([group.candidateGroups[count]![0]!]);
-      currentPlan = result.plan;
-      selected.push(group.candidateGroups[count]![0]!);
-    }
-
-    const finalResult = expandTemplateAuditPlan(
+    const firstResult = expandTemplateAuditPlan(
       currentPlan,
       selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
       selected,
       currentPlan.selectedUrlCount,
       25,
     );
-    expect(finalResult.promotedUrls).toEqual([]);
-    expect(finalResult.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(1);
-    expect(finalResult.plan.selectedUrlCount).toBe(11);
+    expect(firstResult.promotedUrls).toEqual([group.candidateGroups[1]![0]!]);
+    currentPlan = firstResult.plan;
+    selected.push(group.candidateGroups[1]![0]!);
+
+    const secondResult = expandTemplateAuditPlan(
+      currentPlan,
+      selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selected,
+      currentPlan.selectedUrlCount,
+      25,
+    );
+    expect(secondResult.promotedUrls).toEqual([]);
+    expect(secondResult.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(1);
+    expect(secondResult.plan.selectedUrlCount).toBe(3);
   });
 
   it('does not partially promote a locale group when it cannot fit the remaining budget', () => {
