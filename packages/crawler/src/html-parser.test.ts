@@ -357,6 +357,26 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.type).toBe('product_listing');
   });
 
+  it('does not let a secondary ItemList override an Article page template', () => {
+    const article = { '@type': 'Article', '@id': 'https://example.com/story#article' };
+    const collection = {
+      '@type': 'ItemList',
+      '@id': 'https://example.com/story#related-products',
+      itemListElement: [{ '@type': 'ListItem', item: { '@type': 'Product', name: 'Helmet' } }],
+    };
+
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' +
+        JSON.stringify({ '@context': 'https://schema.org', '@graph': [collection, article] }) +
+        '</script><main><article><h1>Motorcycle equipment guide</h1></article></main>',
+      'https://example.com/story',
+    );
+
+    expect(result.structuredData.primaryTypes).toEqual([]);
+    expect(result.pageTemplateSignal.type).toBe('unknown');
+    expect(result.pageTemplateSignal.type).not.toBe('product_listing');
+  });
+
   it('does not infer a product listing from a generic ItemList without Product entities', () => {
     for (const collectionType of ['ItemList', 'CollectionPage']) {
       const result = parseHtmlPage(
