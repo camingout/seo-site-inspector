@@ -511,12 +511,18 @@ export default function AuditWorkspace() {
                     <p className="break-all font-medium text-slate-200">{probe.url}</p>
                     <p className={probe.error ? 'mt-1 text-amber-300' : 'mt-1 text-slate-400'}>
                       {probe.error ? 'Не вдалося перевірити' : 'HTTP ' + probe.status}
+                      {probe.stage ? ' · Етап: ' + ({ dns: 'DNS', connection: 'з’єднання', tls: 'TLS', http: 'HTTP', redirect: 'перенаправлення', validation: 'перевірка адреси', unknown: 'невідомо' }[probe.stage]) : ''}
                       {probe.finalUrl ? ' · Фінальна адреса: ' + probe.finalUrl : ''}
                     </p>
+                    {probe.error ? <p className="mt-1 break-words text-amber-200">Помилка {probe.errorCode ?? 'unknown'}: {probe.error}</p> : null}
+                    {probe.status !== null && probe.status >= 400 ? <p className="mt-1 text-amber-300">Сервер повернув HTTP {probe.status}; це відповідь сервера, а не помилка DNS/TLS.</p> : null}
                     {probe.redirectChain.length ? <p className="mt-1 break-all text-slate-500">Перенаправлення: {probe.redirectChain.map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
                     <p className="mt-1 text-slate-500">
-                      Шлях і query-параметри: {probe.pathPreserved === true ? 'збережено' : probe.pathPreserved === false ? 'змінено' : 'не перевірено'}
+                      Тест шляху/query: {probe.pathPreserved === true ? 'URL збережено' : probe.pathPreserved === false ? 'URL змінено' : 'не підтверджено'}
+                      {probe.pathProbeStatus !== null ? ' · HTTP ' + probe.pathProbeStatus : ''}
+                      {probe.pathProbeFinalUrl ? ' · Фінальна адреса: ' + probe.pathProbeFinalUrl : ''}
                     </p>
+                    {probe.pathProbeError ? <p className="mt-1 break-words text-amber-200">Помилка тесту шляху {probe.pathProbeErrorCode ?? 'unknown'}: {probe.pathProbeError}</p> : null}
                   </div>
                 ))}
               </div>
