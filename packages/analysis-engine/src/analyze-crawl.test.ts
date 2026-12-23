@@ -1646,7 +1646,7 @@ describe('analyzeCrawlResult', () => {
   });
 
   it('explains why selected Template Deep Audit representatives were not checked', async () => {
-    const urls = ['https://example.com/', 'https://example.com/article-1', 'https://example.com/article-2'];
+    const urls = ['https://example.com/', 'https://example.com/article-2'];
     const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
