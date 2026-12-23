@@ -111,7 +111,8 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
     if (block.valid) collectJsonLdEntities(block.parsed, entities, new Set());
   }
 
-  const types = new Set(entities.flatMap((entity) => entity.types));
+  const inlineMainEntityTypes = entities.flatMap((entity) => entity.inlineMainEntityTypes);
+  const types = new Set([...entities.flatMap((entity) => entity.types), ...inlineMainEntityTypes]);
   const entitiesById = new Map(
     entities.filter((entity) => entity.id).map((entity) => [entity.id!, entity]),
   );
@@ -120,7 +121,6 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
     const entity = entitiesById.get(id);
     return entity?.types ?? [];
   });
-  const inlineMainEntityTypes = entities.flatMap((entity) => entity.inlineMainEntityTypes);
   if (explicitlyLinked.length > 0 || inlineMainEntityTypes.length > 0) {
     return { types, primaryTypes: new Set([...explicitlyLinked, ...inlineMainEntityTypes]) };
   }
