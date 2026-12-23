@@ -132,6 +132,14 @@ function collectJsonLdEntities(value: unknown, output: JsonLdEntityRecord[], see
   if (graph && typeof graph === 'object') collectJsonLdEntities(graph, output, seen);
 }
 
+function resolveExplicitPrimaryTypes(candidateTypes: readonly string[]): Set<string> {
+  const uniqueTypes = new Set(candidateTypes);
+  const contentTypes = new Set([...uniqueTypes].filter((type) => !SUPPORTING_SCHEMA_TYPES.has(type)));
+  if (contentTypes.size === 1) return contentTypes;
+  if (contentTypes.size > 1) return new Set();
+  return uniqueTypes.size === 1 ? uniqueTypes : new Set();
+}
+
 function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid: boolean }>): {
   types: Set<string>;
   primaryTypes: Set<string>;
@@ -155,7 +163,7 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
   if (explicitlyLinked.length > 0 || inlineMainEntityTypes.length > 0) {
     return {
       types,
-      primaryTypes: new Set([...explicitlyLinked, ...inlineMainEntityTypes]),
+      primaryTypes: resolveExplicitPrimaryTypes([...explicitlyLinked, ...inlineMainEntityTypes]),
       hasProductListSchema: entities.some((entity) =>
         entity.listedItemTypes.includes('product') || entity.listedItemTypes.includes('individualproduct'),
       ),
@@ -170,7 +178,7 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
   if (mainEntityOfPageTypes.length > 0) {
     return {
       types,
-      primaryTypes: new Set(mainEntityOfPageTypes),
+      primaryTypes: resolveExplicitPrimaryTypes(mainEntityOfPageTypes),
       hasProductListSchema: entities.some((entity) =>
         entity.listedItemTypes.includes('product') || entity.listedItemTypes.includes('individualproduct'),
       ),
