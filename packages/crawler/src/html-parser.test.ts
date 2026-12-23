@@ -859,10 +859,13 @@ describe('parseHtmlPage', () => {
       <html>
         <head><meta name="generator" content="WordPress 6.7"></head>
         <body>
+          <header class="site-header"><nav class="primary-menu"><ul><li><a href="/one">One</a></li><li><a href="/two">Two</a></li></ul></nav></header>
+          <main>
           <form class="catalog-filter"><select name="category"><option>All</option></select></form>
           <article class="product-card"><h2>Helmet</h2></article>
           <article class="product-card"><h2>Gloves</h2></article>
           <div class="product-grid"><div class="product-item">One</div><div class="product-item">Two</div></div>
+          </main>
         </body>
       </html>
     `, 'https://example.com/shop/');
@@ -872,6 +875,17 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.structuralFingerprint).toContain('article');
     expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('nav');
     expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('header');
+    expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('nav');
+    expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('ul');
+    expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('li');
+    expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('a');
+    const withoutMenu = parseHtmlPage(
+      '<main><form><select><option>All</option></select></form><article><h2>One</h2></article>' +
+        '<article><h2>Two</h2></article><div><div>One</div><div>Two</div></div></main>',
+      'https://example.com/shop/',
+    );
+    expect(result.pageTemplateSignal.structuralFingerprint)
+      .toEqual(withoutMenu.pageTemplateSignal.structuralFingerprint);
     expect(result.pageTemplateSignal.evidence).not.toContain('Виявлено повторювані картки товарів');
     expect(result.pageTemplateSignal.evidence).not.toContain('Виявлено елементи фільтрації');
   });
