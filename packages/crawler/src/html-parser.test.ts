@@ -248,6 +248,23 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.type).toBe('product_listing');
   });
 
+  it('classifies repeated Product Microdata entities as a product listing', () => {
+    const result = parseHtmlPage(
+      '<main><div class="product-grid">' +
+        '<article class="product-card" itemscope itemtype="https://schema.org/Product"><span itemprop="name">Helmet</span></article>' +
+        '<article class="product-card" itemscope itemtype="https://schema.org/Product"><span itemprop="name">Jacket</span></article>' +
+      '</div></main>',
+      'https://example.com/shop/',
+    );
+
+    expect(result.structuredData.types).toContain('product');
+    expect(result.structuredData.productEntityCount).toBe(2);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.evidence).toContain(
+      'Виявлено кілька окремих Schema.org Product-сутностей (ознака товарного списку)',
+    );
+  });
+
   it('extracts Schema.org types from Microdata and RDFa', () => {
     const result = parseHtmlPage(
       '<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Helmet</span></div>' +
