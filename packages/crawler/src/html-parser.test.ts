@@ -440,6 +440,48 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.confidence).toBeGreaterThan(0.5);
   });
 
+  it('does not promote nested Microdata Offer entities over a Product page entity', () => {
+    const result = parseHtmlPage(
+      '<main><div itemscope itemtype="https://schema.org/Product">' +
+        '<span itemprop="name">Helmet</span>' +
+        '<div itemprop="offers" itemscope itemtype="https://schema.org/Offer"><span itemprop="price">1200</span></div>' +
+      '</div></main>',
+      'https://example.com/products/helmet',
+    );
+
+    expect(result.structuredData.types).toEqual(expect.arrayContaining(['product', 'offer']));
+    expect(result.structuredData.primaryTypes).toEqual(['product']);
+    expect(result.pageTemplateSignal.type).toBe('product');
+  });
+
+  it('prefers an explicit JSON-LD main entity over secondary Microdata entities', () => {
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' + JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@type': 'WebPage', '@id': 'https://example.com/story', mainEntity: { '@id': 'https://example.com/story#article' } },
+          { '@type': 'Article', '@id': 'https://example.com/story#article' },
+        ],
+      }) + '</script>' +
+      '<main><article><h1>Guide</h1><div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Related helmet</span></div></article></main>',
+      'https://example.com/story',
+    );
+
+    expect(result.structuredData.primaryTypes).toEqual(['article']);
+    expect(result.pageTemplateSignal.type).toBe('article');
+  });
+
+  it('keeps competing Microdata content types ambiguous without a JSON-LD primary entity', () => {
+    const result = parseHtmlPage(
+      '<div itemscope itemtype="https://schema.org/Article"></div>' +
+      '<div itemscope itemtype="https://schema.org/Product"></div>',
+      'https://example.com/mixed',
+    );
+
+    expect(result.structuredData.primaryTypes).toEqual([]);
+    expect(result.pageTemplateSignal.type).toBe('unknown');
+  });
+
   it('distinguishes missing image alt from an empty decorative alt', () => {
     const result = parseHtmlPage(
       '<img src="/missing-alt.jpg"><img src="/decorative.svg" alt=""><img data-src="/lazy.jpg" alt="Lazy"><img src="" data-src="/empty-src-lazy.jpg" alt="Empty src lazy"><img src=" " data-src="/whitespace-src-lazy.jpg" alt="Whitespace src lazy">',
