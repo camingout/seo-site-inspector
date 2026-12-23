@@ -481,7 +481,7 @@ describe('runCrawl', () => {
   it('does not enqueue link elements used for resources or SEO metadata', async () => {
     const calls: string[] = [];
     const result = await runCrawl(
-      { startUrl: 'https://example.com/', mode: 'crawl' },
+      { startUrl: 'https://example.com/', mode: 'crawl', followRelationshipTargets: false },
       async (url) => {
         calls.push(url);
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
