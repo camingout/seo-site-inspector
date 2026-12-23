@@ -9,14 +9,14 @@ describe('create audit request validation', () => {
     });
   });
 
-  it('forces sitemap discovery for template deep audits', () => {
+  it('preserves the requested crawl mode for template deep audits while the crawler still seeds sitemap URLs', () => {
     expect(parseCreateAuditRequest({
       siteUrl: 'https://example.com',
       mode: 'crawl',
       auditType: 'template_deep',
     })).toMatchObject({
       ok: true,
-      value: { auditType: 'template_deep', mode: 'sitemap' },
+      value: { auditType: 'template_deep', mode: 'crawl' },
     });
   });
 
