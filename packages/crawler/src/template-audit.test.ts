@@ -65,7 +65,6 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.inventoryUrlCount).toBe(1);
     expect(plan.selectedUrlCount).toBe(1);
   });
-});
 
 
   it('enforces one global maximum of 25 pages across many distinct templates', () => {
