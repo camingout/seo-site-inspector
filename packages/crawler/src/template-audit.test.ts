@@ -179,7 +179,7 @@ describe('createTemplateAuditPlan', () => {
 
     expect(plan.selectedUrlCount).toBe(3);
     expect(plan.templates.find((group) => group.key === '/:page.html')?.selectedUrls).toEqual([]);
-    expect(plan.templates.find((group) => group.key === '/:page')?.selectionReason).toContain('не вмістилася');
+    expect(plan.templates.find((group) => group.key === '/:page.html')?.selectionReason).toContain('не вмістилася');
   });
 
 
@@ -285,7 +285,7 @@ describe('createTemplateAuditPlan', () => {
       25,
     );
     expect(secondResult.promotedUrls).toEqual([]);
-    expect(secondResult.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(1);
+    expect(secondResult.plan.templates.find((item) => item.key === '/:page.html')?.detectedSignals).toHaveLength(1);
     expect(secondResult.plan.selectedUrlCount).toBe(3);
   });
 
@@ -299,7 +299,7 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://example.com/en/item-b.html' },
       { loc: 'https://example.com/ru/item-b.html' },
     ], 'https://example.com/', 5);
-    const product = plan.templates.find((item) => item.key === '/:page')!;
+    const product = plan.templates.find((item) => item.key === '/:page.html')!;
     const selected = product.selectedUrls;
     const signal = {
       type: 'product' as const, confidence: 0.9, evidence: ['Schema.org Product'],
