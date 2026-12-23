@@ -421,19 +421,22 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
   });
 
-  it('counts aside as a complementary landmark only outside suppressing ancestors', () => {
+  it('uses sectioning context and accessible names to classify aside landmarks', () => {
     const result = parseHtmlPage(
       '<aside>Standalone complementary content</aside>' +
         '<main><aside>Inside main</aside></main>' +
-        '<article><aside>Inside article</aside></article>' +
-        '<aside><div><aside>Nested aside</aside></div></aside>' +
-        '<nav><aside>Inside navigation</aside></nav>' +
-        '<section><aside>Inside section</aside></section>',
+        '<article><aside>Unnamed inside article</aside><aside aria-label="Related content">Named inside article</aside></article>' +
+        '<aside><div><aside>Unnamed nested aside</aside></div></aside>' +
+        '<nav><aside>Unnamed inside navigation</aside><aside title="Useful links">Named inside navigation</aside></nav>' +
+        '<section><aside>Unnamed inside section</aside><aside aria-labelledby="section-aside-title">Named inside section</aside></section>' +
+        '<h2 id="section-aside-title">Related resources</h2>',
       'https://example.com/',
     );
 
-    expect(result.semanticStructure.elementCounts.aside).toBe(7);
-    expect(result.semanticStructure.landmarkCounts.aside).toBe(3);
+    expect(result.semanticStructure.elementCounts.aside).toBe(10);
+    // Standalone, inside main, outer aside, and the three explicitly named
+    // asides nested in sectioning content expose complementary landmarks.
+    expect(result.semanticStructure.landmarkCounts.aside).toBe(6);
   });
 
   it('counts header and footer as landmarks only outside sectioning content', () => {
