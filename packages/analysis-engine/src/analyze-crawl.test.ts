@@ -9,6 +9,98 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
 }
 
 describe('analyzeCrawlResult', () => {
+
+  it('passes hreflang reciprocity when crawled language pages link back with the source language', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="uk" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-reciprocal', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(requested).toContain('https://example.com/ru/');
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'passed', evidence: { issueCount: 0, unknownCount: 0, additionalFetches: 0 } });
+  });
+
+  it('fails hreflang reciprocity when a fetched target omits the reverse reference', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-no-reverse', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'failed', evidence: { issueCount: 1,
+        issues: [expect.objectContaining({ reason: 'missing_reverse_reference' })] } });
+  });
+
+  it('does not fail hreflang reciprocity when a target page was not crawled', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', maxPages: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-unknown-target', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'insufficient_data', evidence: { issueCount: 0,
+        unknownCount: 1, additionalFetches: 0 } });
+  });
+
+  it('fails hreflang reciprocity when the reverse language does not match the source document language', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="en" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-language-mismatch', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'failed', evidence: { issueCount: 1,
+        issues: [expect.objectContaining({ reason: 'reverse_language_mismatch', expectedSourceLanguage: 'uk' })] } });
+  });
+
   it('does not treat HTTP 206 Partial Content as a complete HTML page', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
