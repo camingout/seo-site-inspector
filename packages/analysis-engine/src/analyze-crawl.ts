@@ -79,6 +79,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   // Redirect statuses without a followed Location and successful non-HTML
   // responses cannot contribute page-level SEO evidence.
   const unusableDocumentResponses = input.crawl.pages.filter((page) => {
+    // Known static assets are expected to return non-HTML content and do not
+    // make the HTML page crawl incomplete.
+    if (!isPageUrl(page.requestedUrl)) return false;
     if (page.status === null || [204, 205, 206, 304].includes(page.status)) return false;
     const isUnfollowedRedirect = page.status >= 300 && page.status < 400;
     const mediaType = (page.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
