@@ -13,6 +13,8 @@ export interface TemplateAuditReportMetadata {
     selectedUrls: string[];
     checkedUrls: string[];
     checkedUrlCount: number;
+    /** Atomic logical page samples; locale variants of one page share a group. */
+    representativeGroups?: string[][];
     representativeResults?: Array<{
       url: string;
       outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted';
