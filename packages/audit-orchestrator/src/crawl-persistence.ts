@@ -239,11 +239,12 @@ export function restoreCrawlSessionState(
 
   const initialPages = initialState.pages as CrawlSessionState['pages'];
   validatePageQueueConsistency(initialPages, validatedQueueSnapshot.items);
-  if (initialState.templateAudit?.phase === 'discovery') {
+  const initialTemplateAudit = initialState.templateAudit as CrawlSessionState['templateAudit'];
+  if (initialTemplateAudit?.phase === 'discovery') {
     const acceptedDiscoveryPages = validatedQueueSnapshot.items.filter((item) =>
       ['queued', 'processing', 'completed', 'failed'].includes(item.status),
     ).length;
-    if (acceptedDiscoveryPages > initialState.templateAudit.discoveryMaxPages) {
+    if (acceptedDiscoveryPages > initialTemplateAudit.discoveryMaxPages) {
       throw new Error('Template discovery initialization exceeds its configured page budget');
     }
   }
