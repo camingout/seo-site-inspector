@@ -1278,7 +1278,7 @@ describe('iterative structured-data relationship discovery', () => {
     );
     const plan = createTemplateAuditPlan(state.sitemap!.entries, state.options.startUrl);
     const selected = new Set(plan.templates.flatMap((template) => template.selectedUrls));
-    const order = new Map(plan.templates.flatMap((template) => template.selectedUrls).map((url, index) => [url, index]));
+    const order = new Map<string, number>(plan.templates.flatMap((template) => template.selectedUrls).map((url, index) => [url, index] as const));
     state = {
       ...state,
       queueSnapshot: {
