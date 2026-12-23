@@ -100,7 +100,7 @@ export interface ResolvedCrawlOptions {
 
 /** Serializable state required to resume a crawl without repeating initialization. */
 export interface TemplateAuditSession {
-  phase: 'discovery' | 'full_audit';
+  phase: 'discovery' | 'full_audit' | 'completed';
   plan: TemplateAuditPlan;
   discoveryMaxPages: number;
   fullAuditMaxPages: number;
@@ -806,94 +806,14 @@ export async function processCrawlBatch(
     }
   }
 
-  // Template Discovery is a bounded, durable first phase. Once every
-  // representative (including any admitted hreflang counterpart) is terminal,
-  // promote the deferred sitemap inventory into the ordinary full-audit queue.
+  // Template Deep Audit is a standalone audit mode. Once all selected
+  // representatives and their admitted language counterparts are terminal,
+  // finish this session; never promote deferred sitemap URLs or expand links.
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
     if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
-      const fullQueue = new UrlQueue(
-        { maxPages: state.templateAudit.fullAuditMaxPages, maxDepth: options.maxDepth },
-        queue.snapshot(),
-      );
-      for (const item of fullQueue.list()) {
-        if (item.status === 'skipped' && item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
-          fullQueue.promote(item.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
-        }
-      }
-      queue = fullQueue;
-
-      // Reuse parsed representative-page evidence to expand the Full Audit
-      // frontier. Discovery intentionally avoided ordinary link/ItemList
-      // traversal; doing it here prevents refetching the samples while ensuring
-      // their internal links and structured relationships are not lost.
-      let relationshipTargetCount = queue.list().filter((item) =>
-        item.sources.includes('structured_data_relationship'),
-      ).length;
-      for (const page of pages) {
-        if (!page.parsed || page.error || page.status === null) continue;
-        const parsed = page.parsed;
-        const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
-          hasNoFollowDirective(page.xRobotsTag);
-
-        if (pageDisallowsFollowing) continue;
-
-        const pageBaseUrl = page.finalUrl ?? page.requestedUrl;
-        const relationshipTargets = new Set<string>();
-        for (const rawTarget of [
-          parsed.canonical,
-          ...parsed.hreflang.map((alternate) => alternate.resolvedUrl),
-        ]) {
-          if (!rawTarget) continue;
-          try {
-            const target = normalizeUrl(new URL(rawTarget, pageBaseUrl).toString());
-            if (isWithinCrawlScope(target, startUrl, includeSubdomains)) relationshipTargets.add(target);
-          } catch {
-            // Invalid canonical/hreflang targets remain visible in parsed evidence.
-          }
-        }
-        for (const target of relationshipTargets) {
-          const targetRobots = await ensureOriginRobots(target);
-          if (!robotsRejection(targetRobots, target)) queue.enqueue(target, page.depth + 1, 'internal_link');
-        }
-
-        if (options.followRelationshipTargets) {
-          const structuredTargets = new Set<string>();
-          for (const relationship of parsed.structuredDataRelationships ?? []) {
-            try {
-              const target = normalizeUrl(new URL(relationship.targetUrl, pageBaseUrl).toString());
-              if (target !== normalizeUrl(pageBaseUrl) &&
-                  isWithinCrawlScope(target, startUrl, includeSubdomains)) structuredTargets.add(target);
-            } catch {
-              // Malformed or out-of-scope relationship URLs remain page evidence only.
-            }
-          }
-          for (const target of structuredTargets) {
-            if (relationshipTargetCount >= MAX_STRUCTURED_RELATIONSHIP_TARGETS) break;
-            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
-            const targetRobots = await ensureOriginRobots(target);
-            if (robotsRejection(targetRobots, target)) continue;
-            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
-            queue.discover(target, page.depth + 1, 'structured_data_relationship');
-            queue.enqueue(target, page.depth + 1, 'internal_link');
-            relationshipTargetCount += 1;
-          }
-        }
-
-        if (mode !== 'sitemap') {
-          for (const link of parsed.links) {
-            if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
-            if (link.rel.includes('nofollow') || !link.resolvedUrl ||
-                !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
-            const targetRobots = await ensureOriginRobots(link.resolvedUrl);
-            if (!robotsRejection(targetRobots, link.resolvedUrl)) {
-              queue.enqueue(link.resolvedUrl, page.depth + 1, 'internal_link');
-            }
-          }
-        }
-      }
-      nextTemplateAuditPhase = 'full_audit';
+      nextTemplateAuditPhase = 'completed';
     }
   }
 
