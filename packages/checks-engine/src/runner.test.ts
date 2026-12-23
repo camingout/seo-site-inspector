@@ -515,6 +515,7 @@ describe('Checks Engine registry and runner', () => {
         metaDescription: 'A sufficiently descriptive page summary for the SEO quality heuristic test.',
         canonical: 'https://example.com/',
         headings: [{ level: 1, text: 'Example' }],
+        hreflang: [{ lang: 'en', href: 'https://example.com/', resolvedUrl: 'https://example.com/' }],
         images: [{ alt: 'Example image', hasAlt: true }],
         semanticStructure: {
           elementCounts: {
