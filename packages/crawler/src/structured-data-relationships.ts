@@ -107,6 +107,16 @@ export function extractStructuredDataRelationships(
     if (!existing || candidateFields > existingFields) byId.set(id, record);
   }
 
+  let normalizedSourceUrl = sourceUrl;
+  try {
+    const parsedSource = new URL(sourceUrl);
+    parsedSource.searchParams.sort();
+    parsedSource.hash = '';
+    normalizedSourceUrl = parsedSource.toString();
+  } catch {
+    // Keep the supplied source URL; malformed source URLs are rejected upstream.
+  }
+
   const relationships = new Map<string, StructuredDataRelationship>();
   for (const list of allRecords) {
     const types = typeNames(list['@type']);
@@ -152,7 +162,7 @@ export function extractStructuredDataRelationships(
       } catch {
         continue;
       }
-      if (normalized === sourceUrl) continue;
+      if (normalized === normalizedSourceUrl) continue;
       const labelValue = item?.name ?? entryRecord?.name;
       const relationship: StructuredDataRelationship = {
         kind,
