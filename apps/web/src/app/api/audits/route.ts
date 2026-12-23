@@ -92,7 +92,9 @@ export async function POST(request: Request): Promise<Response> {
       ...crawlOptions,
       ...(parsed.value.auditType === 'template_deep' ? { allowExpressFallback: false } : {}),
     });
-    if (initialState.sitemap && !initialState.auditScope) {
+    // The 500-page cap belongs to Full Audit only. Template Discovery uses
+    // its independent representative-page budget (max 25 HTML fetches).
+    if (parsed.value.auditType === 'full' && initialState.sitemap && !initialState.auditScope) {
       validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
     }
     if (parsed.value.auditType === 'template_deep') {
