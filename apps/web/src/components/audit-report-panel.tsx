@@ -311,8 +311,8 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
       }
     }
 
-    setLoading(true);
-    setError(null);
+    // Keep the current report visible while pagination/filters refresh; the
+    // initial loading state is already true and is cleared by load() finally.
     void load();
     return () => {
       stopped = true;

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, foundation/bootstrap, 'feat/**']
+    branches: [main, foundation/bootstrap, 'feat/**', 'fix/**']
   pull_request:
-    branches: [main]
+    branches: [main, foundation/bootstrap, 'feat/**', 'fix/**']
   workflow_dispatch:
 
 concurrency:
