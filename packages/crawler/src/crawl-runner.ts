@@ -516,7 +516,7 @@ export async function processCrawlBatch(
         const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
           hasNoFollowDirective(responseXRobotsTag);
 
-        if (options.followRelationshipTargets && item.depth === 0) {
+        if (options.followRelationshipTargets && item.depth === 0 && !pageDisallowsFollowing) {
           const relationshipTargets = new Set<string>();
           for (const rawTarget of [
             parsed.canonical,
