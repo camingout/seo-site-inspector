@@ -243,7 +243,7 @@ function ReportMetric({ label, value }: { label: string; value: string | number 
   );
 }
 
-export default function AuditReportPanel({ auditId, showSummary = true }: { auditId: string; showSummary?: boolean }) {
+export default function AuditReportPanel({ auditId, siteUrl, showSummary = true }: { auditId: string; siteUrl: string; showSummary?: boolean }) {
   const [severity, setSeverity] = useState<Severity | ''>('');
   const [page, setPage] = useState(1);
   const [linkPages, setLinkPages] = useState<Record<number, number>>({});
@@ -306,6 +306,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Результати</p>
           <h3 className="mt-2 text-2xl font-semibold">SEO-звіт</h3>
+          <p className="mt-2 max-w-full break-all rounded-lg border border-sky-900/70 bg-sky-950/30 px-3 py-2 text-sm font-semibold text-sky-200">Сайт: {siteUrl}</p>
         </div>
         {report ? (
           <div className="flex flex-wrap items-center gap-3">
