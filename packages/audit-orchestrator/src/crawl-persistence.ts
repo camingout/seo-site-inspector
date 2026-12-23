@@ -84,7 +84,7 @@ function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
       !isRecord(value.plan) || value.plan.version !== 1 ||
       !Number.isInteger(value.plan.inventoryUrlCount) || Number(value.plan.inventoryUrlCount) < 1 ||
       !Number.isInteger(value.plan.selectedUrlCount) || Number(value.plan.selectedUrlCount) < 1 ||
-      Number(value.plan.selectedUrlCount) > 25 || !Array.isArray(value.plan.templates) ||
+      Number(value.plan.selectedUrlCount) > Number(value.discoveryMaxPages) || !Array.isArray(value.plan.templates) ||
       value.plan.templates.length > 50_000) return false;
 
   let inventoryCount = 0;
@@ -239,6 +239,14 @@ export function restoreCrawlSessionState(
 
   const initialPages = initialState.pages as CrawlSessionState['pages'];
   validatePageQueueConsistency(initialPages, validatedQueueSnapshot.items);
+  if (initialState.templateAudit?.phase === 'discovery') {
+    const acceptedDiscoveryPages = validatedQueueSnapshot.items.filter((item) =>
+      ['queued', 'processing', 'completed', 'failed'].includes(item.status),
+    ).length;
+    if (acceptedDiscoveryPages > initialState.templateAudit.discoveryMaxPages) {
+      throw new Error('Template discovery initialization exceeds its configured page budget');
+    }
+  }
   let state: CrawlSessionState = {
     ...(initialState as unknown as CrawlSessionState),
     pages: initialPages.map((page) => ({ ...page })),
@@ -316,6 +324,12 @@ export function restoreCrawlSessionState(
     const nextQueueItems = [...queueItems.values()];
     validatePageQueueConsistency(nextPages, nextQueueItems);
     validateTerminalQueueResults(nextPages, nextQueueItems);
+    const nextTemplateAudit = output.templateAudit ?? state.templateAudit;
+    if (nextTemplateAudit?.phase === 'discovery' && nextQueueItems.filter((item) =>
+      ['queued', 'processing', 'completed', 'failed'].includes(item.status),
+    ).length > nextTemplateAudit.discoveryMaxPages) {
+      throw new Error('Persisted template discovery batch exceeds its configured page budget');
+    }
     const nextOverflowCount = output.overflowInternalLinkCount ?? state.queueSnapshot.overflowInternalLinkCount ?? 0;
     const nextOverflowSamples = output.overflowInternalLinkSamples ?? state.queueSnapshot.overflowInternalLinkSamples ?? [];
     let validatedNextSnapshot: CrawlSessionState['queueSnapshot'];
