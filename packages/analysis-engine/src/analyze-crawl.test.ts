@@ -1635,6 +1635,8 @@ describe('analyzeCrawlResult', () => {
     });
 
     expect(result.report.audit.auditType).toBe('template_deep');
+    expect(result.report.sitemapCoverage).toBeNull();
+    expect(result.checkResults.some((item) => item.check === 'sitemap_discovered_url_coverage')).toBe(false);
     expect(result.report.audit.templateAudit?.inventoryUrlCount).toBe(4);
     expect(result.report.audit.templateAudit?.selectedUrlCount).toBe(4);
     const pageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/:page');
