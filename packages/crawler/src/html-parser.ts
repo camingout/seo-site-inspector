@@ -455,7 +455,7 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
-      const classTokens = (attrs.get('class') ?? '').split(/\\s+/).map((token) => token.trim().toLowerCase()).filter(Boolean);
+      const classTokens = (attrs.get('class') ?? '').split(/\s+/).map((token) => token.trim().toLowerCase()).filter(Boolean);
       for (const token of classTokens) classTokenCounts.set(token, (classTokenCounts.get(token) ?? 0) + 1);
       const classText = classTokens.join(' ');
       if (tag === 'select' || (tag === 'input' && ['search', 'range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())) || /filter|facet|refine/.test(classText)) {
@@ -463,10 +463,10 @@ export function parseHtmlPage(
       }
       if (tag === 'script') {
         const scriptSrc = attrs.get('src') ?? '';
-        if (/\\bwp-content\\b|\\bwp-includes\\b/i.test(scriptSrc)) platformHints.add('WordPress');
-        if (/\\bcdn\\.shopify\\.com\\b|\\bshopify\\b/i.test(scriptSrc)) platformHints.add('Shopify');
-        if (/\\bprestashop\\b/i.test(scriptSrc)) platformHints.add('PrestaShop');
-        if (/\\bbitrix\\b/i.test(scriptSrc)) platformHints.add('1C-Bitrix');
+        if (/\bwp-content\b|\bwp-includes\b/i.test(scriptSrc)) platformHints.add('WordPress');
+        if (/\bcdn\\.shopify\\.com\b|\bshopify\b/i.test(scriptSrc)) platformHints.add('Shopify');
+        if (/\bprestashop\b/i.test(scriptSrc)) platformHints.add('PrestaShop');
+        if (/\bbitrix\b/i.test(scriptSrc)) platformHints.add('1C-Bitrix');
       }
       const elementId = attrs.get('id');
       if (elementId !== undefined && elementId.length > 0) {
