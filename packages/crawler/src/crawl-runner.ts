@@ -846,8 +846,8 @@ export async function processCrawlBatch(
   }
 
   // Adapt the selected representatives using actual HTML template signals.
-  // Each URL-shape group is sampled sequentially up to three atomic groups,
-  // even when the first two HTML signals match.
+  // Each URL-shape group is sampled sequentially up to ten atomic groups,
+  // even when the HTML signals match, subject to the global 25-page ceiling.
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
