@@ -500,7 +500,13 @@ export function parseHtmlPage(
         && current.ancestors.some((ancestor) =>
           ['article', 'aside', 'main', 'nav', 'section'].includes(ancestor),
         );
-      if (isLandmarkElement && !headerOrFooterIsScoped) {
+      // An aside only maps to the complementary landmark when it is not
+      // contained by another sectioning/landmark context that suppresses it.
+      const asideIsScoped = tag === 'aside'
+        && current.ancestors.some((ancestor) =>
+          ['article', 'aside', 'main', 'nav'].includes(ancestor),
+        );
+      if (isLandmarkElement && !headerOrFooterIsScoped && !asideIsScoped) {
         landmarkCounts[tag] = (landmarkCounts[tag] ?? 0) + 1;
       }
 
