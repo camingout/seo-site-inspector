@@ -201,6 +201,25 @@ export class UrlQueue {
     return this.copy(item);
   }
 
+  /** Re-admits a deliberately deferred inventory URL without fabricating a discovery source. */
+  promote(url: string, expectedSkipReason: string): UrlQueueItem {
+    const item = this.items.get(normalizeUrl(url));
+    if (!item || item.status !== 'skipped' || item.skipReason !== expectedSkipReason) {
+      throw new Error(`URL cannot be promoted from its current state: ${url}`);
+    }
+    const reason = this.skipReason(item);
+    if (reason) {
+      item.skipReason = reason;
+      item.updatedAt = Date.now();
+      return this.copy(item);
+    }
+    item.status = 'queued';
+    delete item.skipReason;
+    this.acceptedCount += 1;
+    item.updatedAt = Date.now();
+    return this.copy(item);
+  }
+
   retry(url: string): UrlQueueItem {
     const item = this.require(url, 'failed');
     // A failed item already owns a page-cap slot; retrying it must reuse that
