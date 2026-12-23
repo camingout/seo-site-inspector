@@ -8,10 +8,10 @@ import { spawnSync } from 'node:child_process';
 
 const DOMAINS = ['motostar.kiev.ua', 'yellowride.com.ua', 'motoshkola.kiev.ua'];
 const variants = (domain) => [
-  \`http://\${domain}/\`,
-  \`https://\${domain}/\`,
-  \`http://www.\${domain}/\`,
-  \`https://www.\${domain}/\`,
+  `http://${domain}/`,
+  `https://${domain}/`,
+  `http://www.${domain}/`,
+  `https://www.${domain}/`,
 ];
 const marker = '/__seo_site_inspector_redirect_check__?__seo_inspector=1';
 const timeoutMs = 15_000;
@@ -20,7 +20,7 @@ const maxBodyBytes = 256 * 1024;
 const userAgent = 'SEO-Site-Inspector-Transport-Experiment/1.0';
 
 function isAllowedHost(hostname, domain) {
-  return hostname === domain || hostname === \`www.\${domain}\`;
+  return hostname === domain || hostname === `www.${domain}`;
 }
 
 async function probeWithFetch(startUrl, domain) {
@@ -81,7 +81,7 @@ async function probeWithFetch(startUrl, domain) {
       redirects,
       bytesReceived,
       complete: false,
-      error: error instanceof Error ? \`\${error.name}: \${error.message}\` : String(error),
+      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
     };
   }
   return { client: 'fetch/undici', status, finalUrl: current, redirects, bytesReceived, error: 'unexpected_exit' };
@@ -93,15 +93,15 @@ function probeWithCurl(startUrl) {
     '--max-time', String(timeoutMs / 1000), '--connect-timeout', '8',
     '--proto', '=http,https', '--proto-redir', '=http,https',
     '--user-agent', userAgent, '--dump-header', '-', '--output', '/dev/null',
-    '--write-out', '\\n__CURL_META__%{http_code}|%{url_effective}|%{num_redirects}|%{size_download}',
+    '--write-out', '\n__CURL_META__%{http_code}|%{url_effective}|%{num_redirects}|%{size_download}',
     startUrl,
   ];
   const result = spawnSync('curl', args, { encoding: 'utf8', timeout: timeoutMs + 2_000, maxBuffer: 1024 * 1024 });
-  const output = (result.stdout ?? '') + (result.stderr ? \`\\nSTDERR: \${result.stderr}\` : '');
+  const output = (result.stdout ?? '') + (result.stderr ? `\nSTDERR: ${result.stderr}` : '');
   const responseBlocks = [];
   let block = null;
-  for (const line of (result.stdout ?? '').split(/\\r?\\n/)) {
-    if (/^HTTP\\/\\d(?:\\.\\d)?\\s+\\d+/.test(line)) {
+  for (const line of (result.stdout ?? '').split(/\r?\n/)) {
+    if (/^HTTP\/\d(?:\.\d)?\s+\d+/.test(line)) {
       if (block) responseBlocks.push(block);
       block = { statusLine: line, location: null };
     } else if (block && /^location:/i.test(line)) {
@@ -109,10 +109,10 @@ function probeWithCurl(startUrl) {
     }
   }
   if (block) responseBlocks.push(block);
-  const meta = /__CURL_META__(\\d+)\\|([^|]*)\\|(\\d+)\\|(\\d+)/.exec(result.stdout ?? '');
+  const meta = /__CURL_META__(\d+)\|([^|]*)\|(\d+)\|(\d+)/.exec(result.stdout ?? '');
   return {
     client: 'curl',
-    status: meta ? Number(meta[1]) : (responseBlocks.length ? Number(/\\s(\\d{3})/.exec(responseBlocks.at(-1).statusLine)?.[1]) || null : null),
+    status: meta ? Number(meta[1]) : (responseBlocks.length ? Number(/\s(\d{3})/.exec(responseBlocks.at(-1).statusLine)?.[1]) || null : null),
     finalUrl: meta?.[2] || null,
     redirectCount: meta ? Number(meta[3]) : Math.max(0, responseBlocks.length - 1),
     bytesReceived: meta ? Number(meta[4]) : null,
