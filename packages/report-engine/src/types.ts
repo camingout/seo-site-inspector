@@ -102,7 +102,6 @@ export interface ReportFinding {
     templateKeys: string[];
     matchedRepresentativeCount: number;
     checkedRepresentativeCount: number;
-    templateUrlCount: number;
   };
   check: string;
   category: string;
