@@ -190,7 +190,7 @@ describe('checkDomainVersions', () => {
     expect(failed).toHaveLength(4);
     expect(failed.every((item) => item.stage === 'redirect')).toBe(true);
     expect(failed.every((item) => item.diagnostics?.status === 302)).toBe(true);
-    expect(failed.every((item) => item.diagnostics?.redirectChain.length === 2)).toBe(true);
+    expect(failed.every((item) => item.diagnostics?.redirectChain?.length === 2)).toBe(true);
   });
 
 });
