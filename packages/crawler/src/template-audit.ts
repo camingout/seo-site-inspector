@@ -294,7 +294,11 @@ export function expandTemplateAuditPlan(
 
   const templates = plan.templates.map((template) => {
     const selected = new Set(template.selectedUrls);
-    const selectedGroups = template.candidateGroups.filter((group) => group.some((url) => selected.has(url)));
+    // Older persisted sessions predate candidateGroups; keep them resumable.
+    const candidateGroups = template.candidateGroups?.length
+      ? template.candidateGroups
+      : template.candidateUrls.map((url) => [url]);
+    const selectedGroups = candidateGroups.filter((group) => group.some((url) => selected.has(url)));
     let shouldProbe = false;
     if (selectedGroups.length > 0 && selectedGroups.length < 3) {
       const latestGroup = selectedGroups[selectedGroups.length - 1]!;
@@ -311,7 +315,7 @@ export function expandTemplateAuditPlan(
       }
     }
     if (shouldProbe && remaining > 0) {
-      const nextGroup = template.candidateGroups.find((group) => !group.some((url) => selected.has(url)));
+      const nextGroup = candidateGroups.find((group) => !group.some((url) => selected.has(url)));
       if (nextGroup && nextGroup.length <= remaining) {
         for (const url of nextGroup) {
           selected.add(url);
@@ -338,7 +342,7 @@ export function expandTemplateAuditPlan(
       current.representativeUrls.push(url);
       detected.set(key, current);
     }
-    const selectedUrls = template.candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat();
+    const selectedUrls = candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat();
     return {
       ...template,
       selectedUrls,
