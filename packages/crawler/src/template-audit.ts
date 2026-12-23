@@ -74,6 +74,7 @@ function templateKey(candidate: Candidate, siblingCounts: Map<string, Set<string
 export function createTemplateAuditPlan(
   entries: readonly TemplateSitemapEntry[],
   startUrl: string,
+  maxPages = MAX_TEMPLATE_AUDIT_PAGES,
 ): TemplateAuditPlan {
   const normalizedStartUrl = normalizeUrl(startUrl);
   const unique = new Map<string, Candidate>();
@@ -146,9 +147,13 @@ export function createTemplateAuditPlan(
     });
 
   // The cap applies to the whole discovery phase, not independently to each
-  // URL pattern. Always reserve the first slot for the homepage when present.
+  // URL pattern. It can be lower than 25 when the caller requested a smaller
+  // total crawl limit. Always reserve the first slot for the homepage.
   const selectedByKey = new Map<string, Candidate[]>();
-  let remaining = MAX_TEMPLATE_AUDIT_PAGES;
+  const pageBudget = Number.isFinite(maxPages)
+    ? Math.max(1, Math.min(MAX_TEMPLATE_AUDIT_PAGES, Math.floor(maxPages)))
+    : MAX_TEMPLATE_AUDIT_PAGES;
+  let remaining = pageBudget;
   const homepage = templates.find((template) => template.key === '/');
   if (homepage?.candidates[0]) {
     selectedByKey.set(homepage.key, [homepage.candidates[0]]);
