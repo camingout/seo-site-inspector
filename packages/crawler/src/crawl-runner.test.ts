@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initializeCrawl, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
+import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
@@ -1225,6 +1225,35 @@ describe('iterative structured-data relationship discovery', () => {
     expect(result.pages.filter((page) => page.parsed !== null)).toHaveLength(1);
     expect(fetched).not.toContain('https://example.com/private/product');
     expect(result.queue.some((item) => item.url === 'https://example.com/private/product')).toBe(false);
+  });
+
+  it('includes structured-data relationship provenance in persisted discovery deltas', async () => {
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: '/product/helmet' }],
+    })}</script>`;
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+        return response(url, 404, '', 'application/xml');
+      }
+      if (url === 'https://example.com/') {
+        return response(url, 200, `<html><body>${jsonLd}</body></html>`);
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 5 },
+      fetcher,
+    );
+    const batch = await processCrawlBatch(state, 1, fetcher);
+
+    expect(batch.newDiscoverySources).toEqual([
+      { url: 'https://example.com/product/helmet', source: 'structured_data_relationship' },
+      { url: 'https://example.com/product/helmet', source: 'internal_link' },
+    ]);
   });
 
 });
