@@ -28,6 +28,7 @@ vi.mock('@/lib/audit-worker', () => ({
 vi.mock('@seo-inspector/crawler', () => ({
   initializeCrawl: mocks.initializeCrawl,
   createTemplateAuditPlan: mocks.createTemplateAuditPlan,
+  MAX_TEMPLATE_AUDIT_PAGES: 25,
   TEMPLATE_AUDIT_UNSELECTED_REASON: 'URL не вибрано для поглибленої перевірки шаблону; інвентаризацію враховано.',
   normalizeUrl: (url: string) => new URL(url).toString(),
   validateSitemapPageLimit: mocks.validateSitemapPageLimit,
@@ -199,6 +200,107 @@ describe('POST /api/audits independent crawl sessions', () => {
       initialize: expect.any(Function),
     }));
     expect(mocks.executeCrawlSessionWorkersOnce).toHaveBeenCalledWith(client);
+    expect(client.end).toHaveBeenCalled();
+  });
+
+  it('persists the bounded template discovery plan before enqueuing the Full session', async () => {
+    const projectId = '11000000-0000-4000-8000-000000000003';
+    const txUnsafe = vi.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: projectId }])
+      .mockResolvedValueOnce([]);
+    const clientUnsafe = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ status: 'running' }]);
+    const begin = vi.fn(async (callback: (tx: { unsafe: typeof txUnsafe }) => Promise<void>) =>
+      callback({ unsafe: txUnsafe }));
+    const client = { begin, unsafe: clientUnsafe, end: vi.fn().mockResolvedValue(undefined) };
+    const fullQueue = { kind: 'full' };
+    const root = 'https://example.com/';
+    const about = 'https://example.com/about';
+    const plan = {
+      version: 1,
+      inventoryUrlCount: 2,
+      selectedUrlCount: 1,
+      templates: [
+        {
+          key: '/',
+          label: 'Головна сторінка',
+          urlCount: 1,
+          selectedUrls: [root],
+          candidateUrls: [root],
+          selectionReason: 'Перевірено всі URL цієї групи',
+        },
+        {
+          key: '/:page',
+          label: '/:page',
+          urlCount: 1,
+          selectedUrls: [],
+          candidateUrls: [about],
+          selectionReason: 'Шаблон не потрапив до вибірки через глобальний ліміт 25 HTML-сторінок',
+        },
+      ],
+    };
+    const initialState = {
+      options: { maxPages: 500, mode: 'sitemap' },
+      auditScope: undefined,
+      sitemap: { entries: [{ loc: root }, { loc: about }] },
+      queueSnapshot: {
+        version: 1,
+        items: [
+          { url: root, depth: 0, status: 'queued', sources: ['sitemap'], discoveredAt: 1, updatedAt: 1, attempts: 0 },
+          { url: about, depth: 0, status: 'queued', sources: ['sitemap'], discoveredAt: 2, updatedAt: 2, attempts: 0 },
+        ],
+      },
+    };
+    const workerResult = {
+      express: 'idle',
+      full: 'queued',
+      provisionalReports: 0,
+      finalReports: 0,
+    };
+
+    mocks.createPostgresClient.mockReturnValue(client);
+    mocks.checkDomainVersions.mockResolvedValue({
+      domain: 'example.com',
+      primaryUrl: root,
+      suggestedPrimaryUrl: root,
+      ready: true,
+      duplicateHosts: false,
+      requiresPrimaryChoice: false,
+      probes: [],
+      warnings: [],
+      issues: [],
+    });
+    mocks.initializeCrawl.mockResolvedValue(initialState);
+    mocks.createTemplateAuditPlan.mockReturnValue(plan);
+    mocks.createPostgresCrawlSessionRepository.mockReturnValue({ marker: 'sessions' });
+    mocks.createPostgresCrawlSessionJobRepositories.mockReturnValue({ full: fullQueue, express: { kind: 'express' } });
+    mocks.enqueueCrawlSession.mockResolvedValue({ job: {}, state: {} });
+    mocks.executeCrawlSessionWorkersOnce.mockResolvedValue(workerResult);
+
+    const response = await POST(request({ siteUrl: root, auditType: 'template_deep' }));
+    const payload = await response.json() as { status: string; templateAudit: { selectedUrlCount: number } };
+
+    expect(response.status).toBe(202);
+    expect(payload.status).toBe('running');
+    expect(payload.templateAudit).toMatchObject({ inventoryUrlCount: 2, selectedUrlCount: 1, templateCount: 2 });
+    expect(mocks.initializeCrawl).toHaveBeenCalledWith(expect.objectContaining({
+      mode: 'sitemap',
+      includeSitemapSeeds: true,
+      followRelationshipTargets: true,
+      allowExpressFallback: false,
+    }));
+    expect(mocks.enqueueCrawlSession).toHaveBeenCalledTimes(1);
+    const enqueueArgs = mocks.enqueueCrawlSession.mock.calls[0]?.[1];
+    const persistedState = await enqueueArgs?.initialize?.(enqueueArgs.crawlOptions);
+    expect(persistedState.templateAudit).toMatchObject({
+      phase: 'discovery',
+      discoveryMaxPages: 25,
+      fullAuditMaxPages: 500,
+    });
+    expect(persistedState.queueSnapshot.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ url: root, status: 'queued' }),
+      expect.objectContaining({ url: about, status: 'skipped', skipReason: expect.any(String) }),
+    ]));
     expect(client.end).toHaveBeenCalled();
   });
 
