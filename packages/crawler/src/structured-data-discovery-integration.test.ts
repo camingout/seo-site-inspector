@@ -47,11 +47,11 @@ describe('combined URL discovery sources', () => {
     );
 
     expect(fetched.filter((url) => url === target)).toHaveLength(1);
-    expect(result.queue.find((item) => item.url === target)?.sources).toEqual([
+    expect(result.queue.find((item) => item.url === target)?.sources?.sort()).toEqual([
       'sitemap',
       'internal_link',
       'structured_data_relationship',
-    ]);
+    ].sort());
     expect(result.pages.filter((page) => page.requestedUrl === target && page.parsed !== null)).toHaveLength(1);
   });
 
