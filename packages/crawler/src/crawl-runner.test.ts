@@ -1345,7 +1345,7 @@ describe('iterative structured-data relationship discovery', () => {
     ];
     const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${htmlUrls
       .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
-    const targets = ['https://example.com/blog/article-28', 'https://example.com/blog/article-29'];
+    const targets = ['https://example.com/uk/blog/article-28', 'https://example.com/ru/blog/article-28'];
     const htmlCalls: string[] = [];
     const fetcher = async (url: string) => {
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
@@ -1368,6 +1368,7 @@ describe('iterative structured-data relationship discovery', () => {
     );
     expect(state.templateAudit?.phase).toBe('discovery');
     expect(state.templateAudit?.plan.selectedUrlCount).toBe(2);
+    expect(state.sitemap?.entries.map((entry) => entry.loc)).not.toEqual(expect.arrayContaining(targets));
     expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(targets[0]);
     expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(targets[1]);
 
@@ -1377,12 +1378,15 @@ describe('iterative structured-data relationship discovery', () => {
     for (const target of targets) {
       expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
         status: 'queued',
-        sources: ['sitemap', 'internal_link'],
+        sources: ['internal_link'],
       });
     }
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
     ).length).toBe(27);
+    const template = state.templateAudit?.plan.templates.find((item) => item.hreflangGroups?.some((group) => targets.every((target) => group.includes(target))));
+    expect(template?.selectedUrls).toEqual(expect.arrayContaining(targets));
+    expect(template?.hreflangGroups).toEqual(expect.arrayContaining([expect.arrayContaining(['https://example.com/', ...targets])]));
 
     while (state.templateAudit?.phase === 'discovery') {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
