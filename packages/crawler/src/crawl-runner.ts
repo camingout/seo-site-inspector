@@ -836,7 +836,7 @@ export async function processCrawlBatch(
     const discoveryCounts = queue.counts();
     const acceptedCount = discoveryCounts.queued + discoveryCounts.processing + discoveryCounts.completed + discoveryCounts.failed;
     const adaptive = expandTemplateAuditPlan(
-      state.templateAudit.plan,
+      nextTemplateAuditPlan ?? state.templateAudit.plan,
       pages,
       queue.list().filter((item) => ['completed', 'failed', 'skipped'].includes(item.status)).map((item) => item.url),
       acceptedCount,
