@@ -428,21 +428,23 @@ export default function AuditWorkspace() {
             />
           </div>
 
-          <div>
-            <label htmlFor="audit-mode" className="mb-2 block text-sm font-medium text-slate-300">
-              Джерело URL для повного аудиту
-            </label>
-            <select
-              id="audit-mode"
-              value={mode}
-              onChange={(event) => setMode(event.target.value as typeof mode)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 outline-none focus:border-sky-500"
-            >
-              <option value="combined">Sitemap + внутрішні посилання</option>
-              <option value="sitemap">Лише sitemap</option>
-              <option value="crawl">Лише обхід посилань</option>
-            </select>
-          </div>
+          {domainCheck?.ready ? (
+            <div>
+              <label htmlFor="audit-mode" className="mb-2 block text-sm font-medium text-slate-300">
+                Джерело URL для повного аудиту
+              </label>
+              <select
+                id="audit-mode"
+                value={mode}
+                onChange={(event) => setMode(event.target.value as typeof mode)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 outline-none focus:border-sky-500"
+              >
+                <option value="combined">Sitemap + внутрішні посилання</option>
+                <option value="sitemap">Лише sitemap</option>
+                <option value="crawl">Лише обхід посилань</option>
+              </select>
+            </div>
+          ) : null}
 
           <p className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-400">
             Аудит підтримує сайти із sitemap до 500 унікальних сторінок.
@@ -500,17 +502,26 @@ export default function AuditWorkspace() {
               </button>
             </div>
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button type="submit" name="auditType" value="full" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
-              {checkingDomain ? 'Перевіряємо адреси…' : submitting ? 'Створюємо аудит…' : domainCheck?.ready ? 'Повний аудит сайту' : 'Повний аудит сайту'}
+          {!domainCheck ? (
+            <button type="submit" name="action" value="primary_check" disabled={checkingDomain || submitting || retrying || !siteUrl.trim()} className="flex min-h-14 w-full items-center justify-center rounded-xl bg-sky-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
+              {checkingDomain ? 'Перевіряємо основну адресу…' : 'Первинна перевірка сайту'}
             </button>
-            <button type="submit" name="auditType" value="template_deep" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-sky-500/70 bg-sky-950/50 px-4 py-3 text-center font-semibold text-sky-100 transition hover:bg-sky-900/70 disabled:cursor-not-allowed disabled:opacity-50">
-              Глибокий аудит шаблонів
-            </button>
-          </div>
-          <p className="text-xs leading-5 text-slate-500">
-            Повний аудит обходить усі доступні URL. Глибокий аудит групує URL із sitemap за шаблонами та поглиблено перевіряє репрезентативні сторінки.
-          </p>
+          ) : null}
+          {domainCheck?.ready ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="submit" name="auditType" value="full" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                  {submitting ? 'Створюємо аудит…' : 'Повний аудит сайту'}
+                </button>
+                <button type="submit" name="auditType" value="template_deep" disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-sky-500/70 bg-sky-950/50 px-4 py-3 text-center font-semibold text-sky-100 transition hover:bg-sky-900/70 disabled:cursor-not-allowed disabled:opacity-50">
+                  {submitting ? 'Створюємо аудит…' : 'Глибокий аудит шаблонів'}
+                </button>
+              </div>
+              <p className="text-xs leading-5 text-slate-500">
+                Повний аудит обходить усі доступні URL. Глибокий аудит групує URL із sitemap за шаблонами та поглиблено перевіряє репрезентативні сторінки.
+              </p>
+            </>
+          ) : null}
         </form>
       </section>
 
