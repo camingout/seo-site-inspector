@@ -162,7 +162,10 @@ describe('crawl persistence envelopes', () => {
           attempts: 0,
         },
       ],
-      newDiscoverySources: [{ url: 'https://example.com/about', source: 'internal_link' }],
+      newDiscoverySources: [
+        { url: 'https://example.com/about', source: 'internal_link' },
+        { url: 'https://example.com/about', source: 'structured_data_relationship' },
+      ],
       overflowInternalLinkCount: 3,
       overflowInternalLinkSamples: [{ url: 'https://example.com/overflow', depth: 1, reason: 'Maximum page count reached' }],
       robots: { status: 'not_found' }, robotsByOrigin: { 'https://blog.example.com': { status: 'unavailable' } }, userAgent: 'SEO-Site-Inspector',
