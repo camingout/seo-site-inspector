@@ -326,34 +326,59 @@ export function parseHtmlPage(
     },
   }) as unknown as HtmlNode;
 
-  const baseStack = [document];
   let baseHref: string | null = null;
   let baseElementSelected = false;
-  let baseVisited = 0;
   let baseTraversalTruncated = false;
-  while (baseStack.length > 0 && baseVisited < maxNodes && !baseElementSelected) {
-    const node = baseStack.pop()!;
-    baseVisited += 1;
-    if (node.tagName === 'base') {
-      const attrs = attributes(node);
-      if (attrs.has('href')) {
-        // HTML uses the first base element with an href attribute. If its value
-        // is empty or invalid, later base elements must not override it.
-        baseElementSelected = true;
-        baseHref = resolveWebUrl(attrs.get('href'), source.toString());
-      }
+
+  // A document base element is only meaningful in <head>. Locate that element
+  // first, then inspect only its subtree instead of walking the entire body
+  // before the main parse traversal (which doubled work on large documents).
+  const headSearch = [document];
+  let headNode: HtmlNode | null = null;
+  let headSearchVisited = 0;
+  while (headSearch.length > 0 && headSearchVisited < maxNodes && !headNode) {
+    const node = headSearch.pop()!;
+    headSearchVisited += 1;
+    if (node.tagName === 'head') {
+      headNode = node;
+      break;
     }
-    if (baseElementSelected) break;
     const children = node.childNodes ?? [];
-    const availableSlots = Math.max(0, maxNodes - baseVisited - baseStack.length);
+    const availableSlots = Math.max(0, maxNodes - headSearchVisited - headSearch.length);
     if (children.length > availableSlots) baseTraversalTruncated = true;
-    const childCount = Math.min(children.length, availableSlots);
-    for (let index = childCount - 1; index >= 0; index -= 1) {
+    for (let index = Math.min(children.length, availableSlots) - 1; index >= 0; index -= 1) {
       const child = children[index];
-      if (child) baseStack.push(child);
+      if (child) headSearch.push(child);
     }
   }
-  if (baseStack.length > 0 && !baseElementSelected) baseTraversalTruncated = true;
+  if (!headNode && headSearch.length > 0) baseTraversalTruncated = true;
+
+  if (headNode) {
+    const baseStack = [headNode];
+    let baseVisited = 0;
+    while (baseStack.length > 0 && baseVisited < maxNodes && !baseElementSelected) {
+      const node = baseStack.pop()!;
+      baseVisited += 1;
+      if (node.tagName === 'base') {
+        const attrs = attributes(node);
+        if (attrs.has('href')) {
+          // HTML uses the first base element with an href attribute. If its value
+          // is empty or invalid, later base elements must not override it.
+          baseElementSelected = true;
+          baseHref = resolveWebUrl(attrs.get('href'), source.toString());
+        }
+      }
+      if (baseElementSelected) break;
+      const children = node.childNodes ?? [];
+      const availableSlots = Math.max(0, maxNodes - baseVisited - baseStack.length);
+      if (children.length > availableSlots) baseTraversalTruncated = true;
+      for (let index = Math.min(children.length, availableSlots) - 1; index >= 0; index -= 1) {
+        const child = children[index];
+        if (child) baseStack.push(child);
+      }
+    }
+    if (baseStack.length > 0 && !baseElementSelected) baseTraversalTruncated = true;
+  }
 
   const baseUrl = baseHref ?? source.toString();
   const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[]; articleAncestors: number[] }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [], articleAncestors: [] }];
