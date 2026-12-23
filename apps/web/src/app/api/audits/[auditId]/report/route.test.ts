@@ -60,6 +60,7 @@ describe('GET /api/audits/[auditId]/report', () => {
 
   it('prefers the final Full report when both final and provisional reports exist', async () => {
     mocks.unsafe.mockResolvedValue([{
+      site_url: 'https://example.com/',
       status: 'completed',
       report,
       report_kind: 'final_full',
