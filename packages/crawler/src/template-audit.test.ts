@@ -28,7 +28,7 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((item) => item.key === '/shop/:slug')?.urlCount).toBe(2);
   });
 
-  it('keeps flat product-like and category-like URLs together until HTML signals are inspected', () => {
+  it('separates flat URL families by extension before HTML signals are inspected', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/moto-helmets' },
       { loc: 'https://example.com/moto-jackets' },
@@ -38,8 +38,10 @@ describe('createTemplateAuditPlan', () => {
     ], 'https://example.com/');
 
     expect(plan.inventoryUrlCount).toBe(6);
-    expect(plan.templates).toHaveLength(2);
-    expect(plan.templates.find((group) => group.key === '/:page')?.urlCount).toBe(5);
+    expect(plan.templates).toHaveLength(3);
+    expect(plan.templates.find((group) => group.key === '/:page')?.urlCount).toBe(2);
+    expect(plan.templates.find((group) => group.key === '/:page.html')?.urlCount).toBe(3);
+    expect(plan.templates.find((group) => group.key === '/:page.html')?.selectedUrls).toHaveLength(1);
   });
 
   it('uses nested URL shape without treating .html as a universal product signal', () => {
@@ -51,6 +53,23 @@ describe('createTemplateAuditPlan', () => {
 
     expect(plan.templates.find((item) => item.key === '/catalog/:slug.html')?.urlCount).toBe(2);
     expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
+  });
+
+
+  it('separates flat routes with different file extensions without relying on sitemap filenames', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/category-one' },
+      { loc: 'https://example.com/category-two' },
+      { loc: 'https://example.com/product-one.html' },
+      { loc: 'https://example.com/product-two.html' },
+      { loc: 'https://example.com/legacy-one.php' },
+      { loc: 'https://example.com/legacy-two.php' },
+    ], 'https://example.com/');
+
+    expect(plan.templates.find((item) => item.key === '/:page')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/:page.html')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/:page.php')?.urlCount).toBe(2);
+    expect(plan.selectedUrlCount).toBe(4); // homepage plus one from each URL family
   });
 
   it('adds and prioritizes the audited start URL when it is missing from the sitemap', () => {
@@ -142,7 +161,7 @@ describe('createTemplateAuditPlan', () => {
       'https://example.com/en/',
       'https://example.com/ru/',
     ].sort());
-    const productGroup = plan.templates.find((group) => group.key === '/:page');
+    const productGroup = plan.templates.find((group) => group.key === '/:page.html');
     expect(productGroup?.selectedUrls).toHaveLength(2);
     expect(productGroup?.selectedUrls).toContain('https://example.com/en/gun-cases.html');
     expect(productGroup?.selectedUrls).toContain('https://example.com/ru/gun-cases.html');
@@ -159,8 +178,8 @@ describe('createTemplateAuditPlan', () => {
     ], 'https://example.com/', 4);
 
     expect(plan.selectedUrlCount).toBe(3);
-    expect(plan.templates.find((group) => group.key === '/:page')?.selectedUrls).toEqual([]);
-    expect(plan.templates.find((group) => group.key === '/:page')?.selectionReason).toContain('не вмістилася');
+    expect(plan.templates.find((group) => group.key === '/:page.html')?.selectedUrls).toEqual([]);
+    expect(plan.templates.find((group) => group.key === '/:page.html')?.selectionReason).toContain('не вмістилася');
   });
 
 
@@ -235,7 +254,7 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://example.com/' },
       ...Array.from({ length: 12 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
     ], 'https://example.com/');
-    const group = plan.templates.find((item) => item.key === '/:page')!;
+    const group = plan.templates.find((item) => item.key === '/:page.html')!;
     const signal = {
       type: 'article' as const,
       confidence: 0.9,
@@ -266,7 +285,7 @@ describe('createTemplateAuditPlan', () => {
       25,
     );
     expect(secondResult.promotedUrls).toEqual([]);
-    expect(secondResult.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(1);
+    expect(secondResult.plan.templates.find((item) => item.key === '/:page.html')?.detectedSignals).toHaveLength(1);
     expect(secondResult.plan.selectedUrlCount).toBe(3);
   });
 
@@ -280,7 +299,7 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://example.com/en/item-b.html' },
       { loc: 'https://example.com/ru/item-b.html' },
     ], 'https://example.com/', 5);
-    const product = plan.templates.find((item) => item.key === '/:page')!;
+    const product = plan.templates.find((item) => item.key === '/:page.html')!;
     const selected = product.selectedUrls;
     const signal = {
       type: 'product' as const, confidence: 0.9, evidence: ['Schema.org Product'],
