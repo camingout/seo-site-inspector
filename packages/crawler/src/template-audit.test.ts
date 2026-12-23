@@ -86,7 +86,7 @@ describe('createTemplateAuditPlan', () => {
     ];
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
 
-    expect(plan.selectedUrlCount).toBe(3);
+    expect(plan.selectedUrlCount).toBe(25);
     expect(plan.templates.reduce((sum, group) => sum + group.selectedUrls.length, 0)).toBe(25);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
       'https://example.com/',
@@ -121,7 +121,7 @@ describe('createTemplateAuditPlan', () => {
     ];
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
 
-    expect(plan.selectedUrlCount).toBe(25);
+    expect(plan.selectedUrlCount).toBe(3);
     expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBe(1);
     expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBe(1);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls[0]).toBe('https://example.com/');
