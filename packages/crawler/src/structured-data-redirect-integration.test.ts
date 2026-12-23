@@ -64,4 +64,36 @@ describe('structured-data relationship discovery after redirects', () => {
     expect(secondBatch.processedPages[0]?.parsed).not.toBeNull();
     expect(fetched.filter((url) => url === 'https://example.com/new/catalog/details')).toHaveLength(1);
   });
+  it('keeps relationship targets out of the discovered state when the page cap is full', async () => {
+    const targetUrl = 'https://example.com/catalog/detail';
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: targetUrl }],
+    })}</script>`;
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+        return response(url, 404, '', 'application/xml');
+      }
+      if (url === 'https://example.com/') return response(url, 200, jsonLd);
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    const initialized = await initializeCrawl({
+      startUrl: 'https://example.com/',
+      mode: 'crawl',
+      maxPages: 1,
+      maxDepth: 3,
+    }, fetcher);
+    const batch = await processCrawlBatch(initialized, 1, fetcher);
+    const target = batch.state.queueSnapshot.items.find((item) => item.url === targetUrl);
+
+    expect(target?.status).toBe('skipped');
+    expect(target?.skipReason).toBe('Maximum page count reached');
+    expect(target?.sources).toContain('structured_data_relationship');
+    expect(target?.sources).toContain('internal_link');
+    expect(batch.state.queueSnapshot.items.every((item) => item.status !== 'discovered')).toBe(true);
+  });
+
 });
