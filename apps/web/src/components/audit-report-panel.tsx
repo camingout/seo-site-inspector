@@ -399,7 +399,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Глибокий аудит шаблонів</p>
                   <h4 className="mt-2 text-lg font-semibold text-slate-100">Покриття типів сторінок</h4>
                   <p className="mt-1 text-sm text-slate-400">
-                    У sitemap знайдено {report.audit.templateAudit.inventoryUrlCount} URL. Відібрано {report.audit.templateAudit.selectedUrlCount} представників у {report.audit.templateAudit.templates.length} групах; HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
+                    В інвентарі sitemap і стартової сторінки — {report.audit.templateAudit.inventoryUrlCount} URL. Попередньо згруповано в {report.audit.templateAudit.templates.length} URL-шаблонів; відібрано {report.audit.templateAudit.selectedUrlCount} представників. HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
                   </p>
                 </div>
               </div>
