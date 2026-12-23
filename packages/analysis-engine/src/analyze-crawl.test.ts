@@ -1753,6 +1753,9 @@ describe('analyzeCrawlResult', () => {
     ]));
     expect(homepageTemplate?.hreflangOnlyUrls).toEqual(expect.arrayContaining(hreflangUrls));
     expect(homepageTemplate?.checkedUrls).toEqual(expect.arrayContaining(hreflangUrls));
+    expect(homepageTemplate?.representativeGroups).toEqual([
+      expect.arrayContaining(['https://example.com/', ...hreflangUrls]),
+    ]);
   });
 
 });
