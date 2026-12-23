@@ -116,6 +116,7 @@ describe('GET /api/audits/[auditId]/report', () => {
         classification: 'likely_systemic_problem',
         templateKeys: ['/product/:slug'],
         matchedRepresentativeCount: 1,
+        checkedRepresentativeCount: 2,
         templateUrlCount: 60,
       },
     };
