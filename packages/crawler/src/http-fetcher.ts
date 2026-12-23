@@ -442,8 +442,6 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
           ...(typeof response.headers['content-length'] === 'string' ? { contentLength: response.headers['content-length'] } : {}),
           ...(typeof response.headers.server === 'string' ? { server: response.headers.server } : {}),
         },
-        bytesReceived: 0,
-        responseComplete: false,
         redirectChain: [...redirectChain],
       });
     }
@@ -488,8 +486,6 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
           location,
           ...(typeof response.headers.server === 'string' ? { server: response.headers.server } : {}),
         },
-        bytesReceived: 0,
-        responseComplete: false,
         redirectChain: [...redirectChain],
       });
     }
