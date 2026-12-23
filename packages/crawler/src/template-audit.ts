@@ -209,19 +209,9 @@ export function createTemplateAuditPlan(
     if (first && remaining > 0) selectUnit(template, first);
   }
 
-  // Spread remaining capacity across templates. Each logical URL and all of
-  // its locale-prefixed equivalents are admitted atomically.
-  while (remaining > 0) {
-    let added = false;
-    for (const template of otherTemplates) {
-      if (remaining <= 0) break;
-      const selectedKeys = selectedUnitKeys.get(template.key) ?? new Set<string>();
-      const unit = template.units.find((candidate) => !selectedKeys.has(candidate.logicalKey) && candidate.candidates.length <= remaining);
-      if (!unit || !selectUnit(template, unit)) continue;
-      added = true;
-    }
-    if (!added) break;
-  }
+  // Do not fill the remaining budget with arbitrary extra URLs. One complete
+  // representative group per detected URL-shape candidate is the default;
+  // the 25-page limit is a ceiling, never a sampling target.
 
   const plannedTemplates = templates.map((template) => {
     const selected = selectedByKey.get(template.key) ?? [];
