@@ -26,6 +26,7 @@ export interface TemplateAuditReportMetadata {
     hreflangGroups?: string[][];
     hreflangOnlyUrls?: string[];
     detectedSignals?: Array<{
+      key?: string;
       type: string;
       confidence: number;
       evidence: string[];
