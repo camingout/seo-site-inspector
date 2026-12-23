@@ -19,6 +19,8 @@ export interface StructuredDataSummary {
   rdfaTypeCount: number;
   invalidJsonLdCount: number;
   itemScopeCount: number;
+  /** Number of independently declared Product entities in Microdata/RDFa (not JSON-LD graph children). */
+  productEntityCount: number;
   vocabularies: string[];
 }
 
@@ -82,6 +84,9 @@ export function summarizeStructuredData(input: {
     rdfaTypeCount: input.rdfaTypes?.length ?? 0,
     invalidJsonLdCount: input.jsonLd.filter((item) => !item.valid).length,
     itemScopeCount: input.itemScopeCount ?? 0,
+    productEntityCount: [...(input.microdataTypes ?? []), ...(input.rdfaTypes ?? [])]
+      .flatMap((value) => value.split(/\\s+/).filter(Boolean))
+      .filter((value) => localTypeName(value) === 'product').length,
     vocabularies: [...new Set(input.vocabularies ?? [])].sort(),
   };
 }
@@ -105,7 +110,12 @@ export function inferPageTemplateSignal(input: {
     scores.set(type, current);
   };
 
-  if (types.has('product') || types.has('individualproduct')) add('product', 8, 'Schema.org Product');
+  // Repeated Product Microdata/RDFa entities usually describe product cards on
+  // a listing page, not the page's primary entity. JSON-LD graph children are
+  // already excluded by collectJsonLdTypes above.
+  const repeatedProductEntities = input.structuredData.productEntityCount >= 2;
+  if ((types.has('product') || types.has('individualproduct')) && !repeatedProductEntities) add('product', 8, 'Schema.org Product');
+  if (repeatedProductEntities) add('product_listing', 7, 'Виявлено кілька окремих Schema.org Product-сутностей (ознака товарного списку)');
   if (types.has('productgroup')) add('product', 6, 'Schema.org ProductGroup');
   if (types.has('offer') || types.has('aggregateoffer')) add('product', 2, 'Schema.org Offer');
   if (types.has('itemlist')) add('product_listing', 5, 'Schema.org ItemList');
