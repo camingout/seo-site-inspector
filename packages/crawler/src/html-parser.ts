@@ -402,6 +402,7 @@ export function parseHtmlPage(
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
   const elementCounts: Record<string, number> = {};
+  const templateElementCounts: Record<string, number> = {};
   const landmarkCounts: Record<string, number> = {};
   let visited = 0;
   let traversalTruncated = baseTraversalTruncated;
@@ -455,9 +456,12 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
-      // Navigation and site chrome are not page-template evidence. Only
-      // functional controls inside the main content can indicate filtering.
-      const insideSiteChrome = current.ancestors.some((ancestor) => ['nav', 'header', 'footer'].includes(ancestor));
+      // Ignore every descendant of global navigation and site chrome, not
+      // merely the nav/header/footer elements themselves.
+      const insideSiteChrome = ['nav', 'header', 'footer'].includes(tag) ||
+        current.ancestors.some((ancestor) => ['nav', 'header', 'footer'].includes(ancestor));
+      if (!insideSiteChrome) templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
+      // Only functional controls inside the main content can indicate filtering.
       if (!insideSiteChrome && current.ancestors.includes('main') &&
         (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
         hasFilterControls = true;
@@ -721,13 +725,13 @@ export function parseHtmlPage(
   if (/bitrix/i.test(generator)) platformHints.add('1C-Bitrix');
   // Fingerprint only semantic HTML elements. CSS classes, IDs and styling hooks
   // are intentionally excluded; navigation and global site chrome are excluded too.
-  const structuralFingerprint = Object.keys(elementCounts)
-    .filter((name) => (elementCounts[name] ?? 0) > 0 && !['nav', 'header', 'footer'].includes(name))
+  const structuralFingerprint = Object.keys(templateElementCounts)
+    .filter((name) => (templateElementCounts[name] ?? 0) > 0)
     .sort();
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
   const pageTemplateSignal = inferPageTemplateSignal({
     structuredData,
-    elementCounts,
+    elementCounts: templateElementCounts,
     hasFilterControls,
     platformHints: [...platformHints],
     structuralFingerprint,
