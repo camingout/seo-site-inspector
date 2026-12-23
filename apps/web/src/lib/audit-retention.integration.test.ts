@@ -41,7 +41,10 @@ integration('audit retention PostgreSQL integration', () => {
     const otherProjectId = randomUUID();
     projectIds.push(projectId, otherProjectId);
 
-    await client.unsafe(
+    await client.begin(async (tx) => {
+      // Keep concurrent application retention cleanup from deleting fixture audits
+      // between their creation and insertion of the restrictive URL references.
+    await tx.unsafe(
       'INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2::text,$3::text),($4::uuid,$5::text,$6::text)',
       [projectId, 'Retention integration', `retention-${projectId}.example.test`, otherProjectId, 'Retention other project', `retention-${otherProjectId}.example.test`],
     );
@@ -55,7 +58,7 @@ integration('audit retention PostgreSQL integration', () => {
       const id = randomUUID();
       const createdAt = new Date(now.getTime() - input.ageMs).toISOString();
       const completedAt = input.completed === false ? null : createdAt;
-      await client.unsafe(
+      await tx.unsafe(
         `INSERT INTO audits (id,project_id,start_url,status,created_at,completed_at)
          VALUES ($1::uuid,$2::uuid,$3,$4::audit_status,$5::timestamptz,$6::timestamptz)`,
         [id, input.projectId, 'https://example.test/', input.status, createdAt, completedAt],
@@ -108,7 +111,7 @@ integration('audit retention PostgreSQL integration', () => {
       ageMs: 100 * 24 * 60 * 60 * 1_000,
       completed: false,
     });
-    await client.unsafe(
+    await tx.unsafe(
       "INSERT INTO audit_crawl_sessions (audit_id,kind,status) VALUES ($1::uuid,'full','running')",
       [activeFailed],
     );
@@ -123,23 +126,25 @@ integration('audit retention PostgreSQL integration', () => {
     const linkedAudit = recentCompleted[6]!;
     const sourceUrlId = randomUUID();
     const targetUrlId = randomUUID();
-    await client.unsafe(
+    await tx.unsafe(
       `INSERT INTO urls (id,audit_id,original_url,normalized_url)
        VALUES ($1::uuid,$3::uuid,'https://example.test/source','https://example.test/source'),
               ($2::uuid,$3::uuid,'https://example.test/target','https://example.test/target')`,
       [sourceUrlId, targetUrlId, linkedAudit],
     );
-    await client.unsafe(
+    await tx.unsafe(
       `INSERT INTO links
        (audit_id,source_url_id,target_url_id,target_url,href,link_kind,occurrence_index,link_type)
        VALUES ($1::uuid,$2::uuid,$3::uuid,'https://example.test/target','/target','anchor',0,'internal')`,
       [linkedAudit, sourceUrlId, targetUrlId],
     );
-    await client.unsafe(
+    await tx.unsafe(
       `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,url_id)
        VALUES ($1::uuid,'https://example.test/sitemap.xml','https://example.test/target',$2::uuid)`,
       [linkedAudit, targetUrlId],
     );
+
+    });
 
     const result = await pruneAuditHistory(client, now);
     // A concurrent application cleanup may have already removed some eligible
