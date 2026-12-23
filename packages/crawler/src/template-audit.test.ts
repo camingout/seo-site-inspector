@@ -8,11 +8,10 @@ describe('createTemplateAuditPlan', () => {
       lastmod: `2026-01-${String((index % 28) + 1).padStart(2, '0')}`,
     }));
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
-    expect(plan.inventoryUrlCount).toBe(30);
-    expect(plan.templates).toHaveLength(1);
-    expect(plan.templates[0]?.key).toBe('/blog/:slug');
-    expect(plan.templates[0]?.urlCount).toBe(30);
-    expect(plan.templates[0]?.selectedUrls).toHaveLength(25);
+    expect(plan.inventoryUrlCount).toBe(31);
+    expect(plan.templates).toHaveLength(2);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.urlCount).toBe(30);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls).toHaveLength(24);
   });
 
   it('keeps the homepage and distinct path structures separate', () => {
@@ -38,10 +37,9 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://example.com/arai-profile.html' },
     ], 'https://example.com/');
 
-    expect(plan.inventoryUrlCount).toBe(5);
-    expect(plan.templates).toHaveLength(1);
-    expect(plan.templates[0]?.key).toBe('/:page');
-    expect(plan.templates[0]?.urlCount).toBe(5);
+    expect(plan.inventoryUrlCount).toBe(6);
+    expect(plan.templates).toHaveLength(2);
+    expect(plan.templates.find((group) => group.key === '/:page')?.urlCount).toBe(5);
   });
 
   it('uses nested URL shape without treating .html as a universal product signal', () => {
@@ -74,8 +72,8 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://other.example/page' },
       { loc: 'not a url' },
     ], 'https://example.com/');
-    expect(plan.inventoryUrlCount).toBe(1);
-    expect(plan.selectedUrlCount).toBe(1);
+    expect(plan.inventoryUrlCount).toBe(2);
+    expect(plan.selectedUrlCount).toBe(2);
   });
 
 
