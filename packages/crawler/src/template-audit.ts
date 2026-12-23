@@ -209,18 +209,16 @@ export function createTemplateAuditPlan(
 
   // Spread remaining capacity across templates. Each logical URL and all of
   // its locale-prefixed equivalents are admitted atomically.
-  let sampleIndex = 1;
   while (remaining > 0) {
     let added = false;
     for (const template of otherTemplates) {
       if (remaining <= 0) break;
       const selectedKeys = selectedUnitKeys.get(template.key) ?? new Set<string>();
-      const unit = template.units.filter((candidate) => !selectedKeys.has(candidate.logicalKey))[sampleIndex - 1];
+      const unit = template.units.find((candidate) => !selectedKeys.has(candidate.logicalKey));
       if (!unit || !selectUnit(template, unit)) continue;
       added = true;
     }
     if (!added) break;
-    sampleIndex += 1;
   }
 
   const plannedTemplates = templates.map((template) => {
