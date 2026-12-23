@@ -564,4 +564,40 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.nestingIssues).toHaveLength(4);
   });
 
+
+  it('extracts CMS hints and repeated DOM fingerprints for template discovery', () => {
+    const result = parseHtmlPage(`
+      <html>
+        <head><meta name="generator" content="WordPress 6.7"></head>
+        <body>
+          <form class="catalog-filter"><select name="category"><option>All</option></select></form>
+          <article class="product-card"><h2>Helmet</h2></article>
+          <article class="product-card"><h2>Gloves</h2></article>
+          <div class="product-grid"><div class="product-item">One</div><div class="product-item">Two</div></div>
+        </body>
+      </html>
+    `, 'https://example.com/shop/');
+
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
+    expect(result.pageTemplateSignal.structuralFingerprint).toEqual(expect.arrayContaining([
+      'product-card',
+      'product-grid',
+      'product-item',
+    ]));
+    expect(result.pageTemplateSignal.evidence).toEqual(expect.arrayContaining([
+      'Виявлено повторювані картки товарів',
+      'Виявлено елементи фільтрації',
+    ]));
+  });
+
+  it('detects common CMS script fingerprints without relying on the generator meta tag', () => {
+    const result = parseHtmlPage(
+      '<script src="/wp-includes/js/jquery.js"></script><main><h1>Page</h1></main>',
+      'https://example.com/',
+    );
+
+    expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
+  });
+
 });
