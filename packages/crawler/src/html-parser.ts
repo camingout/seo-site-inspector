@@ -638,6 +638,8 @@ export function parseHtmlPage(
   const robotsValues = metaValues
     .filter((item) => item.key === 'robots' || item.key === 'googlebot')
     .map((item) => item.value);
+  const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
+  const pageTemplateSignal = inferPageTemplateSignal({ structuredData, elementCounts });
 
   return {
     sourceUrl: source.toString(),
@@ -654,12 +656,8 @@ export function parseHtmlPage(
     links,
     hreflang,
     jsonLd,
-    structuredData: summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies }),
-    pageTemplateSignal: inferPageTemplateSignal({
-      structuredData: summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies }),
-      elementCounts,
-      headings,
-    }),
+    structuredData,
+    pageTemplateSignal,
     openGraph,
     twitterMetadata,
     images,
