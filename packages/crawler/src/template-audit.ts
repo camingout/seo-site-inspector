@@ -19,6 +19,8 @@ export interface TemplateAuditGroup {
   candidateUrls: string[];
   /** Atomic locale groups in deterministic sampling order. */
   candidateGroups: string[][];
+  /** Hreflang locale groups discovered from fetched representative HTML, including URLs absent from sitemap. */
+  hreflangGroups?: string[][];
   /** HTML-derived signals observed on selected representatives. */
   detectedSignals?: Array<{ type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>;
   selectionReason: string;
@@ -261,6 +263,49 @@ export function createTemplateAuditPlan(
 }
 
 /**
+ * Attach an atomically admitted hreflang group to the template of its source
+ * representative. Hreflang URLs may be absent from the sitemap inventory.
+ */
+export function includeTemplateHreflangGroup(
+  plan: TemplateAuditPlan,
+  sourceUrl: string,
+  targetUrls: readonly string[],
+): TemplateAuditPlan {
+  let source: string;
+  try { source = normalizeUrl(sourceUrl); } catch { return plan; }
+  const templateIndex = plan.templates.findIndex((template) =>
+    template.selectedUrls.includes(source),
+  );
+  if (templateIndex < 0) return plan;
+
+  const groupUrls = new Set<string>([source]);
+  for (const rawUrl of targetUrls) {
+    try { groupUrls.add(normalizeUrl(rawUrl)); } catch { /* Ignore invalid relationship URLs. */ }
+  }
+  let merged = new Set(groupUrls);
+  const template = plan.templates[templateIndex]!;
+  const retainedGroups: string[][] = [];
+  for (const existing of template.hreflangGroups ?? []) {
+    if (existing.some((url) => merged.has(url))) {
+      for (const url of existing) merged.add(url);
+    } else {
+      retainedGroups.push(existing);
+    }
+  }
+  retainedGroups.push([...merged].sort());
+  const hreflangGroups = retainedGroups;
+  const selectedUrls = [...new Set([...template.selectedUrls, ...merged])];
+  const templates = plan.templates.map((item, index) => index === templateIndex
+    ? { ...item, selectedUrls, hreflangGroups }
+    : item);
+  return {
+    ...plan,
+    selectedUrlCount: templates.reduce((sum, item) => sum + item.selectedUrls.length, 0),
+    templates,
+  };
+}
+
+/**
  * Adapt the initial URL-shape sample using HTML classifier signals. Probe up
  * to three complete atomic sitemap groups per URL-shape bucket. The third
  * probe is intentional even when the first two agree: it can reveal a third
@@ -304,7 +349,15 @@ export function expandTemplateAuditPlan(
     }
 
     const detected = new Map<string, { type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>();
-    for (const url of selected) {
+    const selectedUrls = [...new Set([
+      ...candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat(),
+      ...(template.hreflangGroups ?? []).flat(),
+    ])];
+    for (const url of selectedUrls) selected.add(url);
+    // Rebuild the set of observed signals from every admitted locale URL,
+    // including hreflang counterparts that were not listed in the sitemap.
+    detected.clear();
+    for (const url of selectedUrls) {
       const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
       if (!signal) continue;
       const key = JSON.stringify({
@@ -320,7 +373,6 @@ export function expandTemplateAuditPlan(
       current.representativeUrls.push(url);
       detected.set(key, current);
     }
-    const selectedUrls = candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat();
     return {
       ...template,
       selectedUrls,
