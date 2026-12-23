@@ -385,5 +385,6 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
     counts,
     crawlBlockedReason: state.crawlBlockedReason,
     ...(state.auditScope ? { auditScope: state.auditScope } : {}),
+    ...(state.templateAudit ? { templateAudit: state.templateAudit } : {}),
   };
 }
