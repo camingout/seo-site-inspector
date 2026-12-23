@@ -218,7 +218,7 @@ describe('POST /api/audits independent crawl sessions', () => {
     const about = 'https://example.com/about';
     const plan = {
       version: 1,
-      inventoryUrlCount: 2,
+      inventoryUrlCount: 1006,
       selectedUrlCount: 1,
       templates: [
         {
@@ -242,7 +242,7 @@ describe('POST /api/audits independent crawl sessions', () => {
     const initialState = {
       options: { maxPages: 500, mode: 'combined' },
       auditScope: undefined,
-      sitemap: { entries: [{ loc: root }, { loc: about }] },
+      sitemap: { entries: [{ loc: root }, { loc: about }, ...Array.from({ length: 1_004 }, (_, index) => ({ loc: `https://example.com/page-${index + 3}` }))] },
       queueSnapshot: {
         version: 1,
         items: [
@@ -283,7 +283,8 @@ describe('POST /api/audits independent crawl sessions', () => {
 
     expect(response.status).toBe(202);
     expect(payload.status).toBe('running');
-    expect(payload.templateAudit).toMatchObject({ inventoryUrlCount: 2, selectedUrlCount: 1, templateCount: 2 });
+    expect(payload.templateAudit).toMatchObject({ inventoryUrlCount: 1006, selectedUrlCount: 1, templateCount: 2 });
+    expect(mocks.validateSitemapPageLimit).not.toHaveBeenCalled();
     expect(mocks.initializeCrawl).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'combined',
       templateDeepAudit: true,
