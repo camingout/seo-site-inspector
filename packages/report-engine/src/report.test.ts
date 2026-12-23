@@ -389,6 +389,39 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
+  it('does not assess findings outside selected representatives or site-scoped findings', () => {
+    const firstUrl = 'https://example.com/selected-a/';
+    const secondUrl = 'https://example.com/selected-b/';
+    const outsideUrl = 'https://example.com/not-selected/';
+    const templateAudit = {
+      inventoryUrlCount: 3,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/:page',
+        label: 'Flat page',
+        urlCount: 3,
+        selectedUrls: [firstUrl, secondUrl],
+        checkedUrls: [firstUrl, secondUrl],
+        checkedUrlCount: 2,
+        selectionReason: 'Representative group',
+      }],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ url: outsideUrl }),
+        check({ scope: 'site', url: 'https://example.com/' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.findings).toHaveLength(2);
+    expect(report.findings.every((finding) => finding.templateAssessment === undefined)).toBe(true);
+  });
+
   it('returns a valid empty report when no checks were executed', () => {
     const report = generateSeoAuditReport({
       audit,
