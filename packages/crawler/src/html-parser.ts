@@ -692,6 +692,13 @@ export function parseHtmlPage(
     .filter(([token, count]) => count >= 2 && /product|item|card|catalog|listing/.test(token))
     .map(([token]) => token);
   const hasProductCards = repeatedCardTokens.length > 0;
+  const classTokens = [...classTokenCounts.keys()];
+  const hasProductGallery = classTokens.some((token) =>
+    /(?:product|item)[-_]?(?:gallery|images|media)|(?:gallery|images|media)[-_]?(?:product|item)/i.test(token),
+  );
+  const hasProductPrice = classTokens.some((token) =>
+    /(?:^|[-_])(?:product[-_]?)?(?:price|amount|cost)(?:$|[-_])/i.test(token),
+  );
   const structuralFingerprint = [...classTokenCounts.entries()]
     .filter(([, count]) => count >= 2)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -703,6 +710,8 @@ export function parseHtmlPage(
     elementCounts,
     hasFilterControls,
     hasProductCards,
+    hasProductGallery,
+    hasProductPrice,
     platformHints: [...platformHints],
     structuralFingerprint,
   });
