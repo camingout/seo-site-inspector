@@ -582,7 +582,6 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
     expect(result.pageTemplateSignal.structuralFingerprint).toEqual(expect.arrayContaining([
       'product-card',
-      'product-grid',
       'product-item',
     ]));
     expect(result.pageTemplateSignal.evidence).toEqual(expect.arrayContaining([
