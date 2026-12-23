@@ -482,7 +482,7 @@ export async function processCrawlBatch(
 
   const options = state.options;
   const { startUrl, mode, includeSubdomains, userAgent } = options;
-  let queue = new UrlQueue({
+  const queue = new UrlQueue({
     maxPages: state.templateAudit?.phase === 'discovery'
       ? state.templateAudit.discoveryMaxPages
       : options.maxPages,
