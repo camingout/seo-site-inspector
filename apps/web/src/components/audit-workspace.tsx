@@ -137,6 +137,7 @@ export default function AuditWorkspace() {
   const requestedAuditType = useRef<'full' | 'template_deep'>('full');
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const domainCheckRequestId = useRef(0);
 
@@ -372,6 +373,25 @@ export default function AuditWorkspace() {
     } finally { setSubmitting(false); }
   }
 
+  async function cancelAudit(id: string) {
+    if (!window.confirm('Зупинити цей аудит? Уже збережені результати залишаться в історії.')) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/audits/' + encodeURIComponent(id) + '/cancel', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+      });
+      const payload = await response.json() as { cancelled?: boolean; error?: string };
+      if (!response.ok || !payload.cancelled) throw new Error(payload.error ?? 'Не вдалося зупинити аудит');
+      await refreshAudit(id);
+      await refreshHistory(historyPage);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не вдалося зупинити аудит');
+    } finally {
+      setCancelling(false);
+    }
+  }
   async function retryAudit(id: string) {
     const requestId = ++auditRequestId.current;
     setError(null);
@@ -546,7 +566,7 @@ export default function AuditWorkspace() {
             <span className={
               audit.audit.status === 'completed'
                 ? 'rounded-full border border-emerald-800 bg-emerald-950/50 px-3 py-1 text-xs font-medium text-emerald-300'
-                : audit.audit.status === 'failed'
+                : audit.audit.status === 'failed' || audit.audit.status === 'cancelled'
                   ? 'rounded-full border border-rose-800 bg-rose-950/50 px-3 py-1 text-xs font-medium text-rose-300'
                   : 'rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300'
             }>
@@ -652,11 +672,29 @@ export default function AuditWorkspace() {
                 </button>
               </div>
             ) : audit.audit.status === 'running' && audit.hasReport && audit.reportKind === 'provisional_express' ? (
-              <p className="rounded-xl border border-amber-800 bg-amber-950/30 p-4 text-sm text-amber-200">
-                Попередній результат Express Audit доступний; Full Audit продовжує роботу.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+                <p className="text-sm text-amber-200">Попередній результат Express Audit доступний; Full Audit продовжує роботу.</p>
+                <button
+                  type="button"
+                  onClick={() => void cancelAudit(audit.audit.id)}
+                  disabled={cancelling || retrying || submitting}
+                  className="rounded-lg border border-rose-800 bg-rose-950/40 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {cancelling ? 'Зупиняємо аудит…' : 'Зупинити аудит'}
+                </button>
+              </div>
             ) : isActive ? (
-              <p className="text-xs text-slate-500">Оновлення прогресу автоматично кожні 5 секунд.</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">Оновлення прогресу автоматично кожні 5 секунд.</p>
+                <button
+                  type="button"
+                  onClick={() => void cancelAudit(audit.audit.id)}
+                  disabled={cancelling || retrying || submitting}
+                  className="rounded-lg border border-rose-800 bg-rose-950/40 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {cancelling ? 'Зупиняємо аудит…' : 'Зупинити аудит'}
+                </button>
+              </div>
             ) : null}
           </div>
         )}
