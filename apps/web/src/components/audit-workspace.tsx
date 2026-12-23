@@ -149,6 +149,7 @@ export default function AuditWorkspace() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyRequestId = useRef(0);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
+  const [startingAudit, setStartingAudit] = useState<{ siteUrl: string; auditType: 'full' | 'template_deep'; mode: 'combined' | 'sitemap' | 'crawl' } | null>(null);
   const auditRequestId = useRef(0);
   const requestedAuditType = useRef<'full' | 'template_deep'>('full');
   const [submitting, setSubmitting] = useState(false);
@@ -224,6 +225,7 @@ export default function AuditWorkspace() {
       throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту');
     }
     setAudit(payload as AuditProgressResponse);
+    setStartingAudit(null);
     return payload as AuditProgressResponse;
   }, []);
 
@@ -369,6 +371,7 @@ export default function AuditWorkspace() {
     if (!domainCheck?.ready || !selectedPrimary) return;
     const requestId = ++auditRequestId.current;
     setError(null); setAudit(null); setAuditId(null); setSubmitting(true);
+    setStartingAudit({ siteUrl: selectedPrimary, auditType: selectedAuditType, mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode });
     try {
       const response = await fetch('/api/audits', {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -384,6 +387,7 @@ export default function AuditWorkspace() {
       void refreshHistory(1);
     } catch (cause) {
       if (requestId === auditRequestId.current) {
+        setStartingAudit(null);
         setError(cause instanceof Error ? cause.message : 'Не вдалося створити аудит');
       }
     } finally { setSubmitting(false); }
@@ -591,7 +595,26 @@ export default function AuditWorkspace() {
           ) : null}
         </div>
 
-        {!audit ? (
+        {!audit && startingAudit ? (
+          <div className="mt-6 space-y-4 rounded-xl border border-sky-900/70 bg-sky-950/20 p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300">Запускається</span>
+              <span className="text-xs text-slate-500">Очікуємо перші дані від сервера</span>
+            </div>
+            <div className="min-w-0">
+              <p className="break-all text-sm font-medium text-slate-200">{startingAudit.siteUrl}</p>
+              <span className="mt-2 inline-flex rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-semibold text-sky-200">
+                {startingAudit.auditType === 'template_deep' ? 'Глибокий аудит шаблонів' : 'Повний аудит сайту'}
+              </span>
+              <p className="mt-2 text-xs text-slate-400">
+                {startingAudit.auditType === 'template_deep' ? 'Джерело URL: sitemap' : startingAudit.mode === 'combined' ? 'Джерело URL: sitemap + внутрішні посилання' : startingAudit.mode === 'sitemap' ? 'Джерело URL: лише sitemap' : 'Джерело URL: лише внутрішні посилання'}
+              </p>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-sky-400" />
+            </div>
+          </div>
+        ) : !audit ? (
           <div className="mt-8 flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 px-6 text-center">
             <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-slate-800 text-xl">⌁</div>
             <p className="font-medium text-slate-300">Поки немає активного аудиту</p>
