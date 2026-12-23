@@ -16,7 +16,9 @@ interface AuditReportResponse {
       checkedUrlCount: number;
       templates: Array<{
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
-        checkedUrlCount: number; selectionReason: string;
+        checkedUrlCount: number;
+        representativeResults: Array<{ url: string; outcome: 'checked' | 'http_error' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
+        selectionReason: string;
         detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
         hreflangGroups?: string[][];
         hreflangOnlyUrls?: string[];
@@ -449,14 +451,23 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                         <td className="py-3 text-xs text-slate-400">
                           <p>{template.selectionReason}</p>
                           <ul className="mt-2 space-y-2">
-                            {template.selectedUrls.map((url) => {
-                              const checked = template.checkedUrls.includes(url);
+                            {template.representativeResults.map((item) => {
+                              const status = {
+                                checked: { label: 'HTML перевірено', className: 'text-emerald-300' },
+                                http_error: { label: 'HTTP-помилка', className: 'text-rose-300' },
+                                fetch_failed: { label: 'Помилка завантаження', className: 'text-rose-300' },
+                                skipped: { label: 'Не завантажувався', className: 'text-amber-300' },
+                                not_parsed: { label: 'HTML не розібрано', className: 'text-amber-300' },
+                                not_attempted: { label: 'Не було спроби завантаження', className: 'text-amber-300' },
+                              }[item.outcome];
                               return (
-                                <li key={url} className="min-w-64">
-                                  <a href={url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a>
-                                  <p className={checked ? 'mt-0.5 text-emerald-300' : 'mt-0.5 text-amber-300'}>
-                                    {checked ? 'HTML перевірено' : 'HTML не потрапив до перевірених'}
+                                <li key={item.url} className="min-w-64">
+                                  <a href={item.url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{item.url}</a>
+                                  <p className={`mt-0.5 ${status.className}`}>
+                                    {status.label}{item.httpStatus !== null ? ` · HTTP ${item.httpStatus}` : ''}
                                   </p>
+                                  {item.reason ? <p className="mt-0.5 break-words text-xs text-slate-500">{item.reason}</p> : null}
+                                  {item.contentType ? <p className="mt-0.5 text-xs text-slate-500">{item.contentType}</p> : null}
                                 </li>
                               );
                             })}
