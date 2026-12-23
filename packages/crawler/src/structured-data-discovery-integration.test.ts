@@ -99,4 +99,44 @@ describe('combined URL discovery sources', () => {
     expect(resumed.state.queueSnapshot.items.some((item) => item.url === 'https://example.com/product/extra')).toBe(false);
     expect(fetched).not.toContain('https://example.com/product/extra');
   });
+
+  it('enforces the relationship target budget when several pages discover targets concurrently', async () => {
+    const rootTargets = Array.from({ length: 20 }, (_, index) => `/product/${index}`);
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/') {
+        return response(url, 200, jsonLd({
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          itemListElement: rootTargets.map((path) => ({ '@type': 'ListItem', url: path })),
+        }));
+      }
+      const match = url.match(/\/product\/(\d+)$/);
+      if (match) {
+        const index = Number(match[1]);
+        return response(url, 200, jsonLd({
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          itemListElement: [{ '@type': 'ListItem', url: `/extra/${index}` }],
+        }));
+      }
+      if (url.startsWith('https://example.com/extra/')) {
+        return response(url, 200, '<html><body>Extra</body></html>');
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    const initialized = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 100, maxDepth: 3, concurrency: 10 },
+      fetcher,
+    );
+    const rootBatch = await processCrawlBatch(initialized, 1, fetcher);
+    const parallelBatch = await processCrawlBatch(rootBatch.state, 10, fetcher);
+    const relationshipTargets = parallelBatch.state.queueSnapshot.items.filter((item) =>
+      item.sources.includes('structured_data_relationship'),
+    );
+
+    expect(relationshipTargets).toHaveLength(25);
+    expect(relationshipTargets.filter((item) => item.url.startsWith('https://example.com/extra/'))).toHaveLength(5);
+  });
 });
