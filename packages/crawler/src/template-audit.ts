@@ -353,9 +353,24 @@ export function expandTemplateAuditPlan(
     let shouldProbe = false;
     if (selectedGroups.length > 0 && selectedGroups.length < 10) {
       const latestGroup = selectedGroups[selectedGroups.length - 1]!;
-      // Sequential probing keeps the global budget predictable while allowing
-      // additional HTML samples to reveal distinct templates in mixed URL buckets.
-      shouldProbe = groupIsTerminal(latestGroup);
+      // Always compare one additional representative. Continue only while the
+      // newest representative reveals a previously unseen semantic signature;
+      // stop as soon as the same template signature repeats.
+      const groupSignature = (group: readonly string[]): string | null => {
+        const page = group.map((url) => pageByUrl.get(url)).find((item) => item?.parsed);
+        const signal = page?.parsed?.pageTemplateSignal;
+        if (!signal) return null;
+        return JSON.stringify({
+          type: signal.type,
+          semanticStructure: [...signal.structuralFingerprint].sort(),
+        });
+      };
+      const latestSignature = groupSignature(latestGroup);
+      const priorSignatures = selectedGroups.slice(0, -1)
+        .map(groupSignature)
+        .filter((value): value is string => value !== null);
+      shouldProbe = groupIsTerminal(latestGroup) &&
+        (selectedGroups.length === 1 || (latestSignature !== null && !priorSignatures.includes(latestSignature)));
     }
     if (shouldProbe && remaining > 0) {
       // A hreflang URL may already be admitted under another URL-shape
@@ -384,8 +399,7 @@ export function expandTemplateAuditPlan(
       if (!signal) continue;
       const key = JSON.stringify({
         type: signal.type,
-        schemaTypes: [...signal.schemaTypes].sort(),
-        structuralFingerprint: [...signal.structuralFingerprint].sort(),
+        semanticStructure: [...signal.structuralFingerprint].sort(),
       });
       const current = detected.get(key) ?? {
         key, type: signal.type, confidence: signal.confidence, evidence: [...signal.evidence], representativeUrls: [],

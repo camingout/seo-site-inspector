@@ -396,13 +396,13 @@ export function parseHtmlPage(
   const rdfaTypes: string[] = [];
   const vocabularies: string[] = [];
   let itemScopeCount = 0;
-  const classTokenCounts = new Map<string, number>();
   const platformHints = new Set<string>();
   let hasFilterControls = false;
   const openGraph: Record<string, string[]> = {};
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
   const elementCounts: Record<string, number> = {};
+  const templateElementCounts: Record<string, number> = {};
   const landmarkCounts: Record<string, number> = {};
   let visited = 0;
   let traversalTruncated = baseTraversalTruncated;
@@ -456,10 +456,17 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
-      const classTokens = (attrs.get('class') ?? '').split(/\s+/).map((token) => token.trim().toLowerCase()).filter(Boolean);
-      for (const token of classTokens) classTokenCounts.set(token, (classTokenCounts.get(token) ?? 0) + 1);
-      const classText = classTokens.join(' ');
-      if (tag === 'select' || (tag === 'input' && ['search', 'range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())) || /filter|facet|refine/.test(classText)) {
+      // Ignore every descendant of global navigation and site chrome, not
+      // merely the nav/header/footer elements themselves.
+      const insideSiteChrome = ['nav', 'header', 'footer'].includes(tag) ||
+        current.ancestors.some((ancestor) => ['nav', 'header', 'footer'].includes(ancestor));
+      const insideDocumentHead = tag === 'head' || current.ancestors.includes('head');
+      if (!insideSiteChrome && !insideDocumentHead) {
+        templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
+      }
+      // Only functional controls inside the main content can indicate filtering.
+      if (!insideSiteChrome && current.ancestors.includes('main') &&
+        (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
         hasFilterControls = true;
       }
       if (tag === 'script') {
@@ -719,34 +726,16 @@ export function parseHtmlPage(
   if (/joomla/i.test(generator)) platformHints.add('Joomla');
   if (/drupal/i.test(generator)) platformHints.add('Drupal');
   if (/bitrix/i.test(generator)) platformHints.add('1C-Bitrix');
-  const repeatedCardTokens = [...classTokenCounts.entries()]
-    // Generic `card`, `item`, and `listing` classes are common in editorial
-    // layouts; require an explicit commerce/catalog hint before inferring products.
-    .filter(([token, count]) => count >= 2 && /product|catalog|shop/.test(token))
-    .map(([token]) => token);
-  const hasProductCards = repeatedCardTokens.length > 0;
-  const classTokens = [...classTokenCounts.keys()];
-  // Generic gallery/price classes occur on editorial, service, and event pages.
-  // Treat them as commerce evidence only when the class explicitly names a product.
-  const hasProductGallery = classTokens.some((token) =>
-    /(?:^|[-_])product[-_]?(?:gallery|images|media)(?:$|[-_])|(?:^|[-_])(?:gallery|images|media)[-_]product(?:$|[-_])/i.test(token),
-  );
-  const hasProductPrice = classTokens.some((token) =>
-    /(?:^|[-_])product[-_]?(?:price|amount|cost)(?:$|[-_])|(?:^|[-_])(?:price|amount|cost)[-_]product(?:$|[-_])/i.test(token),
-  );
-  const structuralFingerprint = [...classTokenCounts.entries()]
-    .filter(([, count]) => count >= 2)
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 20)
-    .map(([token]) => token);
+  // Fingerprint only semantic HTML elements. CSS classes, IDs and styling hooks
+  // are intentionally excluded; navigation and global site chrome are excluded too.
+  const structuralFingerprint = Object.keys(templateElementCounts)
+    .filter((name) => (templateElementCounts[name] ?? 0) > 0)
+    .sort();
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
   const pageTemplateSignal = inferPageTemplateSignal({
     structuredData,
-    elementCounts,
+    elementCounts: templateElementCounts,
     hasFilterControls,
-    hasProductCards,
-    hasProductGallery,
-    hasProductPrice,
     platformHints: [...platformHints],
     structuralFingerprint,
   });

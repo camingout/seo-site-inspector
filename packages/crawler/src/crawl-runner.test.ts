@@ -827,8 +827,49 @@ describe('resumable crawl batches', () => {
     expect(state.options.mode).toBe('crawl');
     expect(state.templateAudit).toMatchObject({ phase: 'discovery', discoveryMaxPages: 25, fullAuditMaxPages: 500 });
     expect(state.templateAudit?.plan.inventoryUrlCount).toBe(3);
+    expect(state.templateAudit?.diagnostics).toEqual([
+      expect.objectContaining({
+        sequence: 1,
+        type: 'initial_plan',
+        details: expect.objectContaining({ inventoryUrlCount: 3, selectedUrlCount: 2, pageBudget: 25 }),
+      }),
+    ]);
     expect(state.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'))).toHaveLength(3);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(2);
+  });
+
+  it('persists page analysis and budget snapshots in the Template Discovery diagnostic timeline', async () => {
+    const urls = ['https://example.com/', 'https://example.com/service', 'https://example.com/article'];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+      return response(url, 200, '<html><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>');
+    };
+    const state = await initializeCrawl({
+      startUrl: 'https://example.com/',
+      mode: 'crawl',
+      templateDeepAudit: true,
+      allowExpressFallback: false,
+    }, fetcher);
+
+    const batch = await processCrawlBatch(state, 1, fetcher);
+
+    expect(batch.state.templateAudit?.diagnostics?.at(-1)?.type).toBe('budget_snapshot');
+    expect(batch.state.templateAudit?.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        type: 'initial_plan',
+      }),
+      expect.objectContaining({
+        type: 'page_analyzed',
+        urls: ['https://example.com/'],
+      }),
+      expect.objectContaining({
+        type: 'budget_snapshot',
+        details: expect.objectContaining({ budget: 25, completed: 1 }),
+      }),
+    ]));
   });
 
   it('initializes robots once and resumes from persisted state across bounded batches', async () => {
@@ -1325,17 +1366,17 @@ describe('iterative structured-data relationship discovery', () => {
     }
 
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(11);
-    expect(new Set(htmlCalls).size).toBe(11);
+    expect(htmlCalls).toHaveLength(3);
+    expect(new Set(htmlCalls).size).toBe(3);
 
-    expect(state.pages).toHaveLength(11);
+    expect(state.pages).toHaveLength(3);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
-    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(20);
+    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(28);
     expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toBeUndefined();
     expect(htmlCalls).not.toContain('https://example.com/linked-only');
     const finalBatch = await processCrawlBatch(state, 25, fetcher);
     expect(finalBatch.hasMore).toBe(false);
-    expect(finalBatch.state.pages).toHaveLength(11);
+    expect(finalBatch.state.pages).toHaveLength(3);
   });
 
   it('admits all hreflang counterparts together within the same 25-fetch budget', async () => {
@@ -1392,9 +1433,9 @@ describe('iterative structured-data relationship discovery', () => {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
     }
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(13);
+    expect(htmlCalls).toHaveLength(5);
     for (const target of targets) expect(htmlCalls).toContain(target);
-    expect(new Set(htmlCalls).size).toBe(13);
+    expect(new Set(htmlCalls).size).toBe(5);
   });
 
 

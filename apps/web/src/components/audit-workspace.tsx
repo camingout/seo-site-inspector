@@ -34,6 +34,15 @@ interface CrawlSessionProgress {
   error: string | null;
 }
 
+interface TemplateAuditDiagnosticEvent {
+  sequence: number;
+  at: string;
+  type: string;
+  summary: string;
+  urls: string[];
+  details: Record<string, string | number | boolean>;
+}
+
 interface AuditProgressResponse {
   audit: {
     id: string;
@@ -50,6 +59,7 @@ interface AuditProgressResponse {
     selectedUrlCount: number;
     templateCount: number;
   } | null;
+  templateDiagnostics: TemplateAuditDiagnosticEvent[];
   progress: {
     total: number;
     processed: number;
@@ -627,6 +637,39 @@ export default function AuditWorkspace() {
                 </p>
               ) : null}
             </div>
+
+            {audit.audit.auditType === 'template_deep' && audit.templateDiagnostics.length > 0 ? (
+              <section className="rounded-xl border border-slate-800 bg-slate-950/60 p-4" aria-label="Журнал діагностики Template Discovery">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-medium text-slate-200">Журнал Template Discovery</h3>
+                  <span className="text-xs tabular-nums text-slate-500">{audit.templateDiagnostics.length} подій</span>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  Послідовність відбору, сигнали HTML, мовні групи та використання ліміту. Журнал зберігається разом із прогресом аудиту.
+                </p>
+                <ol className="mt-4 max-h-96 space-y-3 overflow-y-auto pr-1">
+                  {[...audit.templateDiagnostics].reverse().map((event) => (
+                    <li key={event.sequence} className="border-l border-slate-700 pl-3">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-xs font-semibold text-sky-200">{event.type}</span>
+                        <time className="text-xs text-slate-500">{formatDate(event.at)}</time>
+                      </div>
+                      <p className="mt-1 text-sm leading-5 text-slate-300">{event.summary}</p>
+                      {event.urls.length > 0 ? (
+                        <ul className="mt-1 space-y-1 text-xs text-slate-400">
+                          {event.urls.map((url) => <li key={url} className="break-all">{url}</li>)}
+                        </ul>
+                      ) : null}
+                      {Object.keys(event.details).length > 0 ? (
+                        <p className="mt-1 break-words text-xs text-slate-500">
+                          {Object.entries(event.details).map(([key, value]) => key + ': ' + String(value)).join(' · ')}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
 
             {audit.sessions ? (
               <div className="grid gap-3 sm:grid-cols-2">
