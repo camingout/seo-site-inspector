@@ -144,7 +144,6 @@ interface AuditReportResponse {
       templateKeys: string[];
       matchedRepresentativeCount: number;
       checkedRepresentativeCount: number;
-      templateUrlCount: number;
     };
     check: string;
     category: string;
@@ -835,7 +834,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                             : 'Проблема окремої сторінки'}
                       </span>
                       <span className="text-xs text-slate-400">
-                        Проблема зафіксована на {finding.templateAssessment.matchedRepresentativeCount} із {finding.templateAssessment.checkedRepresentativeCount} перевірених представників · шаблонних груп: {finding.templateAssessment.templateKeys.length}
+                        Проблема зафіксована на {finding.templateAssessment.matchedRepresentativeCount} із {finding.templateAssessment.checkedRepresentativeCount} перевірених представників · URL-груп: {finding.templateAssessment.templateKeys.length}
                       </span>
                     </>
                   ) : null}
