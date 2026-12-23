@@ -828,7 +828,8 @@ export async function processCrawlBatch(
     );
     for (const url of adaptive.promotedUrls) queue.promote(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
     nextTemplateAuditPlan = adaptive.plan;
-    if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
+    const remainingDiscoveryCounts = queue.counts();
+    if (remainingDiscoveryCounts.discovered === 0 && remainingDiscoveryCounts.queued === 0 && remainingDiscoveryCounts.processing === 0) {
       nextTemplateAuditPhase = 'completed';
     }
   }

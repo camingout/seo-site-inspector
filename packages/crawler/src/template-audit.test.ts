@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan } from './template-audit.js';
 
 describe('createTemplateAuditPlan', () => {
   it('groups sibling content URLs and selects a bounded representative sample', () => {
@@ -229,14 +229,14 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://example.com/ru/item-b.html' },
     ], 'https://example.com/', 5);
     const product = plan.templates.find((item) => item.key === '/:page')!;
-    const selected = product.selectedUrls[0]!;
+    const selected = product.selectedUrls;
     const signal = {
       type: 'product' as const, confidence: 0.9, evidence: ['Schema.org Product'],
       schemaTypes: ['product'], platformHints: [], structuralFingerprint: ['product-card'],
     };
     const result = expandTemplateAuditPlan(
-      plan, [{ requestedUrl: selected, parsed: { pageTemplateSignal: signal } }],
-      [selected], 4, 5,
+      plan, selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selected, 4, 5,
     );
     expect(result.promotedUrls).toEqual([]);
     expect(result.plan.selectedUrlCount).toBe(plan.selectedUrlCount);
