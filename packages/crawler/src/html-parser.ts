@@ -659,7 +659,6 @@ export function parseHtmlPage(
       structuredData: summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies }),
       elementCounts,
       headings,
-      url: source.toString(),
     }),
     openGraph,
     twitterMetadata,
