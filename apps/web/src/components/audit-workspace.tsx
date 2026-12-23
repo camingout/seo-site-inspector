@@ -566,7 +566,7 @@ export default function AuditWorkspace() {
             <span className={
               audit.audit.status === 'completed'
                 ? 'rounded-full border border-emerald-800 bg-emerald-950/50 px-3 py-1 text-xs font-medium text-emerald-300'
-                : audit.audit.status === 'failed'
+                : audit.audit.status === 'failed' || audit.audit.status === 'cancelled'
                   ? 'rounded-full border border-rose-800 bg-rose-950/50 px-3 py-1 text-xs font-medium text-rose-300'
                   : 'rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300'
             }>
@@ -672,9 +672,17 @@ export default function AuditWorkspace() {
                 </button>
               </div>
             ) : audit.audit.status === 'running' && audit.hasReport && audit.reportKind === 'provisional_express' ? (
-              <p className="rounded-xl border border-amber-800 bg-amber-950/30 p-4 text-sm text-amber-200">
-                Попередній результат Express Audit доступний; Full Audit продовжує роботу.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+                <p className="text-sm text-amber-200">Попередній результат Express Audit доступний; Full Audit продовжує роботу.</p>
+                <button
+                  type="button"
+                  onClick={() => void cancelAudit(audit.audit.id)}
+                  disabled={cancelling || retrying || submitting}
+                  className="rounded-lg border border-rose-800 bg-rose-950/40 px-4 py-2 text-sm font-semibold text-rose-200 transition hover:bg-rose-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {cancelling ? 'Зупиняємо аудит…' : 'Зупинити аудит'}
+                </button>
+              </div>
             ) : isActive ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-slate-500">Оновлення прогресу автоматично кожні 5 секунд.</p>
