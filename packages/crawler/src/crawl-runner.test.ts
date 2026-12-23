@@ -1190,7 +1190,7 @@ describe('iterative structured-data relationship discovery', () => {
           return response(url, 404, '', 'application/xml');
         }
         if (url === 'https://example.com/') {
-          return response(url, 200, `<html><head><meta name="robots" content="nofollow"></head><body>${jsonLd}</body></html>`);
+          return response(url, 200, `<html><head><meta name="robots" content="nofollow"><link rel="canonical" href="/canonical-target"><link rel="alternate" hreflang="uk" href="/uk-target"></head><body>${jsonLd}</body></html>`);
         }
         throw new Error(`A nofollow relationship target must not be fetched: ${url}`);
       },
