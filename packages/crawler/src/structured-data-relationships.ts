@@ -42,12 +42,27 @@ function typeNames(value: unknown): string[] {
     .filter(Boolean);
 }
 
-function resolveReference(value: unknown, byId: Map<string, JsonRecord>): unknown {
-  if (typeof value === 'string') return byId.get(value) ?? value;
+function canonicalNodeId(value: string, sourceUrl: string): string {
+  try {
+    // JSON-LD node identifiers are URI references. Keep fragments here:
+    // #category and #home identify distinct graph nodes, not crawl targets.
+    return new URL(value, sourceUrl).toString();
+  } catch {
+    return value;
+  }
+}
+
+function resolveReference(value: unknown, byId: Map<string, JsonRecord>, sourceUrl: string): unknown {
+  if (typeof value === 'string') return byId.get(canonicalNodeId(value, sourceUrl)) ?? value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   const record = value as JsonRecord;
   const id = typeof record['@id'] === 'string' ? record['@id'] : null;
-  if (id && Object.keys(record).length <= 2 && byId.has(id)) return byId.get(id);
+  if (id) {
+    const resolved = byId.get(canonicalNodeId(id, sourceUrl));
+    // A compact @id-only object is a graph reference. Prefer the full graph
+    // node, but leave richer inline objects intact.
+    if (resolved && Object.keys(record).filter((key) => key !== '@id').length === 0) return resolved;
+  }
   return record;
 }
 
@@ -81,7 +96,15 @@ export function extractStructuredDataRelationships(
   const allRecords = jsonLd.filter((block) => block.valid).flatMap((block) => records(block.parsed));
   const byId = new Map<string, JsonRecord>();
   for (const record of allRecords) {
-    if (typeof record['@id'] === 'string') byId.set(record['@id'], record);
+    if (typeof record['@id'] !== 'string') continue;
+    const id = canonicalNodeId(record['@id'], sourceUrl);
+    const existing = byId.get(id);
+    // JSON-LD graph references are often revisited as tiny { "@id": ... }
+    // objects after the full node declaration. Never let those stubs replace
+    // the richer node that carries url/name/type properties.
+    const existingFields = existing ? Object.keys(existing).filter((key) => key !== '@id').length : -1;
+    const candidateFields = Object.keys(record).filter((key) => key !== '@id').length;
+    if (!existing || candidateFields > existingFields) byId.set(id, record);
   }
 
   const relationships = new Map<string, StructuredDataRelationship>();
@@ -94,10 +117,10 @@ export function extractStructuredDataRelationships(
     const kind: StructuredDataRelationshipKind = listType === 'ItemList' ? 'item_list' : 'breadcrumb';
     const confidence = kind === 'item_list' ? 0.92 : 0.96;
     for (const [index, rawEntry] of list['itemListElement'].entries()) {
-      const entry = resolveReference(rawEntry, byId);
+      const entry = resolveReference(rawEntry, byId, sourceUrl);
       const entryRecord = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as JsonRecord : null;
       const rawItem = entryRecord && 'item' in entryRecord
-        ? resolveReference(entryRecord.item, byId) : entry;
+        ? resolveReference(entryRecord.item, byId, sourceUrl) : entry;
       const item = rawItem && typeof rawItem === 'object' && !Array.isArray(rawItem)
         ? rawItem as JsonRecord : null;
       const positionValue = entryRecord?.position;
@@ -112,7 +135,7 @@ export function extractStructuredDataRelationships(
       ];
       let targetUrl: string | null = null;
       for (const candidate of candidates) {
-        const resolvedCandidate = resolveReference(candidate, byId);
+        const resolvedCandidate = resolveReference(candidate, byId, sourceUrl);
         const candidateUrl = resolvedCandidate && typeof resolvedCandidate === 'object' && !Array.isArray(resolvedCandidate)
           ? (resolvedCandidate as JsonRecord).url ?? (resolvedCandidate as JsonRecord)['@id']
           : resolvedCandidate;
