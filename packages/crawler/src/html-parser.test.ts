@@ -421,6 +421,21 @@ describe('parseHtmlPage', () => {
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
   });
 
+  it('counts aside as a complementary landmark only outside suppressing ancestors', () => {
+    const result = parseHtmlPage(
+      '<aside>Standalone complementary content</aside>' +
+        '<main><aside>Inside main</aside></main>' +
+        '<article><aside>Inside article</aside></article>' +
+        '<aside><aside>Nested aside</aside></aside>' +
+        '<nav><aside>Inside navigation</aside></nav>' +
+        '<section><aside>Inside section</aside></section>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.elementCounts.aside).toBe(6);
+    expect(result.semanticStructure.landmarkCounts.aside).toBe(2);
+  });
+
   it('counts header and footer as landmarks only outside sectioning content', () => {
     const result = parseHtmlPage(
       '<header>Site header</header><main><article><header>Article header</header><footer>Article footer</footer></article><section><header>Section header</header><footer>Section footer</footer></section></main><footer>Site footer</footer>',
