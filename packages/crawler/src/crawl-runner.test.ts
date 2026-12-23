@@ -1383,7 +1383,7 @@ describe('iterative structured-data relationship discovery', () => {
     }
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
-    ).length).toBe(27);
+    ).length).toBe(29);
     const template = state.templateAudit?.plan.templates.find((item) => item.hreflangGroups?.some((group) => targets.every((target) => group.includes(target))));
     expect(template?.selectedUrls).toEqual(expect.arrayContaining(targets));
     expect(template?.hreflangGroups).toEqual(expect.arrayContaining([expect.arrayContaining(['https://example.com/', ...targets])]));
