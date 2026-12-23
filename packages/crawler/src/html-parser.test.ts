@@ -15,6 +15,19 @@ describe('parseHtmlPage', () => {
     expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено ціновий блок товару');
   });
 
+  it('does not treat generic gallery and price classes as product evidence', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><article><h1>How to choose motorcycle equipment</h1>' +
+        '<div class="gallery"><img src="/guide.jpg" alt="Guide"></div>' +
+        '<div class="price">Consultation pricing</div></article></main></body></html>',
+      'https://example.com/guides/equipment',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('article');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено галерею зображень товару');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено ціновий блок товару');
+  });
+
   it('does not infer a product detail template from an ordinary content page', () => {
     const parsed = parseHtmlPage(
       '<html><body><main><article><h1>News</h1><p>Article body</p></article></main></body></html>',
