@@ -421,8 +421,12 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                             <div className="space-y-3">
                               {(template.detectedSignals ?? []).map((signal) => (
                                 <div key={signal.type + signal.representativeUrls.join('|')}>
-                                  <p className="font-medium text-sky-200">{signal.type} · {Math.round(signal.confidence * 100)}%</p>
-                                  <p className="mt-1 text-slate-400">{signal.evidence.join(' · ')}</p>
+                                  <p className="font-medium text-sky-200">
+                                    {signal.type === 'unknown' ? 'Тип не визначено' : signal.type} · {Math.round(signal.confidence * 100)}%
+                                  </p>
+                                  {signal.evidence.length > 0
+                                    ? <p className="mt-1 text-slate-400">{signal.evidence.join(' · ')}</p>
+                                    : <p className="mt-1 text-slate-500">Недостатньо структурних або семантичних ознак для класифікації.</p>}
                                   <ul className="mt-1 space-y-1">
                                     {signal.representativeUrls.map((url) => (
                                       <li key={url}><a href={url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a></li>
@@ -482,6 +486,9 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </tbody>
                 </table>
               </div>
+              <p className="mt-3 text-xs leading-5 text-slate-500">
+                Відсоток біля типу сторінки — евристична впевненість класифікатора за знайденими сигналами, а не статистична ймовірність і не частка всіх сторінок сайту.
+              </p>
               <p className="mt-3 text-xs leading-5 text-amber-200/90">
                 Висновки стосуються поглиблено перевірених URL. Кількість URL у шаблоні показує потенційне охоплення, але не означає, що кожна сторінка групи була завантажена й перевірена. У цьому режимі внутрішні посилання не обходяться, тому повнота sitemap відносно всіх внутрішніх URL не оцінюється.
               </p>
