@@ -14,6 +14,25 @@ function hasNoIndexDirective(value: string | null | undefined): boolean {
   });
 }
 
+const NON_HTML_RESOURCE_EXTENSIONS = new Set([
+  'apng', 'avif', 'bmp', 'gif', 'ico', 'jpeg', 'jpg', 'png', 'svg', 'tif', 'tiff', 'webp',
+  'csv', 'doc', 'docx', 'odp', 'ods', 'odt', 'pdf', 'ppt', 'pptx', 'rtf', 'tsv', 'xls', 'xlsx',
+  '7z', 'aac', 'avi', 'bz2', 'flac', 'gz', 'm4a', 'm4v', 'mkv', 'mov', 'mp3', 'mp4', 'mpeg',
+  'mpg', 'ogg', 'rar', 'tar', 'wav', 'webm', 'wma', 'wmv', 'zip',
+  'css', 'eot', 'js', 'map', 'mjs', 'otf', 'ttf', 'wasm', 'woff', 'woff2',
+]);
+
+function isPageUrl(value: string): boolean {
+  try {
+    const pathname = new URL(value).pathname;
+    const filename = pathname.slice(pathname.lastIndexOf('/') + 1);
+    const extension = filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1).toLowerCase() : '';
+    return !NON_HTML_RESOURCE_EXTENSIONS.has(extension);
+  } catch {
+    return false;
+  }
+}
+
 export interface AnalyzeCrawlResultInput {
   audit: ReportAuditMetadata;
   generatedAt: string;
@@ -623,10 +642,15 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         return null;
       }
     };
+    // Sitemap coverage is a page-level SEO metric. Static assets may be
+    // discovered through internal links but are not indexable HTML pages and
+    // must not inflate the denominator or appear as missing sitemap pages.
     const sitemapUrls = new Set(input.crawl.sitemap.entries
+      .filter((entry) => isPageUrl(entry.loc))
       .map((entry) => normalizeCoverageUrl(entry.loc))
       .filter((url): url is string => url !== null));
     const discoveredUrls = new Set(input.crawl.queue
+      .filter((item) => isPageUrl(item.url))
       .map((item) => normalizeCoverageUrl(item.url))
       .filter((url): url is string => url !== null));
     const missingUrls = [...discoveredUrls].filter((url) => !sitemapUrls.has(url)).sort();
