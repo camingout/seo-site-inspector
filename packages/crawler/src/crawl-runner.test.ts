@@ -856,6 +856,7 @@ describe('resumable crawl batches', () => {
 
     const batch = await processCrawlBatch(state, 1, fetcher);
 
+    expect(batch.state.templateAudit?.diagnostics?.at(-1)?.type).toBe('budget_snapshot');
     expect(batch.state.templateAudit?.diagnostics).toEqual(expect.arrayContaining([
       expect.objectContaining({
         type: 'initial_plan',
