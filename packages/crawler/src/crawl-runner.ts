@@ -11,6 +11,7 @@ import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './tem
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
+export const MAX_STRUCTURED_RELATIONSHIP_TARGETS = 25;
 
 export interface ExpressAuditScope {
   kind: 'express';
@@ -44,7 +45,7 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
-  /** Fetch canonical and hreflang targets of sampled sitemap representatives only. */
+  /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
 }
 
@@ -136,7 +137,7 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
     concurrency: boundedInteger(input.concurrency, 3, 1, 10),
     maxRedirects: boundedInteger(input.maxRedirects, 5, 0, 10),
     userAgent: input.userAgent ?? 'SEO-Site-Inspector',
-    ...(input.followRelationshipTargets ? { followRelationshipTargets: true } : {}),
+    followRelationshipTargets: input.followRelationshipTargets ?? true,
   };
 }
 
@@ -515,7 +516,7 @@ export async function processCrawlBatch(
         const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
           hasNoFollowDirective(responseXRobotsTag);
 
-        if (options.followRelationshipTargets && item.depth === 0) {
+        if (options.followRelationshipTargets && item.depth === 0 && !pageDisallowsFollowing) {
           const relationshipTargets = new Set<string>();
           for (const rawTarget of [
             parsed.canonical,
@@ -533,6 +534,51 @@ export async function processCrawlBatch(
             const targetRobots = await ensureOriginRobots(target);
             if (robotsRejection(targetRobots, target)) continue;
             queue.enqueue(target, item.depth + 1, 'internal_link');
+          }
+        }
+
+        // Structured-data relationships form a second discovery channel:
+        // ItemList expands toward child/detail pages, while BreadcrumbList
+        // can reveal parent category pages. Re-parse each fetched target and
+        // repeat the process; UrlQueue deduplicates cycles and maxPages/maxDepth
+        // keep the traversal bounded.
+        if (options.followRelationshipTargets && !pageDisallowsFollowing) {
+          const structuredTargets = new Set<string>();
+          for (const relationship of parsed.structuredDataRelationships ?? []) {
+            try {
+              const target = normalizeUrl(new URL(relationship.targetUrl, response.finalUrl).toString());
+              if (target !== normalizeUrl(response.finalUrl) &&
+                  isWithinCrawlScope(target, startUrl, includeSubdomains)) structuredTargets.add(target);
+            } catch {
+              // Malformed or out-of-scope relationship URLs remain page evidence only.
+            }
+          }
+          // Keep relationship discovery bounded independently of the site's
+          // full crawl limit. The marker is stored in the resumable queue snapshot,
+          // so later batches cannot reset this 25-target discovery budget.
+          let remainingRelationshipBudget = Math.max(
+            0,
+            MAX_STRUCTURED_RELATIONSHIP_TARGETS -
+              queue.list().filter((queued) => queued.sources.includes('structured_data_relationship')).length,
+          );
+          for (const target of structuredTargets) {
+            if (remainingRelationshipBudget <= 0) break;
+            const existing = queue.get(target);
+            if (existing?.sources.includes('structured_data_relationship')) continue;
+            const targetRobots = await ensureOriginRobots(target);
+            if (robotsRejection(targetRobots, target)) continue;
+            // Recheck after the async robots lookup because other workers may
+            // have reserved relationship targets while this worker was waiting.
+            if (queue.list().filter((queued) => queued.sources.includes('structured_data_relationship')).length >=
+                MAX_STRUCTURED_RELATIONSHIP_TARGETS) break;
+            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
+            // Register the relationship source first. If the page cap is already
+            // full, enqueue() must still admit the URL record and mark it skipped;
+            // otherwise an internal_link overflow could leave a permanently
+            // "discovered" item in resumable snapshots.
+            queue.discover(target, item.depth + 1, 'structured_data_relationship');
+            queue.enqueue(target, item.depth + 1, 'internal_link');
+            remainingRelationshipBudget -= 1;
           }
         }
 
@@ -653,7 +699,8 @@ export async function processCrawlBatch(
   const newDiscoverySources: Array<{ url: string; source: DiscoverySource }> = nextQueueSnapshot.items.flatMap((item) =>
     item.sources
       .filter((source): source is DiscoverySource =>
-        (source === 'start_url' || source === 'sitemap' || source === 'internal_link') &&
+        (source === 'start_url' || source === 'sitemap' || source === 'internal_link' ||
+          source === 'structured_data_relationship') &&
         !previousSources.has(JSON.stringify([item.url, source])),
       )
       .map((source) => ({ url: item.url, source })),

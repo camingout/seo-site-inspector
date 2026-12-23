@@ -205,6 +205,27 @@ describe('parseHtmlPage', () => {
     expect(result.structuredData.invalidJsonLdCount).toBe(1);
   });
 
+  it('extracts ItemList and BreadcrumbList relationships without changing the source page template type', () => {
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' +
+        JSON.stringify({
+          '@context': 'https://schema.org',
+          '@graph': [
+            { '@type': 'ItemList', itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@type': 'Product', name: 'Helmet', url: '/products/helmet' } }] },
+            { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@id': 'https://example.com/category' } }] },
+          ],
+        }) +
+      '</script>',
+      'https://example.com/category/helmets',
+    );
+
+    expect(result.structuredDataRelationships).toEqual([
+      expect.objectContaining({ kind: 'breadcrumb', targetUrl: 'https://example.com/category', listType: 'BreadcrumbList' }),
+      expect.objectContaining({ kind: 'item_list', targetUrl: 'https://example.com/products/helmet', itemType: 'product', listType: 'ItemList' }),
+    ]);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+  });
+
   it('extracts Schema.org types from Microdata and RDFa', () => {
     const result = parseHtmlPage(
       '<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Helmet</span></div>' +

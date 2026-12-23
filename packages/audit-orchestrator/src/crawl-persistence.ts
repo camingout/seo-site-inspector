@@ -223,7 +223,8 @@ export function restoreCrawlSessionState(
         typeof discovery.url === 'string' &&
         (discovery.source === 'start_url' ||
           discovery.source === 'sitemap' ||
-          discovery.source === 'internal_link'),
+          discovery.source === 'internal_link' ||
+          discovery.source === 'structured_data_relationship'),
       )
     ) {
       throw new Error('Invalid crawl batch persistence envelope');

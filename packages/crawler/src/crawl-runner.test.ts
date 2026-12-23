@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initializeCrawl, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
+import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
@@ -481,7 +481,7 @@ describe('runCrawl', () => {
   it('does not enqueue link elements used for resources or SEO metadata', async () => {
     const calls: string[] = [];
     const result = await runCrawl(
-      { startUrl: 'https://example.com/', mode: 'crawl' },
+      { startUrl: 'https://example.com/', mode: 'crawl', followRelationshipTargets: false },
       async (url) => {
         calls.push(url);
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
@@ -1121,4 +1121,139 @@ describe('HTTP response and transport failure handling', () => {
     expect(batch.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
       .toMatchObject({ status: 'failed', failureReason: 'socket reset', attempts: 1 });
   });
+});
+
+
+describe('iterative structured-data relationship discovery', () => {
+  it('follows ItemList to a detail page, follows its breadcrumb to a category, and deduplicates the cycle', async () => {
+    const fetched: string[] = [];
+    const jsonLd = (value: unknown) => `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
+    const result = await runCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'crawl',
+        maxPages: 5,
+        maxDepth: 4,
+        concurrency: 1,
+      },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'ItemList',
+            itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@type': 'Product', name: 'Helmet', url: '/product/helmet' } }],
+          }));
+        }
+        if (url === 'https://example.com/product/helmet') {
+          return response(url, 200, jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@id': 'https://example.com/category/helmets', name: 'Helmets' } }],
+          }));
+        }
+        if (url === 'https://example.com/category/helmets') {
+          return response(url, 200, jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'ItemList',
+            itemListElement: [{ '@type': 'ListItem', url: '/product/helmet' }],
+          }));
+        }
+        throw new Error(`Unexpected page request: ${url}`);
+      },
+    );
+
+    expect(result.pages.filter((page) => page.parsed !== null).map((page) => page.requestedUrl).sort()).toEqual([
+      'https://example.com/',
+      'https://example.com/category/helmets',
+      'https://example.com/product/helmet',
+    ]);
+    expect(fetched.filter((url) => url === 'https://example.com/product/helmet')).toHaveLength(1);
+    expect(fetched.filter((url) => url === 'https://example.com/category/helmets')).toHaveLength(1);
+    expect(result.counts.completed).toBe(3);
+  });
+
+  it('does not expand ItemList relationships from a nofollow source page', async () => {
+    const fetched: string[] = [];
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: '/private/product' }],
+    })}</script>`;
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 5 },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+          return response(url, 404, '', 'application/xml');
+        }
+        if (url === 'https://example.com/') {
+          return response(url, 200, `<html><head><meta name="robots" content="nofollow"><link rel="canonical" href="/canonical-target"><link rel="alternate" hreflang="uk" href="/uk-target"></head><body>${jsonLd}</body></html>`);
+        }
+        throw new Error(`A nofollow relationship target must not be fetched: ${url}`);
+      },
+    );
+
+    expect(result.pages.filter((page) => page.parsed !== null)).toHaveLength(1);
+    expect(fetched).not.toContain('https://example.com/private/product');
+  });
+
+  it('applies robots.txt policy before fetching structured-data relationship targets', async () => {
+    const fetched: string[] = [];
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: '/private/product' }],
+    })}</script>`;
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 5 },
+      async (url) => {
+        fetched.push(url);
+        if (url === 'https://example.com/robots.txt') {
+          return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
+        }
+        if (url === 'https://example.com/') return response(url, 200, `<html><body>${jsonLd}</body></html>`);
+        if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+          return response(url, 404, '', 'application/xml');
+        }
+        throw new Error(`A robots-disallowed relationship target must not be fetched: ${url}`);
+      },
+    );
+
+    expect(result.pages.filter((page) => page.parsed !== null)).toHaveLength(1);
+    expect(fetched).not.toContain('https://example.com/private/product');
+    expect(result.queue.some((item) => item.url === 'https://example.com/private/product')).toBe(false);
+  });
+
+  it('includes structured-data relationship provenance in persisted discovery deltas', async () => {
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: '/product/helmet' }],
+    })}</script>`;
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+        return response(url, 404, '', 'application/xml');
+      }
+      if (url === 'https://example.com/') {
+        return response(url, 200, `<html><body>${jsonLd}</body></html>`);
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    const state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 5 },
+      fetcher,
+    );
+    const batch = await processCrawlBatch(state, 1, fetcher);
+
+    expect(batch.newDiscoverySources).toEqual([
+      { url: 'https://example.com/product/helmet', source: 'structured_data_relationship' },
+      { url: 'https://example.com/product/helmet', source: 'internal_link' },
+    ]);
+  });
+
 });
