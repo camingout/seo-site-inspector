@@ -45,6 +45,8 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
+  /** Include sitemap inventory even in crawl-only mode (used by sitemap-first template audits). */
+  includeSitemapSeeds?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
 }
@@ -314,7 +316,7 @@ export async function initializeCrawl(
   // Reserve the bounded queue for sitemap inventory before adding the optional
   // start URL. Otherwise a 500-URL sitemap plus a start URL omitted from it
   // would silently drop the sitemap's final entry at the queue capacity.
-  if (sitemap && options.mode !== 'crawl' && !auditScope) {
+  if (sitemap && (options.mode !== 'crawl' || input.includeSitemapSeeds) && !auditScope) {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);
