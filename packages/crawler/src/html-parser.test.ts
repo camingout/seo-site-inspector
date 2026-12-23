@@ -426,7 +426,7 @@ describe('parseHtmlPage', () => {
       '<aside>Standalone complementary content</aside>' +
         '<main><aside>Inside main</aside></main>' +
         '<article><aside>Inside article</aside></article>' +
-        '<aside><aside>Nested aside</aside></aside>' +
+        '<aside><div><aside>Nested aside</aside></div></aside>' +
         '<nav><aside>Inside navigation</aside></nav>' +
         '<section><aside>Inside section</aside></section>',
       'https://example.com/',
