@@ -240,16 +240,17 @@ describe('POST /api/audits independent crawl sessions', () => {
       ],
     };
     const initialState = {
-      options: { maxPages: 500, mode: 'sitemap' },
+      options: { maxPages: 500, mode: 'combined' },
       auditScope: undefined,
       sitemap: { entries: [{ loc: root }, { loc: about }] },
       queueSnapshot: {
         version: 1,
         items: [
           { url: root, depth: 0, status: 'queued', sources: ['sitemap'], discoveredAt: 1, updatedAt: 1, attempts: 0 },
-          { url: about, depth: 0, status: 'queued', sources: ['sitemap'], discoveredAt: 2, updatedAt: 2, attempts: 0 },
+          { url: about, depth: 0, status: 'skipped', skipReason: 'URL не вибрано для поглибленої перевірки шаблону; інвентаризацію враховано.', sources: ['sitemap'], discoveredAt: 2, updatedAt: 2, attempts: 0 },
         ],
       },
+      templateAudit: { phase: 'discovery', plan, discoveryMaxPages: 25, fullAuditMaxPages: 500 },
     };
     const workerResult = {
       express: 'idle',
@@ -285,7 +286,7 @@ describe('POST /api/audits independent crawl sessions', () => {
     expect(payload.templateAudit).toMatchObject({ inventoryUrlCount: 2, selectedUrlCount: 1, templateCount: 2 });
     expect(mocks.initializeCrawl).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'combined',
-      includeSitemapSeeds: true,
+      templateDeepAudit: true,
       followRelationshipTargets: true,
       allowExpressFallback: false,
     }));
