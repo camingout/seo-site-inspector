@@ -84,9 +84,15 @@ export function summarizeStructuredData(input: {
     rdfaTypeCount: input.rdfaTypes?.length ?? 0,
     invalidJsonLdCount: input.jsonLd.filter((item) => !item.valid).length,
     itemScopeCount: input.itemScopeCount ?? 0,
-    productEntityCount: [...(input.microdataTypes ?? []), ...(input.rdfaTypes ?? [])]
-      .flatMap((value) => value.split(/\\s+/).filter(Boolean))
-      .filter((value) => localTypeName(value) === 'product').length,
+    // Microdata and RDFa may both describe the same primary entity. Count
+    // repeated Product entities within each syntax independently to avoid
+    // treating one entity expressed in both syntaxes as a listing.
+    productEntityCount: Math.max(
+      (input.microdataTypes ?? []).flatMap((value) => value.split(/\\s+/).filter(Boolean))
+        .filter((value) => localTypeName(value) === 'product').length,
+      (input.rdfaTypes ?? []).flatMap((value) => value.split(/\\s+/).filter(Boolean))
+        .filter((value) => localTypeName(value) === 'product').length,
+    ),
     vocabularies: [...new Set(input.vocabularies ?? [])].sort(),
   };
 }
