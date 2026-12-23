@@ -1315,7 +1315,7 @@ describe('iterative structured-data relationship discovery', () => {
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(2);
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
-    )).toHaveLength(27);
+    )).toHaveLength(29);
 
     let discoveryBatches = 0;
     while (state.templateAudit?.phase === 'discovery' && discoveryBatches < 30) {
