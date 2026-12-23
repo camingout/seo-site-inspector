@@ -826,7 +826,13 @@ export async function processCrawlBatch(
       acceptedCount,
       state.templateAudit.discoveryMaxPages,
     );
-    for (const url of adaptive.promotedUrls) queue.promote(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+    for (const url of adaptive.promotedUrls) {
+      const existing = queue.get(url);
+      if (existing?.status === 'skipped' && existing.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
+        queue.promote(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+      }
+      // A hreflang/relationship target may already have reserved this URL.
+    }
     nextTemplateAuditPlan = adaptive.plan;
     const remainingDiscoveryCounts = queue.counts();
     if (remainingDiscoveryCounts.discovered === 0 && remainingDiscoveryCounts.queued === 0 && remainingDiscoveryCounts.processing === 0) {
