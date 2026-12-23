@@ -163,4 +163,30 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((group) => group.key === '/:page')?.selectionReason).toContain('не вмістилася');
   });
 
+
+  it('does not collapse a single language-looking route into the homepage', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/it/' },
+      { loc: 'https://example.com/products/item-one' },
+      { loc: 'https://example.com/products/item-two' },
+    ], 'https://example.com/');
+
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
+      'https://example.com/',
+    ]);
+    expect(plan.templates.find((group) => group.key === '/:page')?.candidateUrls).toContain('https://example.com/it/');
+  });
+
+  it('recognizes script-qualified locale prefixes when multiple locales are present', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/en/products/helmet' },
+      { loc: 'https://example.com/zh-hans/products/helmet' },
+    ], 'https://example.com/');
+
+    const productTemplate = plan.templates.find((group) => group.key === '/products/helmet');
+    expect(productTemplate?.urlCount).toBe(2);
+    expect(productTemplate?.selectedUrls).toHaveLength(2);
+  });
+
 });
