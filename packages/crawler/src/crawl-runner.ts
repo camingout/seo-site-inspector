@@ -726,6 +726,7 @@ export async function processCrawlBatch(
   // Template Discovery is a bounded, durable first phase. Once every
   // representative (including any admitted hreflang counterpart) is terminal,
   // promote the deferred sitemap inventory into the ordinary full-audit queue.
+  let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
     if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
@@ -739,6 +740,7 @@ export async function processCrawlBatch(
         }
       }
       queue = fullQueue;
+      nextTemplateAuditPhase = 'full_audit';
     }
   }
 
@@ -766,12 +768,9 @@ export async function processCrawlBatch(
     robotsByOrigin,
     pages,
     queueSnapshot: nextQueueSnapshot,
-    ...(state.templateAudit?.phase === 'discovery' && queue !== undefined &&
-      // The stage transition is detected by the presence of promoted inventory
-      // URLs; if none were deferred, discovery still advances exactly once.
-      (queue.counts().queued > 0 || queue.counts().completed + queue.counts().failed + queue.counts().skipped > 0)
-      ? { templateAudit: { ...state.templateAudit, phase: 'full_audit' as const } }
-      : state.templateAudit ? { templateAudit: state.templateAudit } : {}),
+    ...(state.templateAudit && nextTemplateAuditPhase
+      ? { templateAudit: { ...state.templateAudit, phase: nextTemplateAuditPhase } }
+      : {}),
   };
   return {
     state: nextState,
