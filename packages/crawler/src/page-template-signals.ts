@@ -45,7 +45,19 @@ interface JsonLdEntityRecord {
   id: string | null;
   types: string[];
   mainEntityRefs: string[];
+  inlineMainEntityTypes: string[];
   hasMainEntityOfPage: boolean;
+}
+
+function readInlineEntityTypes(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return values.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const rawType = (item as Record<string, unknown>)['@type'];
+    return (Array.isArray(rawType) ? rawType : [rawType])
+      .filter((type): type is string => typeof type === 'string' && Boolean(type.trim()))
+      .map(localTypeName);
+  });
 }
 
 function readEntityReferences(value: unknown): string[] {
@@ -79,6 +91,7 @@ function collectJsonLdEntities(value: unknown, output: JsonLdEntityRecord[], see
       id: typeof id === 'string' && id.trim() ? id.trim() : null,
       types,
       mainEntityRefs: readEntityReferences(record['mainEntity']),
+      inlineMainEntityTypes: readInlineEntityTypes(record['mainEntity']),
       hasMainEntityOfPage: readEntityReferences(record['mainEntityOfPage']).length > 0,
     });
   }
@@ -107,8 +120,9 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
     const entity = entitiesById.get(id);
     return entity?.types ?? [];
   });
-  if (explicitlyLinked.length > 0) {
-    return { types, primaryTypes: new Set(explicitlyLinked) };
+  const inlineMainEntityTypes = entities.flatMap((entity) => entity.inlineMainEntityTypes);
+  if (explicitlyLinked.length > 0 || inlineMainEntityTypes.length > 0) {
+    return { types, primaryTypes: new Set([...explicitlyLinked, ...inlineMainEntityTypes]) };
   }
 
   // An entity that declares mainEntityOfPage identifies itself as the page's
@@ -125,11 +139,16 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
   // content entities such as Article and Product.
   const supportingTypes = new Set([
     'webpage', 'website', 'webpageelement', 'organization', 'person',
-    'breadcrumblist', 'sitenavigationelement',
+    'breadcrumblist', 'sitenavigationelement', 'offer', 'aggregateoffer',
+    'brand', 'imageobject', 'review', 'aggregaterating', 'rating',
+    'postaladdress', 'contactpoint',
   ]);
-  const contentTypes = new Set(
-    entities.flatMap((entity) => entity.types).filter((type) => !supportingTypes.has(type)),
-  );
+  const entityTypes = entities.flatMap((entity) => entity.types);
+  const contentTypes = new Set(entityTypes.filter((type) => !supportingTypes.has(type)));
+  // Collection schemas are stronger page-level signals than Product entities
+  // commonly emitted for the individual cards in a listing's JSON-LD graph.
+  const collectionTypes = new Set([...contentTypes].filter((type) => type === 'itemlist' || type === 'collectionpage'));
+  if (collectionTypes.size > 0) return { types, primaryTypes: collectionTypes };
   if (contentTypes.size === 1) return { types, primaryTypes: contentTypes };
   if (contentTypes.size > 1) return { types, primaryTypes: new Set() };
 
