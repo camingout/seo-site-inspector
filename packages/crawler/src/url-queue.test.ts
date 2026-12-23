@@ -12,6 +12,31 @@ describe('UrlQueue', () => {
   });
 
 
+  it('promotes deferred sitemap inventory without inventing an internal-link source', () => {
+    const queue = new UrlQueue({ maxPages: 2, maxDepth: 2 });
+    const url = 'https://example.com/deferred';
+    queue.enqueue(url, 0, 'sitemap');
+    queue.skip(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+
+    expect(queue.promote(url, TEMPLATE_AUDIT_UNSELECTED_REASON)).toMatchObject({
+      status: 'queued',
+      sources: ['sitemap'],
+    });
+    expect(queue.counts()).toMatchObject({ queued: 1, skipped: 0 });
+  });
+
+  it('does not promote a deferred URL beyond the full-audit page cap', () => {
+    const queue = new UrlQueue({ maxPages: 1, maxDepth: 2 });
+    queue.enqueue('https://example.com/selected', 0, 'sitemap');
+    queue.enqueue('https://example.com/deferred', 0, 'sitemap');
+    queue.skip('https://example.com/deferred', TEMPLATE_AUDIT_UNSELECTED_REASON);
+
+    expect(queue.promote('https://example.com/deferred', TEMPLATE_AUDIT_UNSELECTED_REASON)).toMatchObject({
+      status: 'skipped',
+      skipReason: 'Maximum page count reached',
+    });
+  });
+
   it('deduplicates URLs and retains discovery sources', () => {
     const queue = new UrlQueue();
     queue.enqueue('https://example.com/a', 2, 'sitemap');
