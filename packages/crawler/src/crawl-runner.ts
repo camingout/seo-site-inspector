@@ -101,11 +101,22 @@ export interface ResolvedCrawlOptions {
 }
 
 /** Serializable state required to resume a crawl without repeating initialization. */
+export interface TemplateAuditDiagnosticEvent {
+  sequence: number;
+  at: string;
+  type: 'initial_plan' | 'page_analyzed' | 'candidate_promoted' | 'hreflang_group_admitted' | 'budget_snapshot' | 'discovery_completed';
+  summary: string;
+  urls: string[];
+  details: Record<string, string | number | boolean>;
+}
+
 export interface TemplateAuditSession {
   phase: 'discovery' | 'full_audit' | 'completed';
   plan: TemplateAuditPlan;
   discoveryMaxPages: number;
   fullAuditMaxPages: number;
+  /** Bounded, durable decision timeline persisted with every crawl batch. */
+  diagnostics?: TemplateAuditDiagnosticEvent[];
 }
 
 export interface CrawlSessionState {
@@ -451,6 +462,20 @@ export async function initializeCrawl(
       plan,
       discoveryMaxPages,
       fullAuditMaxPages: options.maxPages,
+      diagnostics: [{
+        sequence: 1,
+        at: new Date().toISOString(),
+        type: 'initial_plan',
+        summary: 'Побудовано початковий план вибірки за URL-структурою sitemap.',
+        urls: [...selectedUrls],
+        details: {
+          inventoryUrlCount: plan.inventoryUrlCount,
+          selectedUrlCount: plan.selectedUrlCount,
+          templateCount: plan.templates.length,
+          pageBudget: discoveryMaxPages,
+          remainingBudget: Math.max(0, discoveryMaxPages - plan.selectedUrlCount),
+        },
+      }],
     };
   }
 
@@ -849,6 +874,7 @@ export async function processCrawlBatch(
   // Each URL-shape group is sampled sequentially up to ten atomic groups,
   // even when the HTML signals match, subject to the global 25-page ceiling.
   let nextTemplateAuditPhase = state.templateAudit?.phase;
+  let adaptivePromotedUrls: string[] = [];
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
     const acceptedCount = discoveryCounts.queued + discoveryCounts.processing + discoveryCounts.completed + discoveryCounts.failed;
@@ -859,6 +885,7 @@ export async function processCrawlBatch(
       acceptedCount,
       state.templateAudit.discoveryMaxPages,
     );
+    adaptivePromotedUrls = adaptive.promotedUrls;
     for (const url of adaptive.promotedUrls) {
       const existing = queue.get(url);
       if (existing?.status === 'skipped' && existing.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
@@ -871,6 +898,109 @@ export async function processCrawlBatch(
     if (remainingDiscoveryCounts.discovered === 0 && remainingDiscoveryCounts.queued === 0 && remainingDiscoveryCounts.processing === 0) {
       nextTemplateAuditPhase = 'completed';
     }
+  }
+
+  let nextTemplateAuditDiagnostics = state.templateAudit?.diagnostics ?? [];
+  if (state.templateAudit?.phase === 'discovery') {
+    const events = [...nextTemplateAuditDiagnostics];
+    const appendEvent = (
+      type: TemplateAuditDiagnosticEvent['type'],
+      summary: string,
+      urls: string[],
+      details: Record<string, string | number | boolean>,
+    ) => {
+      events.push({
+        sequence: (events.at(-1)?.sequence ?? 0) + 1,
+        at: new Date().toISOString(),
+        type,
+        summary,
+        urls: urls.slice(0, 25),
+        details,
+      });
+    };
+
+    for (const page of processedPages) {
+      if (!page.parsed) continue;
+      const signal = page.parsed.pageTemplateSignal;
+      appendEvent(
+        'page_analyzed',
+        signal
+          ? `Проаналізовано HTML: визначено сигнал шаблону «${signal.type}».`
+          : 'Сторінку оброблено, але сигнал шаблону відсутній.',
+        [page.requestedUrl],
+        {
+          templateType: signal?.type ?? 'unknown',
+          confidence: signal?.confidence ?? 0,
+          schemaTypeCount: signal?.schemaTypes.length ?? 0,
+          evidenceCount: signal?.evidence.length ?? 0,
+        },
+      );
+    }
+
+    const loggedPromotions = new Set<string>();
+    for (const promotedUrl of adaptivePromotedUrls) {
+      const template = nextTemplateAuditPlan?.templates.find((item) =>
+        item.candidateGroups?.some((group) => group.includes(promotedUrl)),
+      );
+      const group = template?.candidateGroups?.find((candidateGroup) => candidateGroup.includes(promotedUrl)) ?? [promotedUrl];
+      const groupKey = JSON.stringify([...group].sort());
+      if (loggedPromotions.has(groupKey)) continue;
+      loggedPromotions.add(groupKey);
+      appendEvent(
+        'candidate_promoted',
+        'Після завершення попередньої групи до вибірки додано наступну повну групу-кандидат.',
+        group,
+        {
+          templateKey: template?.key ?? 'unknown',
+          groupSize: group.length,
+          reason: 'previous_representative_terminal_and_group_fits_remaining_budget',
+        },
+      );
+    }
+
+    const previousHreflang = new Set((state.templateAudit.plan.templates ?? [])
+      .flatMap((template) => template.hreflangGroups ?? [])
+      .map((group) => JSON.stringify([...group].sort())));
+    for (const template of nextTemplateAuditPlan?.templates ?? []) {
+      for (const group of template.hreflangGroups ?? []) {
+        const key = JSON.stringify([...group].sort());
+        if (!previousHreflang.has(key)) {
+          appendEvent(
+            'hreflang_group_admitted',
+            'До вибірки атомарно додано мовну групу з HTML hreflang.',
+            group,
+            { templateKey: template.key, groupSize: group.length },
+          );
+          previousHreflang.add(key);
+        }
+      }
+    }
+
+    const afterCounts = queue.counts();
+    const acceptedAfter = afterCounts.queued + afterCounts.processing + afterCounts.completed + afterCounts.failed;
+    appendEvent(
+      'budget_snapshot',
+      'Зафіксовано стан вибірки після поточної ітерації.',
+      [],
+      {
+        budget: state.templateAudit.discoveryMaxPages,
+        accepted: acceptedAfter,
+        remaining: Math.max(0, state.templateAudit.discoveryMaxPages - acceptedAfter),
+        completed: afterCounts.completed,
+        queued: afterCounts.queued,
+        failed: afterCounts.failed,
+        promotedThisIteration: adaptivePromotedUrls.length,
+      },
+    );
+    if (nextTemplateAuditPhase === 'completed') {
+      appendEvent(
+        'discovery_completed',
+        'Адаптивне виявлення шаблонів завершено: у черзі більше немає сторінок.',
+        [],
+        { accepted: acceptedAfter, budget: state.templateAudit.discoveryMaxPages },
+      );
+    }
+    nextTemplateAuditDiagnostics = events.slice(-200);
   }
 
   pages.sort((a, b) => a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl));
@@ -898,7 +1028,14 @@ export async function processCrawlBatch(
     pages,
     queueSnapshot: nextQueueSnapshot,
     ...(state.templateAudit && nextTemplateAuditPhase
-      ? { templateAudit: { ...state.templateAudit, plan: nextTemplateAuditPlan ?? state.templateAudit.plan, phase: nextTemplateAuditPhase } }
+      ? {
+          templateAudit: {
+            ...state.templateAudit,
+            plan: nextTemplateAuditPlan ?? state.templateAudit.plan,
+            phase: nextTemplateAuditPhase,
+            diagnostics: nextTemplateAuditDiagnostics,
+          },
+        }
       : {}),
   };
   return {

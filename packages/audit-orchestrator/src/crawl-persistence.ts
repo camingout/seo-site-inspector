@@ -76,8 +76,30 @@ function isExpressAuditScope(value: unknown): boolean {
     value.message.length <= 1_000;
 }
 
+function isTemplateAuditDiagnostic(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const allowedTypes = new Set([
+    'initial_plan', 'page_analyzed', 'candidate_promoted',
+    'hreflang_group_admitted', 'budget_snapshot', 'discovery_completed',
+  ]);
+  return Number.isInteger(value.sequence) && Number(value.sequence) > 0 &&
+    typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) &&
+    typeof value.type === 'string' && allowedTypes.has(value.type) &&
+    typeof value.summary === 'string' && value.summary.length <= 500 &&
+    Array.isArray(value.urls) && value.urls.length <= 25 &&
+    value.urls.every((url) => typeof url === 'string' && url.length <= 2_048) &&
+    isRecord(value.details) &&
+    Object.keys(value.details).length <= 20 &&
+    Object.values(value.details).every((item) =>
+      typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean',
+    );
+}
+
 function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
-  if (!isRecord(value) || (value.phase !== 'discovery' && value.phase !== 'full_audit' && value.phase !== 'completed') ||
+  if (!isRecord(value) ||
+      (value.diagnostics !== undefined && (!Array.isArray(value.diagnostics) ||
+        value.diagnostics.length > 200 || !value.diagnostics.every(isTemplateAuditDiagnostic))) ||
+      (value.phase !== 'discovery' && value.phase !== 'full_audit' && value.phase !== 'completed') ||
       !Number.isInteger(value.discoveryMaxPages) || Number(value.discoveryMaxPages) < 1 ||
       Number(value.discoveryMaxPages) > 25 || !Number.isInteger(value.fullAuditMaxPages) ||
       Number(value.fullAuditMaxPages) < 1 || Number(value.fullAuditMaxPages) > MAX_AUDIT_PAGES ||
