@@ -464,7 +464,7 @@ export function parseHtmlPage(
       if (tag === 'script') {
         const scriptSrc = attrs.get('src') ?? '';
         if (/\bwp-content\b|\bwp-includes\b/i.test(scriptSrc)) platformHints.add('WordPress');
-        if (/\bcdn\\.shopify\\.com\b|\bshopify\b/i.test(scriptSrc)) platformHints.add('Shopify');
+        if (/\bcdn\.shopify\.com\b|\bshopify\b/i.test(scriptSrc)) platformHints.add('Shopify');
         if (/\bprestashop\b/i.test(scriptSrc)) platformHints.add('PrestaShop');
         if (/\bbitrix\b/i.test(scriptSrc)) platformHints.add('1C-Bitrix');
       }
