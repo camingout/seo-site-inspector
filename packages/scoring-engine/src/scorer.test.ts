@@ -373,4 +373,29 @@ describe('calculateHealthScore', () => {
     expect(withRecommendation.criticalIssues).toBe(0);
   });
 
+
+  it('scores internationalization checks in the international SEO module', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'hreflang_reciprocity',
+          category: 'internationalization',
+          scope: 'site',
+          severity: 'warning',
+          status: 'failed',
+          url: 'https://example.com/',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'international_seo')).toMatchObject({
+      status: 'issues_found',
+      failedChecks: 1,
+      penalty: 0.5,
+      affectedPages: 2,
+    });
+  });
+
+
 });

@@ -77,7 +77,7 @@ function isExpressAuditScope(value: unknown): boolean {
 }
 
 function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
-  if (!isRecord(value) || (value.phase !== 'discovery' && value.phase !== 'full_audit') ||
+  if (!isRecord(value) || (value.phase !== 'discovery' && value.phase !== 'full_audit' && value.phase !== 'completed') ||
       !Number.isInteger(value.discoveryMaxPages) || Number(value.discoveryMaxPages) < 1 ||
       Number(value.discoveryMaxPages) > 25 || !Number.isInteger(value.fullAuditMaxPages) ||
       Number(value.fullAuditMaxPages) < 1 || Number(value.fullAuditMaxPages) > MAX_AUDIT_PAGES ||
@@ -96,7 +96,9 @@ function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
         typeof template.selectionReason !== 'string' ||
         !Array.isArray(template.candidateUrls) || !Array.isArray(template.selectedUrls) ||
         template.candidateUrls.length !== template.urlCount ||
-        template.selectedUrls.length > template.candidateUrls.length) return false;
+        (template.hreflangGroups !== undefined && (!Array.isArray(template.hreflangGroups) ||
+          !template.hreflangGroups.every((group) => Array.isArray(group) && group.length > 0 &&
+            group.every((url) => typeof url === 'string'))))) return false;
     inventoryCount += Number(template.urlCount);
     const candidates = new Set<string>();
     for (const url of template.candidateUrls) {
@@ -105,10 +107,21 @@ function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
       if (candidates.has(url)) return false;
       candidates.add(url);
     }
+    const hreflangUrls = new Set<string>();
+    for (const group of template.hreflangGroups ?? []) {
+      for (const url of group) {
+        if (typeof url !== 'string') return false;
+        try { if (normalizeUrl(url) !== url) return false; } catch { return false; }
+        hreflangUrls.add(url);
+      }
+    }
     for (const url of template.selectedUrls) {
-      if (typeof url !== 'string' || !candidates.has(url) || selectedUrls.has(url)) return false;
-      selectedUrls.add(url);
-      selectedCount += 1;
+      if (typeof url !== 'string' || (!candidates.has(url) && !hreflangUrls.has(url))) return false;
+      try { if (normalizeUrl(url) !== url) return false; } catch { return false; }
+      if (!selectedUrls.has(url)) {
+        selectedUrls.add(url);
+        selectedCount += 1;
+      }
     }
   }
   return inventoryCount === value.plan.inventoryUrlCount &&
@@ -373,6 +386,9 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
   if (counts.discovered > 0 || counts.queued > 0 || counts.processing > 0) {
     throw new Error('Cannot finalize a crawl session while URLs remain unprocessed');
   }
+  if (state.templateAudit && state.templateAudit.phase !== 'completed') {
+    throw new Error('Cannot finalize Template Deep Audit before template discovery is completed');
+  }
   return {
     startUrl: state.options.startUrl,
     mode: state.options.mode,
@@ -385,5 +401,6 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
     counts,
     crawlBlockedReason: state.crawlBlockedReason,
     ...(state.auditScope ? { auditScope: state.auditScope } : {}),
+    ...(state.templateAudit ? { templateAudit: state.templateAudit } : {}),
   };
 }

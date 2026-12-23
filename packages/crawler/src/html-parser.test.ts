@@ -2,6 +2,55 @@ import { describe, expect, it } from 'vitest';
 import { parseHtmlPage } from './html-parser.js';
 
 describe('parseHtmlPage', () => {
+  it('infers a product detail template from gallery and price HTML signals without schema markup', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><div class="product-gallery"><img src="/item.jpg" alt="Item"></div>' +
+        '<div class="product-price">1200 UAH</div><h1>Item name</h1></main></body></html>',
+      'https://example.com/item',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('product');
+    expect(parsed.pageTemplateSignal.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено галерею зображень товару');
+    expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено ціновий блок товару');
+  });
+
+  it('does not treat generic gallery and price classes as product evidence', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><article><h1>How to choose motorcycle equipment</h1>' +
+        '<div class="gallery"><img src="/guide.jpg" alt="Guide"></div>' +
+        '<div class="price">Consultation pricing</div></article></main></body></html>',
+      'https://example.com/guides/equipment',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('article');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено галерею зображень товару');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено ціновий блок товару');
+  });
+
+  it('does not infer a product detail template from an ordinary content page', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><article><h1>News</h1><p>Article body</p></article></main></body></html>',
+      'https://example.com/news',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('article');
+    expect(parsed.pageTemplateSignal.type).not.toBe('product');
+  });
+  it('does not mistake generic editorial cards for a product listing', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><article class="card"><h2>News one</h2></article>' +
+        '<article class="card"><h2>News two</h2></article>' +
+        '<div class="list-item">Editorial link</div><div class="list-item">Another link</div>' +
+        '</main></body></html>',
+      'https://example.com/news',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('article');
+    expect(parsed.pageTemplateSignal.type).not.toBe('product_listing');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено повторювані картки товарів');
+  });
+
   it('uses image alt text as the text of an image-only anchor', () => {
     const parsed = parseHtmlPage(
       '<html><body><a href="/home"><img src="/logo.png" alt="Return to homepage"></a></body></html>',
@@ -226,6 +275,186 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.type).toBe('product_listing');
   });
 
+  it('uses mainEntity links to identify the primary JSON-LD page entity regardless of graph order', () => {
+    const webpage = {
+      '@type': 'WebPage',
+      '@id': 'https://example.com/story',
+      mainEntity: { '@id': 'https://example.com/story#article' },
+    };
+    const article = {
+      '@type': 'Article',
+      '@id': 'https://example.com/story#article',
+      mainEntityOfPage: { '@id': 'https://example.com/story' },
+    };
+    const organization = { '@type': 'Organization', '@id': 'https://example.com/#publisher' };
+    const product = { '@type': 'Product', '@id': 'https://example.com/product/helmet' };
+
+    for (const graph of [
+      [webpage, article, organization, product],
+      [product, organization, article, webpage],
+    ]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/story',
+      );
+
+      expect(result.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'article', 'organization', 'product']));
+      expect(result.structuredData.primaryTypes).toEqual(['article']);
+      expect(result.pageTemplateSignal.type).toBe('article');
+    }
+  });
+
+  it('does not guess between competing JSON-LD content entities without a main-entity relationship', () => {
+    const article = { '@type': 'Article', '@id': 'https://example.com/page#article' };
+    const product = { '@type': 'Product', '@id': 'https://example.com/page#product' };
+
+    for (const graph of [[article, product], [product, article]]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/page',
+      );
+
+      expect(result.structuredData.types).toEqual(['article', 'product']);
+      expect(result.structuredData.primaryTypes).toEqual([]);
+      expect(result.pageTemplateSignal.type).toBe('unknown');
+    }
+  });
+
+  it('uses inline mainEntity objects without @id as the primary JSON-LD entity', () => {
+    const webpage = {
+      '@type': 'WebPage',
+      mainEntity: { '@type': 'Product' },
+    };
+    const offer = { '@type': 'Offer', '@id': 'https://example.com/product#offer' };
+    const brand = { '@type': 'Brand', '@id': 'https://example.com/#brand' };
+
+    for (const graph of [[webpage, offer, brand], [brand, offer, webpage]]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/product',
+      );
+
+      expect(result.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'offer', 'brand']));
+      expect(result.structuredData.primaryTypes).toEqual(['product']);
+      expect(result.pageTemplateSignal.type).toBe('product');
+    }
+  });
+
+  it('does not guess when explicit JSON-LD main-entity relationships identify competing content types', () => {
+    const article = { '@type': 'Article', '@id': 'https://example.com/page#article' };
+    const product = { '@type': 'Product', '@id': 'https://example.com/page#product' };
+    const linkedPage = {
+      '@type': 'WebPage',
+      '@id': 'https://example.com/page',
+      mainEntity: [
+        { '@id': article['@id'] },
+        { '@id': product['@id'] },
+      ],
+    };
+    const reverseLinkedEntities = [
+      { ...article, mainEntityOfPage: { '@id': 'https://example.com/page' } },
+      { ...product, mainEntityOfPage: { '@id': 'https://example.com/page' } },
+    ];
+
+    for (const graph of [
+      [linkedPage, article, product],
+      reverseLinkedEntities,
+    ]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/page',
+      );
+
+      expect(result.structuredData.primaryTypes).toEqual([]);
+      expect(result.pageTemplateSignal.type).toBe('unknown');
+    }
+  });
+
+  it('recognizes Product items nested inside an ItemList JSON-LD structure', () => {
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' + JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, item: { '@type': 'Product', name: 'Helmet', url: '/products/helmet' } },
+          { '@type': 'ListItem', position: 2, item: { '@type': 'Product', name: 'Gloves', url: '/products/gloves' } },
+        ],
+      }) + '</script>',
+      'https://example.com/category',
+    );
+
+    expect(result.structuredData.hasProductListSchema).toBe(true);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+  });
+
+  it('does not let a secondary ItemList override an Article page template', () => {
+    const article = { '@type': 'Article', '@id': 'https://example.com/story#article' };
+    const collection = {
+      '@type': 'ItemList',
+      '@id': 'https://example.com/story#related-products',
+      itemListElement: [{ '@type': 'ListItem', item: { '@type': 'Product', name: 'Helmet' } }],
+    };
+
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' +
+        JSON.stringify({ '@context': 'https://schema.org', '@graph': [collection, article] }) +
+        '</script><main><article><h1>Motorcycle equipment guide</h1></article></main>',
+      'https://example.com/story',
+    );
+
+    expect(result.structuredData.primaryTypes).toEqual([]);
+    expect(result.pageTemplateSignal.type).toBe('article');
+    expect(result.pageTemplateSignal.type).not.toBe('product_listing');
+  });
+
+  it('does not infer a product listing from a generic ItemList without Product entities', () => {
+    for (const collectionType of ['ItemList', 'CollectionPage']) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': collectionType,
+          name: 'Editorial resources',
+          itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@type': 'Article', headline: 'Guide' } }],
+        }) + '</script>',
+        'https://example.com/resources',
+      );
+
+      expect(result.structuredData.primaryTypes).toContain(collectionType.toLowerCase());
+      expect(result.pageTemplateSignal.type).not.toBe('product_listing');
+    }
+  });
+
+  it('uses ItemList or CollectionPage as the primary type over graph Product card entities', () => {
+    for (const collectionType of ['ItemList', 'CollectionPage']) {
+      const collection = { '@type': collectionType, '@id': 'https://example.com/category#list' };
+      const product = { '@type': 'Product', '@id': 'https://example.com/product/helmet' };
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': [product, collection] }) + '</script>',
+        'https://example.com/category',
+      );
+
+      expect(result.structuredData.primaryTypes).toEqual([collectionType.toLowerCase()]);
+      expect(result.pageTemplateSignal.type).toBe('product_listing');
+    }
+  });
+
+  it('classifies repeated Product Microdata entities as a product listing', () => {
+    const result = parseHtmlPage(
+      '<main><div class="product-grid">' +
+        '<article class="product-card" itemscope itemtype="https://schema.org/Product"><span itemprop="name">Helmet</span></article>' +
+        '<article class="product-card" itemscope itemtype="https://schema.org/Product"><span itemprop="name">Jacket</span></article>' +
+      '</div></main>',
+      'https://example.com/shop/',
+    );
+
+    expect(result.structuredData.types).toContain('product');
+    expect(result.structuredData.productEntityCount).toBe(2);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.evidence).toContain(
+      'Виявлено кілька окремих Schema.org Product-сутностей (ознака товарного списку)',
+    );
+  });
+
   it('extracts Schema.org types from Microdata and RDFa', () => {
     const result = parseHtmlPage(
       '<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Helmet</span></div>' +
@@ -239,6 +468,48 @@ describe('parseHtmlPage', () => {
     expect(result.structuredData.itemScopeCount).toBe(1);
     expect(result.pageTemplateSignal.type).toBe('product');
     expect(result.pageTemplateSignal.confidence).toBeGreaterThan(0.5);
+  });
+
+  it('does not promote nested Microdata Offer entities over a Product page entity', () => {
+    const result = parseHtmlPage(
+      '<main><div itemscope itemtype="https://schema.org/Product">' +
+        '<span itemprop="name">Helmet</span>' +
+        '<div itemprop="offers" itemscope itemtype="https://schema.org/Offer"><span itemprop="price">1200</span></div>' +
+      '</div></main>',
+      'https://example.com/products/helmet',
+    );
+
+    expect(result.structuredData.types).toEqual(expect.arrayContaining(['product', 'offer']));
+    expect(result.structuredData.primaryTypes).toEqual(['product']);
+    expect(result.pageTemplateSignal.type).toBe('product');
+  });
+
+  it('prefers an explicit JSON-LD main entity over secondary Microdata entities', () => {
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' + JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@type': 'WebPage', '@id': 'https://example.com/story', mainEntity: { '@id': 'https://example.com/story#article' } },
+          { '@type': 'Article', '@id': 'https://example.com/story#article' },
+        ],
+      }) + '</script>' +
+      '<main><article><h1>Guide</h1><div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Related helmet</span></div></article></main>',
+      'https://example.com/story',
+    );
+
+    expect(result.structuredData.primaryTypes).toEqual(['article']);
+    expect(result.pageTemplateSignal.type).toBe('article');
+  });
+
+  it('keeps competing Microdata content types ambiguous without a JSON-LD primary entity', () => {
+    const result = parseHtmlPage(
+      '<div itemscope itemtype="https://schema.org/Article"></div>' +
+      '<div itemscope itemtype="https://schema.org/Product"></div>',
+      'https://example.com/mixed',
+    );
+
+    expect(result.structuredData.primaryTypes).toEqual([]);
+    expect(result.pageTemplateSignal.type).toBe('unknown');
   });
 
   it('distinguishes missing image alt from an empty decorative alt', () => {
@@ -380,6 +651,24 @@ describe('parseHtmlPage', () => {
     );
 
     expect(result.semanticStructure.sectionsWithoutHeading).toBe(1);
+  });
+
+  it('uses sectioning context and accessible names to classify aside landmarks', () => {
+    const result = parseHtmlPage(
+      '<aside>Standalone complementary content</aside>' +
+        '<main><aside>Inside main</aside></main>' +
+        '<article><aside>Unnamed inside article</aside><aside aria-label="Related content">Named inside article</aside></article>' +
+        '<aside><div><aside>Unnamed nested aside</aside></div></aside>' +
+        '<nav><aside>Unnamed inside navigation</aside><aside title="Useful links">Named inside navigation</aside></nav>' +
+        '<section><aside>Unnamed inside section</aside><aside aria-labelledby="section-aside-title">Named inside section</aside></section>' +
+        '<h2 id="section-aside-title">Related resources</h2>',
+      'https://example.com/',
+    );
+
+    expect(result.semanticStructure.elementCounts.aside).toBe(10);
+    // Standalone, inside main, outer aside, and the three explicitly named
+    // asides nested in sectioning content expose complementary landmarks.
+    expect(result.semanticStructure.landmarkCounts.aside).toBe(6);
   });
 
   it('counts header and footer as landmarks only outside sectioning content', () => {
@@ -562,6 +851,41 @@ describe('parseHtmlPage', () => {
       { code: 'nested-footer', element: 'footer', ancestor: 'footer' },
     ]));
     expect(result.semanticStructure.nestingIssues).toHaveLength(4);
+  });
+
+
+  it('extracts CMS hints and repeated DOM fingerprints for template discovery', () => {
+    const result = parseHtmlPage(`
+      <html>
+        <head><meta name="generator" content="WordPress 6.7"></head>
+        <body>
+          <form class="catalog-filter"><select name="category"><option>All</option></select></form>
+          <article class="product-card"><h2>Helmet</h2></article>
+          <article class="product-card"><h2>Gloves</h2></article>
+          <div class="product-grid"><div class="product-item">One</div><div class="product-item">Two</div></div>
+        </body>
+      </html>
+    `, 'https://example.com/shop/');
+
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
+    expect(result.pageTemplateSignal.structuralFingerprint).toEqual(expect.arrayContaining([
+      'product-card',
+      'product-item',
+    ]));
+    expect(result.pageTemplateSignal.evidence).toEqual(expect.arrayContaining([
+      'Виявлено повторювані картки товарів',
+      'Виявлено елементи фільтрації',
+    ]));
+  });
+
+  it('detects common CMS script fingerprints without relying on the generator meta tag', () => {
+    const result = parseHtmlPage(
+      '<script src="/wp-includes/js/jquery.js"></script><main><h1>Page</h1></main>',
+      'https://example.com/',
+    );
+
+    expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
   });
 
 });

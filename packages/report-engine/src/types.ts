@@ -13,8 +13,26 @@ export interface TemplateAuditReportMetadata {
     selectedUrls: string[];
     checkedUrls: string[];
     checkedUrlCount: number;
+    /** Atomic logical page samples; locale variants of one page share a group. */
+    representativeGroups?: string[][];
+    representativeResults?: Array<{
+      url: string;
+      outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted';
+      httpStatus: number | null;
+      contentType: string | null;
+      reason: string | null;
+    }>;
     selectionReason: string;
-  }>;
+    hreflangGroups?: string[][];
+    hreflangOnlyUrls?: string[];
+    detectedSignals?: Array<{
+      key?: string;
+      type: string;
+      confidence: number;
+      evidence: string[];
+      representativeUrls: string[];
+    }>;
+  }>
 }
 
 export interface ReportAuditMetadata {
@@ -93,7 +111,7 @@ export interface ReportFinding {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
     matchedRepresentativeCount: number;
-    templateUrlCount: number;
+    checkedRepresentativeCount: number;
   };
   check: string;
   category: string;

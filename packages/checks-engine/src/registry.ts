@@ -585,6 +585,80 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       );
     },
   },
+  {
+    id: 'hreflang_consistency',
+    name: 'Hreflang declarations consistency',
+    description: 'Checks declared hreflang targets, duplicate language annotations, and the page self-reference. Cross-page reciprocity is evaluated separately when all counterpart pages are available.',
+    category: 'internationalization',
+    scope: 'page',
+    defaultEnabled: true,
+    version: '1.0',
+    severity: 'warning',
+    run: (context) => {
+      const declarations = context.page.hreflang ?? [];
+      if (declarations.length === 0) {
+        const status = context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'skipped';
+        return result(context, 'hreflang_consistency', 'internationalization', 'warning', status,
+          status === 'insufficient_data'
+            ? 'Недостатньо даних для перевірки hreflang'
+            : 'Перевірку hreflang пропущено: мовні альтернативи не оголошені',
+          null,
+          { declarationCount: 0, invalidTargets: [], duplicateLanguages: [], hasSelfReference: false });
+      }
+
+      const normalizeUrl = (value: string): string | null => {
+        try {
+          const url = new URL(value);
+          url.hash = '';
+          return url.toString();
+        } catch {
+          return null;
+        }
+      };
+      const sourceUrl = normalizeUrl(context.url);
+      const invalidTargets = declarations.flatMap((entry) =>
+        entry.resolvedUrl ? [] : [{ lang: entry.lang, href: entry.href }]);
+      const languageCounts = new Map<string, number>();
+      for (const entry of declarations) {
+        const language = entry.lang.trim().toLowerCase();
+        languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1);
+      }
+      const duplicateLanguages = [...languageCounts.entries()]
+        .filter(([, count]) => count > 1)
+        .map(([lang, count]) => ({ lang, count }));
+      const hasSelfReference = declarations.some((entry) =>
+        entry.resolvedUrl !== null && normalizeUrl(entry.resolvedUrl) === sourceUrl);
+      const missingSelfReference = !hasSelfReference;
+      const issuesDetected = invalidTargets.length > 0 || duplicateLanguages.length > 0 || missingSelfReference;
+      const status = issuesDetected
+        ? 'failed'
+        : context.page.diagnostics.metadataTraversalTruncated
+          ? 'insufficient_data'
+          : 'passed';
+
+      return result(context, 'hreflang_consistency', 'internationalization', 'warning', status,
+        issuesDetected
+          ? 'Виявлено некоректні або неповні hreflang-декларації'
+          : status === 'insufficient_data'
+            ? 'Недостатньо даних для повної перевірки hreflang'
+            : 'Hreflang-декларації містять self-reference та унікальні мовні позначки',
+        issuesDetected
+          ? 'Переконайтеся, що кожна мовна версія має коректний абсолютний URL, кожна мовна позначка оголошена один раз, а сторінка посилається сама на себе. Взаємність посилань між сторінками перевіряється окремо.'
+          : status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень витягування HTML.'
+            : null,
+        {
+          declarationCount: declarations.length,
+          declarations: declarations.map(({ lang, href, resolvedUrl }) => ({ lang, href, resolvedUrl })),
+          invalidTargets,
+          duplicateLanguages,
+          hasSelfReference,
+          missingSelfReference,
+          crossPageReciprocityChecked: false,
+        },
+      );
+    },
+  },
 ];
 
 const registryById = new Map(CHECK_REGISTRY.map((check) => [check.id, check]));

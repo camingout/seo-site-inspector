@@ -14,6 +14,28 @@ function hasNoIndexDirective(value: string | null | undefined): boolean {
   });
 }
 
+function buildTemplateRepresentativeGroups(
+  selectedUrls: readonly string[],
+  candidateGroups: readonly string[][],
+  hreflangGroups: readonly string[][],
+): string[][] {
+  const selected = new Set(selectedUrls);
+  const groups: string[][] = [];
+  for (const rawGroup of [...candidateGroups, ...hreflangGroups]) {
+    const incoming = new Set(rawGroup.filter((url) => selected.has(url)));
+    if (incoming.size === 0) continue;
+    const overlapping = groups.filter((group) => group.some((url) => incoming.has(url)));
+    const merged = new Set([...incoming, ...overlapping.flat()]);
+    for (const group of overlapping) groups.splice(groups.indexOf(group), 1);
+    groups.push([...merged]);
+  }
+  const covered = new Set(groups.flat());
+  for (const url of selectedUrls) {
+    if (!covered.has(url)) groups.push([url]);
+  }
+  return groups.map((group) => selectedUrls.filter((url) => group.includes(url)));
+}
+
 export interface AnalyzeCrawlResultInput {
   audit: ReportAuditMetadata;
   generatedAt: string;
@@ -31,6 +53,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const pages = input.crawl.pages.flatMap((result) =>
     result.parsed ? [toCheckContext(result.parsed)] : [],
   );
+  const sitemapUrlSet = new Set((input.crawl.sitemap?.entries ?? []).flatMap((entry) => {
+    try { return [normalizeUrl(entry.loc)]; } catch { return []; }
+  }));
   const audit = {
     ...input.audit,
     totalPages: input.crawl.queue.length,
@@ -42,6 +67,87 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     skippedUrls: input.crawl.counts.skipped,
     httpErrorUrls: input.crawl.pages.filter((page) => page.status !== null && page.status >= 400).length,
     ...(input.crawl.auditScope ? { auditScope: input.crawl.auditScope } : {}),
+    ...(input.crawl.templateAudit ? {
+      auditType: 'template_deep' as const,
+      templateAudit: {
+        inventoryUrlCount: input.crawl.templateAudit.plan.inventoryUrlCount,
+        selectedUrlCount: input.crawl.templateAudit.plan.selectedUrlCount,
+        checkedUrlCount: input.crawl.pages.filter((page) =>
+          page.parsed !== null &&
+          input.crawl.templateAudit!.plan.templates.some((template) => template.selectedUrls.includes(page.requestedUrl)),
+        ).length,
+        templates: input.crawl.templateAudit.plan.templates.map((template) => {
+          const checkedUrls = template.selectedUrls.filter((url) =>
+            input.crawl.pages.some((page) => page.requestedUrl === url && page.parsed !== null),
+          );
+          return {
+            key: template.key,
+            label: template.label,
+            urlCount: template.urlCount,
+            selectedUrls: template.selectedUrls,
+            checkedUrls,
+            checkedUrlCount: checkedUrls.length,
+            representativeGroups: buildTemplateRepresentativeGroups(
+              template.selectedUrls,
+              template.candidateGroups ?? [],
+              template.hreflangGroups ?? [],
+            ),
+            representativeResults: template.selectedUrls.map((url) => {
+              const page = input.crawl.pages.find((item) => item.requestedUrl === url);
+              const queueItem = input.crawl.queue.find((item) => item.url === url);
+              const mediaType = (page?.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+              const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+              const outcome = page?.parsed
+                ? 'checked' as const
+                : page?.status !== null && page?.status !== undefined && page.status >= 400
+                  ? 'http_error' as const
+                  : page?.status !== null && page?.status !== undefined && page.status >= 300 && page.status < 400
+                    ? 'redirect' as const
+                    : page?.status !== null && page?.status !== undefined && [204, 205, 304].includes(page.status)
+                      ? 'no_content' as const
+                      : page?.status === 206
+                        ? 'partial_content' as const
+                        : page?.status !== null && page?.status !== undefined && page.status >= 200 && page.status < 300 && mediaType !== '' && !isHtml
+                          ? 'non_html' as const
+                          : page?.error
+                            ? 'fetch_failed' as const
+                            : page?.skipReason
+                              ? 'not_parsed' as const
+                              : queueItem?.status === 'skipped'
+                                ? 'skipped' as const
+                                : page
+                                  ? 'not_parsed' as const
+                                  : 'not_attempted' as const;
+              const outcomeReason =
+                outcome === 'http_error' ? `HTTP ${page?.status}`
+                  : outcome === 'redirect' ? `HTTP ${page?.status}: redirect response was not followed`
+                    : outcome === 'no_content' ? `HTTP ${page?.status}: response has no usable document body`
+                      : outcome === 'partial_content' ? 'HTTP 206: partial content is not treated as a complete HTML document'
+                        : outcome === 'non_html' ? `Unsupported document content type: ${page?.contentType}`
+                          : null;
+              const reason = page?.error ?? outcomeReason ?? page?.skipReason ?? queueItem?.skipReason ?? null;
+              return {
+                url,
+                outcome,
+                httpStatus: page?.status ?? null,
+                contentType: page?.contentType ?? null,
+                reason,
+              };
+            }),
+            selectionReason: template.selectionReason,
+            hreflangGroups: template.hreflangGroups ?? [],
+            hreflangOnlyUrls: (template.hreflangGroups ?? []).flat().filter((url) => !sitemapUrlSet.has(url)),
+            detectedSignals: (template.detectedSignals ?? []).map((signal) => ({
+              key: signal.key,
+              type: signal.type,
+              confidence: signal.confidence,
+              evidence: signal.evidence,
+              representativeUrls: signal.representativeUrls,
+            })),
+          };
+        }),
+      },
+    } : {}),
   };
   const base = analyzeCrawledPages({
     audit,
@@ -485,6 +591,159 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   };
   addCrossPageDuplicateCheck('duplicate_title_across_pages', 'title', 'Title');
   addCrossPageDuplicateCheck('duplicate_meta_description_across_pages', 'metaDescription', 'meta description');
+
+  // Verify hreflang reciprocity only against pages already fetched in this crawl.
+  // Missing/unfetched targets are unknown evidence, never assumed to be broken.
+  const normalizeHreflangUrl = (value: string): string | null => {
+    try { return normalizeUrl(value); } catch { return null; }
+  };
+  const crawledHreflangPages = input.crawl.pages.flatMap((page) =>
+    page.parsed ? [{
+      requestedUrl: page.requestedUrl,
+      finalUrl: page.finalUrl,
+      parsed: page.parsed,
+      aliases: new Set([
+        normalizeHreflangUrl(page.requestedUrl),
+        normalizeHreflangUrl(page.finalUrl ?? page.requestedUrl),
+        normalizeHreflangUrl(page.parsed.sourceUrl),
+      ].filter((value): value is string => value !== null)),
+    }] : [],
+  );
+  const hreflangPageByUrl = new Map<string, (typeof crawledHreflangPages)[number]>();
+  for (const page of crawledHreflangPages) {
+    for (const alias of page.aliases) hreflangPageByUrl.set(alias, page);
+  }
+  // x-default is a special destination label, not a language code. When a
+  // page is itself declared as an x-default destination, its reverse link may
+  // therefore use x-default instead of the document's language code.
+  const xDefaultTargetUrls = new Set(crawledHreflangPages.flatMap((page) =>
+    page.parsed.hreflang.flatMap((entry) => {
+      if (entry.lang.trim().toLowerCase() !== 'x-default' || !entry.resolvedUrl) return [];
+      const normalized = normalizeHreflangUrl(entry.resolvedUrl);
+      return normalized ? [normalized] : [];
+    }),
+  ));
+  const hreflangReciprocityIssues: Array<{
+    sourceUrl: string;
+    targetUrl: string;
+    targetLanguage: string;
+    expectedSourceLanguage: string | null;
+    reason: 'missing_reverse_reference' | 'reverse_language_mismatch';
+  }> = [];
+  const hreflangReciprocityUnknown: Array<{
+    sourceUrl: string;
+    targetUrl: string;
+    targetLanguage: string;
+    reason: 'target_not_crawled' | 'target_not_parsed' | 'source_language_unavailable';
+  }> = [];
+  let hreflangPairCount = 0;
+
+  for (const source of crawledHreflangPages) {
+    const sourceUrl = normalizeHreflangUrl(source.requestedUrl) ??
+      normalizeHreflangUrl(source.parsed.sourceUrl);
+    if (!sourceUrl) continue;
+    const sourceLanguage = source.parsed.htmlLang?.trim().toLowerCase().split('-')[0] ?? null;
+    for (const declaration of source.parsed.hreflang) {
+      const targetUrl = declaration.resolvedUrl
+        ? normalizeHreflangUrl(declaration.resolvedUrl)
+        : null;
+      if (!targetUrl || source.aliases.has(targetUrl)) continue;
+      hreflangPairCount += 1;
+      const target = hreflangPageByUrl.get(targetUrl);
+      if (!target) {
+        const attemptedTarget = input.crawl.pages.find((page) =>
+          normalizeHreflangUrl(page.requestedUrl) === targetUrl ||
+          normalizeHreflangUrl(page.finalUrl ?? '') === targetUrl,
+        );
+        hreflangReciprocityUnknown.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          reason: attemptedTarget ? 'target_not_parsed' : 'target_not_crawled',
+        });
+        continue;
+      }
+
+      const reverseReferences = target.parsed.hreflang.filter((entry) =>
+        entry.resolvedUrl !== null &&
+        [...source.aliases].includes(normalizeHreflangUrl(entry.resolvedUrl) ?? ''),
+      );
+      if (reverseReferences.length === 0) {
+        hreflangReciprocityIssues.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          expectedSourceLanguage: sourceLanguage,
+          reason: 'missing_reverse_reference',
+        });
+        continue;
+      }
+      if (sourceLanguage) {
+        const expected = reverseReferences.some((entry) => {
+          const reverseLanguage = entry.lang.trim().toLowerCase();
+          if (reverseLanguage.split('-')[0] === sourceLanguage) return true;
+          if (reverseLanguage !== 'x-default' || !entry.resolvedUrl) return false;
+          const reverseUrl = normalizeHreflangUrl(entry.resolvedUrl);
+          return reverseUrl !== null &&
+            xDefaultTargetUrls.has(reverseUrl) &&
+            source.aliases.has(reverseUrl);
+        });
+        if (!expected) {
+          hreflangReciprocityIssues.push({
+            sourceUrl,
+            targetUrl,
+            targetLanguage: declaration.lang,
+            expectedSourceLanguage: sourceLanguage,
+            reason: 'reverse_language_mismatch',
+          });
+        }
+      } else {
+        hreflangReciprocityUnknown.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          reason: 'source_language_unavailable',
+        });
+      }
+    }
+  }
+
+  if (hreflangPairCount > 0) {
+    const reciprocityStatus: CheckResult['status'] = hreflangReciprocityIssues.length > 0
+      ? 'failed'
+      : hreflangReciprocityUnknown.length > 0
+        ? 'insufficient_data'
+        : 'passed';
+    addCrawlCheck({
+      check: 'hreflang_reciprocity',
+      category: 'internationalization',
+      scope: 'site',
+      severity: 'warning',
+      status: reciprocityStatus,
+      url: input.crawl.startUrl,
+      message: hreflangReciprocityIssues.length > 0
+        ? 'Виявлено мовні альтернативи без коректного зворотного hreflang-посилання'
+        : reciprocityStatus === 'insufficient_data'
+          ? 'Недостатньо завантажених сторінок для повної перевірки взаємності hreflang'
+          : 'Взаємні hreflang-посилання між перевіреними сторінками узгоджені',
+      recommendation: hreflangReciprocityIssues.length > 0
+        ? 'Додайте на кожну цільову мовну сторінку зворотне hreflang-посилання на вихідну сторінку з мовним кодом, що відповідає мові вихідного документа.'
+        : reciprocityStatus === 'insufficient_data'
+          ? 'Перевірте незавантажені або недоступні URL окремо. Висновок про відсутність зворотного посилання можна робити лише після отримання HTML цільової сторінки.'
+          : null,
+      evidence: {
+        declaredAlternateCount: hreflangPairCount,
+        checkedPageCount: crawledHreflangPages.length,
+        issueCount: hreflangReciprocityIssues.length,
+        issues: hreflangReciprocityIssues,
+        unknownCount: hreflangReciprocityUnknown.length,
+        unknownTargets: hreflangReciprocityUnknown,
+        languageComparison: 'primary-language-subtag',
+        additionalFetches: 0,
+      },
+      ruleVersion: '1.0',
+    });
+  }
   if (skippedUrls.length > 0 || overflowInternalLinkCount > 0) {
     addCrawlCheck({
       check: 'crawl_skipped_urls',
@@ -612,10 +871,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     }
   }
 
-  if (input.crawl.sitemap) {
-    // Measure sitemap coverage against the unique URL inventory known to the
-    // queue. Overflow links are intentionally not materialized as queue rows;
-    // in that case the percentage is still useful, but explicitly incomplete.
+  if (input.crawl.sitemap && !input.crawl.templateAudit) {
+    // Template Deep Audit deliberately does not expand internal links, so its
+    // bounded representative queue cannot support a site-wide sitemap coverage
+    // claim. The sitemap inventory is reported separately in template metadata.
     const normalizeCoverageUrl = (value: string): string | null => {
       try {
         return normalizeUrl(value);

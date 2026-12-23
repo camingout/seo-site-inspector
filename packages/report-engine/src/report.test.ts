@@ -229,6 +229,251 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
+
+  it('classifies findings only against checked Template Deep Audit representatives', () => {
+    const templateAudit = {
+      inventoryUrlCount: 60,
+      selectedUrlCount: 3,
+      checkedUrlCount: 3,
+      templates: [{
+        key: '/product/:slug',
+        label: 'Product',
+        urlCount: 60,
+        selectedUrls: [
+          'https://example.com/product/a/',
+          'https://example.com/product/b/',
+          'https://example.com/product/c/',
+        ],
+        checkedUrls: [
+          'https://example.com/product/a/',
+          'https://example.com/product/b/',
+          'https://example.com/product/c/',
+        ],
+        checkedUrlCount: 3,
+        selectionReason: 'Representative group',
+      }],
+    };
+    const templateAuditInput = {
+      ...audit,
+      auditType: 'template_deep' as const,
+      templateAudit,
+    };
+    const generatedAt = '2026-12-18T00:02:00.000Z';
+
+    const confirmed = generateSeoAuditReport({
+      audit: templateAuditInput,
+      generatedAt,
+      checkResults: templateAudit.templates[0]!.checkedUrls.map((url) => check({ url })),
+      healthScore,
+    });
+    expect(confirmed.findings[0]?.templateAssessment).toEqual({
+      classification: 'confirmed_template_problem',
+      templateKeys: ['/product/:slug'],
+      matchedRepresentativeCount: 3,
+      checkedRepresentativeCount: 3,
+    });
+
+    const likely = generateSeoAuditReport({
+      audit: templateAuditInput,
+      generatedAt,
+      checkResults: templateAudit.templates[0]!.checkedUrls.slice(0, 2).map((url) => check({ url })),
+      healthScore,
+    });
+    expect(likely.findings[0]?.templateAssessment?.classification).toBe('likely_systemic_problem');
+
+    const individual = generateSeoAuditReport({
+      audit: templateAuditInput,
+      generatedAt,
+      checkResults: [check({ url: templateAudit.templates[0]!.checkedUrls[0]! })],
+      healthScore,
+    });
+    expect(individual.findings[0]?.templateAssessment?.classification).toBe('individual_url_issue');
+
+    const fullAudit = generateSeoAuditReport({
+      audit,
+      generatedAt,
+      checkResults: [check()],
+      healthScore,
+    });
+    expect(fullAudit.findings[0]?.templateAssessment).toBeUndefined();
+  });
+
+  it('keeps locale variants together when their HTML signals differ', () => {
+    const englishOne = 'https://example.com/en/product/chain/';
+    const ukrainianOne = 'https://example.com/uk/product/chain/';
+    const englishTwo = 'https://example.com/en/product/helmet/';
+    const ukrainianTwo = 'https://example.com/uk/product/helmet/';
+    const templateAudit = {
+      inventoryUrlCount: 4,
+      selectedUrlCount: 4,
+      checkedUrlCount: 4,
+      templates: [{
+        key: '/product/:slug',
+        label: 'Product',
+        urlCount: 4,
+        selectedUrls: [englishOne, ukrainianOne, englishTwo, ukrainianTwo],
+        checkedUrls: [englishOne, ukrainianOne, englishTwo, ukrainianTwo],
+        checkedUrlCount: 4,
+        representativeGroups: [[englishOne, ukrainianOne], [englishTwo, ukrainianTwo]],
+        selectionReason: 'Complete hreflang groups',
+        detectedSignals: [
+          {
+            key: 'product-schema-fingerprint',
+            type: 'product',
+            confidence: 0.92,
+            evidence: ['Schema.org Product'],
+            representativeUrls: [englishOne, englishTwo],
+          },
+          {
+            key: 'webpage-structural-fingerprint',
+            type: 'webpage',
+            confidence: 0.61,
+            evidence: ['Generic page structure'],
+            representativeUrls: [ukrainianOne, ukrainianTwo],
+          },
+        ],
+      }],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({ url: englishOne })],
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment).toEqual({
+      classification: 'individual_url_issue',
+      templateKeys: ['/product/:slug'],
+      matchedRepresentativeCount: 1,
+      checkedRepresentativeCount: 2,
+    });
+  });
+
+  it('does not combine different HTML signal groups into one systemic template finding', () => {
+    const firstUrl = 'https://example.com/page-one/';
+    const secondUrl = 'https://example.com/page-two/';
+    const templateAudit = {
+      inventoryUrlCount: 20,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/:page',
+        label: 'Flat page',
+        urlCount: 20,
+        selectedUrls: [firstUrl, secondUrl],
+        checkedUrls: [firstUrl, secondUrl],
+        checkedUrlCount: 2,
+        selectionReason: 'Representative group',
+        detectedSignals: [
+          {
+            type: 'article',
+            confidence: 0.91,
+            evidence: ['Schema.org Article'],
+            representativeUrls: [firstUrl],
+          },
+          {
+            type: 'product',
+            confidence: 0.88,
+            evidence: ['Schema.org Product', 'product gallery'],
+            representativeUrls: [secondUrl],
+          },
+        ],
+      }],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({ url: firstUrl }), check({ url: secondUrl })],
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment).toEqual({
+      classification: 'individual_url_issue',
+      templateKeys: ['/:page'],
+      matchedRepresentativeCount: 2,
+      checkedRepresentativeCount: 2,
+    });
+  });
+
+  it('deduplicates checked representatives shared by template groups', () => {
+    const sharedUrl = 'https://example.com/shared/';
+    const firstUrl = 'https://example.com/first/';
+    const secondUrl = 'https://example.com/second/';
+    const templateAudit = {
+      inventoryUrlCount: 3,
+      selectedUrlCount: 3,
+      checkedUrlCount: 3,
+      templates: [
+        {
+          key: '/first-template',
+          label: 'First template',
+          urlCount: 2,
+          selectedUrls: [sharedUrl, firstUrl],
+          checkedUrls: [sharedUrl, firstUrl],
+          checkedUrlCount: 2,
+          selectionReason: 'Representative group',
+        },
+        {
+          key: '/second-template',
+          label: 'Second template',
+          urlCount: 2,
+          selectedUrls: [sharedUrl, secondUrl],
+          checkedUrls: [sharedUrl, secondUrl],
+          checkedUrlCount: 2,
+          selectionReason: 'Representative group',
+        },
+      ],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [sharedUrl, firstUrl, secondUrl].map((url) => check({ url })),
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment).toMatchObject({
+      classification: 'confirmed_template_problem',
+      matchedRepresentativeCount: 3,
+      checkedRepresentativeCount: 3,
+    });
+  });
+
+  it('does not assess findings outside selected representatives or site-scoped findings', () => {
+    const firstUrl = 'https://example.com/selected-a/';
+    const secondUrl = 'https://example.com/selected-b/';
+    const outsideUrl = 'https://example.com/not-selected/';
+    const templateAudit = {
+      inventoryUrlCount: 3,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/:page',
+        label: 'Flat page',
+        urlCount: 3,
+        selectedUrls: [firstUrl, secondUrl],
+        checkedUrls: [firstUrl, secondUrl],
+        checkedUrlCount: 2,
+        selectionReason: 'Representative group',
+      }],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ url: outsideUrl }),
+        check({ scope: 'site', url: 'https://example.com/' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.findings).toHaveLength(2);
+    expect(report.findings.every((finding) => finding.templateAssessment === undefined)).toBe(true);
+  });
+
   it('returns a valid empty report when no checks were executed', () => {
     const report = generateSeoAuditReport({
       audit,

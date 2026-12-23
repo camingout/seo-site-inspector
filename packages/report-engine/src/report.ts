@@ -27,6 +27,81 @@ function compareFindings(a: ReportFinding, b: ReportFinding): number {
     || a.check.localeCompare(b.check);
 }
 
+
+function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInput['audit']): ReportFinding {
+  if (audit.auditType !== 'template_deep' || !audit.templateAudit) return finding;
+  if (finding.scope !== 'page') return finding;
+
+  const affected = new Set(finding.affectedUrls);
+  const clusters = audit.templateAudit.templates.flatMap((template) => {
+    const checked = new Set(template.checkedUrls);
+    const representativeGroups = template.representativeGroups?.length
+      ? template.representativeGroups
+      : template.checkedUrls.map((url) => [url]);
+    const signals = template.detectedSignals;
+    const signalKeysForGroup = (urls: string[]) => {
+      if (signals === undefined) return ['legacy'];
+      const urlSet = new Set(urls);
+      const keys = signals
+        .filter((signal) => signal.representativeUrls.some((url) => urlSet.has(url)))
+        .map((signal) => signal.key ?? JSON.stringify({
+          type: signal.type,
+          evidence: [...signal.evidence].sort(),
+        }));
+      return keys.length > 0 ? [...new Set(keys)].sort() : ['unclassified'];
+    };
+
+    const buckets = new Map<string, Array<{ urls: string[]; matchedUrls: string[] }>>();
+    for (const representativeGroup of representativeGroups) {
+      const urls = representativeGroup.filter((url) => checked.has(url));
+      if (urls.length === 0) continue;
+      // All checked locale variants stay in one logical sample, even if their
+      // HTML classifiers produced different signal fingerprints.
+      const signature = JSON.stringify(signalKeysForGroup(urls));
+      const bucket = buckets.get(signature) ?? [];
+      bucket.push({ urls, matchedUrls: urls.filter((url) => affected.has(url)) });
+      buckets.set(signature, bucket);
+    }
+
+    return [...buckets.values()]
+      .filter((groups) => groups.some((group) => group.matchedUrls.length > 0))
+      .map((groups) => ({ template, groups }));
+  });
+  if (clusters.length === 0) return finding;
+
+  const confirmedTemplate = clusters.some((cluster) =>
+    cluster.groups.length >= 2 && cluster.groups.every((group) => group.matchedUrls.length > 0),
+  );
+  const likelySystemic = clusters.some((cluster) =>
+    cluster.groups.filter((group) => group.matchedUrls.length > 0).length >= 2,
+  );
+  const groupKey = (urls: string[]) => JSON.stringify([...urls].sort());
+  const checkedGroupKeys = new Set(clusters.flatMap((cluster) =>
+    cluster.groups.map((group) => groupKey(group.urls)),
+  ));
+  const matchedGroupKeys = new Set(clusters.flatMap((cluster) =>
+    cluster.groups.filter((group) => group.matchedUrls.length > 0).map((group) => groupKey(group.urls)),
+  ));
+  const matchedTemplates = [...new Map(clusters.map((cluster) => [
+    cluster.template.key,
+    cluster.template,
+  ])).values()];
+
+  return {
+    ...finding,
+    templateAssessment: {
+      classification: confirmedTemplate
+        ? 'confirmed_template_problem'
+        : likelySystemic
+          ? 'likely_systemic_problem'
+          : 'individual_url_issue',
+      templateKeys: matchedTemplates.map((template) => template.key),
+      matchedRepresentativeCount: matchedGroupKeys.size,
+      checkedRepresentativeCount: checkedGroupKeys.size,
+    },
+  };
+}
+
 /**
  * Builds a deterministic, JSON-serializable report from completed check and
  * scoring results. It performs no network requests and does not mutate input.
@@ -81,6 +156,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       affectedUrls: [...finding.affectedUrls].sort(),
       evidence: [...finding.evidence].sort((a, b) => a.url.localeCompare(b.url)),
     }))
+    .map((finding) => assessTemplateFinding(finding, audit))
     .sort(compareFindings);
 
   const sitemapCoverageResult = checkResults.find((result) => result.check === 'sitemap_discovered_url_coverage');

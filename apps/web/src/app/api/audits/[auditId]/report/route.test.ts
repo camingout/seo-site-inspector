@@ -79,6 +79,67 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(mocks.end).toHaveBeenCalled();
   });
 
+  it('preserves Template Deep Audit metadata and representative-level finding assessments', async () => {
+    const templateAudit = {
+      inventoryUrlCount: 120,
+      selectedUrlCount: 4,
+      checkedUrlCount: 4,
+      templates: [{
+        key: '/product/:slug',
+        label: 'Product detail',
+        urlCount: 60,
+        selectedUrls: ['https://example.com/product/a', 'https://example.com/ru/product/a'],
+        checkedUrls: ['https://example.com/product/a', 'https://example.com/ru/product/a'],
+        checkedUrlCount: 2,
+        selectionReason: 'Повна мовна група',
+        detectedSignals: [{
+          type: 'product',
+          confidence: 0.92,
+          evidence: ['schema:Product', 'product price'],
+          representativeUrls: ['https://example.com/product/a'],
+        }],
+        hreflangGroups: [['https://example.com/product/a', 'https://example.com/ru/product/a']],
+        hreflangOnlyUrls: ['https://example.com/ru/product/a'],
+      }],
+    };
+    const templateFinding = {
+      check: 'metadata_missing_title',
+      category: 'Metadata',
+      scope: 'page',
+      severity: 'warning',
+      message: 'Missing title on representative page',
+      recommendation: 'Add a unique title.',
+      occurrences: 1,
+      affectedUrls: ['https://example.com/product/a'],
+      evidence: [],
+      templateAssessment: {
+        classification: 'likely_systemic_problem',
+        templateKeys: ['/product/:slug'],
+        matchedRepresentativeCount: 1,
+        checkedRepresentativeCount: 2,
+        templateUrlCount: 60,
+      },
+    };
+    mocks.unsafe.mockResolvedValue([{
+      status: 'completed',
+      report: {
+        ...report,
+        audit: { ...report.audit, auditType: 'template_deep', templateAudit },
+        findings: [templateFinding],
+      },
+      report_kind: 'final_full',
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.audit.auditType).toBe('template_deep');
+    expect(payload.audit.templateAudit).toEqual(templateAudit);
+    expect(payload.findings[0].templateAssessment).toEqual(templateFinding.templateAssessment);
+    expect(payload.findings[0].affectedUrls).toEqual(templateFinding.affectedUrls);
+  });
+
   it('returns the provisional Express report while Full Audit is running', async () => {
     mocks.unsafe.mockResolvedValue([{
       status: 'running',

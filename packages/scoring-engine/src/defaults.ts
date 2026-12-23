@@ -43,6 +43,7 @@ export const CATEGORY_MODULE_MAP: Readonly<Record<string, ScoreModuleId>> = {
   images: 'images',
   'structured data': 'structured_data',
   'international seo': 'international_seo',
+  internationalization: 'international_seo',
 };
 
 export function resolveScoreModule(category: string): ScoreModuleId | undefined {

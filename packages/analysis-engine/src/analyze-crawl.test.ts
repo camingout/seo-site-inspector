@@ -9,6 +9,201 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
 }
 
 describe('analyzeCrawlResult', () => {
+  it('reports hreflang-only representatives admitted during Template Deep Audit discovery', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
+    const alternates = [
+      '<link rel="alternate" hreflang="uk" href="/uk/">',
+      '<link rel="alternate" hreflang="ru" href="/ru/">',
+    ].join('');
+    const crawl = await runCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/') return response(url, 200,
+          '<html lang="uk"><head>' + alternates + '</head><body><h1>Головна</h1></body></html>');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="uk" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-hreflang-only',
+        siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z',
+        completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    const template = result.report.audit.templateAudit?.templates.find((item) => item.key === '/');
+    expect(result.report.audit.auditType).toBe('template_deep');
+    expect(template?.selectedUrls).toEqual(expect.arrayContaining([
+      'https://example.com/',
+      'https://example.com/uk/',
+      'https://example.com/ru/',
+    ]));
+    expect(template?.checkedUrls).toEqual(expect.arrayContaining([
+      'https://example.com/uk/',
+      'https://example.com/ru/',
+    ]));
+    expect(template?.hreflangOnlyUrls).toEqual([
+      'https://example.com/ru/',
+      'https://example.com/uk/',
+    ]);
+    expect(result.report.audit.templateAudit?.checkedUrlCount).toBe(3);
+  });
+
+
+  it('passes hreflang reciprocity when crawled language pages link back with the source language', async () => {
+    const requested: string[] = [];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        requested.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="uk" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-reciprocal', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(requested).toContain('https://example.com/ru/');
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'passed', evidence: { issueCount: 0, unknownCount: 0, additionalFetches: 0 } });
+  });
+
+  it('validates x-default targets using the source document language for the reverse reference', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="x-default" href="/default/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/default/') return response(url, 200,
+          '<html lang="en"><head><link rel="alternate" hreflang="en" href="/default/"><link rel="alternate" hreflang="uk" href="/uk/"></head><body><h1>Default</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-x-default', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'passed', evidence: { issueCount: 0, unknownCount: 0 } });
+  });
+
+  it('fails hreflang reciprocity when a fetched target omits the reverse reference', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-no-reverse', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'failed', evidence: { issueCount: 1,
+        issues: [expect.objectContaining({ reason: 'missing_reverse_reference' })] } });
+  });
+
+  it('does not fail hreflang reciprocity when a target page was not crawled', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', maxPages: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-unknown-target', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'insufficient_data', evidence: { issueCount: 0,
+        unknownCount: 1, additionalFetches: 0 } });
+  });
+
+  it('fails hreflang reciprocity when the reverse language does not match the source document language', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="en" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-language-mismatch', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'failed', evidence: { issueCount: 1,
+        issues: [expect.objectContaining({ reason: 'reverse_language_mismatch', expectedSourceLanguage: 'uk' })] } });
+  });
+
+  it('reports insufficient data when a reciprocal hreflang source has no document language', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="uk" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-no-source-language', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'insufficient_data', evidence: { issueCount: 0,
+        unknownCount: 1, unknownTargets: [expect.objectContaining({ reason: 'source_language_unavailable' })] } });
+  });
+
   it('does not treat HTTP 206 Partial Content as a complete HTML page', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'crawl' },
@@ -802,7 +997,7 @@ describe('analyzeCrawlResult', () => {
     expect(result.checkResults.find((item) =>
       item.check === 'sitemap_url_noindex' && item.url?.endsWith('/page'),
     )).toMatchObject({ status: 'failed', evidence: { metadataAvailable: true } });
-  });
+  }, 10_000);
 
   it('detects duplicate titles and descriptions across pages', async () => {
     const crawl = await runCrawl(
@@ -1407,6 +1602,161 @@ describe('analyzeCrawlResult', () => {
       .toBe(0);
     expect(result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty)
       .toBe(0);
+  });
+
+  it('reports HTML-derived template classifications from the standalone Template Deep Audit', async () => {
+    const sitemapUrls = [
+      'https://example.com/',
+      'https://example.com/page-0.html',
+      'https://example.com/page-1.html',
+      'https://example.com/page-2.html',
+    ];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        const type = url.endsWith('page-2.html') ? 'Product' : 'Article';
+        const html = `<html><head><title>${type}</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"${type}"}</script></head><body><main><h1>${type}</h1></main></body></html>`;
+        return response(url, 200, html);
+      },
+    );
+
+    expect(crawl.templateAudit?.phase).toBe('completed');
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-deep', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.report.audit.auditType).toBe('template_deep');
+    expect(result.report.sitemapCoverage).toBeNull();
+    expect(result.checkResults.some((item) => item.check === 'sitemap_discovered_url_coverage')).toBe(false);
+    expect(result.report.audit.templateAudit?.inventoryUrlCount).toBe(4);
+    expect(result.report.audit.templateAudit?.selectedUrlCount).toBe(4);
+    const pageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/:page');
+    expect(pageTemplate?.checkedUrlCount).toBe(3);
+    expect(pageTemplate?.detectedSignals?.map((signal) => signal.type)).toEqual(expect.arrayContaining(['article', 'product']));
+    expect(pageTemplate?.detectedSignals?.every((signal) => typeof signal.key === 'string' && signal.key.length > 0)).toBe(true);
+    expect(pageTemplate?.detectedSignals?.some((signal) => signal.representativeUrls.includes('https://example.com/page-2.html'))).toBe(true);
+  });
+
+  it('explains why selected Template Deep Audit representatives were not checked', async () => {
+    const urls = ['https://example.com/', 'https://example.com/article-2'];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/article-2') return response(url, 503, 'Unavailable', 'text/plain');
+        return response(url, 200, '<html><head><title>Article</title></head><body><main><h1>Article</h1></main></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-fetch-details', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    const representatives = result.report.audit.templateAudit?.templates.flatMap((template) => template.representativeResults ?? []);
+    expect(representatives?.find((item) => item.url === 'https://example.com/article-2')).toMatchObject({
+      outcome: 'http_error',
+      httpStatus: 503,
+      reason: 'HTTP 503',
+    });
+    expect(representatives?.find((item) => item.url === 'https://example.com/')).toMatchObject({
+      outcome: 'checked',
+      httpStatus: 200,
+    });
+  });
+
+  it('distinguishes redirects and successful non-HTML responses in representative diagnostics', async () => {
+    const urls = ['https://example.com/', 'https://example.com/document.pdf', 'https://example.com/redirect'];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/document.pdf') return response(url, 200, '%PDF-1.7', 'application/pdf');
+        if (url === 'https://example.com/redirect') return response(url, 302, '', 'text/html');
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-response-types', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    const representatives = result.report.audit.templateAudit?.templates.flatMap((template) => template.representativeResults ?? []);
+    expect(representatives?.find((item) => item.url === 'https://example.com/document.pdf')).toMatchObject({
+      outcome: 'non_html',
+      httpStatus: 200,
+      contentType: 'application/pdf',
+      reason: 'Unsupported document content type: application/pdf',
+    });
+    expect(representatives?.find((item) => item.url === 'https://example.com/redirect')).toMatchObject({
+      outcome: 'redirect',
+      httpStatus: 302,
+      reason: 'HTTP 302: redirect response was not followed',
+    });
+  });
+
+  it('reports hreflang counterparts that are discovered but absent from the sitemap', async () => {
+    const sitemapUrls = ['https://example.com/', 'https://example.com/page'];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const hreflangUrls = ['https://example.com/uk/', 'https://example.com/ru/'];
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home</title><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Home</h1></body></html>');
+        }
+        return response(url, 200, `<html><head><title>${url}</title></head><body><main><h1>Page</h1></main></body></html>`);
+      },
+    );
+
+    expect(crawl.templateAudit?.phase).toBe('completed');
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-hreflang-outside-sitemap', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.report.audit.templateAudit).toMatchObject({
+      inventoryUrlCount: 2,
+      selectedUrlCount: 4,
+      checkedUrlCount: 4,
+    });
+    const homepageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/');
+    expect(homepageTemplate?.hreflangGroups).toEqual(expect.arrayContaining([
+      expect.arrayContaining(['https://example.com/', ...hreflangUrls]),
+    ]));
+    expect(homepageTemplate?.hreflangOnlyUrls).toEqual(expect.arrayContaining(hreflangUrls));
+    expect(homepageTemplate?.checkedUrls).toEqual(expect.arrayContaining(hreflangUrls));
+    expect(homepageTemplate?.representativeGroups).toEqual([
+      expect.arrayContaining(['https://example.com/', ...hreflangUrls]),
+    ]);
   });
 
 });

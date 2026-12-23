@@ -7,7 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
-import { createTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHreflangGroup, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -45,7 +45,7 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
-  /** Initialize the durable bounded Template Discovery → Full Audit workflow. */
+  /** Initialize the standalone, globally bounded Template Deep Audit workflow. */
   templateDeepAudit?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
@@ -80,6 +80,8 @@ export interface CrawlRunnerResult {
   counts: ReturnType<UrlQueue['counts']>;
   crawlBlockedReason: string | null;
   auditScope?: ExpressAuditScope;
+  /** Final bounded template-discovery plan, including HTML-derived classifications. */
+  templateAudit?: TemplateAuditSession;
 }
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -100,7 +102,7 @@ export interface ResolvedCrawlOptions {
 
 /** Serializable state required to resume a crawl without repeating initialization. */
 export interface TemplateAuditSession {
-  phase: 'discovery' | 'full_audit';
+  phase: 'discovery' | 'full_audit' | 'completed';
   plan: TemplateAuditPlan;
   discoveryMaxPages: number;
   fullAuditMaxPages: number;
@@ -482,7 +484,7 @@ export async function processCrawlBatch(
 
   const options = state.options;
   const { startUrl, mode, includeSubdomains, userAgent } = options;
-  let queue = new UrlQueue({
+  const queue = new UrlQueue({
     maxPages: state.templateAudit?.phase === 'discovery'
       ? state.templateAudit.discoveryMaxPages
       : options.maxPages,
@@ -519,6 +521,7 @@ export async function processCrawlBatch(
   const processedPages: CrawledPageResult[] = [];
   // Persisted page results make redirect-target deduplication work across batches.
   const processedFinalUrls = new Set(pages.flatMap((page) => page.finalUrl ? [page.finalUrl] : []));
+  let nextTemplateAuditPlan = state.templateAudit?.plan;
   let nextIndex = 0;
 
   const processItem = async (item: UrlQueueItem): Promise<void> => {
@@ -606,34 +609,70 @@ export async function processCrawlBatch(
               // Invalid canonical/hreflang targets remain visible to the SEO checks.
             }
           }
+          const eligibleTargets: string[] = [];
+          let hreflangGroupAllowed = true;
           for (const target of relationshipTargets) {
-            const targetRobots = await ensureOriginRobots(target);
-            if (robotsRejection(targetRobots, target)) continue;
-            if (state.templateAudit?.phase === 'discovery') {
-              const existing = queue.get(target);
-              if (existing && ['queued', 'processing', 'completed', 'failed'].includes(existing.status)) continue;
-              // Preserve one slot for the language counterpart by replacing a
-              // not-yet-fetched sitemap sample. This keeps total discovery fetches
-              // within 25 while allowing the normal parser/checks to inspect both.
-              const counts = queue.counts();
-              const acceptedCount = counts.queued + counts.processing + counts.completed + counts.failed;
-              if (acceptedCount >= (state.templateAudit?.discoveryMaxPages ?? 25)) {
-                const replaceable = queue.list()
-                  .filter((candidate) =>
-                    candidate.status === 'queued' &&
-                    candidate.sources.includes('sitemap') &&
-                    candidate.url !== startUrl &&
-                    candidate.url !== target &&
-                    candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
-                  )
-                  .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url))[0];
-                if (!replaceable) continue;
-                queue.skip(replaceable.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
-              }
-              queue.enqueue(target, item.depth + 1, 'internal_link');
-            } else {
-              queue.enqueue(target, item.depth + 1, 'internal_link');
+            const existing = queue.get(target);
+            if (existing && ['queued', 'processing', 'completed', 'failed'].includes(existing.status)) continue;
+            if (existing?.status === 'skipped' &&
+                existing.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON) {
+              hreflangGroupAllowed = false;
+              continue;
             }
+            const targetRobots = await ensureOriginRobots(target);
+            if (robotsRejection(targetRobots, target)) {
+              hreflangGroupAllowed = false;
+              continue;
+            }
+            eligibleTargets.push(target);
+          }
+          if (state.templateAudit?.phase === 'discovery') {
+            // A locale group is indivisible: if any counterpart is blocked or
+            // the full group cannot fit, admit none of its new URLs.
+            const budget = state.templateAudit.discoveryMaxPages;
+            const counts = queue.counts();
+            const acceptedCount = counts.queued + counts.processing + counts.completed + counts.failed;
+            const replacementCount = Math.max(0, acceptedCount + eligibleTargets.length - budget);
+            const candidateGroups = state.templateAudit.plan.templates.flatMap((template) =>
+              template.candidateGroups?.length
+                ? template.candidateGroups
+                : template.candidateUrls.map((url) => [url]),
+            );
+            const replaceableGroups = candidateGroups
+              .map((group) => [...new Set(group)])
+              .filter((group) => group.length > 0 && group.every((url) => {
+                const candidate = queue.get(url);
+                return candidate?.status === 'queued' &&
+                  candidate.sources.includes('sitemap') &&
+                  url !== startUrl &&
+                  url !== item.url &&
+                  !relationshipTargets.has(url) &&
+                  candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON;
+              }))
+              .sort((a, b) =>
+                Math.max(...b.map((url) => queue.get(url)?.discoveredAt ?? 0)) -
+                Math.max(...a.map((url) => queue.get(url)?.discoveredAt ?? 0)),
+              );
+            const groupsToReplace: string[][] = [];
+            let freedSlots = 0;
+            for (const group of replaceableGroups) {
+              if (freedSlots >= replacementCount) break;
+              groupsToReplace.push(group);
+              freedSlots += group.length;
+            }
+            if (hreflangGroupAllowed && freedSlots >= replacementCount) {
+              const replacedUrls = groupsToReplace.flat();
+              for (const url of replacedUrls) queue.skip(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+              for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
+              nextTemplateAuditPlan = includeTemplateHreflangGroup(
+                nextTemplateAuditPlan ?? state.templateAudit.plan,
+                item.url,
+                [...relationshipTargets],
+                replacedUrls,
+              );
+            }
+          } else {
+            for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
           }
         }
 
@@ -806,94 +845,31 @@ export async function processCrawlBatch(
     }
   }
 
-  // Template Discovery is a bounded, durable first phase. Once every
-  // representative (including any admitted hreflang counterpart) is terminal,
-  // promote the deferred sitemap inventory into the ordinary full-audit queue.
+  // Adapt the selected representatives using actual HTML template signals.
+  // Each URL-shape group is sampled sequentially up to ten atomic groups,
+  // even when the HTML signals match, subject to the global 25-page ceiling.
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
-    if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
-      const fullQueue = new UrlQueue(
-        { maxPages: state.templateAudit.fullAuditMaxPages, maxDepth: options.maxDepth },
-        queue.snapshot(),
-      );
-      for (const item of fullQueue.list()) {
-        if (item.status === 'skipped' && item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
-          fullQueue.promote(item.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
-        }
+    const acceptedCount = discoveryCounts.queued + discoveryCounts.processing + discoveryCounts.completed + discoveryCounts.failed;
+    const adaptive = expandTemplateAuditPlan(
+      nextTemplateAuditPlan ?? state.templateAudit.plan,
+      pages,
+      queue.list().filter((item) => ['completed', 'failed', 'skipped'].includes(item.status)).map((item) => item.url),
+      acceptedCount,
+      state.templateAudit.discoveryMaxPages,
+    );
+    for (const url of adaptive.promotedUrls) {
+      const existing = queue.get(url);
+      if (existing?.status === 'skipped' && existing.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
+        queue.promote(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
       }
-      queue = fullQueue;
-
-      // Reuse parsed representative-page evidence to expand the Full Audit
-      // frontier. Discovery intentionally avoided ordinary link/ItemList
-      // traversal; doing it here prevents refetching the samples while ensuring
-      // their internal links and structured relationships are not lost.
-      let relationshipTargetCount = queue.list().filter((item) =>
-        item.sources.includes('structured_data_relationship'),
-      ).length;
-      for (const page of pages) {
-        if (!page.parsed || page.error || page.status === null) continue;
-        const parsed = page.parsed;
-        const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
-          hasNoFollowDirective(page.xRobotsTag);
-
-        if (pageDisallowsFollowing) continue;
-
-        const pageBaseUrl = page.finalUrl ?? page.requestedUrl;
-        const relationshipTargets = new Set<string>();
-        for (const rawTarget of [
-          parsed.canonical,
-          ...parsed.hreflang.map((alternate) => alternate.resolvedUrl),
-        ]) {
-          if (!rawTarget) continue;
-          try {
-            const target = normalizeUrl(new URL(rawTarget, pageBaseUrl).toString());
-            if (isWithinCrawlScope(target, startUrl, includeSubdomains)) relationshipTargets.add(target);
-          } catch {
-            // Invalid canonical/hreflang targets remain visible in parsed evidence.
-          }
-        }
-        for (const target of relationshipTargets) {
-          const targetRobots = await ensureOriginRobots(target);
-          if (!robotsRejection(targetRobots, target)) queue.enqueue(target, page.depth + 1, 'internal_link');
-        }
-
-        if (options.followRelationshipTargets) {
-          const structuredTargets = new Set<string>();
-          for (const relationship of parsed.structuredDataRelationships ?? []) {
-            try {
-              const target = normalizeUrl(new URL(relationship.targetUrl, pageBaseUrl).toString());
-              if (target !== normalizeUrl(pageBaseUrl) &&
-                  isWithinCrawlScope(target, startUrl, includeSubdomains)) structuredTargets.add(target);
-            } catch {
-              // Malformed or out-of-scope relationship URLs remain page evidence only.
-            }
-          }
-          for (const target of structuredTargets) {
-            if (relationshipTargetCount >= MAX_STRUCTURED_RELATIONSHIP_TARGETS) break;
-            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
-            const targetRobots = await ensureOriginRobots(target);
-            if (robotsRejection(targetRobots, target)) continue;
-            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
-            queue.discover(target, page.depth + 1, 'structured_data_relationship');
-            queue.enqueue(target, page.depth + 1, 'internal_link');
-            relationshipTargetCount += 1;
-          }
-        }
-
-        if (mode !== 'sitemap') {
-          for (const link of parsed.links) {
-            if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
-            if (link.rel.includes('nofollow') || !link.resolvedUrl ||
-                !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
-            const targetRobots = await ensureOriginRobots(link.resolvedUrl);
-            if (!robotsRejection(targetRobots, link.resolvedUrl)) {
-              queue.enqueue(link.resolvedUrl, page.depth + 1, 'internal_link');
-            }
-          }
-        }
-      }
-      nextTemplateAuditPhase = 'full_audit';
+      // A hreflang/relationship target may already have reserved this URL.
+    }
+    nextTemplateAuditPlan = adaptive.plan;
+    const remainingDiscoveryCounts = queue.counts();
+    if (remainingDiscoveryCounts.discovered === 0 && remainingDiscoveryCounts.queued === 0 && remainingDiscoveryCounts.processing === 0) {
+      nextTemplateAuditPhase = 'completed';
     }
   }
 
@@ -922,7 +898,7 @@ export async function processCrawlBatch(
     pages,
     queueSnapshot: nextQueueSnapshot,
     ...(state.templateAudit && nextTemplateAuditPhase
-      ? { templateAudit: { ...state.templateAudit, phase: nextTemplateAuditPhase } }
+      ? { templateAudit: { ...state.templateAudit, plan: nextTemplateAuditPlan ?? state.templateAudit.plan, phase: nextTemplateAuditPhase } }
       : {}),
   };
   return {
@@ -964,5 +940,6 @@ export async function runCrawl(
     counts: queue.counts(),
     crawlBlockedReason: state.crawlBlockedReason,
     ...(state.auditScope ? { auditScope: state.auditScope } : {}),
+    ...(state.templateAudit ? { templateAudit: state.templateAudit } : {}),
   };
 }

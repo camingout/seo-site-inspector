@@ -17,6 +17,7 @@ describe('toCheckContext', () => {
         canonical: 'https://example.com/page/',
         metaRobots: null,
         headings: [{ level: 1, text: 'Main heading' }],
+        hreflang: [],
         images: [{ alt: 'Photo', hasAlt: true }],
         semanticStructure: {
           elementCounts: parsed.semanticStructure.elementCounts,

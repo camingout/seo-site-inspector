@@ -8,6 +8,7 @@ const context: CheckContext = {
     metaDescription: null,
     canonical: null,
     metaRobots: null,
+    hreflang: [],
     headings: [],
     images: [{ alt: null, hasAlt: false }, { alt: '', hasAlt: true }],
     semanticStructure: {
@@ -467,6 +468,44 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+  it('recommends headings or accessible names for semantic articles', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { article: 3 },
+          landmarkCounts: {},
+          nestingIssues: [],
+          articlesWithoutHeading: 2,
+        },
+      },
+    }).find((item) => item.check === 'semantic_article_headings');
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      severity: 'recommendation',
+      evidence: { articlesWithoutHeading: 2, articleCount: 3 },
+    });
+  });
+
+  it('skips semantic article heading checks when the page has no article elements', () => {
+    const result = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        semanticStructure: {
+          elementCounts: { main: 1 },
+          landmarkCounts: { main: 1 },
+          nestingIssues: [],
+          articlesWithoutHeading: 0,
+        },
+      },
+    }).find((item) => item.check === 'semantic_article_headings');
+
+    expect(result).toMatchObject({ status: 'skipped', severity: 'recommendation' });
+  });
+
   it('passes a confirmed main landmark even when unrelated DOM traversal is truncated', () => {
     const result = runPageChecks({
       ...context,
@@ -514,6 +553,7 @@ describe('Checks Engine registry and runner', () => {
         metaDescription: 'A sufficiently descriptive page summary for the SEO quality heuristic test.',
         canonical: 'https://example.com/',
         headings: [{ level: 1, text: 'Example' }],
+        hreflang: [{ lang: 'en', href: 'https://example.com/', resolvedUrl: 'https://example.com/' }],
         images: [{ alt: 'Example image', hasAlt: true }],
         semanticStructure: {
           elementCounts: {
@@ -563,6 +603,61 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+
+
+  it('validates hreflang self-reference, duplicate languages, and resolved targets', () => {
+    const consistent = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        hreflang: [
+          { lang: 'uk', href: 'https://example.com/', resolvedUrl: 'https://example.com/' },
+          { lang: 'ru', href: 'https://example.com/ru/', resolvedUrl: 'https://example.com/ru/' },
+          { lang: 'x-default', href: 'https://example.com/', resolvedUrl: 'https://example.com/' },
+        ],
+      },
+    }).find((item) => item.check === 'hreflang_consistency');
+    expect(consistent).toMatchObject({
+      status: 'passed',
+      severity: 'warning',
+      evidence: { declarationCount: 3, hasSelfReference: true, missingSelfReference: false, crossPageReciprocityChecked: false },
+    });
+
+    const inconsistent = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        hreflang: [
+          { lang: 'uk', href: 'https://example.com/uk/', resolvedUrl: 'https://example.com/uk/' },
+          { lang: 'UK', href: 'https://example.com/uk-2/', resolvedUrl: 'https://example.com/uk-2/' },
+          { lang: 'ru', href: 'not a valid url', resolvedUrl: null },
+        ],
+      },
+    }).find((item) => item.check === 'hreflang_consistency');
+    expect(inconsistent).toMatchObject({
+      status: 'failed',
+      evidence: {
+        hasSelfReference: false,
+        missingSelfReference: true,
+        invalidTargets: [{ lang: 'ru', href: 'not a valid url' }],
+        duplicateLanguages: [{ lang: 'uk', count: 2 }],
+      },
+    });
+  });
+
+  it('skips hreflang checks when no alternatives are declared, unless head extraction was truncated', () => {
+    const absent = runPageChecks(context).find((item) => item.check === 'hreflang_consistency');
+    expect(absent?.status).toBe('skipped');
+
+    const truncated = runPageChecks({
+      ...context,
+      page: {
+        ...context.page,
+        diagnostics: { ...context.page.diagnostics, metadataTraversalTruncated: true },
+      },
+    }).find((item) => item.check === 'hreflang_consistency');
+    expect(truncated?.status).toBe('insufficient_data');
+  });
 
   it('reports all invalid semantic nesting, including nested header and footer elements', () => {
     const result = runPageChecks({

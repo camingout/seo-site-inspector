@@ -396,6 +396,9 @@ export function parseHtmlPage(
   const rdfaTypes: string[] = [];
   const vocabularies: string[] = [];
   let itemScopeCount = 0;
+  const classTokenCounts = new Map<string, number>();
+  const platformHints = new Set<string>();
+  let hasFilterControls = false;
   const openGraph: Record<string, string[]> = {};
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
@@ -411,6 +414,7 @@ export function parseHtmlPage(
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
   const sectionRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
   const articleRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
+  const asideRecords: Array<{ ancestors: string[]; ariaLabel: string | undefined; ariaLabelledBy: string | undefined; title: string | undefined }> = [];
   const headingSectionIndexes: Array<number | undefined> = [];
   const headingArticleIndexes: Array<number | undefined> = [];
   const idNodes = new Map<string, HtmlNode>();
@@ -452,6 +456,19 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
+      const classTokens = (attrs.get('class') ?? '').split(/\s+/).map((token) => token.trim().toLowerCase()).filter(Boolean);
+      for (const token of classTokens) classTokenCounts.set(token, (classTokenCounts.get(token) ?? 0) + 1);
+      const classText = classTokens.join(' ');
+      if (tag === 'select' || (tag === 'input' && ['search', 'range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())) || /filter|facet|refine/.test(classText)) {
+        hasFilterControls = true;
+      }
+      if (tag === 'script') {
+        const scriptSrc = attrs.get('src') ?? '';
+        if (/\bwp-content\b|\bwp-includes\b/i.test(scriptSrc)) platformHints.add('WordPress');
+        if (/\bcdn\.shopify\.com\b|\bshopify\b/i.test(scriptSrc)) platformHints.add('Shopify');
+        if (/\bprestashop\b/i.test(scriptSrc)) platformHints.add('PrestaShop');
+        if (/\bbitrix\b/i.test(scriptSrc)) platformHints.add('1C-Bitrix');
+      }
       const elementId = attrs.get('id');
       if (elementId !== undefined && elementId.length > 0) {
         idCounts.set(elementId, (idCounts.get(elementId) ?? 0) + 1);
@@ -484,7 +501,16 @@ export function parseHtmlPage(
         && current.ancestors.some((ancestor) =>
           ['article', 'aside', 'main', 'nav', 'section'].includes(ancestor),
         );
-      if (isLandmarkElement && !headerOrFooterIsScoped) {
+      if (tag === 'aside') {
+        // A nested aside has the generic role only when it has no accessible
+        // name. Resolve aria-labelledby after traversal, once IDs are indexed.
+        asideRecords.push({
+          ancestors: current.ancestors,
+          ariaLabel: attrs.get('aria-label'),
+          ariaLabelledBy: attrs.get('aria-labelledby'),
+          title: attrs.get('title'),
+        });
+      } else if (isLandmarkElement && !headerOrFooterIsScoped) {
         landmarkCounts[tag] = (landmarkCounts[tag] ?? 0) + 1;
       }
 
@@ -635,6 +661,27 @@ export function parseHtmlPage(
     }
   }
 
+  for (const aside of asideRecords) {
+    const nestedInSectioningContent = aside.ancestors.some((ancestor) =>
+      ['article', 'aside', 'nav', 'section'].includes(ancestor),
+    );
+    const labelledByText = (aside.ariaLabelledBy ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter((id) => (idCounts.get(id) ?? 0) === 1)
+      .map((id) => idNodes.get(id))
+      .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
+      .map((referencedNode) => accessibleTextContent(referencedNode, () => { textExtractionTruncated = true; }))
+      .filter(Boolean)
+      .join(' ');
+    const hasAccessibleName = Boolean(
+      aside.ariaLabel?.trim() || labelledByText || aside.title?.trim(),
+    );
+    if (!nestedInSectioningContent || hasAccessibleName) {
+      landmarkCounts.aside = (landmarkCounts.aside ?? 0) + 1;
+    }
+  }
+
   const sectionsWithoutHeading = sectionRecords.filter((section) => {
     if (section.hasHeading || section.ariaLabel?.trim()) return false;
     const referencedText = (section.ariaLabelledBy ?? '')
@@ -665,8 +712,44 @@ export function parseHtmlPage(
   const robotsValues = metaValues
     .filter((item) => item.key === 'robots' || item.key === 'googlebot')
     .map((item) => item.value);
+  const generator = metaValues.find((item) => item.key === 'generator')?.value ?? '';
+  if (/wordpress/i.test(generator)) platformHints.add('WordPress');
+  if (/shopify/i.test(generator)) platformHints.add('Shopify');
+  if (/prestashop/i.test(generator)) platformHints.add('PrestaShop');
+  if (/joomla/i.test(generator)) platformHints.add('Joomla');
+  if (/drupal/i.test(generator)) platformHints.add('Drupal');
+  if (/bitrix/i.test(generator)) platformHints.add('1C-Bitrix');
+  const repeatedCardTokens = [...classTokenCounts.entries()]
+    // Generic `card`, `item`, and `listing` classes are common in editorial
+    // layouts; require an explicit commerce/catalog hint before inferring products.
+    .filter(([token, count]) => count >= 2 && /product|catalog|shop/.test(token))
+    .map(([token]) => token);
+  const hasProductCards = repeatedCardTokens.length > 0;
+  const classTokens = [...classTokenCounts.keys()];
+  // Generic gallery/price classes occur on editorial, service, and event pages.
+  // Treat them as commerce evidence only when the class explicitly names a product.
+  const hasProductGallery = classTokens.some((token) =>
+    /(?:^|[-_])product[-_]?(?:gallery|images|media)(?:$|[-_])|(?:^|[-_])(?:gallery|images|media)[-_]product(?:$|[-_])/i.test(token),
+  );
+  const hasProductPrice = classTokens.some((token) =>
+    /(?:^|[-_])product[-_]?(?:price|amount|cost)(?:$|[-_])|(?:^|[-_])(?:price|amount|cost)[-_]product(?:$|[-_])/i.test(token),
+  );
+  const structuralFingerprint = [...classTokenCounts.entries()]
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 20)
+    .map(([token]) => token);
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
-  const pageTemplateSignal = inferPageTemplateSignal({ structuredData, elementCounts });
+  const pageTemplateSignal = inferPageTemplateSignal({
+    structuredData,
+    elementCounts,
+    hasFilterControls,
+    hasProductCards,
+    hasProductGallery,
+    hasProductPrice,
+    platformHints: [...platformHints],
+    structuralFingerprint,
+  });
   const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
 
   return {

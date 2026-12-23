@@ -14,7 +14,16 @@ interface AuditReportResponse {
       inventoryUrlCount: number;
       selectedUrlCount: number;
       checkedUrlCount: number;
-      templates: Array<{ key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[]; checkedUrlCount: number; selectionReason: string }>;
+      templates: Array<{
+        key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
+        checkedUrlCount: number;
+        representativeGroups?: string[][];
+        representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
+        selectionReason: string;
+        detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+        hreflangGroups?: string[][];
+        hreflangOnlyUrls?: string[];
+      }>;
     };
     discoveredUrls: number;
     crawledPages: number;
@@ -137,7 +146,7 @@ interface AuditReportResponse {
       classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
       templateKeys: string[];
       matchedRepresentativeCount: number;
-      templateUrlCount: number;
+      checkedRepresentativeCount: number;
     };
     check: string;
     category: string;
@@ -393,14 +402,14 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Глибокий аудит шаблонів</p>
                   <h4 className="mt-2 text-lg font-semibold text-slate-100">Покриття типів сторінок</h4>
                   <p className="mt-1 text-sm text-slate-400">
-                    У sitemap знайдено {report.audit.templateAudit.inventoryUrlCount} URL. Відібрано {report.audit.templateAudit.selectedUrlCount} представників у {report.audit.templateAudit.templates.length} групах; HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
+                    В інвентарі sitemap і стартової сторінки — {report.audit.templateAudit.inventoryUrlCount} URL. Попередньо згруповано в {report.audit.templateAudit.templates.length} URL-груп; відібрано {report.audit.templateAudit.selectedUrlCount} представників. HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
                   </p>
                 </div>
               </div>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[34rem] text-left text-sm">
+                <table className="w-full min-w-[48rem] text-left text-sm">
                   <thead className="text-xs text-slate-500">
-                    <tr><th className="pb-2 pr-4 font-medium">Шаблон</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 font-medium">Вибірка</th></tr>
+                    <tr><th className="pb-2 pr-4 font-medium">URL-група</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
                   </thead>
                   <tbody>
                     {report.audit.templateAudit.templates.map((template) => (
@@ -408,14 +417,81 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                         <td className="py-3 pr-4"><span className="font-medium text-slate-200">{template.label}</span><p className="mt-1 text-xs text-slate-500">{template.key}</p></td>
                         <td className="py-3 pr-4 tabular-nums text-slate-300">{template.urlCount}</td>
                         <td className="py-3 pr-4 tabular-nums text-slate-300">{template.checkedUrlCount} / {template.selectedUrls.length}</td>
-                        <td className="py-3 text-xs text-slate-400">{template.selectionReason}</td>
+                        <td className="py-3 pr-4 text-xs text-slate-300">
+                          {(template.detectedSignals?.length ?? 0) > 0 ? (
+                            <div className="space-y-3">
+                              {(template.detectedSignals ?? []).map((signal) => (
+                                <div key={signal.type + signal.representativeUrls.join('|')}>
+                                  <p className="font-medium text-sky-200">
+                                    {signal.type === 'unknown' ? 'Тип не визначено' : signal.type} · {Math.round(signal.confidence * 100)}%
+                                  </p>
+                                  {signal.evidence.length > 0
+                                    ? <p className="mt-1 text-slate-400">{signal.evidence.join(' · ')}</p>
+                                    : <p className="mt-1 text-slate-500">Недостатньо структурних або семантичних ознак для класифікації.</p>}
+                                  <ul className="mt-1 space-y-1">
+                                    {signal.representativeUrls.map((url) => (
+                                      <li key={url}><a href={url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a></li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
+                          ) : <span className="text-slate-500">Недостатньо сигналів</span>}
+                          {(template.hreflangGroups?.length ?? 0) > 0 && (
+                            <div className="mt-3 border-t border-slate-800 pt-2">
+                              <p className="font-medium text-slate-200">Мовні версії</p>
+                              {(template.hreflangGroups ?? []).map((group, index) => (
+                                <ul key={index} className="mt-1 space-y-1">
+                                  {group.map((url) => (
+                                    <li key={url} className="break-all">
+                                      <a href={url} target="_blank" rel="noreferrer" className="text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a>
+                                      {template.hreflangOnlyUrls?.includes(url) && <span className="ml-1 text-amber-300">поза sitemap</span>}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 text-xs text-slate-400">
+                          <p>{template.selectionReason}</p>
+                          <ul className="mt-2 space-y-2">
+                            {(template.representativeResults ?? template.selectedUrls.map((url) => ({ url, outcome: template.checkedUrls.includes(url) ? 'checked' as const : 'not_attempted' as const, httpStatus: null, contentType: null, reason: null }))).map((item) => {
+                              const status = {
+                                checked: { label: 'HTML перевірено', className: 'text-emerald-300' },
+                                http_error: { label: 'HTTP-помилка', className: 'text-rose-300' },
+                                redirect: { label: 'Редирект не завершено', className: 'text-amber-300' },
+                                non_html: { label: 'Не-HTML відповідь', className: 'text-amber-300' },
+                                no_content: { label: 'Відповідь без документа', className: 'text-amber-300' },
+                                partial_content: { label: 'Неповна відповідь', className: 'text-amber-300' },
+                                fetch_failed: { label: 'Помилка завантаження', className: 'text-rose-300' },
+                                skipped: { label: 'Не завантажувався', className: 'text-amber-300' },
+                                not_parsed: { label: 'HTML не розібрано', className: 'text-amber-300' },
+                                not_attempted: { label: 'Не було спроби завантаження', className: 'text-amber-300' },
+                              }[item.outcome];
+                              return (
+                                <li key={item.url} className="min-w-64">
+                                  <a href={item.url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{item.url}</a>
+                                  <p className={`mt-0.5 ${status.className}`}>
+                                    {status.label}{item.httpStatus !== null ? ` · HTTP ${item.httpStatus}` : ''}
+                                  </p>
+                                  {item.reason ? <p className="mt-0.5 break-words text-xs text-slate-500">{item.reason}</p> : null}
+                                  {item.contentType ? <p className="mt-0.5 text-xs text-slate-500">{item.contentType}</p> : null}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              <p className="mt-3 text-xs leading-5 text-slate-500">
+                Відсоток біля типу сторінки — евристична впевненість класифікатора за знайденими сигналами, а не статистична ймовірність і не частка всіх сторінок сайту.
+              </p>
               <p className="mt-3 text-xs leading-5 text-amber-200/90">
-                Висновки стосуються поглиблено перевірених URL. Кількість URL у шаблоні показує потенційне охоплення, але не означає, що кожна сторінка групи була завантажена й перевірена.
+                Висновки стосуються поглиблено перевірених URL. Кількість URL у шаблоні показує потенційне охоплення, але не означає, що кожна сторінка групи була завантажена й перевірена. У цьому режимі внутрішні посилання не обходяться, тому повнота sitemap відносно всіх внутрішніх URL не оцінюється.
               </p>
             </section>
           ) : null}
@@ -425,13 +501,15 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">
                   {report.reportKind === 'provisional_express' ? 'Попередній результат' : 'Головний результат'}
                 </p>
-                <h4 className="mt-2 text-xl font-semibold text-slate-100">Наскільки добре підготовлений ваш сайт?</h4>
+                <h4 className="mt-2 text-xl font-semibold text-slate-100">{report.audit.auditType === 'template_deep' ? 'Наскільки добре підготовлені перевірені шаблони?' : 'Наскільки добре підготовлений ваш сайт?'}</h4>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-                  Health Score показує, як сайт пройшов технічні SEO-перевірки. Це не прогноз позицій у Google і не гарантія потрапляння до пошуку.
+                  {report.audit.auditType === 'template_deep'
+                    ? 'Health Score відображає результати перевірок відібраних представників шаблонів. Це оцінка перевіреної вибірки, а не всіх сторінок сайту; вона не прогнозує позиції у Google.'
+                    : 'Health Score показує, як сайт пройшов технічні SEO-перевірки. Це не прогноз позицій у Google і не гарантія потрапляння до пошуку.'}
                 </p>
               </div>
               <div className="min-w-36 rounded-xl border border-slate-700 bg-slate-900 px-5 py-4 text-center">
-                <p className="text-xs text-slate-400">Health Score</p>
+                <p className="text-xs text-slate-400">{report.audit.auditType === 'template_deep' ? 'Health Score вибірки' : 'Health Score'}</p>
                 <p className="mt-1 text-4xl font-bold tabular-nums text-emerald-300">
                   {report.healthScore.overallScore === null ? '—' : Math.round(report.healthScore.overallScore)}
                   <span className="text-lg text-slate-500">/100</span>
@@ -466,7 +544,11 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                     ? 'Проблемних результатів не знайдено серед виконаних перевірок.'
                     : 'Знайдено ' + report.summary.findingGroups + ' груп результатів, що потребують уваги.'}
               </p>
-              <p className="text-xs text-slate-500">Перевірено {report.audit.crawledPages} HTML-сторінок · покриття правил {Math.round(report.healthScore.coverage)}%</p>
+              <p className="text-xs text-slate-500">
+                {report.audit.auditType === 'template_deep'
+                  ? `Перевірено ${report.audit.templateAudit?.checkedUrlCount ?? report.audit.crawledPages} HTML-сторінок із ${report.audit.templateAudit?.selectedUrlCount ?? 0} відібраних · покриття правил ${Math.round(report.healthScore.coverage)}%`
+                  : `Перевірено ${report.audit.crawledPages} HTML-сторінок · покриття правил ${Math.round(report.healthScore.coverage)}%`}
+              </p>
             </div>
             {report.healthScore.coverage < 100 || report.healthScore.overallScore === null ? (
               <p className="mt-3 rounded-lg border border-amber-800/70 bg-amber-950/20 p-3 text-xs leading-5 text-amber-200">
@@ -781,13 +863,18 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </span>
                   <span className="text-xs text-slate-500">Знайдено на {finding.affectedUrlCount} сторінках</span>
                   {finding.templateAssessment ? (
-                    <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">
-                      {finding.templateAssessment.classification === 'confirmed_template_problem'
-                        ? 'Підтверджена проблема шаблону'
-                        : finding.templateAssessment.classification === 'likely_systemic_problem'
-                          ? 'Ймовірно системна проблема'
-                          : 'Проблема окремої сторінки'}
-                    </span>
+                    <>
+                      <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">
+                        {finding.templateAssessment.classification === 'confirmed_template_problem'
+                          ? 'Підтверджена проблема шаблону'
+                          : finding.templateAssessment.classification === 'likely_systemic_problem'
+                            ? 'Ймовірно системна проблема'
+                            : 'Проблема окремої сторінки'}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        Проблема зафіксована на {finding.templateAssessment.matchedRepresentativeCount} із {finding.templateAssessment.checkedRepresentativeCount} логічних представників (мовні версії однієї сторінки рахуються разом) · URL-груп: {finding.templateAssessment.templateKeys.length}
+                      </span>
+                    </>
                   ) : null}
                 </div>
                 <h5 className="mt-3 font-medium text-slate-100">{finding.message}</h5>

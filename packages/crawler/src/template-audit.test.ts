@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHreflangGroup } from './template-audit.js';
 
 describe('createTemplateAuditPlan', () => {
   it('groups sibling content URLs and selects a bounded representative sample', () => {
@@ -11,7 +11,7 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.inventoryUrlCount).toBe(31);
     expect(plan.templates).toHaveLength(2);
     expect(plan.templates.find((group) => group.key === '/blog/:slug')?.urlCount).toBe(30);
-    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls).toHaveLength(24);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls).toHaveLength(1);
   });
 
   it('keeps the homepage and distinct path structures separate', () => {
@@ -103,13 +103,13 @@ describe('createTemplateAuditPlan', () => {
       })),
     ], 'https://example.com/', 10);
 
-    expect(plan.selectedUrlCount).toBe(10);
+    expect(plan.selectedUrlCount).toBe(2);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
       'https://example.com/',
     ]);
   });
 
-  it('spreads the remaining global budget across templates before taking extra samples', () => {
+  it('selects one representative group per template instead of filling the remaining budget', () => {
     const entries = [
       { loc: 'https://example.com/' },
       ...Array.from({ length: 40 }, (_, index) => ({
@@ -121,9 +121,179 @@ describe('createTemplateAuditPlan', () => {
     ];
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
 
-    expect(plan.selectedUrlCount).toBe(25);
-    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBeGreaterThan(1);
-    expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBeGreaterThan(1);
+    expect(plan.selectedUrlCount).toBe(3);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBe(1);
+    expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBe(1);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls[0]).toBe('https://example.com/');
   });
+  it('selects all known locale versions of a representative as one atomic unit', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/en/' },
+      { loc: 'https://example.com/ru/' },
+      { loc: 'https://example.com/en/gun-cases.html' },
+      { loc: 'https://example.com/ru/gun-cases.html' },
+      { loc: 'https://example.com/en/pouch-med.html' },
+      { loc: 'https://example.com/ru/pouch-med.html' },
+    ], 'https://example.com/', 5);
+
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls.sort()).toEqual([
+      'https://example.com/',
+      'https://example.com/en/',
+      'https://example.com/ru/',
+    ].sort());
+    const productGroup = plan.templates.find((group) => group.key === '/:page');
+    expect(productGroup?.selectedUrls).toHaveLength(2);
+    expect(productGroup?.selectedUrls).toContain('https://example.com/en/gun-cases.html');
+    expect(productGroup?.selectedUrls).toContain('https://example.com/ru/gun-cases.html');
+    expect(plan.selectedUrlCount).toBe(5);
+  });
+
+  it('defers an entire multilingual representative when it cannot fit the remaining budget', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/en/' },
+      { loc: 'https://example.com/ru/' },
+      { loc: 'https://example.com/en/category.html' },
+      { loc: 'https://example.com/ru/category.html' },
+    ], 'https://example.com/', 4);
+
+    expect(plan.selectedUrlCount).toBe(3);
+    expect(plan.templates.find((group) => group.key === '/:page')?.selectedUrls).toEqual([]);
+    expect(plan.templates.find((group) => group.key === '/:page')?.selectionReason).toContain('не вмістилася');
+  });
+
+
+  it('does not collapse a single language-looking route into the homepage', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/it/' },
+      { loc: 'https://example.com/products/item-one' },
+      { loc: 'https://example.com/products/item-two' },
+    ], 'https://example.com/');
+
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
+      'https://example.com/',
+    ]);
+    expect(plan.templates.find((group) => group.key === '/:page')?.candidateUrls).toContain('https://example.com/it/');
+  });
+
+  it('recognizes script-qualified locale prefixes when multiple locales are present', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/en/products/helmet' },
+      { loc: 'https://example.com/zh-hans/products/helmet' },
+    ], 'https://example.com/');
+
+    const productTemplate = plan.templates.find((group) => group.key === '/products/helmet');
+    expect(productTemplate?.urlCount).toBe(2);
+    expect(productTemplate?.selectedUrls).toHaveLength(2);
+  });
+
+
+  it('does not reselect an hreflang URL from another template during adaptive expansion', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/products/item-one' },
+      { loc: 'https://example.com/products/item-two' },
+      { loc: 'https://example.com/services/item-one' },
+      { loc: 'https://example.com/services/item-two' },
+      { loc: 'https://example.com/services/item-three' },
+    ], 'https://example.com/');
+    const productTemplate = plan.templates.find((item) => item.key === '/products/:slug')!;
+    const serviceTemplate = plan.templates.find((item) => item.key === '/services/:slug')!;
+    const sourceUrl = 'https://example.com/products/item-one';
+    const hreflangUrl = 'https://example.com/services/item-two';
+    const admittedPlan = includeTemplateHreflangGroup(plan, sourceUrl, [hreflangUrl]);
+    const selectedUrls = admittedPlan.templates.flatMap((item) => item.selectedUrls);
+    const signal = {
+      type: 'webpage' as const,
+      confidence: 0.8,
+      evidence: ['Main content'],
+      schemaTypes: [],
+      platformHints: [],
+      structuralFingerprint: ['main'],
+    };
+    const result = expandTemplateAuditPlan(
+      admittedPlan,
+      selectedUrls.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selectedUrls,
+      admittedPlan.selectedUrlCount,
+      25,
+    );
+
+    expect(result.promotedUrls).not.toContain(hreflangUrl);
+    expect(result.promotedUrls).toContain('https://example.com/services/item-three');
+    expect(result.plan.templates.find((item) => item.key === productTemplate.key)?.selectedUrls)
+      .toContain(hreflangUrl);
+    expect(result.plan.templates.find((item) => item.key === serviceTemplate.key)?.selectedUrls)
+      .not.toContain(hreflangUrl);
+    expect(result.plan.selectedUrlCount).toBe(new Set(result.plan.templates.flatMap((item) => item.selectedUrls)).size);
+  });
+
+  it('probes up to ten atomic representatives when HTML signals agree', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      ...Array.from({ length: 12 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
+    ], 'https://example.com/');
+    const group = plan.templates.find((item) => item.key === '/:page')!;
+    const signal = {
+      type: 'article' as const,
+      confidence: 0.9,
+      evidence: ['Article structure'],
+      schemaTypes: ['article'],
+      platformHints: [],
+      structuralFingerprint: ['article', 'content'],
+    };
+    const selected = [group.candidateGroups[0]![0]!];
+    let currentPlan = plan;
+
+    for (let count = 1; count < 10; count += 1) {
+      const result = expandTemplateAuditPlan(
+        currentPlan,
+        selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+        selected,
+        currentPlan.selectedUrlCount,
+        25,
+      );
+      expect(result.promotedUrls).toEqual([group.candidateGroups[count]![0]!]);
+      currentPlan = result.plan;
+      selected.push(group.candidateGroups[count]![0]!);
+    }
+
+    const finalResult = expandTemplateAuditPlan(
+      currentPlan,
+      selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selected,
+      currentPlan.selectedUrlCount,
+      25,
+    );
+    expect(finalResult.promotedUrls).toEqual([]);
+    expect(finalResult.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(1);
+    expect(finalResult.plan.selectedUrlCount).toBe(11);
+  });
+
+  it('does not partially promote a locale group when it cannot fit the remaining budget', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/en/' },
+      { loc: 'https://example.com/ru/' },
+      { loc: 'https://example.com/en/item-a.html' },
+      { loc: 'https://example.com/ru/item-a.html' },
+      { loc: 'https://example.com/en/item-b.html' },
+      { loc: 'https://example.com/ru/item-b.html' },
+    ], 'https://example.com/', 5);
+    const product = plan.templates.find((item) => item.key === '/:page')!;
+    const selected = product.selectedUrls;
+    const signal = {
+      type: 'product' as const, confidence: 0.9, evidence: ['Schema.org Product'],
+      schemaTypes: ['product'], platformHints: [], structuralFingerprint: ['product-card'],
+    };
+    const result = expandTemplateAuditPlan(
+      plan, selected.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selected, 4, 5,
+    );
+    expect(result.promotedUrls).toEqual([]);
+    expect(result.plan.selectedUrlCount).toBe(plan.selectedUrlCount);
+  });
+
 });

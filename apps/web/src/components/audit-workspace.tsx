@@ -636,7 +636,7 @@ export default function AuditWorkspace() {
                   return (
                     <div key={kind} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                       <div className="flex items-center justify-between gap-3">
-                        <p className="font-medium text-slate-200">{kind === 'express' ? 'Express Audit' : 'Full Audit'}</p>
+                        <p className="font-medium text-slate-200">{kind === 'express' ? 'Express Audit' : audit.audit.auditType === 'template_deep' ? 'Template Deep Audit' : 'Full Audit'}</p>
                         <span className="text-xs text-slate-400">{statusLabels[session.status as AuditStatus] ?? session.status}</span>
                       </div>
                       <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
-import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
+import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
@@ -828,7 +828,7 @@ describe('resumable crawl batches', () => {
     expect(state.templateAudit).toMatchObject({ phase: 'discovery', discoveryMaxPages: 25, fullAuditMaxPages: 500 });
     expect(state.templateAudit?.plan.inventoryUrlCount).toBe(3);
     expect(state.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'))).toHaveLength(3);
-    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(3);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(2);
   });
 
   it('initializes robots once and resumes from persisted state across bounded batches', async () => {
@@ -1282,7 +1282,7 @@ describe('iterative structured-data relationship discovery', () => {
     ]);
   });
 
-  it('transitions from the bounded 25-page template sample to the complete sitemap audit without refetching samples', async () => {
+  it('finishes Template Deep Audit after its bounded sample without expanding to the full sitemap', async () => {
     const htmlUrls = [
       'https://example.com/',
       ...Array.from({ length: 30 }, (_, index) => `https://example.com/blog/article-${String(index).padStart(2, '0')}`),
@@ -1311,11 +1311,11 @@ describe('iterative structured-data relationship discovery', () => {
     );
 
     expect(state.templateAudit?.phase).toBe('discovery');
-    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
-    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(25);
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(2);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(2);
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
-    )).toHaveLength(6);
+    )).toHaveLength(29);
 
     let discoveryBatches = 0;
     while (state.templateAudit?.phase === 'discovery' && discoveryBatches < 30) {
@@ -1324,44 +1324,35 @@ describe('iterative structured-data relationship discovery', () => {
       discoveryBatches += 1;
     }
 
-    expect(state.templateAudit?.phase).toBe('full_audit');
-    expect(htmlCalls).toHaveLength(25);
-    expect(new Set(htmlCalls).size).toBe(25);
-    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(7);
-    expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toMatchObject({
-      status: 'queued',
-      sources: ['internal_link'],
-    });
+    expect(state.templateAudit?.phase).toBe('completed');
+    expect(htmlCalls).toHaveLength(11);
+    expect(new Set(htmlCalls).size).toBe(11);
 
-    while (true) {
-      const batch = await processCrawlBatch(state, 25, fetcher);
-      state = batch.state;
-      if (!batch.hasMore) break;
-    }
-
-    expect(state.pages).toHaveLength(32);
-    expect(htmlCalls).toHaveLength(32);
-    expect(new Set(htmlCalls).size).toBe(32);
-    expect(htmlCalls.filter((url) => url === 'https://example.com/linked-only')).toHaveLength(1);
-    expect(htmlUrls.every((url) => htmlCalls.filter((called) => called === url).length === 1)).toBe(true);
-    expect(state.templateAudit?.phase).toBe('full_audit');
+    expect(state.pages).toHaveLength(11);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
+    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(20);
+    expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toBeUndefined();
+    expect(htmlCalls).not.toContain('https://example.com/linked-only');
+    const finalBatch = await processCrawlBatch(state, 25, fetcher);
+    expect(finalBatch.hasMore).toBe(false);
+    expect(finalBatch.state.pages).toHaveLength(11);
   });
 
-  it('replaces an unstarted template sample with a hreflang counterpart within the same 25-fetch budget', async () => {
+  it('admits all hreflang counterparts together within the same 25-fetch budget', async () => {
     const htmlUrls = [
       'https://example.com/',
       ...Array.from({ length: 30 }, (_, index) => `https://example.com/blog/article-${String(index).padStart(2, '0')}`),
     ];
     const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${htmlUrls
       .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
-    const target = 'https://example.com/blog/article-29';
+    const targets = ['https://example.com/uk/blog/article-28', 'https://example.com/ru/blog/article-28'];
     const htmlCalls: string[] = [];
     const fetcher = async (url: string) => {
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
       if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
       htmlCalls.push(url);
       const html = url === 'https://example.com/'
-        ? '<html><head><link rel="alternate" hreflang="ru" href="/blog/article-29"></head><body><h1>Home</h1></body></html>'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/uk/blog/article-28"><link rel="alternate" hreflang="ru" href="/ru/blog/article-28"></head><body><h1>Home</h1></body></html>'
         : '<html><body><h1>Page</h1></body></html>';
       return response(url, 200, html);
     };
@@ -1376,26 +1367,171 @@ describe('iterative structured-data relationship discovery', () => {
       fetcher,
     );
     expect(state.templateAudit?.phase).toBe('discovery');
-    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
-    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(target);
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(2);
+    expect(state.sitemap?.entries.map((entry) => entry.loc)).not.toEqual(expect.arrayContaining(targets));
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(targets[0]);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(targets[1]);
 
     const first = await processCrawlBatch(state, 1, fetcher);
     state = first.state;
     expect(htmlCalls).toEqual(['https://example.com/']);
-    expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
-      status: 'queued',
-      sources: ['sitemap', 'internal_link'],
-    });
+    for (const target of targets) {
+      expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
+        status: 'queued',
+        sources: ['internal_link'],
+      });
+    }
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
-    ).length).toBe(6);
+    ).length).toBe(29);
+    const template = state.templateAudit?.plan.templates.find((item) => item.hreflangGroups?.some((group) => targets.every((target) => group.includes(target))));
+    expect(template?.selectedUrls).toEqual(expect.arrayContaining(targets));
+    expect(template?.hreflangGroups).toEqual(expect.arrayContaining([expect.arrayContaining(['https://example.com/', ...targets])]));
 
     while (state.templateAudit?.phase === 'discovery') {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
     }
-    expect(htmlCalls).toHaveLength(25);
-    expect(htmlCalls).toContain(target);
-    expect(new Set(htmlCalls).size).toBe(25);
+    expect(state.templateAudit?.phase).toBe('completed');
+    expect(htmlCalls).toHaveLength(13);
+    for (const target of targets) expect(htmlCalls).toContain(target);
+    expect(new Set(htmlCalls).size).toBe(13);
+  });
+
+
+
+  it('preserves page-level hreflang observations when locale references are not reciprocal', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
+    const targets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="ru" href="/ru/home/"></head><body><h1>Home</h1></body></html>');
+      }
+      if (url === targets[0]) {
+        // The Ukrainian page omits the Russian alternate: the relationship is not reciprocal.
+        return response(url, 200, '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="x-default" href="/"></head><body><h1>Українська</h1></body></html>');
+      }
+      if (url === targets[1]) {
+        return response(url, 200, '<html><head><link rel="alternate" hreflang="ru" href="/ru/home/"><link rel="alternate" hreflang="uk" href="/uk/home/"></head><body><h1>Русский</h1></body></html>');
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    let state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      fetcher,
+    );
+    while (state.templateAudit?.phase === 'discovery') {
+      state = (await processCrawlBatch(state, 25, fetcher)).state;
+    }
+
+    const home = state.pages.find((page) => page.requestedUrl === 'https://example.com/');
+    const ukrainian = state.pages.find((page) => page.requestedUrl === targets[0]);
+    expect(home?.parsed?.hreflang.map((item) => item.resolvedUrl)).toEqual(targets);
+    expect(ukrainian?.parsed?.hreflang.map((item) => item.resolvedUrl)).toEqual([
+      targets[0],
+      'https://example.com/',
+    ]);
+    const localeGroup = state.templateAudit?.plan.templates
+      .flatMap((template) => template.hreflangGroups ?? [])
+      .find((group) => targets.every((target) => group.includes(target)));
+    expect(localeGroup).toEqual(expect.arrayContaining(['https://example.com/', ...targets]));
+  });
+
+  it('rejects the entire hreflang group when any counterpart is blocked by robots.txt', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
+    const targets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
+    const htmlCalls: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) {
+        return response(url, 200, 'User-agent: *\nDisallow: /ru/', 'text/plain');
+      }
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+      htmlCalls.push(url);
+      return response(url, 200, url === 'https://example.com/'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="ru" href="/ru/home/"></head><body><h1>Home</h1></body></html>'
+        : '<html><body><h1>Locale page</h1></body></html>');
+    };
+
+    let state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      fetcher,
+    );
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+
+    expect(htmlCalls).toEqual(['https://example.com/']);
+    for (const target of targets) {
+      expect(state.queueSnapshot.items.some((item) => item.url === target)).toBe(false);
+      expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(target);
+    }
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(1);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.hreflangGroups ?? [])).toHaveLength(0);
+  });
+
+  it('replaces a complete sitemap locale group when hreflang targets need the full 25-page budget', async () => {
+    const localeUrls = [
+      'https://example.com/uk/zz-locale/page',
+      'https://example.com/ru/zz-locale/page',
+    ];
+    const sitemapUrls = [
+      'https://example.com/',
+      ...Array.from({ length: 22 }, (_, index) => `https://example.com/a${String(index).padStart(2, '0')}/page`),
+      ...localeUrls,
+    ];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const hreflangTargets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+      const html = url === 'https://example.com/'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="ru" href="/ru/home/"></head><body><h1>Home</h1></body></html>'
+        : '<html><body><h1>Page</h1></body></html>';
+      return response(url, 200, html);
+    };
+
+    let state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      fetcher,
+    );
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
+    const localeTemplate = state.templateAudit?.plan.templates.find((template) =>
+      template.candidateGroups?.some((group) => localeUrls.every((url) => group.includes(url))),
+    );
+    expect(localeTemplate?.selectedUrls).toEqual(expect.arrayContaining(localeUrls));
+
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls))
+      .toEqual(expect.arrayContaining(hreflangTargets));
+    for (const url of localeUrls) {
+      expect(state.queueSnapshot.items.find((item) => item.url === url)).toMatchObject({
+        status: 'skipped',
+        skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
+      });
+      expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(url);
+    }
+    for (const url of hreflangTargets) {
+      expect(state.queueSnapshot.items.find((item) => item.url === url)).toMatchObject({ status: 'queued' });
+    }
+    expect(state.queueSnapshot.items.filter((item) => ['queued', 'processing', 'completed', 'failed'].includes(item.status)))
+      .toHaveLength(25);
   });
 
 });
