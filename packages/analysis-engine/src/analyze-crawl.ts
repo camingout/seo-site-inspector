@@ -42,6 +42,37 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     skippedUrls: input.crawl.counts.skipped,
     httpErrorUrls: input.crawl.pages.filter((page) => page.status !== null && page.status >= 400).length,
     ...(input.crawl.auditScope ? { auditScope: input.crawl.auditScope } : {}),
+    ...(input.crawl.templateAudit ? {
+      auditType: 'template_deep' as const,
+      templateAudit: {
+        inventoryUrlCount: input.crawl.templateAudit.plan.inventoryUrlCount,
+        selectedUrlCount: input.crawl.templateAudit.plan.selectedUrlCount,
+        checkedUrlCount: input.crawl.pages.filter((page) =>
+          page.parsed !== null &&
+          input.crawl.templateAudit!.plan.templates.some((template) => template.selectedUrls.includes(page.requestedUrl)),
+        ).length,
+        templates: input.crawl.templateAudit.plan.templates.map((template) => {
+          const checkedUrls = template.selectedUrls.filter((url) =>
+            input.crawl.pages.some((page) => page.requestedUrl === url && page.parsed !== null),
+          );
+          return {
+            key: template.key,
+            label: template.label,
+            urlCount: template.urlCount,
+            selectedUrls: template.selectedUrls,
+            checkedUrls,
+            checkedUrlCount: checkedUrls.length,
+            selectionReason: template.selectionReason,
+            detectedSignals: (template.detectedSignals ?? []).map((signal) => ({
+              type: signal.type,
+              confidence: signal.confidence,
+              evidence: signal.evidence,
+              representativeUrls: signal.representativeUrls,
+            })),
+          };
+        }),
+      },
+    } : {}),
   };
   const base = analyzeCrawledPages({
     audit,
