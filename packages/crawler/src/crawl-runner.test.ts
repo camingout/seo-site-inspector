@@ -1173,4 +1173,55 @@ describe('iterative structured-data relationship discovery', () => {
     expect(fetched.filter((url) => url === 'https://example.com/category/helmets')).toHaveLength(1);
     expect(result.counts.completed).toBe(3);
   });
+
+  it('does not expand ItemList relationships from a nofollow source page', async () => {
+    const fetched: string[] = [];
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: '/private/product' }],
+    })}</script>`;
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 5 },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, `<html><head><meta name="robots" content="nofollow"></head><body>${jsonLd}</body></html>`);
+        }
+        throw new Error(`A nofollow relationship target must not be fetched: ${url}`);
+      },
+    );
+
+    expect(result.pages.filter((page) => page.parsed !== null)).toHaveLength(1);
+    expect(fetched).not.toContain('https://example.com/private/product');
+  });
+
+  it('applies robots.txt policy before fetching structured-data relationship targets', async () => {
+    const fetched: string[] = [];
+    const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', url: '/private/product' }],
+    })}</script>`;
+    const result = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 5 },
+      async (url) => {
+        fetched.push(url);
+        if (url === 'https://example.com/robots.txt') {
+          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+        }
+        if (url === 'https://example.com/') return response(url, 200, `<html><body>${jsonLd}</body></html>`);
+        if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+          return response(url, 404, '', 'application/xml');
+        }
+        throw new Error(`A robots-disallowed relationship target must not be fetched: ${url}`);
+      },
+    );
+
+    expect(result.pages.filter((page) => page.parsed !== null)).toHaveLength(1);
+    expect(fetched).not.toContain('https://example.com/private/product');
+    expect(result.queue.some((item) => item.url === 'https://example.com/private/product')).toBe(false);
+  });
+
 });
