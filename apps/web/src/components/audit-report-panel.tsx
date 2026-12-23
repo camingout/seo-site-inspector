@@ -463,13 +463,15 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">
                   {report.reportKind === 'provisional_express' ? 'Попередній результат' : 'Головний результат'}
                 </p>
-                <h4 className="mt-2 text-xl font-semibold text-slate-100">Наскільки добре підготовлений ваш сайт?</h4>
+                <h4 className="mt-2 text-xl font-semibold text-slate-100">{report.audit.auditType === 'template_deep' ? 'Наскільки добре підготовлені перевірені шаблони?' : 'Наскільки добре підготовлений ваш сайт?'}</h4>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-                  Health Score показує, як сайт пройшов технічні SEO-перевірки. Це не прогноз позицій у Google і не гарантія потрапляння до пошуку.
+                  {report.audit.auditType === 'template_deep'
+                    ? 'Health Score відображає результати перевірок відібраних представників шаблонів. Це оцінка перевіреної вибірки, а не всіх сторінок сайту; вона не прогнозує позиції у Google.'
+                    : 'Health Score показує, як сайт пройшов технічні SEO-перевірки. Це не прогноз позицій у Google і не гарантія потрапляння до пошуку.'}
                 </p>
               </div>
               <div className="min-w-36 rounded-xl border border-slate-700 bg-slate-900 px-5 py-4 text-center">
-                <p className="text-xs text-slate-400">Health Score</p>
+                <p className="text-xs text-slate-400">{report.audit.auditType === 'template_deep' ? 'Health Score вибірки' : 'Health Score'}</p>
                 <p className="mt-1 text-4xl font-bold tabular-nums text-emerald-300">
                   {report.healthScore.overallScore === null ? '—' : Math.round(report.healthScore.overallScore)}
                   <span className="text-lg text-slate-500">/100</span>
@@ -504,7 +506,11 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                     ? 'Проблемних результатів не знайдено серед виконаних перевірок.'
                     : 'Знайдено ' + report.summary.findingGroups + ' груп результатів, що потребують уваги.'}
               </p>
-              <p className="text-xs text-slate-500">Перевірено {report.audit.crawledPages} HTML-сторінок · покриття правил {Math.round(report.healthScore.coverage)}%</p>
+              <p className="text-xs text-slate-500">
+                {report.audit.auditType === 'template_deep'
+                  ? `Перевірено ${report.audit.templateAudit?.checkedUrlCount ?? report.audit.crawledPages} HTML-сторінок із ${report.audit.templateAudit?.selectedUrlCount ?? 0} відібраних · покриття правил ${Math.round(report.healthScore.coverage)}%`
+                  : `Перевірено ${report.audit.crawledPages} HTML-сторінок · покриття правил ${Math.round(report.healthScore.coverage)}%`}
+              </p>
             </div>
             {report.healthScore.coverage < 100 || report.healthScore.overallScore === null ? (
               <p className="mt-3 rounded-lg border border-amber-800/70 bg-amber-950/20 p-3 text-xs leading-5 text-amber-200">
