@@ -95,6 +95,20 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.some((group) => group.selectedUrls.length === 0)).toBe(true);
   });
 
+  it('respects a smaller caller-provided total crawl limit', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      ...Array.from({ length: 20 }, (_, index) => ({
+        loc: `https://example.com/blog/article-${String(index).padStart(2, '0')}`,
+      })),
+    ], 'https://example.com/', 10);
+
+    expect(plan.selectedUrlCount).toBe(10);
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
+      'https://example.com/',
+    ]);
+  });
+
   it('spreads the remaining global budget across templates before taking extra samples', () => {
     const entries = [
       { loc: 'https://example.com/' },
