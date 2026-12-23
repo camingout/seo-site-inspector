@@ -104,10 +104,15 @@ export async function POST(request: Request): Promise<Response> {
         throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
       }
       const selectedUrls = new Set(templateAuditPlan.templates.flatMap((group) => group.selectedUrls));
+      const selectedOrder = new Map(
+        templateAuditPlan.templates.flatMap((group) => group.selectedUrls).map((url, index) => [url, index]),
+      );
       initialState = {
         ...initialState,
         queueSnapshot: {
           ...initialState.queueSnapshot,
+          // Ensure the homepage is claimed first, followed by the deterministic
+          // representative order from the plan rather than sitemap XML order.
           items: initialState.queueSnapshot.items.map((item) => {
             if (selectedUrls.has(item.url) || item.status !== 'queued') return item;
             return {
@@ -116,7 +121,17 @@ export async function POST(request: Request): Promise<Response> {
               skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
               updatedAt: Date.now(),
             };
-          }),
+          }).sort((a, b) =>
+            (selectedOrder.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
+            (selectedOrder.get(b.url) ?? Number.MAX_SAFE_INTEGER) ||
+            a.url.localeCompare(b.url),
+          ),
+        },
+        templateAudit: {
+          phase: 'discovery',
+          plan: templateAuditPlan,
+          discoveryMaxPages: 25,
+          fullAuditMaxPages: initialState.options.maxPages,
         },
       };
     }
