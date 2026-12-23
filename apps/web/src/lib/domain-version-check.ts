@@ -69,15 +69,19 @@ function originUrl(url: string | null): string | null {
 }
 
 
-async function defaultProbe(url: string, startUrl: string): Promise<HttpFetchResult> {
-  const parsed = new URL(url);
-  const domain = parsed.hostname.toLowerCase().replace(/^www\\./, '');
-  const allowedRedirectOrigins = [
+export function buildAllowedRedirectOrigins(hostname: string): string[] {
+  const domain = hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+  return [
     'http://' + domain,
     'https://' + domain,
     'http://www.' + domain,
     'https://www.' + domain,
   ];
+}
+
+async function defaultProbe(url: string, startUrl: string): Promise<HttpFetchResult> {
+  const parsed = new URL(url);
+  const allowedRedirectOrigins = buildAllowedRedirectOrigins(parsed.hostname);
   return fetchHttpPage(url, {
     startUrl,
     maxRedirects: 5,
