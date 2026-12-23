@@ -299,6 +299,54 @@ describe('generateSeoAuditReport', () => {
     expect(fullAudit.findings[0]?.templateAssessment).toBeUndefined();
   });
 
+  it('does not combine different HTML signal groups into one systemic template finding', () => {
+    const firstUrl = 'https://example.com/page-one/';
+    const secondUrl = 'https://example.com/page-two/';
+    const templateAudit = {
+      inventoryUrlCount: 20,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/:page',
+        label: 'Flat page',
+        urlCount: 20,
+        selectedUrls: [firstUrl, secondUrl],
+        checkedUrls: [firstUrl, secondUrl],
+        checkedUrlCount: 2,
+        selectionReason: 'Representative group',
+        detectedSignals: [
+          {
+            type: 'article',
+            confidence: 0.91,
+            evidence: ['Schema.org Article'],
+            representativeUrls: [firstUrl],
+          },
+          {
+            type: 'product',
+            confidence: 0.88,
+            evidence: ['Schema.org Product', 'product gallery'],
+            representativeUrls: [secondUrl],
+          },
+        ],
+      }],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({ url: firstUrl }), check({ url: secondUrl })],
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment).toEqual({
+      classification: 'individual_url_issue',
+      templateKeys: ['/:page'],
+      matchedRepresentativeCount: 2,
+      checkedRepresentativeCount: 2,
+      templateUrlCount: 20,
+    });
+  });
+
   it('deduplicates checked representatives shared by template groups', () => {
     const sharedUrl = 'https://example.com/shared/';
     const firstUrl = 'https://example.com/first/';
