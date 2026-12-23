@@ -340,6 +340,23 @@ describe('parseHtmlPage', () => {
     }
   });
 
+  it('recognizes Product items nested inside an ItemList JSON-LD structure', () => {
+    const result = parseHtmlPage(
+      '<script type="application/ld+json">' + JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, item: { '@type': 'Product', name: 'Helmet', url: '/products/helmet' } },
+          { '@type': 'ListItem', position: 2, item: { '@type': 'Product', name: 'Gloves', url: '/products/gloves' } },
+        ],
+      }) + '</script>',
+      'https://example.com/category',
+    );
+
+    expect(result.structuredData.hasProductListSchema).toBe(true);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+  });
+
   it('does not infer a product listing from a generic ItemList without Product entities', () => {
     for (const collectionType of ['ItemList', 'CollectionPage']) {
       const result = parseHtmlPage(
