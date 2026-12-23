@@ -39,25 +39,101 @@ function localTypeName(value: string): string {
   return tail.toLowerCase();
 }
 
-function collectJsonLdTypes(value: unknown, output: Set<string>, seen: Set<object>): void {
-  if (!value || typeof value !== 'object') return;
-  if (seen.has(value as object)) return;
+interface JsonLdEntityRecord {
+  id: string | null;
+  types: string[];
+  mainEntityRefs: string[];
+  hasMainEntityOfPage: boolean;
+}
+
+function readEntityReferences(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return values.flatMap((item) => {
+    if (typeof item === 'string' && item.trim()) return [item.trim()];
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const id = (item as Record<string, unknown>)['@id'];
+      if (typeof id === 'string' && id.trim()) return [id.trim()];
+    }
+    return [];
+  });
+}
+
+function collectJsonLdEntities(value: unknown, output: JsonLdEntityRecord[], seen: Set<object>): void {
+  if (!value || typeof value !== 'object' || seen.has(value as object)) return;
   seen.add(value as object);
   if (Array.isArray(value)) {
-    for (const item of value) collectJsonLdTypes(item, output, seen);
+    for (const item of value) collectJsonLdEntities(item, output, seen);
     return;
   }
+
   const record = value as Record<string, unknown>;
   const rawType = record['@type'];
-  for (const type of Array.isArray(rawType) ? rawType : [rawType]) {
-    if (typeof type === 'string' && type.trim()) output.add(localTypeName(type));
+  const types = (Array.isArray(rawType) ? rawType : [rawType])
+    .filter((type): type is string => typeof type === 'string' && Boolean(type.trim()))
+    .map(localTypeName);
+  if (types.length > 0) {
+    const id = record['@id'];
+    output.push({
+      id: typeof id === 'string' && id.trim() ? id.trim() : null,
+      types,
+      mainEntityRefs: readEntityReferences(record['mainEntity']),
+      hasMainEntityOfPage: readEntityReferences(record['mainEntityOfPage']).length > 0,
+    });
   }
 
-  // Only inspect graph roots as independent page-level entities. Recursing
-  // through itemListElement/item would incorrectly classify a category page
-  // as Product merely because its ItemList contains Product entries.
+  // Only graph members are independent entities. Do not recurse through
+  // itemListElement, item, publisher, author, or other descriptive properties.
   const graph = record['@graph'];
-  if (graph && typeof graph === 'object') collectJsonLdTypes(graph, output, seen);
+  if (graph && typeof graph === 'object') collectJsonLdEntities(graph, output, seen);
+}
+
+function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid: boolean }>): {
+  types: Set<string>;
+  primaryTypes: Set<string>;
+} {
+  const entities: JsonLdEntityRecord[] = [];
+  for (const block of jsonLd) {
+    if (block.valid) collectJsonLdEntities(block.parsed, entities, new Set());
+  }
+
+  const types = new Set(entities.flatMap((entity) => entity.types));
+  const entitiesById = new Map(
+    entities.filter((entity) => entity.id).map((entity) => [entity.id!, entity]),
+  );
+  const mainEntityRefs = entities.flatMap((entity) => entity.mainEntityRefs);
+  const explicitlyLinked = mainEntityRefs.flatMap((id) => {
+    const entity = entitiesById.get(id);
+    return entity?.types ?? [];
+  });
+  if (explicitlyLinked.length > 0) {
+    return { types, primaryTypes: new Set(explicitlyLinked) };
+  }
+
+  // An entity that declares mainEntityOfPage identifies itself as the page's
+  // principal subject (common Article -> WebPage graph direction).
+  const mainEntityOfPageTypes = entities
+    .filter((entity) => entity.hasMainEntityOfPage)
+    .flatMap((entity) => entity.types);
+  if (mainEntityOfPageTypes.length > 0) {
+    return { types, primaryTypes: new Set(mainEntityOfPageTypes) };
+  }
+
+  // Without an explicit relationship, ignore common supporting graph nodes
+  // when one clear content entity remains. Do not guess between competing
+  // content entities such as Article and Product.
+  const supportingTypes = new Set([
+    'webpage', 'website', 'webpageelement', 'organization', 'person',
+    'breadcrumblist', 'sitenavigationelement',
+  ]);
+  const contentTypes = new Set(
+    entities.flatMap((entity) => entity.types).filter((type) => !supportingTypes.has(type)),
+  );
+  if (contentTypes.size === 1) return { types, primaryTypes: contentTypes };
+  if (contentTypes.size > 1) return { types, primaryTypes: new Set() };
+
+  // An Organization or Person can itself be the subject when no other entity
+  // type is present in the graph.
+  return { types, primaryTypes: new Set(types) };
 }
 
 export function summarizeStructuredData(input: {
@@ -107,7 +183,7 @@ export function inferPageTemplateSignal(input: {
   platformHints?: readonly string[];
   structuralFingerprint?: readonly string[];
 }): PageTemplateSignal {
-  const types = new Set(input.structuredData.types);
+  const types = new Set(input.structuredData.primaryTypes ?? input.structuredData.types);
   const scores = new Map<PageTemplateType, { score: number; evidence: string[] }>();
   const add = (type: PageTemplateType, points: number, evidence: string) => {
     const current = scores.get(type) ?? { score: 0, evidence: [] };
