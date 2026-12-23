@@ -399,14 +399,14 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Глибокий аудит шаблонів</p>
                   <h4 className="mt-2 text-lg font-semibold text-slate-100">Покриття типів сторінок</h4>
                   <p className="mt-1 text-sm text-slate-400">
-                    В інвентарі sitemap і стартової сторінки — {report.audit.templateAudit.inventoryUrlCount} URL. Попередньо згруповано в {report.audit.templateAudit.templates.length} URL-шаблонів; відібрано {report.audit.templateAudit.selectedUrlCount} представників. HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
+                    В інвентарі sitemap і стартової сторінки — {report.audit.templateAudit.inventoryUrlCount} URL. Попередньо згруповано в {report.audit.templateAudit.templates.length} URL-груп; відібрано {report.audit.templateAudit.selectedUrlCount} представників. HTML успішно отримано й перевірено для {report.audit.templateAudit.checkedUrlCount} сторінок.
                   </p>
                 </div>
               </div>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[48rem] text-left text-sm">
                   <thead className="text-xs text-slate-500">
-                    <tr><th className="pb-2 pr-4 font-medium">Шаблон</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
+                    <tr><th className="pb-2 pr-4 font-medium">URL-група</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
                   </thead>
                   <tbody>
                     {report.audit.templateAudit.templates.map((template) => (
