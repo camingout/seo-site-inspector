@@ -47,6 +47,34 @@ describe('extractStructuredDataRelationships', () => {
     expect(result.every((item) => item.kind === 'breadcrumb')).toBe(true);
   });
 
+  it('extracts only ancestors from a Home → Category → current Product breadcrumb chain', () => {
+    const result = extractStructuredDataRelationships([{
+      valid: true,
+      parsed: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@id': '#home', '@type': 'WebPage', url: '/', name: 'Home' },
+          { '@id': '#category', '@type': 'CollectionPage', url: '/helmets', name: 'Helmets' },
+          { '@id': '#product', '@type': 'Product', url: '/helmets/touring-helmet', name: 'Touring helmet' },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, item: { '@id': '#home' } },
+              { '@type': 'ListItem', position: 2, item: { '@id': '#category' } },
+              { '@type': 'ListItem', position: 3, item: { '@id': '#product' } },
+            ],
+          },
+        ],
+      },
+    }], 'https://example.com/helmets/touring-helmet');
+
+    expect(result.map(({ targetUrl, position, label }) => ({ targetUrl, position, label }))).toEqual([
+      { targetUrl: 'https://example.com/', position: 1, label: 'Home' },
+      { targetUrl: 'https://example.com/helmets', position: 2, label: 'Helmets' },
+    ]);
+    expect(result.every((item) => item.kind === 'breadcrumb')).toBe(true);
+  });
+
   it('resolves relative URLs, removes fragments, deduplicates targets and ignores non-web URLs', () => {
     const result = extractStructuredDataRelationships([{
       valid: true,
