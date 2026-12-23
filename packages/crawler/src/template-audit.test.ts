@@ -11,7 +11,7 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.inventoryUrlCount).toBe(31);
     expect(plan.templates).toHaveLength(2);
     expect(plan.templates.find((group) => group.key === '/blog/:slug')?.urlCount).toBe(30);
-    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls).toHaveLength(24);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls).toHaveLength(1);
   });
 
   it('keeps the homepage and distinct path structures separate', () => {
@@ -103,13 +103,13 @@ describe('createTemplateAuditPlan', () => {
       })),
     ], 'https://example.com/', 10);
 
-    expect(plan.selectedUrlCount).toBe(10);
+    expect(plan.selectedUrlCount).toBe(2);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
       'https://example.com/',
     ]);
   });
 
-  it('spreads the remaining global budget across templates before taking extra samples', () => {
+  it('selects one representative group per template instead of filling the remaining budget', () => {
     const entries = [
       { loc: 'https://example.com/' },
       ...Array.from({ length: 40 }, (_, index) => ({
@@ -122,8 +122,8 @@ describe('createTemplateAuditPlan', () => {
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
 
     expect(plan.selectedUrlCount).toBe(25);
-    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBeGreaterThan(1);
-    expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBeGreaterThan(1);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBe(1);
+    expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBe(1);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls[0]).toBe('https://example.com/');
   });
   it('selects all known locale versions of a representative as one atomic unit', () => {
