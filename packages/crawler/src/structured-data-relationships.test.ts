@@ -68,6 +68,55 @@ describe('extractStructuredDataRelationships', () => {
     ]);
   });
 
+  it('supports string item URLs and resolves graph nodes declared after their references', () => {
+    const result = extractStructuredDataRelationships([{
+      valid: true,
+      parsed: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'ItemList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, item: 'https://example.com/product/string' },
+              { '@type': 'ListItem', position: 2, item: { '@id': '#product' } },
+            ],
+          },
+          { '@id': '#product', '@type': 'Product', name: 'Graph product', url: '/product/graph' },
+        ],
+      },
+    }], 'https://example.com/category/');
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        kind: 'item_list',
+        targetUrl: 'https://example.com/product/string',
+        position: 1,
+        itemType: null,
+      }),
+      expect.objectContaining({
+        kind: 'item_list',
+        targetUrl: 'https://example.com/product/graph',
+        position: 2,
+        itemType: 'product',
+        label: 'Graph product',
+      }),
+    ]);
+  });
+
+  it('does not rediscover the current page when query parameters are reordered or a fragment is present', () => {
+    const result = extractStructuredDataRelationships([{
+      valid: true,
+      parsed: {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, item: 'https://example.com/category?b=2&a=1#top' },
+        ],
+      },
+    }], 'https://example.com/category?a=1&b=2');
+
+    expect(result).toEqual([]);
+  });
+
   it('ignores invalid JSON-LD and does not emit the source page as its own target', () => {
     const result = extractStructuredDataRelationships([
       { valid: false, parsed: null },
