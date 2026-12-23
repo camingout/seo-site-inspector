@@ -515,8 +515,10 @@ export default function AuditWorkspace() {
                       {probe.finalUrl ? ' · Фінальна адреса: ' + probe.finalUrl : ''}
                     </p>
                     {probe.error ? <p className="mt-1 break-words text-amber-200">Помилка {probe.errorCode ?? 'unknown'}: {probe.error}</p> : null}
+                    {probe.diagnostics ? <p className="mt-1 break-words text-slate-400">HTTP-відповідь: {probe.diagnostics.status ?? 'невідомо'} · Отримано байтів: {probe.diagnostics.bytesReceived ?? 'невідомо'} · Тіло повне: {probe.diagnostics.responseComplete === true ? 'так' : probe.diagnostics.responseComplete === false ? 'ні' : 'невідомо'}</p> : null}
+                    {probe.diagnostics?.responseHeaders?.location ? <p className="mt-1 break-all text-slate-500">Останній Location: {probe.diagnostics.responseHeaders.location}</p> : null}
                     {probe.status !== null && probe.status >= 400 ? <p className="mt-1 text-amber-300">Сервер повернув HTTP {probe.status}; це відповідь сервера, а не помилка DNS/TLS.</p> : null}
-                    {probe.redirectChain.length ? <p className="mt-1 break-all text-slate-500">Перенаправлення: {probe.redirectChain.map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
+                    {(probe.diagnostics?.redirectChain ?? probe.redirectChain).length ? <p className="mt-1 break-all text-slate-500">Перенаправлення: {(probe.diagnostics?.redirectChain ?? probe.redirectChain).map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
                     <p className="mt-1 text-slate-500">
                       Тест шляху/query: {probe.pathPreserved === true ? 'URL збережено' : probe.pathPreserved === false ? 'URL змінено' : 'не підтверджено'}
                       {probe.pathProbeStatus !== null ? ' · HTTP ' + probe.pathProbeStatus : ''}
