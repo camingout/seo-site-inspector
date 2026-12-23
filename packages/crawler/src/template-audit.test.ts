@@ -51,7 +51,7 @@ describe('createTemplateAuditPlan', () => {
       { loc: 'https://example.com/catalog/brands' },
     ], 'https://example.com/');
 
-    expect(plan.templates.find((item) => item.key === '/catalog/:slug')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/catalog/:slug.html')?.urlCount).toBe(2);
     expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
   });
 
