@@ -801,10 +801,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     }
   }
 
-  if (input.crawl.sitemap) {
-    // Measure sitemap coverage against the unique URL inventory known to the
-    // queue. Overflow links are intentionally not materialized as queue rows;
-    // in that case the percentage is still useful, but explicitly incomplete.
+  if (input.crawl.sitemap && !input.crawl.templateAudit) {
+    // Template Deep Audit deliberately does not expand internal links, so its
+    // bounded representative queue cannot support a site-wide sitemap coverage
+    // claim. The sitemap inventory is reported separately in template metadata.
     const normalizeCoverageUrl = (value: string): string | null => {
       try {
         return normalizeUrl(value);
