@@ -429,9 +429,6 @@ export async function processCrawlBatch(
   }, state.queueSnapshot);
   queue.recoverInterrupted();
   const beforeQueue = state.queueSnapshot;
-  // Inspect one representative at a time so its hreflang alternates can be
-  // paired into the remaining discovery budget before the next sample is claimed.
-  const claimed = queue.claimBatch(state.templateAudit?.phase === 'discovery' ? 1 : batchSize);
   const pages = [...state.pages];
   const robotsByOrigin: Record<string, RobotsFetchResult> = {
     [new URL(startUrl).origin]: state.robots,
@@ -683,14 +680,33 @@ export async function processCrawlBatch(
     }
   };
 
-  const worker = async (): Promise<void> => {
-    while (nextIndex < claimed.length) {
-      const item = claimed[nextIndex++];
-      if (!item) return;
+  let claimed: UrlQueueItem[] = [];
+  if (state.templateAudit?.phase === 'discovery') {
+    // Process representatives sequentially within this batch so each page can
+    // reserve a hreflang counterpart before the next sample is claimed. Keep
+    // worst-case sequential fetch time below the same three-minute safety
+    // budget used by the concurrent full-audit batch-size resolver.
+    const discoveryBatchLimit = Math.min(
+      batchSize,
+      Math.max(1, Math.floor(180_000 / options.timeoutMs)),
+    );
+    for (let index = 0; index < discoveryBatchLimit; index += 1) {
+      const item = queue.claim();
+      if (!item) break;
+      claimed.push(item);
       await processItem(item);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
+  } else {
+    claimed = queue.claimBatch(batchSize);
+    const worker = async (): Promise<void> => {
+      while (nextIndex < claimed.length) {
+        const item = claimed[nextIndex++];
+        if (!item) return;
+        await processItem(item);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
+  }
 
   if (!state.templateAudit && options.followRelationshipTargets && state.sitemap) {
     const plan = createTemplateAuditPlan(state.sitemap.entries, startUrl);
