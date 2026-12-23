@@ -729,9 +729,6 @@ export function parseHtmlPage(
     structuredData,
     elementCounts,
     hasFilterControls,
-    hasProductCards,
-    hasProductGallery,
-    hasProductPrice,
     platformHints: [...platformHints],
     structuralFingerprint,
   });
