@@ -911,4 +911,88 @@ describe('fetchHttpPage', () => {
     expect(options).toHaveLength(0);
   });
 
+
+  it('detects a redirect directly back to the requested URL and preserves the chain', async () => {
+    const options: FakeResponseOptions[] = [{ status: 302, headers: { location: '/' } }];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions).request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' })).rejects.toMatchObject({
+      code: 'redirect_loop',
+      message: 'Redirect loop detected: URL repeated in redirect chain',
+      url: 'http://example.com/',
+      diagnostics: {
+        status: 302,
+        responseHeaders: { location: '/' },
+        redirectChain: [{ from: 'http://example.com/', to: 'http://example.com/', status: 302 }],
+      },
+    });
+    expect(httpRequest).toHaveBeenCalledOnce();
+  });
+
+  it('detects a two-URL redirect cycle immediately', async () => {
+    const options: FakeResponseOptions[] = [
+      { status: 302, headers: { location: '/ua/' } },
+      { status: 302, headers: { location: '/' } },
+    ];
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const responseOptions = options.shift();
+      if (!responseOptions) throw new Error('Unexpected HTTP request');
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, responseOptions).request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/', maxRedirects: 5 })).rejects.toMatchObject({
+      code: 'redirect_loop',
+      url: 'http://example.com/',
+      diagnostics: {
+        status: 302,
+        redirectChain: [
+          { from: 'http://example.com/', to: 'http://example.com/ua/', status: 302 },
+          { from: 'http://example.com/ua/', to: 'http://example.com/', status: 302 },
+        ],
+      },
+    });
+    expect(httpRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves response status, safe headers and received byte count on an aborted body', async () => {
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-length': '100',
+          server: 'test-server',
+          'set-cookie': 'secret=value',
+        },
+        hang: true,
+      });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('data', Buffer.from('partial'));
+        created.response.emit('aborted');
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/' })).rejects.toMatchObject({
+      code: 'request_failed',
+      message: 'HTTP response was aborted',
+      diagnostics: {
+        status: 200,
+        responseHeaders: {
+          contentType: 'text/html; charset=utf-8',
+          contentLength: '100',
+          server: 'test-server',
+        },
+        bytesReceived: 7,
+        responseComplete: false,
+        redirectChain: [],
+      },
+    });
+  });
+
 });
