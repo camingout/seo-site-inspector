@@ -1292,7 +1292,10 @@ describe('iterative structured-data relationship discovery', () => {
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
       if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
       htmlCalls.push(url);
-      return response(url, 200, '<html><head><title>Page</title></head><body><main><h1>Page</h1></main></body></html>');
+      const html = url === 'https://example.com/'
+        ? '<html><head><title>Home</title></head><body><main><h1>Home</h1><a href="/linked-only">Linked only</a></main></body></html>'
+        : '<html><head><title>Page</title></head><body><main><h1>Page</h1></main></body></html>';
+      return response(url, 200, html);
     };
 
     let state = await initializeCrawl(
@@ -1332,7 +1335,11 @@ describe('iterative structured-data relationship discovery', () => {
     expect(state.templateAudit?.phase).toBe('full_audit');
     expect(htmlCalls).toHaveLength(25);
     expect(new Set(htmlCalls).size).toBe(25);
-    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(6);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(7);
+    expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toMatchObject({
+      status: 'queued',
+      sources: ['internal_link'],
+    });
 
     while (true) {
       const batch = await processCrawlBatch(state, 25, fetcher);
@@ -1340,9 +1347,10 @@ describe('iterative structured-data relationship discovery', () => {
       if (!batch.hasMore) break;
     }
 
-    expect(state.pages).toHaveLength(31);
-    expect(htmlCalls).toHaveLength(31);
-    expect(new Set(htmlCalls).size).toBe(31);
+    expect(state.pages).toHaveLength(32);
+    expect(htmlCalls).toHaveLength(32);
+    expect(new Set(htmlCalls).size).toBe(32);
+    expect(htmlCalls.filter((url) => url === 'https://example.com/linked-only')).toHaveLength(1);
     expect(htmlUrls.every((url) => htmlCalls.filter((called) => called === url).length === 1)).toBe(true);
     expect(state.templateAudit?.phase).toBe('full_audit');
   });
