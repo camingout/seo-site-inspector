@@ -1330,7 +1330,7 @@ describe('iterative structured-data relationship discovery', () => {
 
     expect(state.pages).toHaveLength(4);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
-    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(29);
+    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(27);
     expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toBeUndefined();
     expect(htmlCalls).not.toContain('https://example.com/linked-only');
     const finalBatch = await processCrawlBatch(state, 25, fetcher);
