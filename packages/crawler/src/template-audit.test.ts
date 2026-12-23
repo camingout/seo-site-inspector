@@ -190,7 +190,7 @@ describe('createTemplateAuditPlan', () => {
   });
 
 
-  it('adaptively probes a second atomic representative and a third only on divergent signals', () => {
+  it('probes a third atomic representative even when the first two HTML signals match', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/' },
       ...Array.from({ length: 6 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
@@ -211,11 +211,21 @@ describe('createTemplateAuditPlan', () => {
     expect(firstExpansion.promotedUrls).toEqual([second]);
     const secondExpansion = expandTemplateAuditPlan(
       firstExpansion.plan,
-      [page(first, 'article', ['article', 'content']), page(second, 'product', ['product', 'gallery'])],
+      [page(first, 'article', ['article', 'content']), page(second, 'article', ['article', 'content'])],
       [first, second], firstExpansion.plan.selectedUrlCount, 25,
     );
     expect(secondExpansion.promotedUrls).toEqual([third]);
-    expect(secondExpansion.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(2);
+    const thirdExpansion = expandTemplateAuditPlan(
+      secondExpansion.plan,
+      [
+        page(first, 'article', ['article', 'content']),
+        page(second, 'article', ['article', 'content']),
+        page(third, 'product', ['product', 'gallery']),
+      ],
+      [first, second, third], secondExpansion.plan.selectedUrlCount + 1, 25,
+    );
+    expect(thirdExpansion.promotedUrls).toEqual([]);
+    expect(thirdExpansion.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(2);
   });
 
   it('does not partially promote a locale group when it cannot fit the remaining budget', () => {
