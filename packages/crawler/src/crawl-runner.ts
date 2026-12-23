@@ -578,7 +578,7 @@ export async function processCrawlBatch(
         // can reveal parent category pages. Re-parse each fetched target and
         // repeat the process; UrlQueue deduplicates cycles and maxPages/maxDepth
         // keep the traversal bounded.
-        if (options.followRelationshipTargets && !pageDisallowsFollowing) {
+        if (options.followRelationshipTargets && !pageDisallowsFollowing && state.templateAudit?.phase !== 'discovery') {
           const structuredTargets = new Set<string>();
           for (const relationship of parsed.structuredDataRelationships ?? []) {
             try {
@@ -618,7 +618,7 @@ export async function processCrawlBatch(
           }
         }
 
-        if (mode !== 'sitemap' && !pageDisallowsFollowing) for (const link of parsed.links) {
+        if (mode !== 'sitemap' && !pageDisallowsFollowing && state.templateAudit?.phase !== 'discovery') for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
           // A link-level rel="nofollow" applies to this edge even when the
           // source document itself allows following other links.
