@@ -806,6 +806,29 @@ describe('runCrawl', () => {
 
 
 describe('resumable crawl batches', () => {
+  it('includes sitemap inventory in crawl-only template audit initialization', async () => {
+    const urls = ['https://example.com/', 'https://example.com/service', 'https://example.com/article'];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'crawl',
+        includeSitemapSeeds: true,
+        allowExpressFallback: false,
+      },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+        throw new Error(`Unexpected request during initialization: ${url}`);
+      },
+    );
+
+    expect(state.options.mode).toBe('crawl');
+    expect(state.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'))).toHaveLength(3);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(3);
+  });
+
   it('initializes robots once and resumes from persisted state across bounded batches', async () => {
     const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
     const calls: string[] = [];
