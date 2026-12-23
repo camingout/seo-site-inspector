@@ -7,7 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
-import { createTemplateAuditPlan, expandTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHreflangGroup, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -521,6 +521,7 @@ export async function processCrawlBatch(
   const processedPages: CrawledPageResult[] = [];
   // Persisted page results make redirect-target deduplication work across batches.
   const processedFinalUrls = new Set(pages.flatMap((page) => page.finalUrl ? [page.finalUrl] : []));
+  let nextTemplateAuditPlan = state.templateAudit?.plan;
   let nextIndex = 0;
 
   const processItem = async (item: UrlQueueItem): Promise<void> => {
@@ -609,16 +610,25 @@ export async function processCrawlBatch(
             }
           }
           const eligibleTargets: string[] = [];
+          let hreflangGroupAllowed = true;
           for (const target of relationshipTargets) {
             const existing = queue.get(target);
             if (existing && ['queued', 'processing', 'completed', 'failed'].includes(existing.status)) continue;
+            if (existing?.status === 'skipped' &&
+                existing.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON) {
+              hreflangGroupAllowed = false;
+              continue;
+            }
             const targetRobots = await ensureOriginRobots(target);
-            if (!robotsRejection(targetRobots, target)) eligibleTargets.push(target);
+            if (robotsRejection(targetRobots, target)) {
+              hreflangGroupAllowed = false;
+              continue;
+            }
+            eligibleTargets.push(target);
           }
           if (state.templateAudit?.phase === 'discovery') {
-            // Admit the complete hreflang set atomically. If the set needs more
-            // slots, replace that many not-yet-fetched sitemap representatives;
-            // never admit only the first language variant that happens to fit.
+            // A locale group is indivisible: if any counterpart is blocked or
+            // the full group cannot fit, admit none of its new URLs.
             const budget = state.templateAudit.discoveryMaxPages;
             const counts = queue.counts();
             const acceptedCount = counts.queued + counts.processing + counts.completed + counts.failed;
@@ -633,11 +643,16 @@ export async function processCrawlBatch(
                 candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
               )
               .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url));
-            if (replaceable.length >= replacementCount) {
+            if (hreflangGroupAllowed && replaceable.length >= replacementCount) {
               for (const candidate of replaceable.slice(0, replacementCount)) {
                 queue.skip(candidate.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
               }
               for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
+              nextTemplateAuditPlan = includeTemplateHreflangGroup(
+                nextTemplateAuditPlan ?? state.templateAudit.plan,
+                item.url,
+                [...relationshipTargets],
+              );
             }
           } else {
             for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
@@ -816,7 +831,6 @@ export async function processCrawlBatch(
   // Adapt the selected representatives using actual HTML template signals.
   // Each URL-shape group is sampled sequentially up to three atomic groups,
   // even when the first two HTML signals match.
-  let nextTemplateAuditPlan = state.templateAudit?.plan;
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
