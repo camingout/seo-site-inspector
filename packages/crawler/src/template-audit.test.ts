@@ -44,14 +44,14 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates[0]?.urlCount).toBe(5);
   });
 
-  it('keeps .html product templates distinct from non-html URLs at the same nested path', () => {
+  it('uses nested URL shape without treating .html as a universal product signal', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/catalog/item-one.html' },
       { loc: 'https://example.com/catalog/item-two.html' },
       { loc: 'https://example.com/catalog/brands' },
     ], 'https://example.com/');
 
-    expect(plan.templates.find((item) => item.key === '/catalog/:product.html')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/catalog/:slug')?.urlCount).toBe(2);
     expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
   });
 
