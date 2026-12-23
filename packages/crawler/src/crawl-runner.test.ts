@@ -1397,4 +1397,59 @@ describe('iterative structured-data relationship discovery', () => {
     expect(new Set(htmlCalls).size).toBe(6);
   });
 
+  it('replaces a complete sitemap locale group when hreflang targets need the full 25-page budget', async () => {
+    const localeUrls = [
+      'https://example.com/uk/zz-locale/page',
+      'https://example.com/ru/zz-locale/page',
+    ];
+    const sitemapUrls = [
+      'https://example.com/',
+      ...Array.from({ length: 22 }, (_, index) => `https://example.com/a${String(index).padStart(2, '0')}/page`),
+      ...localeUrls,
+    ];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const hreflangTargets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+      const html = url === 'https://example.com/'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="ru" href="/ru/home/"></head><body><h1>Home</h1></body></html>'
+        : '<html><body><h1>Page</h1></body></html>';
+      return response(url, 200, html);
+    };
+
+    let state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      fetcher,
+    );
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
+    const localeTemplate = state.templateAudit?.plan.templates.find((template) =>
+      template.candidateGroups?.some((group) => localeUrls.every((url) => group.includes(url))),
+    );
+    expect(localeTemplate?.selectedUrls).toEqual(expect.arrayContaining(localeUrls));
+
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls))
+      .toEqual(expect.arrayContaining(hreflangTargets));
+    for (const url of localeUrls) {
+      expect(state.queueSnapshot.items.find((item) => item.url === url)).toMatchObject({
+        status: 'skipped',
+        skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
+      });
+      expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(url);
+    }
+    for (const url of hreflangTargets) {
+      expect(state.queueSnapshot.items.find((item) => item.url === url)).toMatchObject({ status: 'queued' });
+    }
+    expect(state.queueSnapshot.items.filter((item) => ['queued', 'processing', 'completed', 'failed'].includes(item.status)))
+      .toHaveLength(25);
+  });
+
 });
