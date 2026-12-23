@@ -101,6 +101,7 @@ export interface ReportFinding {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
     matchedRepresentativeCount: number;
+    checkedRepresentativeCount: number;
     templateUrlCount: number;
   };
   check: string;
