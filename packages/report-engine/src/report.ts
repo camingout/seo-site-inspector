@@ -33,21 +33,33 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   if (finding.scope !== 'page') return finding;
 
   const affected = new Set(finding.affectedUrls);
-  const matchedTemplates = audit.templateAudit.templates.flatMap((template) => {
-    const checked = template.checkedUrls;
-    const matchedCount = checked.filter((url) => affected.has(url)).length;
-    return matchedCount > 0 ? [{ template, checkedCount: checked.length, matchedCount }] : [];
+  const matchedGroups = audit.templateAudit.templates.flatMap((template) => {
+    const checked = new Set(template.checkedUrls);
+    const signals = template.detectedSignals;
+    // New reports classify against HTML-derived signal groups. Older persisted
+    // reports without signals retain their URL-template grouping as a fallback.
+    const representativeGroups = signals === undefined
+      ? [template.checkedUrls]
+      : signals.map((signal) => signal.representativeUrls.filter((url) => checked.has(url)));
+    const covered = new Set(representativeGroups.flat());
+    const unclassified = signals === undefined
+      ? []
+      : template.checkedUrls.filter((url) => !covered.has(url)).map((url) => [url]);
+    return [...representativeGroups, ...unclassified].flatMap((representatives) => {
+      const checkedUrls = [...new Set(representatives)].filter((url) => checked.has(url));
+      const matchedUrls = checkedUrls.filter((url) => affected.has(url));
+      return matchedUrls.length > 0 ? [{ template, checkedUrls, matchedUrls }] : [];
+    });
   });
-  if (matchedTemplates.length === 0) return finding;
+  if (matchedGroups.length === 0) return finding;
 
-  const confirmedTemplate = matchedTemplates.some((item) =>
-    item.checkedCount >= 2 && item.matchedCount === item.checkedCount,
+  const confirmedTemplate = matchedGroups.some((group) =>
+    group.checkedUrls.length >= 2 && group.matchedUrls.length === group.checkedUrls.length,
   );
-  const likelySystemic = matchedTemplates.some((item) => item.matchedCount >= 2);
-  const matchedRepresentativeCount = new Set(
-    matchedTemplates.flatMap(({ template }) => template.checkedUrls.filter((url) => affected.has(url))),
-  ).size;
-  const checkedRepresentativeCount = new Set(matchedTemplates.flatMap(({ template }) => template.checkedUrls)).size;
+  const likelySystemic = matchedGroups.some((group) => group.matchedUrls.length >= 2);
+  const matchedRepresentativeCount = new Set(matchedGroups.flatMap((group) => group.matchedUrls)).size;
+  const checkedRepresentativeCount = new Set(matchedGroups.flatMap((group) => group.checkedUrls)).size;
+  const matchedTemplates = [...new Map(matchedGroups.map((group) => [group.template.key, group.template])).values()];
 
   return {
     ...finding,
@@ -57,10 +69,10 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
         : likelySystemic
           ? 'likely_systemic_problem'
           : 'individual_url_issue',
-      templateKeys: matchedTemplates.map((item) => item.template.key),
+      templateKeys: matchedTemplates.map((template) => template.key),
       matchedRepresentativeCount,
       checkedRepresentativeCount,
-      templateUrlCount: matchedTemplates.reduce((sum, item) => sum + item.template.urlCount, 0),
+      templateUrlCount: matchedTemplates.reduce((sum, template) => sum + template.urlCount, 0),
     },
   };
 }
