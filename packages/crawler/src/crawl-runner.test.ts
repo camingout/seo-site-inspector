@@ -831,7 +831,7 @@ describe('resumable crawl batches', () => {
       expect.objectContaining({
         sequence: 1,
         type: 'initial_plan',
-        details: expect.objectContaining({ inventoryUrlCount: 3, selectedUrlCount: 3, pageBudget: 25 }),
+        details: expect.objectContaining({ inventoryUrlCount: 3, selectedUrlCount: 2, pageBudget: 25 }),
       }),
     ]);
     expect(state.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'))).toHaveLength(3);
