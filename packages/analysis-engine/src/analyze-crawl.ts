@@ -138,6 +138,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             hreflangGroups: template.hreflangGroups ?? [],
             hreflangOnlyUrls: (template.hreflangGroups ?? []).flat().filter((url) => !sitemapUrlSet.has(url)),
             detectedSignals: (template.detectedSignals ?? []).map((signal) => ({
+              key: signal.key,
               type: signal.type,
               confidence: signal.confidence,
               evidence: signal.evidence,
