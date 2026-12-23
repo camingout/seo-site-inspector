@@ -143,6 +143,7 @@ interface AuditReportResponse {
       classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
       templateKeys: string[];
       matchedRepresentativeCount: number;
+      checkedRepresentativeCount: number;
       templateUrlCount: number;
     };
     check: string;
@@ -831,6 +832,9 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                         : finding.templateAssessment.classification === 'likely_systemic_problem'
                           ? 'Ймовірно системна проблема'
                           : 'Проблема окремої сторінки'}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      {finding.templateAssessment.matchedRepresentativeCount} із {finding.templateAssessment.checkedRepresentativeCount} перевірених представників · {finding.templateAssessment.templateKeys.length} шаблон(ів)
                     </span>
                   ) : null}
                 </div>
