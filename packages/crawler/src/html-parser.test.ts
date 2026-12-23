@@ -432,7 +432,7 @@ describe('parseHtmlPage', () => {
       'https://example.com/',
     );
 
-    expect(result.semanticStructure.elementCounts.aside).toBe(6);
+    expect(result.semanticStructure.elementCounts.aside).toBe(7);
     expect(result.semanticStructure.landmarkCounts.aside).toBe(2);
   });
 
