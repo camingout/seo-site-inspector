@@ -1678,6 +1678,42 @@ describe('analyzeCrawlResult', () => {
     });
   });
 
+  it('distinguishes redirects and successful non-HTML responses in representative diagnostics', async () => {
+    const urls = ['https://example.com/', 'https://example.com/document.pdf', 'https://example.com/redirect'];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/document.pdf') return response(url, 200, '%PDF-1.7', 'application/pdf');
+        if (url === 'https://example.com/redirect') return response(url, 302, '', 'text/html');
+        return response(url, 200, '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>');
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-response-types', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+    const representatives = result.report.audit.templateAudit?.templates.flatMap((template) => template.representativeResults ?? []);
+    expect(representatives?.find((item) => item.url === 'https://example.com/document.pdf')).toMatchObject({
+      outcome: 'non_html',
+      httpStatus: 200,
+      contentType: 'application/pdf',
+      reason: 'Unsupported document content type: application/pdf',
+    });
+    expect(representatives?.find((item) => item.url === 'https://example.com/redirect')).toMatchObject({
+      outcome: 'redirect',
+      httpStatus: 302,
+      reason: 'HTTP 302: redirect response was not followed',
+    });
+  });
+
   it('reports hreflang counterparts that are discovered but absent from the sitemap', async () => {
     const sitemapUrls = ['https://example.com/', 'https://example.com/page'];
     const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
