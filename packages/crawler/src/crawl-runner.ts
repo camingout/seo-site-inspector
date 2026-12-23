@@ -45,7 +45,7 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
-  /** Initialize the durable bounded Template Discovery → Full Audit workflow. */
+  /** Initialize the standalone, globally bounded Template Deep Audit workflow. */
   templateDeepAudit?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
@@ -814,8 +814,8 @@ export async function processCrawlBatch(
   }
 
   // Adapt the selected representatives using actual HTML template signals.
-  // Each URL-shape group gets a second atomic probe; a third is used only when
-  // the first two signals disagree or remain inconclusive.
+  // Each URL-shape group is sampled sequentially up to three atomic groups,
+  // even when the first two HTML signals match.
   let nextTemplateAuditPlan = state.templateAudit?.plan;
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
