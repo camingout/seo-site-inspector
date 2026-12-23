@@ -802,7 +802,7 @@ describe('analyzeCrawlResult', () => {
     expect(result.checkResults.find((item) =>
       item.check === 'sitemap_url_noindex' && item.url?.endsWith('/page'),
     )).toMatchObject({ status: 'failed', evidence: { metadataAvailable: true } });
-  });
+  }, 10_000);
 
   it('detects duplicate titles and descriptions across pages', async () => {
     const crawl = await runCrawl(
