@@ -1,6 +1,7 @@
 import { parse } from 'parse5';
 import { isWithinCrawlScope } from './url-scope.js';
 import { inferPageTemplateSignal, summarizeStructuredData } from './page-template-signals.js';
+import { extractStructuredDataRelationships, type StructuredDataRelationship } from './structured-data-relationships.js';
 
 interface HtmlAttribute {
   name: string;
@@ -70,6 +71,7 @@ export interface ParsedPage {
   jsonLd: ParsedJsonLd[];
   structuredData: import('./page-template-signals.js').StructuredDataSummary;
   pageTemplateSignal: import('./page-template-signals.js').PageTemplateSignal;
+  structuredDataRelationships: StructuredDataRelationship[];
   openGraph: Record<string, string[]>;
   twitterMetadata: Record<string, string[]>;
   images: ParsedImage[];
@@ -640,6 +642,7 @@ export function parseHtmlPage(
     .map((item) => item.value);
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
   const pageTemplateSignal = inferPageTemplateSignal({ structuredData, elementCounts });
+  const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
 
   return {
     sourceUrl: source.toString(),
@@ -658,6 +661,7 @@ export function parseHtmlPage(
     jsonLd,
     structuredData,
     pageTemplateSignal,
+    structuredDataRelationships,
     openGraph,
     twitterMetadata,
     images,
