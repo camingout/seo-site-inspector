@@ -143,15 +143,22 @@ export function summarizeStructuredData(input: {
   itemScopeCount?: number;
   vocabularies?: readonly string[];
 }): StructuredDataSummary {
-  const types = new Set<string>();
-  for (const block of input.jsonLd) {
-    if (block.valid) collectJsonLdTypes(block.parsed, types, new Set());
-  }
+  const jsonLdSummary = collectJsonLdTypeSummary(input.jsonLd);
+  const types = jsonLdSummary.types;
+  const primaryTypes = new Set(jsonLdSummary.primaryTypes);
   for (const value of input.microdataTypes ?? []) {
-    for (const type of value.split(/\s+/).filter(Boolean)) types.add(localTypeName(type));
+    for (const type of value.split(/\s+/).filter(Boolean)) {
+      const normalized = localTypeName(type);
+      types.add(normalized);
+      primaryTypes.add(normalized);
+    }
   }
   for (const value of input.rdfaTypes ?? []) {
-    for (const type of value.split(/\s+/).filter(Boolean)) types.add(localTypeName(type));
+    for (const type of value.split(/\s+/).filter(Boolean)) {
+      const normalized = localTypeName(type);
+      types.add(normalized);
+      primaryTypes.add(normalized);
+    }
   }
   return {
     types: [...types].sort(),
