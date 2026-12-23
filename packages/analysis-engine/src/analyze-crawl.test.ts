@@ -1639,7 +1639,7 @@ describe('analyzeCrawlResult', () => {
     expect(result.checkResults.some((item) => item.check === 'sitemap_discovered_url_coverage')).toBe(false);
     expect(result.report.audit.templateAudit?.inventoryUrlCount).toBe(4);
     expect(result.report.audit.templateAudit?.selectedUrlCount).toBe(4);
-    const pageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/:page');
+    const pageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/:page.html');
     expect(pageTemplate?.checkedUrlCount).toBe(3);
     expect(pageTemplate?.detectedSignals?.map((signal) => signal.type)).toEqual(expect.arrayContaining(['article', 'product']));
     expect(pageTemplate?.detectedSignals?.every((signal) => typeof signal.key === 'string' && signal.key.length > 0)).toBe(true);
