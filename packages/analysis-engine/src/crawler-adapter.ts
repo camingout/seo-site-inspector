@@ -13,6 +13,7 @@ export function toCheckContext(page: ParsedPage): CheckContext {
       metaDescription: page.metaDescription,
       canonical: page.canonical,
       metaRobots: page.metaRobots,
+      hreflang: page.hreflang.map((entry) => ({ ...entry })),
       headings: page.headings.map(({ level, text }) => ({ level, text })),
       images: page.images.map(({ alt, hasAlt }) => ({ alt, hasAlt })),
       semanticStructure: {
