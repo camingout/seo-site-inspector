@@ -211,7 +211,7 @@ describe('crawl persistence envelopes', () => {
     ]);
   });
 
-  it('persists and restores the Template Discovery to Full Audit phase transition', () => {
+  it('persists and restores the completed standalone Template Deep Audit phase', () => {
     const url = 'https://example.com/';
     const plan = {
       version: 1 as const,
@@ -254,7 +254,7 @@ describe('crawl persistence envelopes', () => {
     } as unknown as CrawlSessionState;
     const nextTemplateAudit = {
       ...initialState.templateAudit!,
-      phase: 'full_audit' as const,
+      phase: 'completed' as const,
     };
     const batch = {
       kind: 'batch' as const,
