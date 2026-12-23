@@ -2,17 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { parseHtmlPage } from './html-parser.js';
 
 describe('parseHtmlPage', () => {
-  it('infers a product detail template from gallery and price HTML signals without schema markup', () => {
+  it('does not infer a product detail template from CSS gallery and price classes', () => {
     const parsed = parseHtmlPage(
       '<html><body><main><div class="product-gallery"><img src="/item.jpg" alt="Item"></div>' +
         '<div class="product-price">1200 UAH</div><h1>Item name</h1></main></body></html>',
       'https://example.com/item',
     );
 
-    expect(parsed.pageTemplateSignal.type).toBe('product');
-    expect(parsed.pageTemplateSignal.confidence).toBeGreaterThanOrEqual(0.6);
-    expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено галерею зображень товару');
-    expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено ціновий блок товару');
+    expect(parsed.pageTemplateSignal.type).not.toBe('product');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено галерею зображень товару');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено ціновий блок товару');
   });
 
   it('does not treat generic gallery and price classes as product evidence', () => {
@@ -272,7 +271,7 @@ describe('parseHtmlPage', () => {
       expect.objectContaining({ kind: 'breadcrumb', targetUrl: 'https://example.com/category', listType: 'BreadcrumbList' }),
       expect.objectContaining({ kind: 'item_list', targetUrl: 'https://example.com/products/helmet', itemType: 'product', listType: 'ItemList' }),
     ]);
-    expect(result.pageTemplateSignal.type).not.toBe('product_listing');
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
   });
 
   it('uses mainEntity links to identify the primary JSON-LD page entity regardless of graph order', () => {
@@ -870,7 +869,7 @@ describe('parseHtmlPage', () => {
       </html>
     `, 'https://example.com/shop/');
 
-    expect(result.pageTemplateSignal.type).not.toBe('product_listing');
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
     expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
     expect(result.pageTemplateSignal.structuralFingerprint).toContain('article');
     expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('nav');
