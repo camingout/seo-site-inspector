@@ -126,4 +126,41 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBeGreaterThan(1);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls[0]).toBe('https://example.com/');
   });
+  it('selects all known locale versions of a representative as one atomic unit', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/en/' },
+      { loc: 'https://example.com/ru/' },
+      { loc: 'https://example.com/en/gun-cases.html' },
+      { loc: 'https://example.com/ru/gun-cases.html' },
+      { loc: 'https://example.com/en/pouch-med.html' },
+      { loc: 'https://example.com/ru/pouch-med.html' },
+    ], 'https://example.com/', 5);
+
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls.sort()).toEqual([
+      'https://example.com/',
+      'https://example.com/en/',
+      'https://example.com/ru/',
+    ].sort());
+    const productGroup = plan.templates.find((group) => group.key === '/:page');
+    expect(productGroup?.selectedUrls).toHaveLength(2);
+    expect(productGroup?.selectedUrls).toContain('https://example.com/en/gun-cases.html');
+    expect(productGroup?.selectedUrls).toContain('https://example.com/ru/gun-cases.html');
+    expect(plan.selectedUrlCount).toBe(5);
+  });
+
+  it('defers an entire multilingual representative when it cannot fit the remaining budget', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/en/' },
+      { loc: 'https://example.com/ru/' },
+      { loc: 'https://example.com/en/category.html' },
+      { loc: 'https://example.com/ru/category.html' },
+    ], 'https://example.com/', 4);
+
+    expect(plan.selectedUrlCount).toBe(3);
+    expect(plan.templates.find((group) => group.key === '/:page')?.selectedUrls).toEqual([]);
+    expect(plan.templates.find((group) => group.key === '/:page')?.selectionReason).toContain('не вмістилася');
+  });
+
 });
