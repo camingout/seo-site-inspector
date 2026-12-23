@@ -5,7 +5,7 @@ import {
   createPostgresCrawlSessionRepository,
   enqueueCrawlSession,
 } from '@seo-inspector/audit-orchestrator';
-import { createTemplateAuditPlan, initializeCrawl, normalizeUrl, TEMPLATE_AUDIT_UNSELECTED_REASON, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
+import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
 
 import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
 import { pruneAuditHistory } from '@/lib/audit-retention';
@@ -75,7 +75,7 @@ export async function POST(request: Request): Promise<Response> {
     startUrl: siteUrl,
     mode,
     includeSubdomains: parsed.value.includeSubdomains,
-    ...(parsed.value.auditType === 'template_deep' ? { followRelationshipTargets: true } : {}),
+    ...(parsed.value.auditType === 'template_deep' ? { templateDeepAudit: true, followRelationshipTargets: true } : {}),
     ...(parsed.value.maxPages !== undefined ? { maxPages: parsed.value.maxPages } : {}),
     ...(parsed.value.concurrency !== undefined ? { concurrency: parsed.value.concurrency } : {}),
     ...(parsed.value.timeoutMs !== undefined ? { timeoutMs: parsed.value.timeoutMs } : {}),
@@ -96,29 +96,10 @@ export async function POST(request: Request): Promise<Response> {
       validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
     }
     if (parsed.value.auditType === 'template_deep') {
-      if (!initialState.sitemap || initialState.sitemap.entries.length === 0) {
-        throw new Error('Для глибокого аудиту шаблонів потрібен доступний sitemap із URL сторінок.');
+      if (!initialState.templateAudit) {
+        throw new Error('Не вдалося створити план Template Discovery для цього сайту.');
       }
-      templateAuditPlan = createTemplateAuditPlan(initialState.sitemap.entries, siteUrl);
-      if (templateAuditPlan.inventoryUrlCount === 0 || templateAuditPlan.selectedUrlCount === 0) {
-        throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
-      }
-      const selectedUrls = new Set(templateAuditPlan.templates.flatMap((group) => group.selectedUrls));
-      initialState = {
-        ...initialState,
-        queueSnapshot: {
-          ...initialState.queueSnapshot,
-          items: initialState.queueSnapshot.items.map((item) => {
-            if (selectedUrls.has(item.url) || item.status !== 'queued') return item;
-            return {
-              ...item,
-              status: 'skipped' as const,
-              skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
-              updatedAt: Date.now(),
-            };
-          }),
-        },
-      };
+      templateAuditPlan = initialState.templateAudit.plan;
     }
     // Missing robots.txt + missing sitemap is deliberately Express-only:
     // keep the bounded homepage/direct-links state as the final Full-owned

@@ -7,7 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
-import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
+import { createTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -45,6 +45,8 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
+  /** Initialize the durable bounded Template Discovery → Full Audit workflow. */
+  templateDeepAudit?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
 }
@@ -97,6 +99,13 @@ export interface ResolvedCrawlOptions {
 }
 
 /** Serializable state required to resume a crawl without repeating initialization. */
+export interface TemplateAuditSession {
+  phase: 'discovery' | 'full_audit';
+  plan: TemplateAuditPlan;
+  discoveryMaxPages: number;
+  fullAuditMaxPages: number;
+}
+
 export interface CrawlSessionState {
   version: 1;
   options: ResolvedCrawlOptions;
@@ -109,6 +118,8 @@ export interface CrawlSessionState {
   crawlBlockedReason: string | null;
   /** Present only when discovery falls back to the deliberately limited Express Audit. */
   auditScope?: ExpressAuditScope;
+  /** Durable two-stage template audit state; absent for ordinary and Express audits. */
+  templateAudit?: TemplateAuditSession;
 }
 
 export interface CrawlBatchResult {
@@ -266,7 +277,7 @@ export async function initializeCrawl(
   const missingDiscovery = robots.status === 'not_found' && sitemapConfirmedMissing;
   const sitemapUrlCount = countUniqueSitemapUrls(sitemap, startUrl);
   const siteExceedsExpressThreshold = sitemapUrlCount > EXPRESS_AUDIT_MAX_PAGES;
-  const useExpressFallback = input.allowExpressFallback !== false && (
+  const useExpressFallback = !input.templateDeepAudit && input.allowExpressFallback !== false && (
     siteExceedsExpressThreshold ||
     (mode === 'combined' && (missingDiscovery || sitemapInventoryIncomplete))
   );
@@ -305,7 +316,7 @@ export async function initializeCrawl(
   // Reserve the bounded queue for sitemap inventory before adding the optional
   // start URL. Otherwise a 500-URL sitemap plus a start URL omitted from it
   // would silently drop the sitemap's final entry at the queue capacity.
-  if (sitemap && options.mode !== 'crawl' && !auditScope) {
+  if (sitemap && (options.mode !== 'crawl' || input.templateDeepAudit) && !auditScope) {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);
@@ -317,7 +328,7 @@ export async function initializeCrawl(
       }
     }
   }
-  if (options.mode !== 'sitemap') {
+  if (options.mode !== 'sitemap' || input.templateDeepAudit) {
     const existing = seedUrls.get(startUrl);
     if (existing) {
       if (!existing.sources.includes('start_url')) existing.sources.push('start_url');
@@ -381,6 +392,66 @@ export async function initializeCrawl(
     crawlBlockedReason = 'robots.txt disallows every discovered URL; page crawling is blocked.';
   }
 
+  let queueSnapshot = queue.snapshot();
+  let templateAudit: TemplateAuditSession | undefined;
+  if (input.templateDeepAudit) {
+    if (!sitemap || sitemap.entries.length === 0) {
+      throw new Error('Для глибокого аудиту шаблонів потрібен доступний sitemap із URL сторінок.');
+    }
+    options = { ...options, followRelationshipTargets: true };
+    const discoveryMaxPages = Math.min(MAX_TEMPLATE_AUDIT_PAGES, options.maxPages);
+    const plan = createTemplateAuditPlan(sitemap.entries, startUrl, discoveryMaxPages);
+    if (plan.inventoryUrlCount === 0 || plan.selectedUrlCount === 0) {
+      throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
+    }
+    const selectedUrls = new Set(plan.templates.flatMap((group) => group.selectedUrls));
+    const selectedOrder = new Map<string, number>(
+      plan.templates.flatMap((group) => group.selectedUrls).map((url, index) => [url, index] as const),
+    );
+    const items = queueSnapshot.items.map((item) => {
+      if (selectedUrls.has(item.url)) {
+        const order = selectedOrder.get(item.url);
+        if (order === undefined) return item;
+        if (item.status === 'skipped' && item.skipReason === 'Maximum page count reached') {
+          const promoted = {
+            ...item,
+            status: 'queued' as const,
+            discoveredAt: order,
+            updatedAt: Math.max(item.updatedAt, order),
+          };
+          delete promoted.skipReason;
+          return promoted;
+        }
+        return {
+          ...item,
+          discoveredAt: order,
+          updatedAt: Math.max(item.updatedAt, order),
+        };
+      }
+      if (item.status !== 'queued') return item;
+      return {
+        ...item,
+        status: 'skipped' as const,
+        skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
+        updatedAt: Date.now(),
+      };
+    }).sort((a, b) =>
+      (selectedOrder.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
+      (selectedOrder.get(b.url) ?? Number.MAX_SAFE_INTEGER) ||
+      a.url.localeCompare(b.url),
+    );
+    queueSnapshot = new UrlQueue(
+      { maxPages: options.maxPages, maxDepth: options.maxDepth },
+      { ...queueSnapshot, items },
+    ).snapshot();
+    templateAudit = {
+      phase: 'discovery',
+      plan,
+      discoveryMaxPages,
+      fullAuditMaxPages: options.maxPages,
+    };
+  }
+
   return {
     version: 1,
     options,
@@ -388,9 +459,10 @@ export async function initializeCrawl(
     robotsByOrigin,
     sitemap,
     pages: [],
-    queueSnapshot: queue.snapshot(),
+    queueSnapshot,
     crawlBlockedReason,
     ...(auditScope ? { auditScope } : {}),
+    ...(templateAudit ? { templateAudit } : {}),
   };
 }
 
@@ -410,10 +482,14 @@ export async function processCrawlBatch(
 
   const options = state.options;
   const { startUrl, mode, includeSubdomains, userAgent } = options;
-  const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, state.queueSnapshot);
+  let queue = new UrlQueue({
+    maxPages: state.templateAudit?.phase === 'discovery'
+      ? state.templateAudit.discoveryMaxPages
+      : options.maxPages,
+    maxDepth: options.maxDepth,
+  }, state.queueSnapshot);
   queue.recoverInterrupted();
   const beforeQueue = state.queueSnapshot;
-  const claimed = queue.claimBatch(batchSize);
   const pages = [...state.pages];
   const robotsByOrigin: Record<string, RobotsFetchResult> = {
     [new URL(startUrl).origin]: state.robots,
@@ -518,10 +594,10 @@ export async function processCrawlBatch(
 
         if (options.followRelationshipTargets && item.depth === 0 && !pageDisallowsFollowing) {
           const relationshipTargets = new Set<string>();
-          for (const rawTarget of [
-            parsed.canonical,
-            ...parsed.hreflang.map((alternate) => alternate.resolvedUrl),
-          ]) {
+          const relationshipUrls = state.templateAudit?.phase === 'discovery'
+            ? parsed.hreflang.map((alternate) => alternate.resolvedUrl)
+            : [parsed.canonical, ...parsed.hreflang.map((alternate) => alternate.resolvedUrl)];
+          for (const rawTarget of relationshipUrls) {
             if (!rawTarget) continue;
             try {
               const target = normalizeUrl(new URL(rawTarget, response.finalUrl).toString());
@@ -533,7 +609,31 @@ export async function processCrawlBatch(
           for (const target of relationshipTargets) {
             const targetRobots = await ensureOriginRobots(target);
             if (robotsRejection(targetRobots, target)) continue;
-            queue.enqueue(target, item.depth + 1, 'internal_link');
+            if (state.templateAudit?.phase === 'discovery') {
+              const existing = queue.get(target);
+              if (existing && ['queued', 'processing', 'completed', 'failed'].includes(existing.status)) continue;
+              // Preserve one slot for the language counterpart by replacing a
+              // not-yet-fetched sitemap sample. This keeps total discovery fetches
+              // within 25 while allowing the normal parser/checks to inspect both.
+              const counts = queue.counts();
+              const acceptedCount = counts.queued + counts.processing + counts.completed + counts.failed;
+              if (acceptedCount >= (state.templateAudit?.discoveryMaxPages ?? 25)) {
+                const replaceable = queue.list()
+                  .filter((candidate) =>
+                    candidate.status === 'queued' &&
+                    candidate.sources.includes('sitemap') &&
+                    candidate.url !== startUrl &&
+                    candidate.url !== target &&
+                    candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
+                  )
+                  .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url))[0];
+                if (!replaceable) continue;
+                queue.skip(replaceable.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+              }
+              queue.enqueue(target, item.depth + 1, 'internal_link');
+            } else {
+              queue.enqueue(target, item.depth + 1, 'internal_link');
+            }
           }
         }
 
@@ -542,7 +642,7 @@ export async function processCrawlBatch(
         // can reveal parent category pages. Re-parse each fetched target and
         // repeat the process; UrlQueue deduplicates cycles and maxPages/maxDepth
         // keep the traversal bounded.
-        if (options.followRelationshipTargets && !pageDisallowsFollowing) {
+        if (options.followRelationshipTargets && !pageDisallowsFollowing && state.templateAudit?.phase !== 'discovery') {
           const structuredTargets = new Set<string>();
           for (const relationship of parsed.structuredDataRelationships ?? []) {
             try {
@@ -582,7 +682,7 @@ export async function processCrawlBatch(
           }
         }
 
-        if (mode !== 'sitemap' && !pageDisallowsFollowing) for (const link of parsed.links) {
+        if (mode !== 'sitemap' && !pageDisallowsFollowing && state.templateAudit?.phase !== 'discovery') for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
           // A link-level rel="nofollow" applies to this edge even when the
           // source document itself allows following other links.
@@ -641,16 +741,35 @@ export async function processCrawlBatch(
     }
   };
 
-  const worker = async (): Promise<void> => {
-    while (nextIndex < claimed.length) {
-      const item = claimed[nextIndex++];
-      if (!item) return;
+  let claimed: UrlQueueItem[] = [];
+  if (state.templateAudit?.phase === 'discovery') {
+    // Process representatives sequentially within this batch so each page can
+    // reserve a hreflang counterpart before the next sample is claimed. Keep
+    // worst-case sequential fetch time below the same three-minute safety
+    // budget used by the concurrent full-audit batch-size resolver.
+    const discoveryBatchLimit = Math.min(
+      batchSize,
+      Math.max(1, Math.floor(180_000 / options.timeoutMs)),
+    );
+    for (let index = 0; index < discoveryBatchLimit; index += 1) {
+      const item = queue.claim();
+      if (!item) break;
+      claimed.push(item);
       await processItem(item);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
+  } else {
+    claimed = queue.claimBatch(batchSize);
+    const worker = async (): Promise<void> => {
+      while (nextIndex < claimed.length) {
+        const item = claimed[nextIndex++];
+        if (!item) return;
+        await processItem(item);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
+  }
 
-  if (options.followRelationshipTargets && state.sitemap) {
+  if (!state.templateAudit && options.followRelationshipTargets && state.sitemap) {
     const plan = createTemplateAuditPlan(state.sitemap.entries, startUrl);
     for (const template of plan.templates) {
       if (template.candidateUrls.length <= template.selectedUrls.length) continue;
@@ -687,6 +806,97 @@ export async function processCrawlBatch(
     }
   }
 
+  // Template Discovery is a bounded, durable first phase. Once every
+  // representative (including any admitted hreflang counterpart) is terminal,
+  // promote the deferred sitemap inventory into the ordinary full-audit queue.
+  let nextTemplateAuditPhase = state.templateAudit?.phase;
+  if (state.templateAudit?.phase === 'discovery') {
+    const discoveryCounts = queue.counts();
+    if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
+      const fullQueue = new UrlQueue(
+        { maxPages: state.templateAudit.fullAuditMaxPages, maxDepth: options.maxDepth },
+        queue.snapshot(),
+      );
+      for (const item of fullQueue.list()) {
+        if (item.status === 'skipped' && item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
+          fullQueue.promote(item.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+        }
+      }
+      queue = fullQueue;
+
+      // Reuse parsed representative-page evidence to expand the Full Audit
+      // frontier. Discovery intentionally avoided ordinary link/ItemList
+      // traversal; doing it here prevents refetching the samples while ensuring
+      // their internal links and structured relationships are not lost.
+      let relationshipTargetCount = queue.list().filter((item) =>
+        item.sources.includes('structured_data_relationship'),
+      ).length;
+      for (const page of pages) {
+        if (!page.parsed || page.error || page.status === null) continue;
+        const parsed = page.parsed;
+        const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
+          hasNoFollowDirective(page.xRobotsTag);
+
+        if (pageDisallowsFollowing) continue;
+
+        const pageBaseUrl = page.finalUrl ?? page.requestedUrl;
+        const relationshipTargets = new Set<string>();
+        for (const rawTarget of [
+          parsed.canonical,
+          ...parsed.hreflang.map((alternate) => alternate.resolvedUrl),
+        ]) {
+          if (!rawTarget) continue;
+          try {
+            const target = normalizeUrl(new URL(rawTarget, pageBaseUrl).toString());
+            if (isWithinCrawlScope(target, startUrl, includeSubdomains)) relationshipTargets.add(target);
+          } catch {
+            // Invalid canonical/hreflang targets remain visible in parsed evidence.
+          }
+        }
+        for (const target of relationshipTargets) {
+          const targetRobots = await ensureOriginRobots(target);
+          if (!robotsRejection(targetRobots, target)) queue.enqueue(target, page.depth + 1, 'internal_link');
+        }
+
+        if (options.followRelationshipTargets) {
+          const structuredTargets = new Set<string>();
+          for (const relationship of parsed.structuredDataRelationships ?? []) {
+            try {
+              const target = normalizeUrl(new URL(relationship.targetUrl, pageBaseUrl).toString());
+              if (target !== normalizeUrl(pageBaseUrl) &&
+                  isWithinCrawlScope(target, startUrl, includeSubdomains)) structuredTargets.add(target);
+            } catch {
+              // Malformed or out-of-scope relationship URLs remain page evidence only.
+            }
+          }
+          for (const target of structuredTargets) {
+            if (relationshipTargetCount >= MAX_STRUCTURED_RELATIONSHIP_TARGETS) break;
+            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
+            const targetRobots = await ensureOriginRobots(target);
+            if (robotsRejection(targetRobots, target)) continue;
+            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
+            queue.discover(target, page.depth + 1, 'structured_data_relationship');
+            queue.enqueue(target, page.depth + 1, 'internal_link');
+            relationshipTargetCount += 1;
+          }
+        }
+
+        if (mode !== 'sitemap') {
+          for (const link of parsed.links) {
+            if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
+            if (link.rel.includes('nofollow') || !link.resolvedUrl ||
+                !isWithinCrawlScope(link.resolvedUrl, startUrl, includeSubdomains)) continue;
+            const targetRobots = await ensureOriginRobots(link.resolvedUrl);
+            if (!robotsRejection(targetRobots, link.resolvedUrl)) {
+              queue.enqueue(link.resolvedUrl, page.depth + 1, 'internal_link');
+            }
+          }
+        }
+      }
+      nextTemplateAuditPhase = 'full_audit';
+    }
+  }
+
   pages.sort((a, b) => a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl));
   const nextQueueSnapshot = queue.snapshot();
   const previousByUrl = new Map(beforeQueue.items.map((item) => [item.url, item]));
@@ -711,6 +921,9 @@ export async function processCrawlBatch(
     robotsByOrigin,
     pages,
     queueSnapshot: nextQueueSnapshot,
+    ...(state.templateAudit && nextTemplateAuditPhase
+      ? { templateAudit: { ...state.templateAudit, phase: nextTemplateAuditPhase } }
+      : {}),
   };
   return {
     state: nextState,

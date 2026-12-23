@@ -1,4 +1,4 @@
-import { MAX_AUDIT_PAGES, normalizeUrl, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem, type UrlQueueOverflowSample } from '@seo-inspector/crawler';
+import { MAX_AUDIT_PAGES, normalizeUrl, UrlQueue, type CrawlBatchResult, type CrawlRunnerResult, type CrawlSessionState, type RobotsFetchResult, type UrlQueueItem, type UrlQueueOverflowSample, type TemplateAuditSession } from '@seo-inspector/crawler';
 
 /**
  * Initialization facts committed with the first queued job. The queue snapshot
@@ -23,6 +23,7 @@ export interface CrawlBatchPersistenceOutput {
   userAgent: string;
   overflowInternalLinkCount?: number;
   overflowInternalLinkSamples?: UrlQueueOverflowSample[];
+  templateAudit?: TemplateAuditSession;
 }
 
 export type CrawlPersistenceOutput =
@@ -46,6 +47,7 @@ export function toCrawlBatchPersistenceOutput(
     robots: batch.state.robots,
     ...(batch.state.robotsByOrigin ? { robotsByOrigin: batch.state.robotsByOrigin } : {}),
     userAgent: batch.state.options.userAgent,
+    ...(batch.state.templateAudit ? { templateAudit: batch.state.templateAudit } : {}),
     ...((batch.state.queueSnapshot?.overflowInternalLinkCount ?? 0) > 0 ? {
       overflowInternalLinkCount: batch.state.queueSnapshot.overflowInternalLinkCount,
       overflowInternalLinkSamples: batch.state.queueSnapshot.overflowInternalLinkSamples ?? [],
@@ -72,6 +74,45 @@ function isExpressAuditScope(value: unknown): boolean {
     value.selectionStrategy === 'homepage_then_first_unique_in_scope_links_in_document_order' &&
     typeof value.message === 'string' &&
     value.message.length <= 1_000;
+}
+
+function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
+  if (!isRecord(value) || (value.phase !== 'discovery' && value.phase !== 'full_audit') ||
+      !Number.isInteger(value.discoveryMaxPages) || Number(value.discoveryMaxPages) < 1 ||
+      Number(value.discoveryMaxPages) > 25 || !Number.isInteger(value.fullAuditMaxPages) ||
+      Number(value.fullAuditMaxPages) < 1 || Number(value.fullAuditMaxPages) > MAX_AUDIT_PAGES ||
+      !isRecord(value.plan) || value.plan.version !== 1 ||
+      !Number.isInteger(value.plan.inventoryUrlCount) || Number(value.plan.inventoryUrlCount) < 1 ||
+      !Number.isInteger(value.plan.selectedUrlCount) || Number(value.plan.selectedUrlCount) < 1 ||
+      Number(value.plan.selectedUrlCount) > Number(value.discoveryMaxPages) || !Array.isArray(value.plan.templates) ||
+      value.plan.templates.length > 50_000) return false;
+
+  let inventoryCount = 0;
+  let selectedCount = 0;
+  const selectedUrls = new Set<string>();
+  for (const template of value.plan.templates) {
+    if (!isRecord(template) || typeof template.key !== 'string' || typeof template.label !== 'string' ||
+        !Number.isInteger(template.urlCount) || Number(template.urlCount) < 1 ||
+        typeof template.selectionReason !== 'string' ||
+        !Array.isArray(template.candidateUrls) || !Array.isArray(template.selectedUrls) ||
+        template.candidateUrls.length !== template.urlCount ||
+        template.selectedUrls.length > template.candidateUrls.length) return false;
+    inventoryCount += Number(template.urlCount);
+    const candidates = new Set<string>();
+    for (const url of template.candidateUrls) {
+      if (typeof url !== 'string') return false;
+      try { if (normalizeUrl(url) !== url) return false; } catch { return false; }
+      if (candidates.has(url)) return false;
+      candidates.add(url);
+    }
+    for (const url of template.selectedUrls) {
+      if (typeof url !== 'string' || !candidates.has(url) || selectedUrls.has(url)) return false;
+      selectedUrls.add(url);
+      selectedCount += 1;
+    }
+  }
+  return inventoryCount === value.plan.inventoryUrlCount &&
+    selectedCount === value.plan.selectedUrlCount;
 }
 
 function invalidResolvedCrawlOptionsFields(value: unknown): string[] {
@@ -174,6 +215,7 @@ export function restoreCrawlSessionState(
     ...(initialState.sitemap !== null && !isRecord(initialState.sitemap) ? ['sitemap'] : []),
     ...(initialState.crawlBlockedReason !== null && typeof initialState.crawlBlockedReason !== 'string' ? ['crawlBlockedReason'] : []),
     ...(initialState.auditScope !== undefined && !isExpressAuditScope(initialState.auditScope) ? ['auditScope'] : []),
+    ...(initialState.templateAudit !== undefined && !isTemplateAuditSession(initialState.templateAudit) ? ['templateAudit'] : []),
     ...(!isRecord(initialState.queueSnapshot) ? ['queueSnapshot'] : []),
     ...(isRecord(initialState.queueSnapshot) && initialState.queueSnapshot.version !== 1 ? ['queueSnapshot.version'] : []),
     ...(!Array.isArray(initialState.pages) || !initialState.pages.every(isCrawledPage) ? ['pages'] : []),
@@ -197,6 +239,15 @@ export function restoreCrawlSessionState(
 
   const initialPages = initialState.pages as CrawlSessionState['pages'];
   validatePageQueueConsistency(initialPages, validatedQueueSnapshot.items);
+  const initialTemplateAudit = initialState.templateAudit as CrawlSessionState['templateAudit'];
+  if (initialTemplateAudit?.phase === 'discovery') {
+    const acceptedDiscoveryPages = validatedQueueSnapshot.items.filter((item) =>
+      ['queued', 'processing', 'completed', 'failed'].includes(item.status),
+    ).length;
+    if (acceptedDiscoveryPages > initialTemplateAudit.discoveryMaxPages) {
+      throw new Error('Template discovery initialization exceeds its configured page budget');
+    }
+  }
   let state: CrawlSessionState = {
     ...(initialState as unknown as CrawlSessionState),
     pages: initialPages.map((page) => ({ ...page })),
@@ -213,6 +264,7 @@ export function restoreCrawlSessionState(
       !Array.isArray(rawOutput.changedQueueItems) ||
       !rawOutput.changedQueueItems.every(isQueueItem) ||
       !Array.isArray(rawOutput.newDiscoverySources) ||
+      (rawOutput.templateAudit !== undefined && !isTemplateAuditSession(rawOutput.templateAudit)) ||
       !isRecord(rawOutput.robots) ||
       (rawOutput.robotsByOrigin !== undefined && !isRecord(rawOutput.robotsByOrigin)) ||
       typeof rawOutput.userAgent !== 'string' || rawOutput.userAgent.trim().length === 0 ||
@@ -273,6 +325,12 @@ export function restoreCrawlSessionState(
     const nextQueueItems = [...queueItems.values()];
     validatePageQueueConsistency(nextPages, nextQueueItems);
     validateTerminalQueueResults(nextPages, nextQueueItems);
+    const nextTemplateAudit = output.templateAudit ?? state.templateAudit;
+    if (nextTemplateAudit?.phase === 'discovery' && nextQueueItems.filter((item) =>
+      ['queued', 'processing', 'completed', 'failed'].includes(item.status),
+    ).length > nextTemplateAudit.discoveryMaxPages) {
+      throw new Error('Persisted template discovery batch exceeds its configured page budget');
+    }
     const nextOverflowCount = output.overflowInternalLinkCount ?? state.queueSnapshot.overflowInternalLinkCount ?? 0;
     const nextOverflowSamples = output.overflowInternalLinkSamples ?? state.queueSnapshot.overflowInternalLinkSamples ?? [];
     let validatedNextSnapshot: CrawlSessionState['queueSnapshot'];
@@ -291,6 +349,7 @@ export function restoreCrawlSessionState(
       ...(output.robotsByOrigin ? {
         robotsByOrigin: { ...(state.robotsByOrigin ?? {}), ...output.robotsByOrigin },
       } : {}),
+      ...(output.templateAudit ? { templateAudit: output.templateAudit } : {}),
       pages: nextPages,
       queueSnapshot: validatedNextSnapshot,
     };

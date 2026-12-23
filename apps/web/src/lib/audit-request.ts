@@ -89,7 +89,7 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
     value: {
       siteUrl: value.siteUrl.trim(),
       ...(typeof value.primaryUrl === 'string' ? { primaryUrl: value.primaryUrl.trim() } : {}),
-      mode: auditType === 'template_deep' ? 'sitemap' : mode,
+      mode,
       auditType,
       includeSubdomains: value.includeSubdomains ?? false,
       ...(value.maxPages !== undefined ? { maxPages: value.maxPages as number } : {}),
