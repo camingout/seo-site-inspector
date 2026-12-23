@@ -13,6 +13,13 @@ export interface TemplateAuditReportMetadata {
     selectedUrls: string[];
     checkedUrls: string[];
     checkedUrlCount: number;
+    representativeResults: Array<{
+      url: string;
+      outcome: 'checked' | 'http_error' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted';
+      httpStatus: number | null;
+      contentType: string | null;
+      reason: string | null;
+    }>;
     selectionReason: string;
     hreflangGroups?: string[][];
     hreflangOnlyUrls?: string[];
