@@ -13,7 +13,7 @@ export interface TemplateAuditReportMetadata {
     selectedUrls: string[];
     checkedUrls: string[];
     checkedUrlCount: number;
-    representativeResults: Array<{
+    representativeResults?: Array<{
       url: string;
       outcome: 'checked' | 'http_error' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted';
       httpStatus: number | null;
