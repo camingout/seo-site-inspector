@@ -17,6 +17,7 @@ interface AuditReportResponse {
       templates: Array<{
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
         checkedUrlCount: number;
+        representativeGroups?: string[][];
         representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
         selectionReason: string;
         detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
