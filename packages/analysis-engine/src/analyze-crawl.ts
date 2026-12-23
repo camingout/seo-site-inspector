@@ -31,6 +31,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   const pages = input.crawl.pages.flatMap((result) =>
     result.parsed ? [toCheckContext(result.parsed)] : [],
   );
+  const sitemapUrlSet = new Set((input.crawl.sitemap?.entries ?? []).flatMap((entry) => {
+    try { return [normalizeUrl(entry.loc)]; } catch { return []; }
+  }));
   const audit = {
     ...input.audit,
     totalPages: input.crawl.queue.length,
@@ -63,6 +66,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             checkedUrls,
             checkedUrlCount: checkedUrls.length,
             selectionReason: template.selectionReason,
+            hreflangGroups: template.hreflangGroups ?? [],
+            hreflangOnlyUrls: (template.hreflangGroups ?? []).flat().filter((url) => !sitemapUrlSet.has(url)),
             detectedSignals: (template.detectedSignals ?? []).map((signal) => ({
               type: signal.type,
               confidence: signal.confidence,
