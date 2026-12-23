@@ -91,6 +91,8 @@ export function inferPageTemplateSignal(input: {
   elementCounts: Record<string, number>;
   hasFilterControls?: boolean;
   hasProductCards?: boolean;
+  hasProductGallery?: boolean;
+  hasProductPrice?: boolean;
   platformHints?: readonly string[];
   structuralFingerprint?: readonly string[];
 }): PageTemplateSignal {
@@ -120,6 +122,8 @@ export function inferPageTemplateSignal(input: {
 
   if (input.hasProductCards) add('product_listing', 3, 'Виявлено повторювані картки товарів');
   if (input.hasFilterControls) add('product_listing', 2, 'Виявлено елементи фільтрації');
+  if (input.hasProductGallery) add('product', 3, 'Виявлено галерею зображень товару');
+  if (input.hasProductPrice) add('product', 2, 'Виявлено ціновий блок товару');
   if ((input.elementCounts['article'] ?? 0) > 0) add('article', 1, 'HTML article');
   if ((input.elementCounts['form'] ?? 0) > 0 && input.hasFilterControls) add('product_listing', 1, 'Форма фільтрації');
 
