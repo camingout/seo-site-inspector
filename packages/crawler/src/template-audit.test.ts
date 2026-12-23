@@ -12,7 +12,7 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates).toHaveLength(1);
     expect(plan.templates[0]?.key).toBe('/blog/:slug');
     expect(plan.templates[0]?.urlCount).toBe(30);
-    expect(plan.templates[0]?.selectedUrls).toHaveLength(5);
+    expect(plan.templates[0]?.selectedUrls).toHaveLength(25);
   });
 
   it('keeps the homepage and distinct path structures separate', () => {
@@ -97,7 +97,7 @@ describe('createTemplateAuditPlan', () => {
     ];
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
 
-    expect(plan.selectedUrlCount).toBeLessThanOrEqual(25);
+    expect(plan.selectedUrlCount).toBe(25);
     expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBeGreaterThan(1);
     expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBeGreaterThan(1);
     expect(plan.templates.find((group) => group.key === '/')?.selectedUrls[0]).toBe('https://example.com/');
