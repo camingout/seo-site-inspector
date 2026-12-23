@@ -49,7 +49,7 @@ const LANGUAGE_PREFIXES = new Set([
 function dynamicSegment(value: string): boolean {
   return /^[0-9]+$/.test(value) ||
     /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(value) ||
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(value) ||
+    /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ||
     /^[0-9a-f]{16,}$/i.test(value);
 }
 
