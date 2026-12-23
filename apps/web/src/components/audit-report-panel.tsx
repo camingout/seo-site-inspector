@@ -14,7 +14,11 @@ interface AuditReportResponse {
       inventoryUrlCount: number;
       selectedUrlCount: number;
       checkedUrlCount: number;
-      templates: Array<{ key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[]; checkedUrlCount: number; selectionReason: string }>;
+      templates: Array<{
+        key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
+        checkedUrlCount: number; selectionReason: string;
+        detectedSignals: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+      }>;
     };
     discoveredUrls: number;
     crawledPages: number;
@@ -398,9 +402,9 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                 </div>
               </div>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[34rem] text-left text-sm">
+                <table className="w-full min-w-[48rem] text-left text-sm">
                   <thead className="text-xs text-slate-500">
-                    <tr><th className="pb-2 pr-4 font-medium">Шаблон</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 font-medium">Вибірка</th></tr>
+                    <tr><th className="pb-2 pr-4 font-medium">Шаблон</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
                   </thead>
                   <tbody>
                     {report.audit.templateAudit.templates.map((template) => (
@@ -408,6 +412,23 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                         <td className="py-3 pr-4"><span className="font-medium text-slate-200">{template.label}</span><p className="mt-1 text-xs text-slate-500">{template.key}</p></td>
                         <td className="py-3 pr-4 tabular-nums text-slate-300">{template.urlCount}</td>
                         <td className="py-3 pr-4 tabular-nums text-slate-300">{template.checkedUrlCount} / {template.selectedUrls.length}</td>
+                        <td className="py-3 pr-4 text-xs text-slate-300">
+                          {template.detectedSignals.length > 0 ? (
+                            <div className="space-y-3">
+                              {template.detectedSignals.map((signal) => (
+                                <div key={signal.type + signal.representativeUrls.join('|')}>
+                                  <p className="font-medium text-sky-200">{signal.type} · {Math.round(signal.confidence * 100)}%</p>
+                                  <p className="mt-1 text-slate-400">{signal.evidence.join(' · ')}</p>
+                                  <ul className="mt-1 space-y-1">
+                                    {signal.representativeUrls.map((url) => (
+                                      <li key={url}><a href={url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a></li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
+                          ) : <span className="text-slate-500">Недостатньо сигналів</span>}
+                        </td>
                         <td className="py-3 text-xs text-slate-400">{template.selectionReason}</td>
                       </tr>
                     ))}
