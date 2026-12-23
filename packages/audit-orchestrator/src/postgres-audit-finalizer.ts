@@ -225,87 +225,12 @@ export class PostgresAuditFinalizer {
       generatedAt: timestamp,
       ...(analysis.report.sitemapProfile ? { sitemapProfile: analysis.report.sitemapProfile } : {}),
     }) : undefined;
-    const configuration = audit.configuration
-      ? parseJson<Record<string, unknown>>(audit.configuration)
-      : {};
-    const rawTemplateAudit = configuration.templateAudit && typeof configuration.templateAudit === 'object'
-      ? configuration.templateAudit as Omit<NonNullable<SeoAuditReport['audit']['templateAudit']>, 'checkedUrlCount' | 'templates'> & {
-        templates: Array<Omit<NonNullable<SeoAuditReport['audit']['templateAudit']>['templates'][number], 'checkedUrls' | 'checkedUrlCount'>>;
-      }
-      : undefined;
-    const checkedTemplateUrls = new Set(state.pages
-      .filter((page) => page.parsed !== null)
-      .map((page) => page.requestedUrl));
-    const queueItemsByUrl = new Map(state.queueSnapshot.items.map((item) => [item.url, item]));
-    const templateAudit = rawTemplateAudit ? {
-      ...rawTemplateAudit,
-      templates: rawTemplateAudit.templates.map((template) => {
-        const candidateUrls = (template as typeof template & { candidateUrls?: string[] }).candidateUrls
-          ?? template.selectedUrls;
-        const selectedUrls = candidateUrls.filter((url) =>
-          queueItemsByUrl.has(url) && queueItemsByUrl.get(url)?.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
-        );
-        const publicTemplate = Object.fromEntries(
-          Object.entries(template).filter(([key]) => key !== 'candidateUrls'),
-        ) as typeof template;
-        const checkedUrls = selectedUrls.filter((url) => checkedTemplateUrls.has(url));
-        return { ...publicTemplate, selectedUrls, checkedUrls, checkedUrlCount: checkedUrls.length };
-      }),
-      selectedUrlCount: rawTemplateAudit.templates.reduce((total, template) => {
-        const candidateUrls = (template as typeof template & { candidateUrls?: string[] }).candidateUrls
-          ?? template.selectedUrls;
-        return total + candidateUrls.filter((url) =>
-          queueItemsByUrl.get(url)?.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
-        ).length;
-      }, 0),
-      checkedUrlCount: rawTemplateAudit.templates.reduce((total, template) => {
-        const candidateUrls = (template as typeof template & { candidateUrls?: string[] }).candidateUrls
-          ?? template.selectedUrls;
-        return total + candidateUrls.filter((url) =>
-          queueItemsByUrl.has(url) && queueItemsByUrl.get(url)?.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON &&
-          checkedTemplateUrls.has(url),
-        ).length;
-      }, 0),
-    } : undefined;
-    const reportBase: SeoAuditReport = {
-      ...analysis.report,
-      audit: {
-        ...analysis.report.audit,
-        auditType: configuration.auditType === 'template_deep' ? 'template_deep' : 'full',
-        ...(templateAudit ? { templateAudit } : {}),
-      },
-    };
-    const assessedReportBase: SeoAuditReport = templateAudit ? {
-      ...reportBase,
-      findings: reportBase.findings.map((finding) => {
-        if (finding.scope !== 'page') return finding;
-        const matches = templateAudit.templates.map((template) => ({
-          template,
-          urls: finding.affectedUrls.filter((url) => template.checkedUrls.includes(url)),
-        })).filter((match) => match.urls.length > 0);
-        if (matches.length === 0) return finding;
-        const matchedUrls = new Set(matches.flatMap((match) => match.urls));
-        const checkedUrls = new Set(matches.flatMap((match) => match.template.checkedUrls));
-        const matchedRepresentativeCount = matchedUrls.size;
-        const checkedRepresentativeCount = checkedUrls.size;
-        const templateUrlCount = matches.reduce((total, match) => total + match.template.urlCount, 0);
-        const classification = matches.some((match) => match.urls.length >= 2)
-          ? 'confirmed_template_problem' as const
-          : matches.some((match) => match.template.urlCount > match.urls.length)
-            ? 'likely_systemic_problem' as const
-            : 'individual_url_issue' as const;
-        return {
-          ...finding,
-          templateAssessment: {
-            classification,
-            templateKeys: matches.map((match) => match.template.key),
-            matchedRepresentativeCount,
-            checkedRepresentativeCount,
-            templateUrlCount,
-          },
-        };
-      }),
-    } : reportBase;
+    // analyzeCrawlResult builds template metadata from the restored crawler
+    // session, including hreflang-only representatives admitted during discovery.
+    // Do not replace it with the audit's initial configuration snapshot: that
+    // snapshot cannot contain dynamically discovered locale counterparts.
+    const assessedReportBase = analysis.report;
+
     const report: SeoAuditReport = diagnostics ? {
       ...assessedReportBase,
       siteDiagnostics: siteDiagnosticsSchema.parse({
