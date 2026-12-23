@@ -1394,7 +1394,7 @@ describe('iterative structured-data relationship discovery', () => {
       },
     };
 
-    const first = await processCrawlBatch(state, 25, fetcher);
+    const first = await processCrawlBatch(state, 1, fetcher);
     state = first.state;
     expect(htmlCalls).toEqual(['https://example.com/']);
     expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
