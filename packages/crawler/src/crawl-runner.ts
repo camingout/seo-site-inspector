@@ -169,9 +169,7 @@ function templateStructureSignature(page: ParsedPage): string {
   // Site-wide chrome is intentionally excluded: header, footer and nav
   // are not page-template distinctions for technical SEO analysis.
   const siteChrome = new Set(['header', 'footer', 'nav']);
-  const presentElements = Object.keys(page.semanticStructure.elementCounts)
-    .filter((name) => (page.semanticStructure.elementCounts[name] ?? 0) > 0 && !siteChrome.has(name))
-    .sort();
+  const presentElements = [...page.pageTemplateSignal.structuralFingerprint].sort();
   const landmarks = Object.keys(page.semanticStructure.landmarkCounts)
     .filter((name) => (page.semanticStructure.landmarkCounts[name] ?? 0) > 0 && !siteChrome.has(name))
     .sort();
