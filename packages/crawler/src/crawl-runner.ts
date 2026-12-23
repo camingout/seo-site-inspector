@@ -633,25 +633,42 @@ export async function processCrawlBatch(
             const counts = queue.counts();
             const acceptedCount = counts.queued + counts.processing + counts.completed + counts.failed;
             const replacementCount = Math.max(0, acceptedCount + eligibleTargets.length - budget);
-            const replaceable = queue.list()
-              .filter((candidate) =>
-                candidate.status === 'queued' &&
-                candidate.sources.includes('sitemap') &&
-                candidate.url !== startUrl &&
-                candidate.url !== item.url &&
-                !eligibleTargets.includes(candidate.url) &&
-                candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
-              )
-              .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url));
-            if (hreflangGroupAllowed && replaceable.length >= replacementCount) {
-              for (const candidate of replaceable.slice(0, replacementCount)) {
-                queue.skip(candidate.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
-              }
+            const candidateGroups = state.templateAudit.plan.templates.flatMap((template) =>
+              template.candidateGroups?.length
+                ? template.candidateGroups
+                : template.candidateUrls.map((url) => [url]),
+            );
+            const replaceableGroups = candidateGroups
+              .map((group) => [...new Set(group)])
+              .filter((group) => group.length > 0 && group.every((url) => {
+                const candidate = queue.get(url);
+                return candidate?.status === 'queued' &&
+                  candidate.sources.includes('sitemap') &&
+                  url !== startUrl &&
+                  url !== item.url &&
+                  !relationshipTargets.has(url) &&
+                  candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON;
+              }))
+              .sort((a, b) =>
+                Math.max(...b.map((url) => queue.get(url)?.discoveredAt ?? 0)) -
+                Math.max(...a.map((url) => queue.get(url)?.discoveredAt ?? 0)),
+              );
+            const groupsToReplace: string[][] = [];
+            let freedSlots = 0;
+            for (const group of replaceableGroups) {
+              if (freedSlots >= replacementCount) break;
+              groupsToReplace.push(group);
+              freedSlots += group.length;
+            }
+            if (hreflangGroupAllowed && freedSlots >= replacementCount) {
+              const replacedUrls = groupsToReplace.flat();
+              for (const url of replacedUrls) queue.skip(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
               for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
               nextTemplateAuditPlan = includeTemplateHreflangGroup(
                 nextTemplateAuditPlan ?? state.templateAudit.plan,
                 item.url,
                 [...relationshipTargets],
+                replacedUrls,
               );
             }
           } else {
