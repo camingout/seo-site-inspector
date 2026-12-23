@@ -1209,7 +1209,7 @@ describe('iterative structured-data relationship discovery', () => {
       async (url) => {
         fetched.push(url);
         if (url === 'https://example.com/robots.txt') {
-          return response(url, 200, 'User-agent: *\\nDisallow: /private', 'text/plain');
+          return response(url, 200, 'User-agent: *\nDisallow: /private', 'text/plain');
         }
         if (url === 'https://example.com/') return response(url, 200, `<html><body>${jsonLd}</body></html>`);
         if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
