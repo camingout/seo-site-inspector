@@ -555,17 +555,21 @@ export async function processCrawlBatch(
               // Preserve one slot for the language counterpart by replacing a
               // not-yet-fetched sitemap sample. This keeps total discovery fetches
               // within 25 while allowing the normal parser/checks to inspect both.
-              const replaceable = queue.list()
-                .filter((candidate) =>
-                  candidate.status === 'queued' &&
-                  candidate.sources.includes('sitemap') &&
-                  candidate.url !== startUrl &&
-                  candidate.url !== target &&
-                  candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
-                )
-                .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url))[0];
-              if (!replaceable) continue;
-              queue.skip(replaceable.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+              const counts = queue.counts();
+              const acceptedCount = counts.queued + counts.processing + counts.completed + counts.failed;
+              if (acceptedCount >= (state.templateAudit?.discoveryMaxPages ?? 25)) {
+                const replaceable = queue.list()
+                  .filter((candidate) =>
+                    candidate.status === 'queued' &&
+                    candidate.sources.includes('sitemap') &&
+                    candidate.url !== startUrl &&
+                    candidate.url !== target &&
+                    candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
+                  )
+                  .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url))[0];
+                if (!replaceable) continue;
+                queue.skip(replaceable.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+              }
               queue.enqueue(target, item.depth + 1, 'internal_link');
             } else {
               queue.enqueue(target, item.depth + 1, 'internal_link');
