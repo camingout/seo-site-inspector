@@ -270,6 +270,7 @@ export function includeTemplateHreflangGroup(
   plan: TemplateAuditPlan,
   sourceUrl: string,
   targetUrls: readonly string[],
+  excludedUrls: readonly string[] = [],
 ): TemplateAuditPlan {
   let source: string;
   try { source = normalizeUrl(sourceUrl); } catch { return plan; }
@@ -278,6 +279,9 @@ export function includeTemplateHreflangGroup(
   );
   if (templateIndex < 0) return plan;
 
+  const excluded = new Set(excludedUrls.flatMap((url) => {
+    try { return [normalizeUrl(url)]; } catch { return []; }
+  }));
   const groupUrls = new Set<string>([source]);
   for (const rawUrl of targetUrls) {
     try { groupUrls.add(normalizeUrl(rawUrl)); } catch { /* Ignore invalid relationship URLs. */ }
@@ -294,7 +298,10 @@ export function includeTemplateHreflangGroup(
   }
   retainedGroups.push([...merged].sort());
   const hreflangGroups = retainedGroups;
-  const selectedUrls = [...new Set([...template.selectedUrls, ...merged])];
+  const selectedUrls = [...new Set([
+    ...template.selectedUrls.filter((url) => !excluded.has(url)),
+    ...merged,
+  ])];
   const templates = plan.templates.map((item, index) => index === templateIndex
     ? { ...item, selectedUrls, hreflangGroups }
     : item);
