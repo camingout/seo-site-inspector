@@ -53,7 +53,7 @@ describe('extractStructuredDataRelationships', () => {
       parsed: {
         '@type': 'ItemList',
         itemListElement: [
-          { '@type': 'ListItem', url: '../product#details' },
+          { '@type': 'ListItem', url: '../../product#details' },
           { '@type': 'ListItem', url: 'https://example.com/product' },
           { '@type': 'ListItem', url: 'mailto:shop@example.com' },
           { '@type': 'ListItem', url: 'javascript:void(0)' },
