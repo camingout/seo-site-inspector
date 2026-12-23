@@ -595,7 +595,7 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
     version: '1.0',
     severity: 'warning',
     run: (context) => {
-      const declarations = context.page.hreflang;
+      const declarations = context.page.hreflang ?? [];
       if (declarations.length === 0) {
         const status = context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'skipped';
         return result(context, 'hreflang_consistency', 'internationalization', 'warning', status,
