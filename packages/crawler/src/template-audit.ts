@@ -399,7 +399,6 @@ export function expandTemplateAuditPlan(
       if (!signal) continue;
       const key = JSON.stringify({
         type: signal.type,
-        schemaTypes: [...signal.schemaTypes].sort(),
         semanticStructure: [...signal.structuralFingerprint].sort(),
       });
       const current = detected.get(key) ?? {
