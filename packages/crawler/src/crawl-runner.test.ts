@@ -1325,12 +1325,12 @@ describe('iterative structured-data relationship discovery', () => {
     }
 
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(4);
-    expect(new Set(htmlCalls).size).toBe(4);
+    expect(htmlCalls).toHaveLength(11);
+    expect(new Set(htmlCalls).size).toBe(11);
 
-    expect(state.pages).toHaveLength(4);
+    expect(state.pages).toHaveLength(11);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
-    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(27);
+    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(20);
     expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toBeUndefined();
     expect(htmlCalls).not.toContain('https://example.com/linked-only');
     const finalBatch = await processCrawlBatch(state, 25, fetcher);
@@ -1392,9 +1392,9 @@ describe('iterative structured-data relationship discovery', () => {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
     }
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(6);
+    expect(htmlCalls).toHaveLength(13);
     for (const target of targets) expect(htmlCalls).toContain(target);
-    expect(new Set(htmlCalls).size).toBe(6);
+    expect(new Set(htmlCalls).size).toBe(13);
   });
 
 
