@@ -326,9 +326,9 @@ export function includeTemplateHreflangGroup(
 
 /**
  * Adapt the initial URL-shape sample using HTML classifier signals. Probe up
- * to three complete atomic sitemap groups per URL-shape bucket. The third
- * probe is intentional even when the first two agree: it can reveal a third
- * template that a two-sample comparison would miss.
+ * to ten complete atomic sitemap groups per URL-shape bucket, subject to the
+ * global 25-page budget. This gives mixed URL buckets more opportunities to
+ * reveal distinct HTML templates without turning discovery into a full crawl.
  */
 export function expandTemplateAuditPlan(
   plan: TemplateAuditPlan,
@@ -350,10 +350,10 @@ export function expandTemplateAuditPlan(
       : template.candidateUrls.map((url) => [url]);
     const selectedGroups = candidateGroups.filter((group) => group.some((url) => selected.has(url)));
     let shouldProbe = false;
-    if (selectedGroups.length > 0 && selectedGroups.length < 3) {
+    if (selectedGroups.length > 0 && selectedGroups.length < 10) {
       const latestGroup = selectedGroups[selectedGroups.length - 1]!;
-      // Sequential probing keeps the global budget predictable and guarantees
-      // that a third distinct template is not hidden by two matching samples.
+      // Sequential probing keeps the global budget predictable while allowing
+      // additional HTML samples to reveal distinct templates in mixed URL buckets.
       shouldProbe = groupIsTerminal(latestGroup);
     }
     if (shouldProbe && remaining > 0) {
