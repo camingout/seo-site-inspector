@@ -7,7 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
-import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
+import { createTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -97,6 +97,13 @@ export interface ResolvedCrawlOptions {
 }
 
 /** Serializable state required to resume a crawl without repeating initialization. */
+export interface TemplateAuditSession {
+  phase: 'discovery' | 'full_audit';
+  plan: TemplateAuditPlan;
+  discoveryMaxPages: 25;
+  fullAuditMaxPages: number;
+}
+
 export interface CrawlSessionState {
   version: 1;
   options: ResolvedCrawlOptions;
@@ -109,6 +116,8 @@ export interface CrawlSessionState {
   crawlBlockedReason: string | null;
   /** Present only when discovery falls back to the deliberately limited Express Audit. */
   auditScope?: ExpressAuditScope;
+  /** Durable two-stage template audit state; absent for ordinary and Express audits. */
+  templateAudit?: TemplateAuditSession;
 }
 
 export interface CrawlBatchResult {
@@ -410,10 +419,17 @@ export async function processCrawlBatch(
 
   const options = state.options;
   const { startUrl, mode, includeSubdomains, userAgent } = options;
-  const queue = new UrlQueue({ maxPages: options.maxPages, maxDepth: options.maxDepth }, state.queueSnapshot);
+  let queue = new UrlQueue({
+    maxPages: state.templateAudit?.phase === 'discovery'
+      ? state.templateAudit.discoveryMaxPages
+      : options.maxPages,
+    maxDepth: options.maxDepth,
+  }, state.queueSnapshot);
   queue.recoverInterrupted();
   const beforeQueue = state.queueSnapshot;
-  const claimed = queue.claimBatch(batchSize);
+  // Inspect one representative at a time so its hreflang alternates can be
+  // paired into the remaining discovery budget before the next sample is claimed.
+  const claimed = queue.claimBatch(state.templateAudit?.phase === 'discovery' ? 1 : batchSize);
   const pages = [...state.pages];
   const robotsByOrigin: Record<string, RobotsFetchResult> = {
     [new URL(startUrl).origin]: state.robots,
@@ -533,7 +549,27 @@ export async function processCrawlBatch(
           for (const target of relationshipTargets) {
             const targetRobots = await ensureOriginRobots(target);
             if (robotsRejection(targetRobots, target)) continue;
-            queue.enqueue(target, item.depth + 1, 'internal_link');
+            if (state.templateAudit?.phase === 'discovery') {
+              const existing = queue.get(target);
+              if (existing && ['queued', 'processing', 'completed', 'failed'].includes(existing.status)) continue;
+              // Preserve one slot for the language counterpart by replacing a
+              // not-yet-fetched sitemap sample. This keeps total discovery fetches
+              // within 25 while allowing the normal parser/checks to inspect both.
+              const replaceable = queue.list()
+                .filter((candidate) =>
+                  candidate.status === 'queued' &&
+                  candidate.sources.includes('sitemap') &&
+                  candidate.url !== startUrl &&
+                  candidate.url !== target &&
+                  candidate.skipReason !== TEMPLATE_AUDIT_UNSELECTED_REASON,
+                )
+                .sort((a, b) => b.discoveredAt - a.discoveredAt || b.url.localeCompare(a.url))[0];
+              if (!replaceable) continue;
+              queue.skip(replaceable.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+              queue.enqueue(target, item.depth + 1, 'internal_link');
+            } else {
+              queue.enqueue(target, item.depth + 1, 'internal_link');
+            }
           }
         }
 
@@ -650,7 +686,7 @@ export async function processCrawlBatch(
   };
   await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
 
-  if (options.followRelationshipTargets && state.sitemap) {
+  if (!state.templateAudit && options.followRelationshipTargets && state.sitemap) {
     const plan = createTemplateAuditPlan(state.sitemap.entries, startUrl);
     for (const template of plan.templates) {
       if (template.candidateUrls.length <= template.selectedUrls.length) continue;
@@ -687,6 +723,25 @@ export async function processCrawlBatch(
     }
   }
 
+  // Template Discovery is a bounded, durable first phase. Once every
+  // representative (including any admitted hreflang counterpart) is terminal,
+  // promote the deferred sitemap inventory into the ordinary full-audit queue.
+  if (state.templateAudit?.phase === 'discovery') {
+    const discoveryCounts = queue.counts();
+    if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
+      const fullQueue = new UrlQueue(
+        { maxPages: state.templateAudit.fullAuditMaxPages, maxDepth: options.maxDepth },
+        queue.snapshot(),
+      );
+      for (const item of fullQueue.list()) {
+        if (item.status === 'skipped' && item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON) {
+          fullQueue.promote(item.url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+        }
+      }
+      queue = fullQueue;
+    }
+  }
+
   pages.sort((a, b) => a.depth - b.depth || a.requestedUrl.localeCompare(b.requestedUrl));
   const nextQueueSnapshot = queue.snapshot();
   const previousByUrl = new Map(beforeQueue.items.map((item) => [item.url, item]));
@@ -711,6 +766,12 @@ export async function processCrawlBatch(
     robotsByOrigin,
     pages,
     queueSnapshot: nextQueueSnapshot,
+    ...(state.templateAudit?.phase === 'discovery' && queue !== undefined &&
+      // The stage transition is detected by the presence of promoted inventory
+      // URLs; if none were deferred, discovery still advances exactly once.
+      (queue.counts().queued > 0 || queue.counts().completed + queue.counts().failed + queue.counts().skipped > 0)
+      ? { templateAudit: { ...state.templateAudit, phase: 'full_audit' as const } }
+      : state.templateAudit ? { templateAudit: state.templateAudit } : {}),
   };
   return {
     state: nextState,
