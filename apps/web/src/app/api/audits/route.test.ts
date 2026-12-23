@@ -284,7 +284,7 @@ describe('POST /api/audits independent crawl sessions', () => {
     expect(payload.status).toBe('running');
     expect(payload.templateAudit).toMatchObject({ inventoryUrlCount: 2, selectedUrlCount: 1, templateCount: 2 });
     expect(mocks.initializeCrawl).toHaveBeenCalledWith(expect.objectContaining({
-      mode: 'sitemap',
+      mode: 'combined',
       includeSitemapSeeds: true,
       followRelationshipTargets: true,
       allowExpressFallback: false,
