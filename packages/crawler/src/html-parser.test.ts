@@ -24,6 +24,20 @@ describe('parseHtmlPage', () => {
     expect(parsed.pageTemplateSignal.type).toBe('article');
     expect(parsed.pageTemplateSignal.type).not.toBe('product');
   });
+  it('does not mistake generic editorial cards for a product listing', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><article class="card"><h2>News one</h2></article>' +
+        '<article class="card"><h2>News two</h2></article>' +
+        '<div class="list-item">Editorial link</div><div class="list-item">Another link</div>' +
+        '</main></body></html>',
+      'https://example.com/news',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('article');
+    expect(parsed.pageTemplateSignal.type).not.toBe('product_listing');
+    expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено повторювані картки товарів');
+  });
+
   it('uses image alt text as the text of an image-only anchor', () => {
     const parsed = parseHtmlPage(
       '<html><body><a href="/home"><img src="/logo.png" alt="Return to homepage"></a></body></html>',
