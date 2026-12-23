@@ -8,6 +8,7 @@ import { getFindingModulePages, getFindingModuleSeverities, getSitemapFindingDet
 export const runtime = 'nodejs';
 
 interface ReportRow {
+  site_url: string;
   status: string;
   report: SeoAuditReport | string | null;
   report_kind: 'final_full' | 'provisional_express' | null;
@@ -56,7 +57,7 @@ export async function GET(request: Request, context: {
   const client = createPostgresClient();
   try {
     const rows = await client.unsafe<ReportRow[]>(
-      'SELECT a.status::text AS status, ' +
+      'SELECT a.start_url AS site_url, a.status::text AS status, ' +
       'COALESCE(r.report, provisional.report) AS report, ' +
       "CASE WHEN r.report IS NOT NULL THEN 'final_full' " +
       "WHEN provisional.report IS NOT NULL THEN 'provisional_express' ELSE NULL END AS report_kind " +
@@ -100,7 +101,7 @@ export async function GET(request: Request, context: {
     );
 
     return Response.json({
-      audit: report.audit,
+      audit: { ...report.audit, siteUrl: row.site_url },
       reportKind: row.report_kind,
       generatedAt: report.generatedAt,
       schemaVersion: report.schemaVersion,
