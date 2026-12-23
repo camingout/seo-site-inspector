@@ -460,7 +460,10 @@ export function parseHtmlPage(
       // merely the nav/header/footer elements themselves.
       const insideSiteChrome = ['nav', 'header', 'footer'].includes(tag) ||
         current.ancestors.some((ancestor) => ['nav', 'header', 'footer'].includes(ancestor));
-      if (!insideSiteChrome) templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
+      const insideDocumentHead = tag === 'head' || current.ancestors.includes('head');
+      if (!insideSiteChrome && !insideDocumentHead) {
+        templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
+      }
       // Only functional controls inside the main content can indicate filtering.
       if (!insideSiteChrome && current.ancestors.includes('main') &&
         (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
