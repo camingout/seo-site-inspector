@@ -44,7 +44,7 @@ export interface CrawlRunnerOptions {
   snapshot?: UrlQueueSnapshot;
   /** Disable the Express scope when initializing the independent Full session. */
   allowExpressFallback?: boolean;
-  /** Fetch canonical and hreflang targets of sampled sitemap representatives only. */
+  /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
 }
 
@@ -136,7 +136,7 @@ function resolveOptions(input: CrawlRunnerOptions): ResolvedCrawlOptions {
     concurrency: boundedInteger(input.concurrency, 3, 1, 10),
     maxRedirects: boundedInteger(input.maxRedirects, 5, 0, 10),
     userAgent: input.userAgent ?? 'SEO-Site-Inspector',
-    ...(input.followRelationshipTargets ? { followRelationshipTargets: true } : {}),
+    followRelationshipTargets: input.followRelationshipTargets ?? true,
   };
 }
 
