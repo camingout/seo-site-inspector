@@ -214,6 +214,8 @@ export function summarizeStructuredData(input: {
 }): StructuredDataSummary {
   const jsonLdSummary = collectJsonLdTypeSummary(input.jsonLd);
   const types = jsonLdSummary.types;
+  const jsonLdHasContentEntity = [...jsonLdSummary.types]
+    .some((type) => !SUPPORTING_SCHEMA_TYPES.has(type));
   const primaryTypes = new Set(jsonLdSummary.primaryTypes);
   const nonJsonLdPrimaryCandidates = new Set<string>();
   for (const value of [...(input.microdataTypes ?? []), ...(input.rdfaTypes ?? [])]) {
@@ -229,8 +231,6 @@ export function summarizeStructuredData(input: {
   // keep the primary type ambiguous rather than letting secondary markup
   // arbitrarily resolve the conflict. Otherwise use a single unambiguous
   // Microdata/RDFa type as the fallback.
-  const jsonLdHasContentEntity = [...jsonLdSummary.types]
-    .some((type) => !SUPPORTING_SCHEMA_TYPES.has(type));
   if (primaryTypes.size === 0 && !jsonLdHasContentEntity && nonJsonLdPrimaryCandidates.size === 1) {
     for (const type of nonJsonLdPrimaryCandidates) primaryTypes.add(type);
   }
