@@ -17,7 +17,7 @@ interface AuditReportResponse {
       templates: Array<{
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
         checkedUrlCount: number; selectionReason: string;
-        detectedSignals: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+        detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
       }>;
     };
     discoveredUrls: number;
@@ -413,9 +413,9 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                         <td className="py-3 pr-4 tabular-nums text-slate-300">{template.urlCount}</td>
                         <td className="py-3 pr-4 tabular-nums text-slate-300">{template.checkedUrlCount} / {template.selectedUrls.length}</td>
                         <td className="py-3 pr-4 text-xs text-slate-300">
-                          {template.detectedSignals.length > 0 ? (
+                          {(template.detectedSignals?.length ?? 0) > 0 ? (
                             <div className="space-y-3">
-                              {template.detectedSignals.map((signal) => (
+                              {(template.detectedSignals ?? []).map((signal) => (
                                 <div key={signal.type + signal.representativeUrls.join('|')}>
                                   <p className="font-medium text-sky-200">{signal.type} · {Math.round(signal.confidence * 100)}%</p>
                                   <p className="mt-1 text-slate-400">{signal.evidence.join(' · ')}</p>
