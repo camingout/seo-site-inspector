@@ -86,7 +86,6 @@ export function inferPageTemplateSignal(input: {
   structuredData: StructuredDataSummary;
   elementCounts: Record<string, number>;
   headings: Array<{ level: number; text: string }>;
-  url: string;
   hasFilterControls?: boolean;
   hasProductCards?: boolean;
 }): PageTemplateSignal {
@@ -118,9 +117,6 @@ export function inferPageTemplateSignal(input: {
   if (input.hasFilterControls) add('product_listing', 2, 'Виявлено елементи фільтрації');
   if ((input.elementCounts['article'] ?? 0) > 0) add('article', 1, 'HTML article');
   if ((input.elementCounts['form'] ?? 0) > 0 && input.hasFilterControls) add('product_listing', 1, 'Форма фільтрації');
-  if (/\.html(?:$|[?#])/i.test(input.url) && !types.has('product')) {
-    add('product', 1, 'URL із .html (слабкий сигнал, не доказ типу)');
-  }
 
   const ranked = [...scores.entries()].sort((a, b) => b[1].score - a[1].score);
   const winner = ranked[0];
