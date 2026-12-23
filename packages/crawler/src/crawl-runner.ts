@@ -47,6 +47,8 @@ export interface CrawlRunnerOptions {
   allowExpressFallback?: boolean;
   /** Include sitemap inventory even in crawl-only mode (used by sitemap-first template audits). */
   includeSitemapSeeds?: boolean;
+  /** Initialize the durable bounded Template Discovery → Full Audit workflow. */
+  templateDeepAudit?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
 }
@@ -277,7 +279,7 @@ export async function initializeCrawl(
   const missingDiscovery = robots.status === 'not_found' && sitemapConfirmedMissing;
   const sitemapUrlCount = countUniqueSitemapUrls(sitemap, startUrl);
   const siteExceedsExpressThreshold = sitemapUrlCount > EXPRESS_AUDIT_MAX_PAGES;
-  const useExpressFallback = input.allowExpressFallback !== false && (
+  const useExpressFallback = !input.templateDeepAudit && input.allowExpressFallback !== false && (
     siteExceedsExpressThreshold ||
     (mode === 'combined' && (missingDiscovery || sitemapInventoryIncomplete))
   );
@@ -316,7 +318,7 @@ export async function initializeCrawl(
   // Reserve the bounded queue for sitemap inventory before adding the optional
   // start URL. Otherwise a 500-URL sitemap plus a start URL omitted from it
   // would silently drop the sitemap's final entry at the queue capacity.
-  if (sitemap && (options.mode !== 'crawl' || input.includeSitemapSeeds) && !auditScope) {
+  if (sitemap && (options.mode !== 'crawl' || input.includeSitemapSeeds || input.templateDeepAudit) && !auditScope) {
     for (const entry of sitemap.entries) {
       try {
         const url = normalizeUrl(entry.loc);
@@ -328,7 +330,7 @@ export async function initializeCrawl(
       }
     }
   }
-  if (options.mode !== 'sitemap') {
+  if (options.mode !== 'sitemap' || input.templateDeepAudit) {
     const existing = seedUrls.get(startUrl);
     if (existing) {
       if (!existing.sources.includes('start_url')) existing.sources.push('start_url');
@@ -392,6 +394,66 @@ export async function initializeCrawl(
     crawlBlockedReason = 'robots.txt disallows every discovered URL; page crawling is blocked.';
   }
 
+  let queueSnapshot = queue.snapshot();
+  let templateAudit: TemplateAuditSession | undefined;
+  if (input.templateDeepAudit) {
+    if (!sitemap || sitemap.entries.length === 0) {
+      throw new Error('Для глибокого аудиту шаблонів потрібен доступний sitemap із URL сторінок.');
+    }
+    options = { ...options, followRelationshipTargets: true };
+    const discoveryMaxPages = Math.min(MAX_TEMPLATE_AUDIT_PAGES, options.maxPages);
+    const plan = createTemplateAuditPlan(sitemap.entries, startUrl, discoveryMaxPages);
+    if (plan.inventoryUrlCount === 0 || plan.selectedUrlCount === 0) {
+      throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
+    }
+    const selectedUrls = new Set(plan.templates.flatMap((group) => group.selectedUrls));
+    const selectedOrder = new Map<string, number>(
+      plan.templates.flatMap((group) => group.selectedUrls).map((url, index) => [url, index] as const),
+    );
+    const items = queueSnapshot.items.map((item) => {
+      if (selectedUrls.has(item.url)) {
+        const order = selectedOrder.get(item.url);
+        if (order === undefined) return item;
+        if (item.status === 'skipped' && item.skipReason === 'Maximum page count reached') {
+          const promoted = {
+            ...item,
+            status: 'queued' as const,
+            discoveredAt: order,
+            updatedAt: Math.max(item.updatedAt, order),
+          };
+          delete promoted.skipReason;
+          return promoted;
+        }
+        return {
+          ...item,
+          discoveredAt: order,
+          updatedAt: Math.max(item.updatedAt, order),
+        };
+      }
+      if (item.status !== 'queued') return item;
+      return {
+        ...item,
+        status: 'skipped' as const,
+        skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
+        updatedAt: Date.now(),
+      };
+    }).sort((a, b) =>
+      (selectedOrder.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
+      (selectedOrder.get(b.url) ?? Number.MAX_SAFE_INTEGER) ||
+      a.url.localeCompare(b.url),
+    );
+    queueSnapshot = new UrlQueue(
+      { maxPages: options.maxPages, maxDepth: options.maxDepth },
+      { ...queueSnapshot, items },
+    ).snapshot();
+    templateAudit = {
+      phase: 'discovery',
+      plan,
+      discoveryMaxPages,
+      fullAuditMaxPages: options.maxPages,
+    };
+  }
+
   return {
     version: 1,
     options,
@@ -399,9 +461,10 @@ export async function initializeCrawl(
     robotsByOrigin,
     sitemap,
     pages: [],
-    queueSnapshot: queue.snapshot(),
+    queueSnapshot,
     crawlBlockedReason,
     ...(auditScope ? { auditScope } : {}),
+    ...(templateAudit ? { templateAudit } : {}),
   };
 }
 
