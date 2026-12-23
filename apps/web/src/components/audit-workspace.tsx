@@ -331,7 +331,6 @@ export default function AuditWorkspace() {
 
   async function submitAudit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     // The submitter field is not consistently exposed by every browser/React event path.
     // Capture the clicked audit button explicitly so template_deep can never silently
     // fall back to the default full audit.
