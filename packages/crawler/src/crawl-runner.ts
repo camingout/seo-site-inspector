@@ -572,8 +572,12 @@ export async function processCrawlBatch(
             if (queue.list().filter((queued) => queued.sources.includes('structured_data_relationship')).length >=
                 MAX_STRUCTURED_RELATIONSHIP_TARGETS) break;
             if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
-            queue.enqueue(target, item.depth + 1, 'internal_link');
+            // Register the relationship source first. If the page cap is already
+            // full, enqueue() must still admit the URL record and mark it skipped;
+            // otherwise an internal_link overflow could leave a permanently
+            // "discovered" item in resumable snapshots.
             queue.discover(target, item.depth + 1, 'structured_data_relationship');
+            queue.enqueue(target, item.depth + 1, 'internal_link');
             remainingRelationshipBudget -= 1;
           }
         }
