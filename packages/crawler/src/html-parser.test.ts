@@ -320,6 +320,40 @@ describe('parseHtmlPage', () => {
     }
   });
 
+  it('uses inline mainEntity objects without @id as the primary JSON-LD entity', () => {
+    const webpage = {
+      '@type': 'WebPage',
+      mainEntity: { '@type': 'Product' },
+    };
+    const offer = { '@type': 'Offer', '@id': 'https://example.com/product#offer' };
+    const brand = { '@type': 'Brand', '@id': 'https://example.com/#brand' };
+
+    for (const graph of [[webpage, offer, brand], [brand, offer, webpage]]) {
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script>',
+        'https://example.com/product',
+      );
+
+      expect(result.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'offer', 'brand']));
+      expect(result.structuredData.primaryTypes).toEqual(['product']);
+      expect(result.pageTemplateSignal.type).toBe('product');
+    }
+  });
+
+  it('uses ItemList or CollectionPage as the primary type over graph Product card entities', () => {
+    for (const collectionType of ['ItemList', 'CollectionPage']) {
+      const collection = { '@type': collectionType, '@id': 'https://example.com/category#list' };
+      const product = { '@type': 'Product', '@id': 'https://example.com/product/helmet' };
+      const result = parseHtmlPage(
+        '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@graph': [product, collection] }) + '</script>',
+        'https://example.com/category',
+      );
+
+      expect(result.structuredData.primaryTypes).toEqual([collectionType.toLowerCase()]);
+      expect(result.pageTemplateSignal.type).toBe('product_listing');
+    }
+  });
+
   it('classifies repeated Product Microdata entities as a product listing', () => {
     const result = parseHtmlPage(
       '<main><div class="product-grid">' +
