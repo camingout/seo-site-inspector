@@ -211,6 +211,94 @@ describe('crawl persistence envelopes', () => {
     ]);
   });
 
+  it('restores hreflang-only representatives across persisted discovery batches', () => {
+    const urls = [
+      'https://example.com/',
+      'https://example.com/uk/',
+      'https://example.com/ru/',
+    ];
+    const plan = {
+      version: 1 as const,
+      inventoryUrlCount: 1,
+      selectedUrlCount: 3,
+      templates: [{
+        key: '/',
+        label: 'Головна сторінка',
+        urlCount: 1,
+        candidateUrls: [urls[0]!],
+        candidateGroups: [[urls[0]!]],
+        selectedUrls: urls,
+        hreflangGroups: [urls],
+        selectionReason: 'Повна мовна група',
+      }],
+    };
+    const initialState = {
+      version: 1 as const,
+      options: validOptions,
+      robots: { status: 'not_found', parsed: null },
+      sitemap: null,
+      pages: [],
+      queueSnapshot: {
+        version: 1 as const,
+        items: urls.map((url, index) => ({
+          url,
+          depth: index === 0 ? 0 : 1,
+          status: 'queued' as const,
+          sources: index === 0 ? ['start_url', 'sitemap'] : ['internal_link'],
+          discoveredAt: index + 1,
+          updatedAt: index + 1,
+          attempts: 0,
+        })),
+      },
+      crawlBlockedReason: null,
+      templateAudit: {
+        phase: 'discovery' as const,
+        plan,
+        discoveryMaxPages: 25 as const,
+        fullAuditMaxPages: 500,
+      },
+    } as unknown as CrawlSessionState;
+    const page = {
+      requestedUrl: urls[0]!,
+      finalUrl: urls[0]!,
+      depth: 0,
+      status: 200,
+      contentType: 'text/html',
+      xRobotsTag: null,
+      redirectChain: [],
+      parsed: null,
+      error: null,
+      skipReason: null,
+    };
+    const batch = {
+      kind: 'batch' as const,
+      processedPages: [page],
+      changedQueueItems: [{
+        url: urls[0]!,
+        depth: 0,
+        status: 'completed' as const,
+        sources: ['start_url', 'sitemap'],
+        discoveredAt: 1,
+        updatedAt: 2,
+        attempts: 1,
+      }],
+      newDiscoverySources: [],
+      robots: initialState.robots,
+      userAgent: validOptions.userAgent,
+      templateAudit: initialState.templateAudit,
+    } as unknown as CrawlPersistenceOutput;
+
+    const restored = restoreCrawlSessionState([
+      toCrawlInitializationPersistenceOutput(initialState),
+      batch,
+    ]);
+
+    expect(restored.templateAudit?.plan.selectedUrlCount).toBe(3);
+    expect(restored.templateAudit?.plan.templates[0]?.selectedUrls).toEqual(urls);
+    expect(restored.templateAudit?.plan.templates[0]?.hreflangGroups).toEqual([urls]);
+    expect(restored.queueSnapshot.items.map((item) => item.status)).toEqual(['completed', 'queued', 'queued']);
+  });
+
   it('persists and restores the completed standalone Template Deep Audit phase', () => {
     const url = 'https://example.com/';
     const plan = {
