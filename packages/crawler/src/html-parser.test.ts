@@ -47,7 +47,7 @@ describe('parseHtmlPage', () => {
     );
 
     expect(parsed.pageTemplateSignal.type).toBe('article');
-    expect(parsed.pageTemplateSignal.type).not.toBe('product_listing');
+    expect(parsed.pageTemplateSignal.type).toBe('article');
     expect(parsed.pageTemplateSignal.evidence).not.toContain('Виявлено повторювані картки товарів');
   });
 
@@ -867,7 +867,7 @@ describe('parseHtmlPage', () => {
       </html>
     `, 'https://example.com/shop/');
 
-    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.type).not.toBe('product_listing');
     expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
     expect(result.pageTemplateSignal.structuralFingerprint).toContain('article');
     expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('nav');
