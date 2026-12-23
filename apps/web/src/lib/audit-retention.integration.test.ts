@@ -44,105 +44,105 @@ integration('audit retention PostgreSQL integration', () => {
     await client.begin(async (tx) => {
       // Keep concurrent application retention cleanup from deleting fixture audits
       // between their creation and insertion of the restrictive URL references.
-    await tx.unsafe(
-      'INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2::text,$3::text),($4::uuid,$5::text,$6::text)',
-      [projectId, 'Retention integration', `retention-${projectId}.example.test`, otherProjectId, 'Retention other project', `retention-${otherProjectId}.example.test`],
-    );
-
-    const addAudit = async (input: {
-      projectId: string;
-      status: 'completed' | 'failed' | 'cancelled' | 'queued' | 'running';
-      ageMs: number;
-      completed?: boolean;
-    }) => {
-      const id = randomUUID();
-      const createdAt = new Date(now.getTime() - input.ageMs).toISOString();
-      const completedAt = input.completed === false ? null : createdAt;
       await tx.unsafe(
-        `INSERT INTO audits (id,project_id,start_url,status,created_at,completed_at)
-         VALUES ($1::uuid,$2::uuid,$3,$4::audit_status,$5::timestamptz,$6::timestamptz)`,
-        [id, input.projectId, 'https://example.test/', input.status, createdAt, completedAt],
+        'INSERT INTO projects (id,name,domain) VALUES ($1::uuid,$2::text,$3::text),($4::uuid,$5::text,$6::text)',
+        [projectId, 'Retention integration', `retention-${projectId}.example.test`, otherProjectId, 'Retention other project', `retention-${otherProjectId}.example.test`],
       );
-      return id;
-    };
 
-    const recentCompleted: string[] = [];
-    for (let ageDays = 1; ageDays <= 7; ageDays += 1) {
-      recentCompleted.push(await addAudit({
+      const addAudit = async (input: {
+        projectId: string;
+        status: 'completed' | 'failed' | 'cancelled' | 'queued' | 'running';
+        ageMs: number;
+        completed?: boolean;
+      }) => {
+        const id = randomUUID();
+        const createdAt = new Date(now.getTime() - input.ageMs).toISOString();
+        const completedAt = input.completed === false ? null : createdAt;
+        await tx.unsafe(
+          `INSERT INTO audits (id,project_id,start_url,status,created_at,completed_at)
+           VALUES ($1::uuid,$2::uuid,$3,$4::audit_status,$5::timestamptz,$6::timestamptz)`,
+          [id, input.projectId, 'https://example.test/', input.status, createdAt, completedAt],
+        );
+        return id;
+      };
+
+      const recentCompleted: string[] = [];
+      for (let ageDays = 1; ageDays <= 7; ageDays += 1) {
+        recentCompleted.push(await addAudit({
+          projectId,
+          status: 'completed',
+          ageMs: ageDays * 24 * 60 * 60 * 1_000,
+        }));
+      }
+      const expiredCompleted = await addAudit({
         projectId,
         status: 'completed',
-        ageMs: ageDays * 24 * 60 * 60 * 1_000,
-      }));
-    }
-    const expiredCompleted = await addAudit({
-      projectId,
-      status: 'completed',
-      ageMs: 31 * 24 * 60 * 60 * 1_000,
-    });
-    const oldFailed = await addAudit({
-      projectId,
-      status: 'failed',
-      ageMs: 25 * 60 * 60 * 1_000,
-    });
-    const oldCancelled = await addAudit({
-      projectId,
-      status: 'cancelled',
-      ageMs: 25 * 60 * 60 * 1_000,
-    });
-    const activeFailed = await addAudit({
-      projectId,
-      status: 'failed',
-      ageMs: 30 * 60 * 60 * 1_000,
-    });
-    const recentCancelled = await addAudit({
-      projectId,
-      status: 'cancelled',
-      ageMs: 23 * 60 * 60 * 1_000,
-    });
-    const oldQueued = await addAudit({
-      projectId,
-      status: 'queued',
-      ageMs: 100 * 24 * 60 * 60 * 1_000,
-      completed: false,
-    });
-    const oldRunning = await addAudit({
-      projectId,
-      status: 'running',
-      ageMs: 100 * 24 * 60 * 60 * 1_000,
-      completed: false,
-    });
-    await tx.unsafe(
-      "INSERT INTO audit_crawl_sessions (audit_id,kind,status) VALUES ($1::uuid,'full','running')",
-      [activeFailed],
-    );
-    const otherRecent = await addAudit({
-      projectId: otherProjectId,
-      status: 'completed',
-      ageMs: 2 * 24 * 60 * 60 * 1_000,
-    });
+        ageMs: 31 * 24 * 60 * 60 * 1_000,
+      });
+      const oldFailed = await addAudit({
+        projectId,
+        status: 'failed',
+        ageMs: 25 * 60 * 60 * 1_000,
+      });
+      const oldCancelled = await addAudit({
+        projectId,
+        status: 'cancelled',
+        ageMs: 25 * 60 * 60 * 1_000,
+      });
+      const activeFailed = await addAudit({
+        projectId,
+        status: 'failed',
+        ageMs: 30 * 60 * 60 * 1_000,
+      });
+      const recentCancelled = await addAudit({
+        projectId,
+        status: 'cancelled',
+        ageMs: 23 * 60 * 60 * 1_000,
+      });
+      const oldQueued = await addAudit({
+        projectId,
+        status: 'queued',
+        ageMs: 100 * 24 * 60 * 60 * 1_000,
+        completed: false,
+      });
+      const oldRunning = await addAudit({
+        projectId,
+        status: 'running',
+        ageMs: 100 * 24 * 60 * 60 * 1_000,
+        completed: false,
+      });
+      await tx.unsafe(
+        "INSERT INTO audit_crawl_sessions (audit_id,kind,status) VALUES ($1::uuid,'full','running')",
+        [activeFailed],
+      );
+      const otherRecent = await addAudit({
+        projectId: otherProjectId,
+        status: 'completed',
+        ageMs: 2 * 24 * 60 * 60 * 1_000,
+      });
 
-    // A target URL and sitemap entry exercise the non-cascading optional FKs
-    // that must be nulled before the parent audit graph can be deleted.
-    const linkedAudit = recentCompleted[6]!;
-    const sourceUrlId = randomUUID();
-    const targetUrlId = randomUUID();
-    await tx.unsafe(
-      `INSERT INTO urls (id,audit_id,original_url,normalized_url)
-       VALUES ($1::uuid,$3::uuid,'https://example.test/source','https://example.test/source'),
-              ($2::uuid,$3::uuid,'https://example.test/target','https://example.test/target')`,
-      [sourceUrlId, targetUrlId, linkedAudit],
-    );
-    await tx.unsafe(
-      `INSERT INTO links
-       (audit_id,source_url_id,target_url_id,target_url,href,link_kind,occurrence_index,link_type)
-       VALUES ($1::uuid,$2::uuid,$3::uuid,'https://example.test/target','/target','anchor',0,'internal')`,
-      [linkedAudit, sourceUrlId, targetUrlId],
-    );
-    await tx.unsafe(
-      `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,url_id)
-       VALUES ($1::uuid,'https://example.test/sitemap.xml','https://example.test/target',$2::uuid)`,
-      [linkedAudit, targetUrlId],
-    );
+      // A target URL and sitemap entry exercise the non-cascading optional FKs
+      // that must be nulled before the parent audit graph can be deleted.
+      const linkedAudit = recentCompleted[6]!;
+      const sourceUrlId = randomUUID();
+      const targetUrlId = randomUUID();
+      await tx.unsafe(
+        `INSERT INTO urls (id,audit_id,original_url,normalized_url)
+         VALUES ($1::uuid,$3::uuid,'https://example.test/source','https://example.test/source'),
+                ($2::uuid,$3::uuid,'https://example.test/target','https://example.test/target')`,
+        [sourceUrlId, targetUrlId, linkedAudit],
+      );
+      await tx.unsafe(
+        `INSERT INTO links
+         (audit_id,source_url_id,target_url_id,target_url,href,link_kind,occurrence_index,link_type)
+         VALUES ($1::uuid,$2::uuid,$3::uuid,'https://example.test/target','/target','anchor',0,'internal')`,
+        [linkedAudit, sourceUrlId, targetUrlId],
+      );
+      await tx.unsafe(
+        `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,url_id)
+         VALUES ($1::uuid,'https://example.test/sitemap.xml','https://example.test/target',$2::uuid)`,
+        [linkedAudit, targetUrlId],
+      );
 
     });
 
