@@ -341,6 +341,7 @@ export function expandTemplateAuditPlan(
   const pageByUrl = new Map(pages.map((page) => [page.requestedUrl, page]));
   const terminal = new Set(terminalUrls);
   const promotedUrls: string[] = [];
+  const globallySelected = new Set(plan.templates.flatMap((template) => template.selectedUrls));
   const groupIsTerminal = (urls: readonly string[]) => urls.every((url) => terminal.has(url));
   const templates = plan.templates.map((template) => {
     const selected = new Set(template.selectedUrls);
@@ -357,10 +358,13 @@ export function expandTemplateAuditPlan(
       shouldProbe = groupIsTerminal(latestGroup);
     }
     if (shouldProbe && remaining > 0) {
-      const nextGroup = candidateGroups.find((group) => !group.some((url) => selected.has(url)));
+      // A hreflang URL may already be admitted under another URL-shape
+      // template. Never promote its candidate group a second time.
+      const nextGroup = candidateGroups.find((group) => !group.some((url) => globallySelected.has(url)));
       if (nextGroup && nextGroup.length <= remaining) {
         for (const url of nextGroup) {
           selected.add(url);
+          globallySelected.add(url);
           promotedUrls.push(url);
         }
         remaining -= nextGroup.length;
