@@ -567,7 +567,7 @@ export default function AuditWorkspace() {
       <MainAuditResult auditId={auditId} hasReport={Boolean(audit?.hasReport && audit.reportKind)} reportKind={audit?.reportKind ?? null} />
 
       {audit?.hasReport && audit.reportKind ? (
-        <div className="lg:col-span-2">
+        <div className="min-w-0 max-w-full lg:col-span-2">
           <AuditReportPanel key={audit.audit.id} auditId={audit.audit.id} showSummary={false} />
         </div>
       ) : null}

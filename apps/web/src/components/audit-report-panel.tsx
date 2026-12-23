@@ -348,7 +348,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-3 sm:p-6">
+    <section className="mt-6 w-full min-w-0 max-w-full rounded-2xl border border-slate-800 bg-slate-900/70 p-3 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Результати</p>
@@ -396,7 +396,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
             </div>
           ) : null}
           {report.audit.auditType === 'template_deep' && report.audit.templateAudit ? (
-            <section aria-label="Покриття шаблонів" className="mt-6 rounded-2xl border border-sky-900/60 bg-sky-950/20 p-5">
+            <section aria-label="Покриття шаблонів" className="mt-6 w-full min-w-0 max-w-full rounded-2xl border border-sky-900/60 bg-sky-950/20 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Глибокий аудит шаблонів</p>
@@ -406,7 +406,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </p>
                 </div>
               </div>
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
                 <table className="w-full min-w-[48rem] text-left text-sm">
                   <thead className="text-xs text-slate-500">
                     <tr><th className="pb-2 pr-4 font-medium">URL-група</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
@@ -470,7 +470,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                                 not_attempted: { label: 'Не було спроби завантаження', className: 'text-amber-300' },
                               }[item.outcome];
                               return (
-                                <li key={item.url} className="min-w-64">
+                                <li key={item.url} className="min-w-0">
                                   <a href={item.url} target="_blank" rel="noreferrer" className="break-all text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{item.url}</a>
                                   <p className={`mt-0.5 ${status.className}`}>
                                     {status.label}{item.httpStatus !== null ? ` · HTTP ${item.httpStatus}` : ''}
