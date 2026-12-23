@@ -78,7 +78,8 @@ function isExpressAuditScope(value: unknown): boolean {
 
 function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
   if (!isRecord(value) || (value.phase !== 'discovery' && value.phase !== 'full_audit') ||
-      value.discoveryMaxPages !== 25 || !Number.isInteger(value.fullAuditMaxPages) ||
+      !Number.isInteger(value.discoveryMaxPages) || Number(value.discoveryMaxPages) < 1 ||
+      Number(value.discoveryMaxPages) > 25 || !Number.isInteger(value.fullAuditMaxPages) ||
       Number(value.fullAuditMaxPages) < 1 || Number(value.fullAuditMaxPages) > MAX_AUDIT_PAGES ||
       !isRecord(value.plan) || value.plan.version !== 1 ||
       !Number.isInteger(value.plan.inventoryUrlCount) || Number(value.plan.inventoryUrlCount) < 1 ||
