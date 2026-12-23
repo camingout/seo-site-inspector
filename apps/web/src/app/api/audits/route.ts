@@ -5,7 +5,7 @@ import {
   createPostgresCrawlSessionRepository,
   enqueueCrawlSession,
 } from '@seo-inspector/audit-orchestrator';
-import { createTemplateAuditPlan, initializeCrawl, normalizeUrl, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
+import { initializeCrawl, normalizeUrl, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
 
 import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
 import { pruneAuditHistory } from '@/lib/audit-retention';
@@ -75,7 +75,7 @@ export async function POST(request: Request): Promise<Response> {
     startUrl: siteUrl,
     mode,
     includeSubdomains: parsed.value.includeSubdomains,
-    ...(parsed.value.auditType === 'template_deep' ? { followRelationshipTargets: true, includeSitemapSeeds: true } : {}),
+    ...(parsed.value.auditType === 'template_deep' ? { templateDeepAudit: true, followRelationshipTargets: true } : {}),
     ...(parsed.value.maxPages !== undefined ? { maxPages: parsed.value.maxPages } : {}),
     ...(parsed.value.concurrency !== undefined ? { concurrency: parsed.value.concurrency } : {}),
     ...(parsed.value.timeoutMs !== undefined ? { timeoutMs: parsed.value.timeoutMs } : {}),
@@ -96,77 +96,10 @@ export async function POST(request: Request): Promise<Response> {
       validateSitemapPageLimit(initialState.sitemap, undefined, siteUrl);
     }
     if (parsed.value.auditType === 'template_deep') {
-      if (!initialState.sitemap || initialState.sitemap.entries.length === 0) {
-        throw new Error('Для глибокого аудиту шаблонів потрібен доступний sitemap із URL сторінок.');
+      if (!initialState.templateAudit) {
+        throw new Error('Не вдалося створити план Template Discovery для цього сайту.');
       }
-      const discoveryMaxPages = Math.min(MAX_TEMPLATE_AUDIT_PAGES, initialState.options.maxPages);
-      templateAuditPlan = createTemplateAuditPlan(initialState.sitemap.entries, siteUrl, discoveryMaxPages);
-      if (templateAuditPlan.inventoryUrlCount === 0 || templateAuditPlan.selectedUrlCount === 0) {
-        throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
-      }
-      const selectedUrls = new Set(templateAuditPlan.templates.flatMap((group) => group.selectedUrls));
-      const selectedOrder = new Map<string, number>(
-        templateAuditPlan.templates.flatMap((group) => group.selectedUrls).map((url, index) => [url, index] as const),
-      );
-      const discoveryQueueItems = initialState.queueSnapshot.items.map((item) => {
-        if (selectedUrls.has(item.url)) {
-          const order = selectedOrder.get(item.url);
-          if (order === undefined) return item;
-          if (item.status === 'skipped' && item.skipReason === 'Maximum page count reached') {
-            const promoted = {
-              ...item,
-              status: 'queued' as const,
-              discoveredAt: order,
-              updatedAt: Math.max(item.updatedAt, order),
-            };
-            delete promoted.skipReason;
-            return promoted;
-          }
-          return {
-            ...item,
-            discoveredAt: order,
-            updatedAt: Math.max(item.updatedAt, order),
-          };
-        }
-        if (item.status !== 'queued') return item;
-        return {
-          ...item,
-          status: 'skipped' as const,
-          skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
-          updatedAt: Date.now(),
-        };
-      });
-      // Sitemap-only mode does not normally seed the start URL. Template
-      // discovery nevertheless always inspects the audited homepage first.
-      if (!discoveryQueueItems.some((item) => item.url === siteUrl)) {
-        discoveryQueueItems.push({
-          url: siteUrl,
-          depth: 0,
-          status: 'queued',
-          sources: ['start_url'],
-          discoveredAt: 0,
-          updatedAt: Date.now(),
-          attempts: 0,
-        });
-      }
-      discoveryQueueItems.sort((a, b) =>
-        (selectedOrder.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
-        (selectedOrder.get(b.url) ?? Number.MAX_SAFE_INTEGER) ||
-        a.url.localeCompare(b.url),
-      );
-      initialState = {
-        ...initialState,
-        queueSnapshot: {
-          ...initialState.queueSnapshot,
-          items: discoveryQueueItems,
-        },
-        templateAudit: {
-          phase: 'discovery',
-          plan: templateAuditPlan,
-          discoveryMaxPages,
-          fullAuditMaxPages: initialState.options.maxPages,
-        },
-      };
+      templateAuditPlan = initialState.templateAudit.plan;
     }
     // Missing robots.txt + missing sitemap is deliberately Express-only:
     // keep the bounded homepage/direct-links state as the final Full-owned
