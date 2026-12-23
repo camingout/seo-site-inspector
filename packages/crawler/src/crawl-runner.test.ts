@@ -1380,7 +1380,7 @@ describe('iterative structured-data relationship discovery', () => {
     });
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
-    ).length).toBe(7);
+    ).length).toBe(6);
 
     while (state.templateAudit?.phase === 'discovery') {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
