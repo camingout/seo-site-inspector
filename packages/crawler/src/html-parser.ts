@@ -720,7 +720,9 @@ export function parseHtmlPage(
   if (/drupal/i.test(generator)) platformHints.add('Drupal');
   if (/bitrix/i.test(generator)) platformHints.add('1C-Bitrix');
   const repeatedCardTokens = [...classTokenCounts.entries()]
-    .filter(([token, count]) => count >= 2 && /product|item|card|catalog|listing/.test(token))
+    // Generic `card`, `item`, and `listing` classes are common in editorial
+    // layouts; require an explicit commerce/catalog hint before inferring products.
+    .filter(([token, count]) => count >= 2 && /product|catalog|shop/.test(token))
     .map(([token]) => token);
   const hasProductCards = repeatedCardTokens.length > 0;
   const classTokens = [...classTokenCounts.keys()];
