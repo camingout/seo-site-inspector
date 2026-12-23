@@ -81,7 +81,7 @@ integration('audit retention PostgreSQL integration', () => {
 
       fixture.recentCompleted = [];
       for (let ageDays = 1; ageDays <= 7; ageDays += 1) {
-        recentCompleted.push(await addAudit({
+        fixture.recentCompleted.push(await addAudit({
           projectId,
           status: 'completed',
           ageMs: ageDays * 24 * 60 * 60 * 1_000,
