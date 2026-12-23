@@ -75,7 +75,7 @@ export async function POST(request: Request): Promise<Response> {
     startUrl: siteUrl,
     mode,
     includeSubdomains: parsed.value.includeSubdomains,
-    ...(parsed.value.auditType === 'template_deep' ? { followRelationshipTargets: true } : {}),
+    ...(parsed.value.auditType === 'template_deep' ? { followRelationshipTargets: true, includeSitemapSeeds: true } : {}),
     ...(parsed.value.maxPages !== undefined ? { maxPages: parsed.value.maxPages } : {}),
     ...(parsed.value.concurrency !== undefined ? { concurrency: parsed.value.concurrency } : {}),
     ...(parsed.value.timeoutMs !== undefined ? { timeoutMs: parsed.value.timeoutMs } : {}),
