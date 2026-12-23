@@ -1134,7 +1134,6 @@ describe('iterative structured-data relationship discovery', () => {
         mode: 'crawl',
         maxPages: 5,
         maxDepth: 4,
-        followRelationshipTargets: true,
         concurrency: 1,
       },
       async (url) => {
