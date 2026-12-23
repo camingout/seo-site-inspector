@@ -183,7 +183,7 @@ describe('crawl persistence envelopes', () => {
         url: 'https://example.com/about',
         depth: 1,
         status: 'completed',
-        sources: ['internal_link'],
+        sources: ['internal_link', 'structured_data_relationship'],
         discoveredAt: 2,
         updatedAt: 3,
         attempts: 1,
