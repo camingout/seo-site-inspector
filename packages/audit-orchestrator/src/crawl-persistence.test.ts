@@ -211,6 +211,76 @@ describe('crawl persistence envelopes', () => {
     ]);
   });
 
+  it('persists and restores the Template Discovery to Full Audit phase transition', () => {
+    const url = 'https://example.com/';
+    const plan = {
+      version: 1 as const,
+      inventoryUrlCount: 1,
+      selectedUrlCount: 1,
+      templates: [{
+        key: '/',
+        label: 'Головна сторінка',
+        urlCount: 1,
+        selectedUrls: [url],
+        candidateUrls: [url],
+        selectionReason: 'Перевірено всі URL цієї групи',
+      }],
+    };
+    const initialState = {
+      version: 1 as const,
+      options: validOptions,
+      robots: { status: 'not_found', parsed: null },
+      sitemap: null,
+      pages: [],
+      queueSnapshot: {
+        version: 1 as const,
+        items: [{
+          url,
+          depth: 0,
+          status: 'queued' as const,
+          sources: ['start_url', 'sitemap'],
+          discoveredAt: 1,
+          updatedAt: 1,
+          attempts: 0,
+        }],
+      },
+      crawlBlockedReason: null,
+      templateAudit: {
+        phase: 'discovery' as const,
+        plan,
+        discoveryMaxPages: 25 as const,
+        fullAuditMaxPages: 500,
+      },
+    } as unknown as CrawlSessionState;
+    const nextTemplateAudit = {
+      ...initialState.templateAudit!,
+      phase: 'full_audit' as const,
+    };
+    const batch = {
+      kind: 'batch' as const,
+      processedPages: [],
+      changedQueueItems: [],
+      newDiscoverySources: [],
+      robots: initialState.robots,
+      userAgent: validOptions.userAgent,
+      templateAudit: nextTemplateAudit,
+    } as unknown as CrawlPersistenceOutput;
+
+    const restored = restoreCrawlSessionState([
+      toCrawlInitializationPersistenceOutput(initialState),
+      batch,
+    ]);
+    expect(restored.templateAudit).toEqual(nextTemplateAudit);
+    expect(toCrawlBatchPersistenceOutput({
+      state: { ...initialState, templateAudit: nextTemplateAudit },
+      processedPages: [],
+      changedQueueItems: [],
+      newDiscoverySources: [],
+      processed: 0,
+      hasMore: false,
+    } as unknown as CrawlBatchResult).templateAudit).toEqual(nextTemplateAudit);
+  });
+
   it('rejects persisted crawl options above the product page cap', () => {
     const oversizedOptions = { ...validOptions, maxPages: 501 };
     expect(() => restoreCrawlSessionState([{
