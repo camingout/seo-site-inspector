@@ -58,7 +58,6 @@ export default function MainAuditResult({
 }) {
   const [loadedState, setLoadedState] = useState<LoadedReportState | null>(null);
   const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
-  const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonError, setComparisonError] = useState<string | null>(null);
   const reportKey = auditId && hasReport ? `${auditId}:${reportKind ?? 'unknown'}` : null;
 
@@ -126,7 +125,6 @@ export default function MainAuditResult({
       return;
     }
     const controller = new AbortController();
-    setComparisonLoading(true);
     setComparisonError(null);
     setComparison(null);
     fetch('/api/audits/' + encodeURIComponent(auditId) + '/comparison', {
@@ -139,7 +137,6 @@ export default function MainAuditResult({
     }).catch((cause: unknown) => {
       if (!controller.signal.aborted) setComparisonError(cause instanceof Error ? cause.message : 'Не вдалося порівняти аудити');
     }).finally(() => {
-      if (!controller.signal.aborted) setComparisonLoading(false);
     });
     return () => controller.abort();
   }, [auditId, hasReport, reportKey]);
