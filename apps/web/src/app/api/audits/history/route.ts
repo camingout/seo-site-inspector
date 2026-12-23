@@ -70,7 +70,7 @@ export async function GET(request: Request): Promise<Response> {
           SELECT
             CASE WHEN primary_session.id IS NOT NULL THEN
               (SELECT COUNT(*) FROM crawl_session_pages p
-               WHERE p.session_id = primary_session.id AND p.skip_reason IS DISTINCT FROM $3)
+               WHERE p.session_id = primary_session.id AND (a.configuration->>'auditType' IS DISTINCT FROM 'template_deep' OR p.skip_reason IS DISTINCT FROM $3))
             ELSE
               (SELECT COUNT(*) FROM urls legacy
                WHERE legacy.audit_id = a.id
@@ -79,7 +79,7 @@ export async function GET(request: Request): Promise<Response> {
             CASE WHEN primary_session.id IS NOT NULL THEN
               (SELECT COUNT(*) FROM crawl_session_pages p
                WHERE p.session_id = primary_session.id
-                 AND p.skip_reason IS DISTINCT FROM $3
+                 AND (a.configuration->>'auditType' IS DISTINCT FROM 'template_deep' OR p.skip_reason IS DISTINCT FROM $3)
                  AND p.queue_status IN ('completed', 'skipped', 'failed'))
             ELSE
               (SELECT COUNT(*) FROM urls legacy
