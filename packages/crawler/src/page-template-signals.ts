@@ -23,6 +23,8 @@ export interface StructuredDataSummary {
   itemScopeCount: number;
   /** Number of independently declared Product entities in Microdata/RDFa (not JSON-LD graph children). */
   productEntityCount: number;
+  /** Whether an ItemList/CollectionPage explicitly contains Product list items. */
+  hasProductListSchema?: boolean;
   vocabularies: string[];
 }
 
@@ -46,6 +48,7 @@ interface JsonLdEntityRecord {
   types: string[];
   mainEntityRefs: string[];
   inlineMainEntityTypes: string[];
+  listedItemTypes: string[];
   hasMainEntityOfPage: boolean;
 }
 
@@ -57,6 +60,23 @@ function readInlineEntityTypes(value: unknown): string[] {
     return (Array.isArray(rawType) ? rawType : [rawType])
       .filter((type): type is string => typeof type === 'string' && Boolean(type.trim()))
       .map(localTypeName);
+  });
+}
+
+function readListedItemTypes(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return values.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const record = item as Record<string, unknown>;
+    const rawType = record['@type'];
+    const ownTypes = (Array.isArray(rawType) ? rawType : [rawType])
+      .filter((type): type is string => typeof type === 'string' && Boolean(type.trim()))
+      .map(localTypeName);
+    return [
+      ...ownTypes,
+      ...readListedItemTypes(record['item']),
+      ...readListedItemTypes(record['itemListElement']),
+    ];
   });
 }
 
@@ -92,6 +112,9 @@ function collectJsonLdEntities(value: unknown, output: JsonLdEntityRecord[], see
       types,
       mainEntityRefs: readEntityReferences(record['mainEntity']),
       inlineMainEntityTypes: readInlineEntityTypes(record['mainEntity']),
+      listedItemTypes: types.some((type) => type === 'itemlist' || type === 'collectionpage')
+        ? readListedItemTypes(record['itemListElement'])
+        : [],
       hasMainEntityOfPage: readEntityReferences(record['mainEntityOfPage']).length > 0,
     });
   }
@@ -105,6 +128,7 @@ function collectJsonLdEntities(value: unknown, output: JsonLdEntityRecord[], see
 function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid: boolean }>): {
   types: Set<string>;
   primaryTypes: Set<string>;
+  hasProductListSchema: boolean;
 } {
   const entities: JsonLdEntityRecord[] = [];
   for (const block of jsonLd) {
@@ -122,7 +146,13 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
     return entity?.types ?? [];
   });
   if (explicitlyLinked.length > 0 || inlineMainEntityTypes.length > 0) {
-    return { types, primaryTypes: new Set([...explicitlyLinked, ...inlineMainEntityTypes]) };
+    return {
+      types,
+      primaryTypes: new Set([...explicitlyLinked, ...inlineMainEntityTypes]),
+      hasProductListSchema: entities.some((entity) =>
+        entity.listedItemTypes.includes('product') || entity.listedItemTypes.includes('individualproduct'),
+      ),
+    };
   }
 
   // An entity that declares mainEntityOfPage identifies itself as the page's
@@ -131,7 +161,13 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
     .filter((entity) => entity.hasMainEntityOfPage)
     .flatMap((entity) => entity.types);
   if (mainEntityOfPageTypes.length > 0) {
-    return { types, primaryTypes: new Set(mainEntityOfPageTypes) };
+    return {
+      types,
+      primaryTypes: new Set(mainEntityOfPageTypes),
+      hasProductListSchema: entities.some((entity) =>
+        entity.listedItemTypes.includes('product') || entity.listedItemTypes.includes('individualproduct'),
+      ),
+    };
   }
 
   // Without an explicit relationship, ignore common supporting graph nodes
@@ -148,13 +184,16 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
   // Collection schemas are stronger page-level signals than Product entities
   // commonly emitted for the individual cards in a listing's JSON-LD graph.
   const collectionTypes = new Set([...contentTypes].filter((type) => type === 'itemlist' || type === 'collectionpage'));
-  if (collectionTypes.size > 0) return { types, primaryTypes: collectionTypes };
-  if (contentTypes.size === 1) return { types, primaryTypes: contentTypes };
-  if (contentTypes.size > 1) return { types, primaryTypes: new Set() };
+  const hasProductListSchema = entities.some((entity) =>
+    entity.listedItemTypes.includes('product') || entity.listedItemTypes.includes('individualproduct'),
+  );
+  if (collectionTypes.size > 0) return { types, primaryTypes: collectionTypes, hasProductListSchema };
+  if (contentTypes.size === 1) return { types, primaryTypes: contentTypes, hasProductListSchema };
+  if (contentTypes.size > 1) return { types, primaryTypes: new Set(), hasProductListSchema };
 
   // An Organization or Person can itself be the subject when no other entity
   // type is present in the graph.
-  return { types, primaryTypes: new Set(types) };
+  return { types, primaryTypes: new Set(types), hasProductListSchema };
 }
 
 export function summarizeStructuredData(input: {
@@ -184,6 +223,7 @@ export function summarizeStructuredData(input: {
   return {
     types: [...types].sort(),
     primaryTypes: [...primaryTypes].sort(),
+    hasProductListSchema: jsonLdSummary.hasProductListSchema,
     jsonLdTypeCount: input.jsonLd.filter((item) => item.valid && item.parsed !== null).length,
     microdataTypeCount: input.microdataTypes?.length ?? 0,
     rdfaTypeCount: input.rdfaTypes?.length ?? 0,
@@ -230,10 +270,11 @@ export function inferPageTemplateSignal(input: {
   if (types.has('productgroup')) add('product', 6, 'Schema.org ProductGroup');
   if (types.has('offer') || types.has('aggregateoffer')) add('product', 2, 'Schema.org Offer');
   const hasProductEntityInGraph = input.structuredData.types.includes('product');
-  if (types.has('itemlist') && hasProductEntityInGraph) {
+  const hasProductListSchema = input.structuredData.hasProductListSchema === true || hasProductEntityInGraph;
+  if (types.has('itemlist') && hasProductListSchema) {
     add('product_listing', 5, 'Schema.org ItemList із Product-сутностями');
   }
-  if (types.has('collectionpage') && hasProductEntityInGraph) {
+  if (types.has('collectionpage') && hasProductListSchema) {
     add('product_listing', 3, 'Schema.org CollectionPage із Product-сутностями');
   }
   if (types.has('article') || types.has('blogposting') || types.has('newsarticle')) add('article', 8, 'Schema.org Article');
