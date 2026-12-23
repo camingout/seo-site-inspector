@@ -96,7 +96,9 @@ function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
         typeof template.selectionReason !== 'string' ||
         !Array.isArray(template.candidateUrls) || !Array.isArray(template.selectedUrls) ||
         template.candidateUrls.length !== template.urlCount ||
-        template.selectedUrls.length > template.candidateUrls.length) return false;
+        (template.hreflangGroups !== undefined && (!Array.isArray(template.hreflangGroups) ||
+          !template.hreflangGroups.every((group) => Array.isArray(group) && group.length > 0 &&
+            group.every((url) => typeof url === 'string'))))) return false;
     inventoryCount += Number(template.urlCount);
     const candidates = new Set<string>();
     for (const url of template.candidateUrls) {
@@ -105,10 +107,21 @@ function isTemplateAuditSession(value: unknown): value is TemplateAuditSession {
       if (candidates.has(url)) return false;
       candidates.add(url);
     }
+    const hreflangUrls = new Set<string>();
+    for (const group of template.hreflangGroups ?? []) {
+      for (const url of group) {
+        if (typeof url !== 'string') return false;
+        try { if (normalizeUrl(url) !== url) return false; } catch { return false; }
+        hreflangUrls.add(url);
+      }
+    }
     for (const url of template.selectedUrls) {
-      if (typeof url !== 'string' || !candidates.has(url) || selectedUrls.has(url)) return false;
-      selectedUrls.add(url);
-      selectedCount += 1;
+      if (typeof url !== 'string' || (!candidates.has(url) && !hreflangUrls.has(url))) return false;
+      try { if (normalizeUrl(url) !== url) return false; } catch { return false; }
+      if (!selectedUrls.has(url)) {
+        selectedUrls.add(url);
+        selectedCount += 1;
+      }
     }
   }
   return inventoryCount === value.plan.inventoryUrlCount &&
