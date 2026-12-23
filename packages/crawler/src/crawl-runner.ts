@@ -534,10 +534,10 @@ export async function processCrawlBatch(
 
         if (options.followRelationshipTargets && item.depth === 0 && !pageDisallowsFollowing) {
           const relationshipTargets = new Set<string>();
-          for (const rawTarget of [
-            parsed.canonical,
-            ...parsed.hreflang.map((alternate) => alternate.resolvedUrl),
-          ]) {
+          const relationshipUrls = state.templateAudit?.phase === 'discovery'
+            ? parsed.hreflang.map((alternate) => alternate.resolvedUrl)
+            : [parsed.canonical, ...parsed.hreflang.map((alternate) => alternate.resolvedUrl)];
+          for (const rawTarget of relationshipUrls) {
             if (!rawTarget) continue;
             try {
               const target = normalizeUrl(new URL(rawTarget, response.finalUrl).toString());
