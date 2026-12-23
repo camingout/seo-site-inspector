@@ -373,7 +373,7 @@ describe('parseHtmlPage', () => {
     );
 
     expect(result.structuredData.primaryTypes).toEqual([]);
-    expect(result.pageTemplateSignal.type).toBe('unknown');
+    expect(result.pageTemplateSignal.type).toBe('article');
     expect(result.pageTemplateSignal.type).not.toBe('product_listing');
   });
 
