@@ -300,6 +300,7 @@ export class PostgresAuditFinalizer {
             classification,
             templateKeys: matches.map((match) => match.template.key),
             matchedRepresentativeCount,
+            checkedRepresentativeCount,
             templateUrlCount,
           },
         };
