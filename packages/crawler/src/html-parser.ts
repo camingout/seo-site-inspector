@@ -399,7 +399,7 @@ export function parseHtmlPage(
   const classTokenCounts = new Map<string, number>();
   const platformHints = new Set<string>();
   let hasFilterControls = false;
-  const openGraph: Record<string, string[]> = {}
+  const openGraph: Record<string, string[]> = {};
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
   const elementCounts: Record<string, number> = {};
