@@ -229,8 +229,13 @@ export function inferPageTemplateSignal(input: {
   if (repeatedProductEntities) add('product_listing', 7, 'Виявлено кілька окремих Schema.org Product-сутностей (ознака товарного списку)');
   if (types.has('productgroup')) add('product', 6, 'Schema.org ProductGroup');
   if (types.has('offer') || types.has('aggregateoffer')) add('product', 2, 'Schema.org Offer');
-  if (types.has('itemlist')) add('product_listing', 5, 'Schema.org ItemList');
-  if (types.has('collectionpage')) add('product_listing', 3, 'Schema.org CollectionPage');
+  const hasProductEntityInGraph = input.structuredData.types.includes('product');
+  if (types.has('itemlist') && hasProductEntityInGraph) {
+    add('product_listing', 5, 'Schema.org ItemList із Product-сутностями');
+  }
+  if (types.has('collectionpage') && hasProductEntityInGraph) {
+    add('product_listing', 3, 'Schema.org CollectionPage із Product-сутностями');
+  }
   if (types.has('article') || types.has('blogposting') || types.has('newsarticle')) add('article', 8, 'Schema.org Article');
   if (types.has('service')) add('service', 8, 'Schema.org Service');
   if (types.has('localbusiness')) add('local_business', 8, 'Schema.org LocalBusiness');
