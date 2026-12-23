@@ -1409,4 +1409,43 @@ describe('analyzeCrawlResult', () => {
       .toBe(0);
   });
 
+  it('reports HTML-derived template classifications from the standalone Template Deep Audit', async () => {
+    const sitemapUrls = [
+      'https://example.com/',
+      'https://example.com/page-0.html',
+      'https://example.com/page-1.html',
+      'https://example.com/page-2.html',
+    ];
+    const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', templateDeepAudit: true },
+      async (url) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        const type = url.endsWith('page-2.html') ? 'Product' : 'Article';
+        const html = `<html><head><title>${type}</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"${type}"}</script></head><body><main><h1>${type}</h1></main></body></html>`;
+        return response(url, 200, html);
+      },
+    );
+
+    expect(crawl.templateAudit?.phase).toBe('completed');
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-deep', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.report.audit.auditType).toBe('template_deep');
+    expect(result.report.audit.templateAudit?.inventoryUrlCount).toBe(4);
+    expect(result.report.audit.templateAudit?.selectedUrlCount).toBe(4);
+    const pageTemplate = result.report.audit.templateAudit?.templates.find((template) => template.key === '/:page');
+    expect(pageTemplate?.checkedUrlCount).toBe(3);
+    expect(pageTemplate?.detectedSignals.map((signal) => signal.type)).toEqual(expect.arrayContaining(['article', 'product']));
+    expect(pageTemplate?.detectedSignals.some((signal) => signal.representativeUrls.includes('https://example.com/page-2.html'))).toBe(true);
+  });
+
 });
