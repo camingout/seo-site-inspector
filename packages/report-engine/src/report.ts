@@ -44,7 +44,10 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
     item.checkedCount >= 2 && item.matchedCount === item.checkedCount,
   );
   const likelySystemic = matchedTemplates.some((item) => item.matchedCount >= 2);
-  const matchedRepresentativeCount = matchedTemplates.reduce((sum, item) => sum + item.matchedCount, 0);
+  const matchedRepresentativeCount = new Set(
+    matchedTemplates.flatMap(({ template }) => template.checkedUrls.filter((url) => affected.has(url))),
+  ).size;
+  const checkedRepresentativeCount = new Set(matchedTemplates.flatMap(({ template }) => template.checkedUrls)).size;
 
   return {
     ...finding,
@@ -56,7 +59,7 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
           : 'individual_url_issue',
       templateKeys: matchedTemplates.map((item) => item.template.key),
       matchedRepresentativeCount,
-      checkedRepresentativeCount: matchedTemplates.reduce((sum, item) => sum + item.checkedCount, 0),
+      checkedRepresentativeCount,
       templateUrlCount: matchedTemplates.reduce((sum, item) => sum + item.template.urlCount, 0),
     },
   };
