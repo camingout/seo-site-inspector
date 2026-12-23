@@ -80,6 +80,8 @@ export interface CrawlRunnerResult {
   counts: ReturnType<UrlQueue['counts']>;
   crawlBlockedReason: string | null;
   auditScope?: ExpressAuditScope;
+  /** Final bounded template-discovery plan, including HTML-derived classifications. */
+  templateAudit?: TemplateAuditSession;
 }
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -907,5 +909,6 @@ export async function runCrawl(
     counts: queue.counts(),
     crawlBlockedReason: state.crawlBlockedReason,
     ...(state.auditScope ? { auditScope: state.auditScope } : {}),
+    ...(state.templateAudit ? { templateAudit: state.templateAudit } : {}),
   };
 }
