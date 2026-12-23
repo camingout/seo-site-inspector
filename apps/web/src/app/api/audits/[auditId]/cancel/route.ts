@@ -25,9 +25,9 @@ export async function POST(
         [auditId],
       );
       const audit = audits[0];
-      if (!audit) return { error: 'Audit not found', status: 404 as const };
+      if (!audit) return { error: 'Audit not found', httpStatus: 404 as const };
       if (!['queued', 'running'].includes(audit.status)) {
-        return { error: 'This audit is no longer active', status: 409 as const, currentStatus: audit.status };
+        return { error: 'This audit is no longer active', httpStatus: 409 as const, currentStatus: audit.status };
       }
 
       const now = new Date().toISOString();
@@ -51,7 +51,7 @@ export async function POST(
       return { cancelled: true as const, status: 'cancelled' as const };
     });
 
-    if ('error' in result) return Response.json(result, { status: result.status });
+    if ('error' in result) return Response.json(result, { status: result.httpStatus });
     return Response.json(result);
   } catch {
     return Response.json({ error: 'Unable to cancel audit' }, { status: 500 });
