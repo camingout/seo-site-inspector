@@ -41,7 +41,6 @@ interface SessionProgressRow {
   started_at: Date | string | null;
   completed_at: Date | string | null;
   error_message: string | null;
-  template_diagnostics: unknown;
   total_urls: number;
   completed_urls: number;
   skipped_urls: number;
@@ -71,7 +70,6 @@ function sessionPayload(session: SessionProgressRow | undefined) {
     startedAt: toIso(session.started_at),
     completedAt: toIso(session.completed_at),
     error: session.error_message,
-    templateDiagnostics: Array.isArray(session.template_diagnostics) ? session.template_diagnostics : [],
     progress: calculateAuditProgress(session.status, {
       total: session.total_urls,
       completed: session.completed_urls,
@@ -181,21 +179,6 @@ export async function GET(
           cs.started_at,
           cs.completed_at,
           cs.error_message,
-          COALESCE(
-            (SELECT j.output->-1->'templateAudit'->'diagnostics'
-             FROM crawl_session_jobs j
-             WHERE j.session_id=cs.id
-               AND jsonb_typeof(j.output)='array'
-               AND j.output->-1->'templateAudit' IS NOT NULL
-             ORDER BY j.batch_number DESC LIMIT 1),
-            (SELECT j.output->0->'state'->'templateAudit'->'diagnostics'
-             FROM crawl_session_jobs j
-             WHERE j.session_id=cs.id
-               AND jsonb_typeof(j.output)='array'
-               AND j.output->0->'state'->'templateAudit' IS NOT NULL
-             ORDER BY j.batch_number LIMIT 1),
-            '[]'::jsonb
-          ) AS template_diagnostics,
           COALESCE(p.total_urls, 0)::int AS total_urls,
           COALESCE(p.completed_urls, 0)::int AS completed_urls,
           COALESCE(p.skipped_urls, 0)::int AS skipped_urls,
@@ -299,9 +282,6 @@ export async function GET(
       },
       progress,
       templateAudit,
-      templateDiagnostics: primarySession?.template_diagnostics && Array.isArray(primarySession.template_diagnostics)
-        ? primarySession.template_diagnostics
-        : [],
       urls: {
         completed: counts.completed,
         skipped: counts.skipped,
