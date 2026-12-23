@@ -229,6 +229,75 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
+
+  it('classifies findings only against checked Template Deep Audit representatives', () => {
+    const templateAudit = {
+      inventoryUrlCount: 60,
+      selectedUrlCount: 3,
+      checkedUrlCount: 3,
+      templates: [{
+        key: '/product/:slug',
+        label: 'Product',
+        urlCount: 60,
+        selectedUrls: [
+          'https://example.com/product/a/',
+          'https://example.com/product/b/',
+          'https://example.com/product/c/',
+        ],
+        checkedUrls: [
+          'https://example.com/product/a/',
+          'https://example.com/product/b/',
+          'https://example.com/product/c/',
+        ],
+        checkedUrlCount: 3,
+        selectionReason: 'Representative group',
+      }],
+    };
+    const templateAuditInput = {
+      ...audit,
+      auditType: 'template_deep' as const,
+      templateAudit,
+    };
+    const generatedAt = '2026-12-18T00:02:00.000Z';
+
+    const confirmed = generateSeoAuditReport({
+      audit: templateAuditInput,
+      generatedAt,
+      checkResults: templateAudit.templates[0]!.checkedUrls.map((url) => check({ url })),
+      healthScore,
+    });
+    expect(confirmed.findings[0]?.templateAssessment).toEqual({
+      classification: 'confirmed_template_problem',
+      templateKeys: ['/product/:slug'],
+      matchedRepresentativeCount: 3,
+      templateUrlCount: 60,
+    });
+
+    const likely = generateSeoAuditReport({
+      audit: templateAuditInput,
+      generatedAt,
+      checkResults: templateAudit.templates[0]!.checkedUrls.slice(0, 2).map((url) => check({ url })),
+      healthScore,
+    });
+    expect(likely.findings[0]?.templateAssessment?.classification).toBe('likely_systemic_problem');
+
+    const individual = generateSeoAuditReport({
+      audit: templateAuditInput,
+      generatedAt,
+      checkResults: [check({ url: templateAudit.templates[0]!.checkedUrls[0]! })],
+      healthScore,
+    });
+    expect(individual.findings[0]?.templateAssessment?.classification).toBe('individual_url_issue');
+
+    const fullAudit = generateSeoAuditReport({
+      audit,
+      generatedAt,
+      checkResults: [check()],
+      healthScore,
+    });
+    expect(fullAudit.findings[0]?.templateAssessment).toBeUndefined();
+  });
+
   it('returns a valid empty report when no checks were executed', () => {
     const report = generateSeoAuditReport({
       audit,
