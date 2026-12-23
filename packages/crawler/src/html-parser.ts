@@ -414,6 +414,7 @@ export function parseHtmlPage(
   const nestingIssues: ParsedPage['semanticStructure']['nestingIssues'] = [];
   const sectionRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
   const articleRecords: Array<{ hasHeading: boolean; ariaLabel: string | undefined; ariaLabelledBy: string | undefined }> = [];
+  const asideRecords: Array<{ ancestors: string[]; ariaLabel: string | undefined; ariaLabelledBy: string | undefined; title: string | undefined }> = [];
   const headingSectionIndexes: Array<number | undefined> = [];
   const headingArticleIndexes: Array<number | undefined> = [];
   const idNodes = new Map<string, HtmlNode>();
@@ -500,13 +501,16 @@ export function parseHtmlPage(
         && current.ancestors.some((ancestor) =>
           ['article', 'aside', 'main', 'nav', 'section'].includes(ancestor),
         );
-      // An aside only maps to the complementary landmark when it is not
-      // contained by another sectioning/landmark context that suppresses it.
-      const asideIsScoped = tag === 'aside'
-        && current.ancestors.some((ancestor) =>
-          ['article', 'aside', 'main', 'nav'].includes(ancestor),
-        );
-      if (isLandmarkElement && !headerOrFooterIsScoped && !asideIsScoped) {
+      if (tag === 'aside') {
+        // A nested aside has the generic role only when it has no accessible
+        // name. Resolve aria-labelledby after traversal, once IDs are indexed.
+        asideRecords.push({
+          ancestors: current.ancestors,
+          ariaLabel: attrs.get('aria-label'),
+          ariaLabelledBy: attrs.get('aria-labelledby'),
+          title: attrs.get('title'),
+        });
+      } else if (isLandmarkElement && !headerOrFooterIsScoped) {
         landmarkCounts[tag] = (landmarkCounts[tag] ?? 0) + 1;
       }
 
@@ -654,6 +658,27 @@ export function parseHtmlPage(
         const article = articleRecords[articleIndex];
         if (article) article.hasHeading = true;
       }
+    }
+  }
+
+  for (const aside of asideRecords) {
+    const nestedInSectioningContent = aside.ancestors.some((ancestor) =>
+      ['article', 'aside', 'nav', 'section'].includes(ancestor),
+    );
+    const labelledByText = (aside.ariaLabelledBy ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter((id) => (idCounts.get(id) ?? 0) === 1)
+      .map((id) => idNodes.get(id))
+      .filter((referencedNode): referencedNode is HtmlNode => referencedNode !== undefined)
+      .map((referencedNode) => accessibleTextContent(referencedNode, () => { textExtractionTruncated = true; }))
+      .filter(Boolean)
+      .join(' ');
+    const hasAccessibleName = Boolean(
+      aside.ariaLabel?.trim() || labelledByText || aside.title?.trim(),
+    );
+    if (!nestedInSectioningContent || hasAccessibleName) {
+      landmarkCounts.aside = (landmarkCounts.aside ?? 0) + 1;
     }
   }
 
