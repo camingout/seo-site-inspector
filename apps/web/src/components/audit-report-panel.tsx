@@ -278,6 +278,9 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
     };
 
     async function load() {
+      if (controller.signal.aborted) return;
+      setLoading(true);
+      setError(null);
       try {
         const query = new URLSearchParams({ page: String(page), pageSize: '100' });
         for (const [key, value] of Object.entries(linkPages)) query.set('linkPage:' + key, String(value));
@@ -311,8 +314,6 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
       }
     }
 
-    setLoading(true);
-    setError(null);
     void load();
     return () => {
       stopped = true;
