@@ -47,7 +47,7 @@ const LANGUAGE_PREFIXES = new Set([
 ]);
 
 function dynamicSegment(value: string): boolean {
-  return /^\\d+$/.test(value) ||
+  return /^[0-9]+$/.test(value) ||
     /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(value) ||
     /^\\d{4}-\\d{2}-\\d{2}$/.test(value) ||
     /^[0-9a-f]{16,}$/i.test(value);
@@ -68,7 +68,9 @@ function templateKey(segments: string[], siblingCounts: Map<string, Set<string>>
   if (segments.length === 0) return '/';
   const normalized = segments.map((segment) => dynamicSegment(segment) ? ':id' : segment);
   const last = segments.at(-1)!;
-  const extension = last.match(/(\\.[a-z0-9]{1,8})$/i)?.[1] ?? '';
+  const dotIndex = last.lastIndexOf('.');
+  const suffix = dotIndex > 0 ? last.slice(dotIndex + 1) : '';
+  const extension = /^[a-z0-9]{1,8}$/i.test(suffix) ? last.slice(dotIndex) : '';
   const slug = extension ? last.slice(0, -extension.length) : last;
   if (normalized.length === 1) return '/:page';
   const prefix = '/' + segments.slice(0, -1).join('/');
