@@ -272,7 +272,7 @@ describe('parseHtmlPage', () => {
       expect.objectContaining({ kind: 'breadcrumb', targetUrl: 'https://example.com/category', listType: 'BreadcrumbList' }),
       expect.objectContaining({ kind: 'item_list', targetUrl: 'https://example.com/products/helmet', itemType: 'product', listType: 'ItemList' }),
     ]);
-    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.type).not.toBe('product_listing');
   });
 
   it('uses mainEntity links to identify the primary JSON-LD page entity regardless of graph order', () => {
@@ -854,7 +854,7 @@ describe('parseHtmlPage', () => {
   });
 
 
-  it('extracts CMS hints and repeated DOM fingerprints for template discovery', () => {
+  it('uses CMS hints and semantic structure without treating CSS classes as template evidence', () => {
     const result = parseHtmlPage(`
       <html>
         <head><meta name="generator" content="WordPress 6.7"></head>
@@ -869,14 +869,11 @@ describe('parseHtmlPage', () => {
 
     expect(result.pageTemplateSignal.type).toBe('product_listing');
     expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
-    expect(result.pageTemplateSignal.structuralFingerprint).toEqual(expect.arrayContaining([
-      'product-card',
-      'product-item',
-    ]));
-    expect(result.pageTemplateSignal.evidence).toEqual(expect.arrayContaining([
-      'Виявлено повторювані картки товарів',
-      'Виявлено елементи фільтрації',
-    ]));
+    expect(result.pageTemplateSignal.structuralFingerprint).toContain('article');
+    expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('nav');
+    expect(result.pageTemplateSignal.structuralFingerprint).not.toContain('header');
+    expect(result.pageTemplateSignal.evidence).not.toContain('Виявлено повторювані картки товарів');
+    expect(result.pageTemplateSignal.evidence).not.toContain('Виявлено елементи фільтрації');
   });
 
   it('detects common CMS script fingerprints without relying on the generator meta tag', () => {
