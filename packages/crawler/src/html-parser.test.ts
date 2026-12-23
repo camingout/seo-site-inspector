@@ -2,6 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { parseHtmlPage } from './html-parser.js';
 
 describe('parseHtmlPage', () => {
+  it('infers a product detail template from gallery and price HTML signals without schema markup', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><div class="product-gallery"><img src="/item.jpg" alt="Item"></div>' +
+        '<div class="product-price">1200 UAH</div><h1>Item name</h1></main></body></html>',
+      'https://example.com/item',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('product');
+    expect(parsed.pageTemplateSignal.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено галерею зображень товару');
+    expect(parsed.pageTemplateSignal.evidence).toContain('Виявлено ціновий блок товару');
+  });
+
+  it('does not infer a product detail template from an ordinary content page', () => {
+    const parsed = parseHtmlPage(
+      '<html><body><main><article><h1>News</h1><p>Article body</p></article></main></body></html>',
+      'https://example.com/news',
+    );
+
+    expect(parsed.pageTemplateSignal.type).toBe('article');
+    expect(parsed.pageTemplateSignal.type).not.toBe('product');
+  });
   it('uses image alt text as the text of an image-only anchor', () => {
     const parsed = parseHtmlPage(
       '<html><body><a href="/home"><img src="/logo.png" alt="Return to homepage"></a></body></html>',
