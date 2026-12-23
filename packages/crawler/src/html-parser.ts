@@ -396,7 +396,10 @@ export function parseHtmlPage(
   const rdfaTypes: string[] = [];
   const vocabularies: string[] = [];
   let itemScopeCount = 0;
-  const openGraph: Record<string, string[]> = {};
+  const classTokenCounts = new Map<string, number>();
+  const platformHints = new Set<string>();
+  let hasFilterControls = false;
+  const openGraph: Record<string, string[]> = {}
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
   const elementCounts: Record<string, number> = {};
@@ -452,6 +455,19 @@ export function parseHtmlPage(
         }
       }
       elementCounts[tag] = (elementCounts[tag] ?? 0) + 1;
+      const classTokens = (attrs.get('class') ?? '').split(/\\s+/).map((token) => token.trim().toLowerCase()).filter(Boolean);
+      for (const token of classTokens) classTokenCounts.set(token, (classTokenCounts.get(token) ?? 0) + 1);
+      const classText = classTokens.join(' ');
+      if (tag === 'select' || (tag === 'input' && ['search', 'range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())) || /filter|facet|refine/.test(classText)) {
+        hasFilterControls = true;
+      }
+      if (tag === 'script') {
+        const scriptSrc = attrs.get('src') ?? '';
+        if (/\\bwp-content\\b|\\bwp-includes\\b/i.test(scriptSrc)) platformHints.add('WordPress');
+        if (/\\bcdn\\.shopify\\.com\\b|\\bshopify\\b/i.test(scriptSrc)) platformHints.add('Shopify');
+        if (/\\bprestashop\\b/i.test(scriptSrc)) platformHints.add('PrestaShop');
+        if (/\\bbitrix\\b/i.test(scriptSrc)) platformHints.add('1C-Bitrix');
+      }
       const elementId = attrs.get('id');
       if (elementId !== undefined && elementId.length > 0) {
         idCounts.set(elementId, (idCounts.get(elementId) ?? 0) + 1);
@@ -665,8 +681,31 @@ export function parseHtmlPage(
   const robotsValues = metaValues
     .filter((item) => item.key === 'robots' || item.key === 'googlebot')
     .map((item) => item.value);
+  const generator = metaValues.find((item) => item.key === 'generator')?.value ?? '';
+  if (/wordpress/i.test(generator)) platformHints.add('WordPress');
+  if (/shopify/i.test(generator)) platformHints.add('Shopify');
+  if (/prestashop/i.test(generator)) platformHints.add('PrestaShop');
+  if (/joomla/i.test(generator)) platformHints.add('Joomla');
+  if (/drupal/i.test(generator)) platformHints.add('Drupal');
+  if (/bitrix/i.test(generator)) platformHints.add('1C-Bitrix');
+  const repeatedCardTokens = [...classTokenCounts.entries()]
+    .filter(([token, count]) => count >= 2 && /product|item|card|catalog|listing/.test(token))
+    .map(([token]) => token);
+  const hasProductCards = repeatedCardTokens.length > 0;
+  const structuralFingerprint = [...classTokenCounts.entries()]
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 20)
+    .map(([token]) => token);
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
-  const pageTemplateSignal = inferPageTemplateSignal({ structuredData, elementCounts });
+  const pageTemplateSignal = inferPageTemplateSignal({
+    structuredData,
+    elementCounts,
+    hasFilterControls,
+    hasProductCards,
+    platformHints: [...platformHints],
+    structuralFingerprint,
+  });
   const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
 
   return {
