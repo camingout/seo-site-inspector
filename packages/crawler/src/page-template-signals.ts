@@ -48,10 +48,12 @@ function collectJsonLdTypes(value: unknown, output: Set<string>, seen: Set<objec
   for (const type of Array.isArray(rawType) ? rawType : [rawType]) {
     if (typeof type === 'string' && type.trim()) output.add(localTypeName(type));
   }
-  for (const [key, nested] of Object.entries(record)) {
-    if (key === '@context') continue;
-    if (nested && typeof nested === 'object') collectJsonLdTypes(nested, output, seen);
-  }
+
+  // Only inspect graph roots as independent page-level entities. Recursing
+  // through itemListElement/item would incorrectly classify a category page
+  // as Product merely because its ItemList contains Product entries.
+  const graph = record['@graph'];
+  if (graph && typeof graph === 'object') collectJsonLdTypes(graph, output, seen);
 }
 
 export function summarizeStructuredData(input: {
