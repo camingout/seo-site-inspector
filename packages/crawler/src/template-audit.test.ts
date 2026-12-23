@@ -29,6 +29,32 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((item) => item.key === '/shop/:slug')?.urlCount).toBe(2);
   });
 
+  it('keeps flat product-like and category-like URLs together until HTML signals are inspected', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/moto-helmets' },
+      { loc: 'https://example.com/moto-jackets' },
+      { loc: 'https://example.com/alpinestars-smx.html' },
+      { loc: 'https://example.com/dainese-torque.html' },
+      { loc: 'https://example.com/arai-profile.html' },
+    ], 'https://example.com/');
+
+    expect(plan.inventoryUrlCount).toBe(5);
+    expect(plan.templates).toHaveLength(1);
+    expect(plan.templates[0]?.key).toBe('/:page');
+    expect(plan.templates[0]?.urlCount).toBe(5);
+  });
+
+  it('uses nested URL shape without treating .html as a universal product signal', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/catalog/item-one.html' },
+      { loc: 'https://example.com/catalog/item-two.html' },
+      { loc: 'https://example.com/catalog/brands' },
+    ], 'https://example.com/');
+
+    expect(plan.templates.find((item) => item.key === '/catalog/:slug.html')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
+  });
+
   it('deduplicates normalized URLs and excludes unrelated hosts', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/page' },

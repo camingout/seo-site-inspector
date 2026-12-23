@@ -201,6 +201,23 @@ describe('parseHtmlPage', () => {
     expect(result.jsonLd[0]).toMatchObject({ valid: true, parsed: { '@type': 'Organization' } });
     expect(result.jsonLd[1]).toMatchObject({ valid: false, parsed: null });
     expect(result.jsonLd[1]?.error).toBeTruthy();
+    expect(result.structuredData.types).toContain('organization');
+    expect(result.structuredData.invalidJsonLdCount).toBe(1);
+  });
+
+  it('extracts Schema.org types from Microdata and RDFa', () => {
+    const result = parseHtmlPage(
+      '<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Helmet</span></div>' +
+        '<div vocab="https://schema.org/" typeof="Product"><span property="name">Jacket</span></div>',
+      'https://example.com/item',
+    );
+
+    expect(result.structuredData.types).toContain('product');
+    expect(result.structuredData.microdataTypeCount).toBe(1);
+    expect(result.structuredData.rdfaTypeCount).toBe(1);
+    expect(result.structuredData.itemScopeCount).toBe(1);
+    expect(result.pageTemplateSignal.type).toBe('product');
+    expect(result.pageTemplateSignal.confidence).toBeGreaterThan(0.5);
   });
 
   it('distinguishes missing image alt from an empty decorative alt', () => {
