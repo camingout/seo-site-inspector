@@ -25,8 +25,34 @@ describe('createTemplateAuditPlan', () => {
     ], 'https://example.com/');
     expect(plan.inventoryUrlCount).toBe(5);
     expect(plan.templates.find((item) => item.key === '/')?.selectedUrls).toHaveLength(1);
-    expect(plan.templates.find((item) => item.key === '/:page')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/:category')?.urlCount).toBe(2);
     expect(plan.templates.find((item) => item.key === '/shop/:slug')?.urlCount).toBe(2);
+  });
+
+  it('separates flat .html product URLs from non-html category pages', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/moto-helmets' },
+      { loc: 'https://example.com/moto-jackets' },
+      { loc: 'https://example.com/alpinestars-smx.html' },
+      { loc: 'https://example.com/dainese-torque.html' },
+      { loc: 'https://example.com/arai-profile.html' },
+    ], 'https://example.com/');
+
+    expect(plan.inventoryUrlCount).toBe(5);
+    expect(plan.templates.find((item) => item.key === '/:category')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/:product.html')?.urlCount).toBe(3);
+    expect(plan.templates.find((item) => item.key === '/:product.html')?.selectedUrls).toHaveLength(3);
+  });
+
+  it('keeps .html product templates distinct from non-html URLs at the same nested path', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/catalog/item-one.html' },
+      { loc: 'https://example.com/catalog/item-two.html' },
+      { loc: 'https://example.com/catalog/brands' },
+    ], 'https://example.com/');
+
+    expect(plan.templates.find((item) => item.key === '/catalog/:product.html')?.urlCount).toBe(2);
+    expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
   });
 
   it('deduplicates normalized URLs and excludes unrelated hosts', () => {
