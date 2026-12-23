@@ -12,7 +12,7 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates).toHaveLength(1);
     expect(plan.templates[0]?.key).toBe('/blog/:slug');
     expect(plan.templates[0]?.urlCount).toBe(30);
-    expect(plan.templates[0]?.selectedUrls).toHaveLength(5);
+    expect(plan.templates[0]?.selectedUrls).toHaveLength(25);
   });
 
   it('keeps the homepage and distinct path structures separate', () => {
@@ -55,6 +55,18 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates.find((item) => item.key === '/catalog/brands')?.urlCount).toBe(1);
   });
 
+  it('adds and prioritizes the audited start URL when it is missing from the sitemap', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/blog/article-one' },
+      { loc: 'https://example.com/blog/article-two' },
+    ], 'https://example.com/uk/');
+
+    expect(plan.inventoryUrlCount).toBe(3);
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
+      'https://example.com/uk/',
+    ]);
+  });
+
   it('deduplicates normalized URLs and excludes unrelated hosts', () => {
     const plan = createTemplateAuditPlan([
       { loc: 'https://example.com/page' },
@@ -64,5 +76,42 @@ describe('createTemplateAuditPlan', () => {
     ], 'https://example.com/');
     expect(plan.inventoryUrlCount).toBe(1);
     expect(plan.selectedUrlCount).toBe(1);
+  });
+
+
+  it('enforces one global maximum of 25 pages across many distinct templates', () => {
+    const entries = [
+      { loc: 'https://example.com/' },
+      ...Array.from({ length: 35 }, (_, index) => ({
+        loc: `https://example.com/section-${index}/unique-page`,
+      })),
+    ];
+    const plan = createTemplateAuditPlan(entries, 'https://example.com/');
+
+    expect(plan.selectedUrlCount).toBe(25);
+    expect(plan.templates.reduce((sum, group) => sum + group.selectedUrls.length, 0)).toBe(25);
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls).toEqual([
+      'https://example.com/',
+    ]);
+    expect(plan.templates.filter((group) => group.selectedUrls.length > 0)).toHaveLength(25);
+    expect(plan.templates.some((group) => group.selectedUrls.length === 0)).toBe(true);
+  });
+
+  it('spreads the remaining global budget across templates before taking extra samples', () => {
+    const entries = [
+      { loc: 'https://example.com/' },
+      ...Array.from({ length: 40 }, (_, index) => ({
+        loc: `https://example.com/blog/article-${String(index).padStart(3, '0')}`,
+      })),
+      ...Array.from({ length: 40 }, (_, index) => ({
+        loc: `https://example.com/products/item-${String(index).padStart(3, '0')}`,
+      })),
+    ];
+    const plan = createTemplateAuditPlan(entries, 'https://example.com/');
+
+    expect(plan.selectedUrlCount).toBe(25);
+    expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls.length).toBeGreaterThan(1);
+    expect(plan.templates.find((group) => group.key === '/products/:slug')?.selectedUrls.length).toBeGreaterThan(1);
+    expect(plan.templates.find((group) => group.key === '/')?.selectedUrls[0]).toBe('https://example.com/');
   });
 });
