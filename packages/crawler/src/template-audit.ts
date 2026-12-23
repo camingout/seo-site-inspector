@@ -75,13 +75,14 @@ export function createTemplateAuditPlan(
   entries: readonly TemplateSitemapEntry[],
   startUrl: string,
 ): TemplateAuditPlan {
+  const normalizedStartUrl = normalizeUrl(startUrl);
   const unique = new Map<string, Candidate>();
   for (const entry of entries) {
     try {
       const url = normalizeUrl(entry.loc);
       if (!isWithinCrawlScope(url, startUrl)) continue;
       const parsed = new URL(url);
-      const segments = parsed.pathname.split('/').filter(Boolean).map((part) => {
+      const segments = url === normalizedStartUrl ? [] : parsed.pathname.split('/').filter(Boolean).map((part) => {
         try { return decodeURIComponent(part); } catch { return part; }
       });
       const lastmod = entry.lastmod ? Date.parse(entry.lastmod) : 0;
@@ -94,6 +95,18 @@ export function createTemplateAuditPlan(
     } catch {
       // Invalid sitemap locations are reported by the existing sitemap checks.
     }
+  }
+
+  // The audited start URL is always the homepage representative, even when
+  // it is absent from the sitemap or uses a language-prefixed path.
+  if (!unique.has(normalizedStartUrl)) {
+    const parsedStart = new URL(normalizedStartUrl);
+    unique.set(normalizedStartUrl, {
+      url: normalizedStartUrl,
+      lastmod: 0,
+      path: parsedStart.pathname,
+      segments: [],
+    });
   }
 
   const candidates = [...unique.values()];
