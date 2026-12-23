@@ -543,6 +543,16 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   for (const page of crawledHreflangPages) {
     for (const alias of page.aliases) hreflangPageByUrl.set(alias, page);
   }
+  // x-default is a special destination label, not a language code. When a
+  // page is itself declared as an x-default destination, its reverse link may
+  // therefore use x-default instead of the document's language code.
+  const xDefaultTargetUrls = new Set(crawledHreflangPages.flatMap((page) =>
+    page.parsed.hreflang.flatMap((entry) => {
+      if (entry.lang.trim().toLowerCase() !== 'x-default' || !entry.resolvedUrl) return [];
+      const normalized = normalizeHreflangUrl(entry.resolvedUrl);
+      return normalized ? [normalized] : [];
+    }),
+  ));
   const hreflangReciprocityIssues: Array<{
     sourceUrl: string;
     targetUrl: string;
@@ -599,9 +609,15 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         continue;
       }
       if (sourceLanguage) {
-        const expected = reverseReferences.some((entry) =>
-          entry.lang.trim().toLowerCase().split('-')[0] === sourceLanguage,
-        );
+        const expected = reverseReferences.some((entry) => {
+          const reverseLanguage = entry.lang.trim().toLowerCase();
+          if (reverseLanguage.split('-')[0] === sourceLanguage) return true;
+          if (reverseLanguage !== 'x-default' || !entry.resolvedUrl) return false;
+          const reverseUrl = normalizeHreflangUrl(entry.resolvedUrl);
+          return reverseUrl !== null &&
+            xDefaultTargetUrls.has(reverseUrl) &&
+            source.aliases.has(reverseUrl);
+        });
         if (!expected) {
           hreflangReciprocityIssues.push({
             sourceUrl,
