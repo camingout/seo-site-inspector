@@ -1282,7 +1282,7 @@ describe('iterative structured-data relationship discovery', () => {
     ]);
   });
 
-  it('transitions from the bounded 25-page template sample to the complete sitemap audit without refetching samples', async () => {
+  it('finishes Template Deep Audit after its bounded sample without expanding to the full sitemap', async () => {
     const htmlUrls = [
       'https://example.com/',
       ...Array.from({ length: 30 }, (_, index) => `https://example.com/blog/article-${String(index).padStart(2, '0')}`),
@@ -1324,7 +1324,7 @@ describe('iterative structured-data relationship discovery', () => {
       discoveryBatches += 1;
     }
 
-    expect(state.templateAudit?.phase).toBe('full_audit');
+    expect(state.templateAudit?.phase).toBe('completed');
     expect(htmlCalls).toHaveLength(25);
     expect(new Set(htmlCalls).size).toBe(25);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(7);
@@ -1333,35 +1333,33 @@ describe('iterative structured-data relationship discovery', () => {
       sources: ['internal_link'],
     });
 
-    while (true) {
-      const batch = await processCrawlBatch(state, 25, fetcher);
-      state = batch.state;
-      if (!batch.hasMore) break;
-    }
-
-    expect(state.pages).toHaveLength(32);
-    expect(htmlCalls).toHaveLength(32);
-    expect(new Set(htmlCalls).size).toBe(32);
-    expect(htmlCalls.filter((url) => url === 'https://example.com/linked-only')).toHaveLength(1);
-    expect(htmlUrls.every((url) => htmlCalls.filter((called) => called === url).length === 1)).toBe(true);
-    expect(state.templateAudit?.phase).toBe('full_audit');
+    expect(htmlCalls).toHaveLength(25);
+    expect(new Set(htmlCalls).size).toBe(25);
+    expect(state.pages).toHaveLength(25);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
+    expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(6);
+    expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toBeUndefined();
+    expect(htmlCalls).not.toContain('https://example.com/linked-only');
+    const finalBatch = await processCrawlBatch(state, 25, fetcher);
+    expect(finalBatch.hasMore).toBe(false);
+    expect(finalBatch.state.pages).toHaveLength(25);
   });
 
-  it('replaces an unstarted template sample with a hreflang counterpart within the same 25-fetch budget', async () => {
+  it('admits all hreflang counterparts together within the same 25-fetch budget', async () => {
     const htmlUrls = [
       'https://example.com/',
       ...Array.from({ length: 30 }, (_, index) => `https://example.com/blog/article-${String(index).padStart(2, '0')}`),
     ];
     const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${htmlUrls
       .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
-    const target = 'https://example.com/blog/article-29';
+    const targets = ['https://example.com/blog/article-28', 'https://example.com/blog/article-29'];
     const htmlCalls: string[] = [];
     const fetcher = async (url: string) => {
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
       if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
       htmlCalls.push(url);
       const html = url === 'https://example.com/'
-        ? '<html><head><link rel="alternate" hreflang="ru" href="/blog/article-29"></head><body><h1>Home</h1></body></html>'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/blog/article-28"><link rel="alternate" hreflang="ru" href="/blog/article-29"></head><body><h1>Home</h1></body></html>'
         : '<html><body><h1>Page</h1></body></html>';
       return response(url, 200, html);
     };
@@ -1377,15 +1375,18 @@ describe('iterative structured-data relationship discovery', () => {
     );
     expect(state.templateAudit?.phase).toBe('discovery');
     expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
-    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(target);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(targets[0]);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(targets[1]);
 
     const first = await processCrawlBatch(state, 1, fetcher);
     state = first.state;
     expect(htmlCalls).toEqual(['https://example.com/']);
-    expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
-      status: 'queued',
-      sources: ['sitemap', 'internal_link'],
-    });
+    for (const target of targets) {
+      expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
+        status: 'queued',
+        sources: ['sitemap', 'internal_link'],
+      });
+    }
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
     ).length).toBe(6);
@@ -1393,8 +1394,9 @@ describe('iterative structured-data relationship discovery', () => {
     while (state.templateAudit?.phase === 'discovery') {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
     }
+    expect(state.templateAudit?.phase).toBe('completed');
     expect(htmlCalls).toHaveLength(25);
-    expect(htmlCalls).toContain(target);
+    for (const target of targets) expect(htmlCalls).toContain(target);
     expect(new Set(htmlCalls).size).toBe(25);
   });
 
