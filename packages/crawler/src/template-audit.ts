@@ -362,7 +362,6 @@ export function expandTemplateAuditPlan(
         if (!signal) return null;
         return JSON.stringify({
           type: signal.type,
-          schemaTypes: [...signal.schemaTypes].sort(),
           semanticStructure: [...signal.structuralFingerprint].sort(),
         });
       };
