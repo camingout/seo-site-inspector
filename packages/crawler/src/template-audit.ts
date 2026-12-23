@@ -79,7 +79,10 @@ function templateKey(segments: string[], siblingCounts: Map<string, Set<string>>
   const suffix = dotIndex > 0 ? last.slice(dotIndex + 1) : '';
   const extension = /^[a-z0-9]{1,8}$/i.test(suffix) ? last.slice(dotIndex) : '';
   const slug = extension ? last.slice(0, -extension.length) : last;
-  if (normalized.length === 1) return '/:page';
+  // Flat routes still need to retain their file-extension family. A legacy
+  // `/:page` bucket merged extensionless category pages with `.html` product
+  // pages before any HTML could be inspected.
+  if (normalized.length === 1) return extension ? `/:page${extension.toLowerCase()}` : '/:page';
   const prefix = '/' + segments.slice(0, -1).join('/');
   const siblings = siblingCounts.get(prefix);
   if (siblings && siblings.size >= 2 && (slugSegment(slug) || dynamicSegment(slug))) {
