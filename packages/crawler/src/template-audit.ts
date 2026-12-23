@@ -367,7 +367,7 @@ export function expandTemplateAuditPlan(
       }
     }
 
-    const detected = new Map<string, { type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>();
+    const detected = new Map<string, { key: string; type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>();
     const selectedUrls = [...new Set([
       ...candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat(),
       ...(template.hreflangGroups ?? []).flat(),
@@ -384,7 +384,7 @@ export function expandTemplateAuditPlan(
         structuralFingerprint: [...signal.structuralFingerprint].sort(),
       });
       const current = detected.get(key) ?? {
-        type: signal.type, confidence: signal.confidence, evidence: [...signal.evidence], representativeUrls: [],
+        key, type: signal.type, confidence: signal.confidence, evidence: [...signal.evidence], representativeUrls: [],
       };
       current.confidence = Math.min(current.confidence, signal.confidence);
       current.evidence = [...new Set([...current.evidence, ...signal.evidence])];
