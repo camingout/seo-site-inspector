@@ -1,6 +1,6 @@
 import { parse } from 'parse5';
 import { isWithinCrawlScope } from './url-scope.js';
-import { summarizeStructuredData } from './page-template-signals.js';
+import { inferPageTemplateSignal, summarizeStructuredData } from './page-template-signals.js';
 
 interface HtmlAttribute {
   name: string;
@@ -69,6 +69,7 @@ export interface ParsedPage {
   hreflang: Array<{ lang: string; href: string; resolvedUrl: string | null }>;
   jsonLd: ParsedJsonLd[];
   structuredData: import('./page-template-signals.js').StructuredDataSummary;
+  pageTemplateSignal: import('./page-template-signals.js').PageTemplateSignal;
   openGraph: Record<string, string[]>;
   twitterMetadata: Record<string, string[]>;
   images: ParsedImage[];
@@ -654,6 +655,12 @@ export function parseHtmlPage(
     hreflang,
     jsonLd,
     structuredData: summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies }),
+    pageTemplateSignal: inferPageTemplateSignal({
+      structuredData: summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies }),
+      elementCounts,
+      headings,
+      url: source.toString(),
+    }),
     openGraph,
     twitterMetadata,
     images,
