@@ -181,12 +181,20 @@ function collectJsonLdTypeSummary(jsonLd: Array<{ parsed: unknown | null; valid:
   ]);
   const entityTypes = entities.flatMap((entity) => entity.types);
   const contentTypes = new Set(entityTypes.filter((type) => !supportingTypes.has(type)));
-  // Collection schemas are stronger page-level signals than Product entities
-  // commonly emitted for the individual cards in a listing's JSON-LD graph.
+  // Collection schemas are useful listing signals, but an unrelated ItemList
+  // can also appear on an Article or other content page (for example, related
+  // resources). Prefer the collection only when Product is the sole other
+  // content entity type; competing content entities remain ambiguous.
   const collectionTypes = new Set([...contentTypes].filter((type) => type === 'itemlist' || type === 'collectionpage'));
+  const nonProductContentTypes = new Set(
+    [...contentTypes].filter((type) => type !== 'itemlist' && type !== 'collectionpage' && type !== 'product' && type !== 'individualproduct'),
+  );
   const hasProductListSchema = entities.some((entity) =>
     entity.listedItemTypes.includes('product') || entity.listedItemTypes.includes('individualproduct'),
   );
+  if (collectionTypes.size > 0 && nonProductContentTypes.size > 0) {
+    return { types, primaryTypes: new Set(), hasProductListSchema };
+  }
   if (collectionTypes.size > 0) return { types, primaryTypes: collectionTypes, hasProductListSchema };
   if (contentTypes.size === 1) return { types, primaryTypes: contentTypes, hasProductListSchema };
   if (contentTypes.size > 1) return { types, primaryTypes: new Set(), hasProductListSchema };
