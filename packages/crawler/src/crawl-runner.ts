@@ -567,6 +567,11 @@ export async function processCrawlBatch(
             if (existing?.sources.includes('structured_data_relationship')) continue;
             const targetRobots = await ensureOriginRobots(target);
             if (robotsRejection(targetRobots, target)) continue;
+            // Recheck after the async robots lookup because other workers may
+            // have reserved relationship targets while this worker was waiting.
+            if (queue.list().filter((queued) => queued.sources.includes('structured_data_relationship')).length >=
+                MAX_STRUCTURED_RELATIONSHIP_TARGETS) break;
+            if (queue.get(target)?.sources.includes('structured_data_relationship')) continue;
             queue.enqueue(target, item.depth + 1, 'internal_link');
             queue.discover(target, item.depth + 1, 'structured_data_relationship');
             remainingRelationshipBudget -= 1;
