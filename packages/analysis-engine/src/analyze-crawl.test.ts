@@ -9,6 +9,64 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
 }
 
 describe('analyzeCrawlResult', () => {
+  it('reports hreflang-only representatives admitted during Template Deep Audit discovery', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
+    const alternates = [
+      '<link rel="alternate" hreflang="uk" href="/uk/">',
+      '<link rel="alternate" hreflang="ru" href="/ru/">',
+    ].join('');
+    const crawl = await runCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://example.com/') return response(url, 200,
+          '<html lang="uk"><head>' + alternates + '</head><body><h1>Головна</h1></body></html>');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/uk/"><link rel="alternate" hreflang="ru" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru" href="/ru/"><link rel="alternate" hreflang="uk" href="/uk/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-template-hreflang-only',
+        siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z',
+        completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    const template = result.report.audit.templateAudit?.templates.find((item) => item.key === '/');
+    expect(result.report.audit.auditType).toBe('template_deep');
+    expect(template?.selectedUrls).toEqual(expect.arrayContaining([
+      'https://example.com/',
+      'https://example.com/uk/',
+      'https://example.com/ru/',
+    ]));
+    expect(template?.checkedUrls).toEqual(expect.arrayContaining([
+      'https://example.com/uk/',
+      'https://example.com/ru/',
+    ]));
+    expect(template?.hreflangOnlyUrls).toEqual([
+      'https://example.com/ru/',
+      'https://example.com/uk/',
+    ]);
+    expect(result.report.audit.templateAudit?.checkedUrlCount).toBe(3);
+  });
+
 
   it('passes hreflang reciprocity when crawled language pages link back with the source language', async () => {
     const requested: string[] = [];
