@@ -299,6 +299,51 @@ describe('generateSeoAuditReport', () => {
     expect(fullAudit.findings[0]?.templateAssessment).toBeUndefined();
   });
 
+  it('deduplicates checked representatives shared by template groups', () => {
+    const sharedUrl = 'https://example.com/shared/';
+    const firstUrl = 'https://example.com/first/';
+    const secondUrl = 'https://example.com/second/';
+    const templateAudit = {
+      inventoryUrlCount: 3,
+      selectedUrlCount: 3,
+      checkedUrlCount: 3,
+      templates: [
+        {
+          key: '/first-template',
+          label: 'First template',
+          urlCount: 2,
+          selectedUrls: [sharedUrl, firstUrl],
+          checkedUrls: [sharedUrl, firstUrl],
+          checkedUrlCount: 2,
+          selectionReason: 'Representative group',
+        },
+        {
+          key: '/second-template',
+          label: 'Second template',
+          urlCount: 2,
+          selectedUrls: [sharedUrl, secondUrl],
+          checkedUrls: [sharedUrl, secondUrl],
+          checkedUrlCount: 2,
+          selectionReason: 'Representative group',
+        },
+      ],
+    };
+
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [sharedUrl, firstUrl, secondUrl].map((url) => check({ url })),
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment).toMatchObject({
+      classification: 'confirmed_template_problem',
+      matchedRepresentativeCount: 3,
+      checkedRepresentativeCount: 3,
+      templateUrlCount: 4,
+    });
+  });
+
   it('returns a valid empty report when no checks were executed', () => {
     const report = generateSeoAuditReport({
       audit,
