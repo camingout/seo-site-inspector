@@ -290,21 +290,33 @@ export function includeTemplateHreflangGroup(
   const template = plan.templates[templateIndex]!;
   const retainedGroups: string[][] = [];
   for (const existing of template.hreflangGroups ?? []) {
-    if (existing.some((url) => merged.has(url))) {
-      for (const url of existing) merged.add(url);
-    } else {
-      retainedGroups.push(existing);
+    const remainingUrls = existing.filter((url) => !excluded.has(url));
+    if (remainingUrls.some((url) => merged.has(url))) {
+      for (const url of remainingUrls) merged.add(url);
+    } else if (remainingUrls.length > 0) {
+      retainedGroups.push(remainingUrls);
     }
   }
   retainedGroups.push([...merged].sort());
   const hreflangGroups = retainedGroups;
-  const selectedUrls = [...new Set([
-    ...template.selectedUrls.filter((url) => !excluded.has(url)),
-    ...merged,
-  ])];
-  const templates = plan.templates.map((item, index) => index === templateIndex
-    ? { ...item, selectedUrls, hreflangGroups }
-    : item);
+  const templates = plan.templates.map((item, index) => {
+    const selectedUrls = item.selectedUrls.filter((url) => !excluded.has(url));
+    const existingGroups = (item.hreflangGroups ?? [])
+      .map((group) => group.filter((url) => !excluded.has(url)))
+      .filter((group) => group.length > 0);
+    if (index === templateIndex) {
+      return {
+        ...item,
+        selectedUrls: [...new Set([...selectedUrls, ...merged])],
+        hreflangGroups,
+      };
+    }
+    return {
+      ...item,
+      selectedUrls,
+      hreflangGroups: existingGroups,
+    };
+  });
   return {
     ...plan,
     selectedUrlCount: new Set(templates.flatMap((item) => item.selectedUrls)).size,
