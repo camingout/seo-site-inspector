@@ -51,7 +51,7 @@ export async function POST(
       return { cancelled: true as const, status: 'cancelled' as const };
     });
 
-    if ('error' in result) return Response.json(result, { status: result.httpStatus });
+    if ('error' in result) return Response.json(result, { status: result.httpStatus ?? 500 });
     return Response.json(result);
   } catch {
     return Response.json({ error: 'Unable to cancel audit' }, { status: 500 });
