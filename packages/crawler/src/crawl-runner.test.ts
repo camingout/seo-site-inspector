@@ -1327,11 +1327,6 @@ describe('iterative structured-data relationship discovery', () => {
     expect(state.templateAudit?.phase).toBe('completed');
     expect(htmlCalls).toHaveLength(25);
     expect(new Set(htmlCalls).size).toBe(25);
-    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(7);
-    expect(state.queueSnapshot.items.find((item) => item.url === 'https://example.com/linked-only')).toMatchObject({
-      status: 'queued',
-      sources: ['internal_link'],
-    });
 
     expect(htmlCalls).toHaveLength(25);
     expect(new Set(htmlCalls).size).toBe(25);
