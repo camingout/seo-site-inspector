@@ -258,7 +258,7 @@ export default function MainAuditResult({
         </div>
       ) : null}
     </section>
-    {(comparisonLoading || comparisonError || comparison?.comparison || comparison?.message) ? (
+    {(comparison?.comparison || comparisonError) ? (
     <details className="group lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-slate-100 marker:hidden">
         <span>
@@ -280,9 +280,7 @@ export default function MainAuditResult({
                 <span className="text-xs text-slate-400">{new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' }).format(new Date(comparison.comparison.previousAudit.createdAt))}</span>
               ) : null}
             </div>
-            {comparisonLoading ? <p className="mt-3 text-sm text-slate-400">Порівнюємо з попереднім аудитом…</p> : null}
             {comparisonError ? <p role="alert" className="mt-3 text-sm text-rose-300">{comparisonError}</p> : null}
-            {!comparisonLoading && comparison?.message ? <p className="mt-3 text-sm text-slate-400">{comparison.message}</p> : null}
             {comparison?.comparison ? (
               <div className="mt-4 space-y-3">
                 {comparison.comparison.scopeNote ? <p className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-xs leading-5 text-amber-200">{comparison.comparison.scopeNote}</p> : null}
