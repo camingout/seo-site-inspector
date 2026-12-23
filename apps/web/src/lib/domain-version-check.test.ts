@@ -145,4 +145,30 @@ describe('checkDomainVersions', () => {
     await expect(checkDomainVersions(primary, 'http://example.com/')).rejects.toThrow('лише https://');
     await expect(checkDomainVersions(primary, 'https://example.com/' + 'a'.repeat(2_050))).rejects.toThrow('2048 символів');
   });
+
+  it('exposes DNS failure stage and machine-readable error code for unavailable hosts', async () => {
+    const probe = vi.fn(async (url: string) => {
+      if (url.includes('www.')) throw new HttpFetcherError('DNS resolution failed', 'dns_resolution_failed', url);
+      const parsed = new URL(url);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    const failed = result.probes.filter((item) => item.errorCode === 'dns_resolution_failed');
+    expect(failed).toHaveLength(2);
+    expect(failed.every((item) => item.stage === 'dns')).toBe(true);
+    expect(failed.every((item) => item.pathProbeErrorCode === 'dns_resolution_failed')).toBe(true);
+  });
+
+  it('reports path-test HTTP status separately from path preservation', async () => {
+    const probe = vi.fn(async (url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === markerPath) return response(url, url, 404);
+      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
+    });
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.probes.every((item) => item.pathPreserved === true)).toBe(true);
+    expect(result.probes.every((item) => item.pathProbeStatus === 404)).toBe(true);
+    expect(result.probes.every((item) => item.pathProbeFinalUrl?.includes(markerPath))).toBe(true);
+  });
+
 });
