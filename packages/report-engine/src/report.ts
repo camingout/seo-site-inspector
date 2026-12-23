@@ -27,6 +27,40 @@ function compareFindings(a: ReportFinding, b: ReportFinding): number {
     || a.check.localeCompare(b.check);
 }
 
+
+function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInput['audit']): ReportFinding {
+  if (audit.auditType !== 'template_deep' || !audit.templateAudit) return finding;
+  if (finding.scope !== 'page') return finding;
+
+  const affected = new Set(finding.affectedUrls);
+  const matchedTemplates = audit.templateAudit.templates.flatMap((template) => {
+    const checked = template.checkedUrls;
+    const matchedCount = checked.filter((url) => affected.has(url)).length;
+    return matchedCount > 0 ? [{ template, checkedCount: checked.length, matchedCount }] : [];
+  });
+  if (matchedTemplates.length === 0) return finding;
+
+  const confirmedTemplate = matchedTemplates.some((item) =>
+    item.checkedCount >= 2 && item.matchedCount === item.checkedCount,
+  );
+  const likelySystemic = matchedTemplates.some((item) => item.matchedCount >= 2);
+  const matchedRepresentativeCount = matchedTemplates.reduce((sum, item) => sum + item.matchedCount, 0);
+
+  return {
+    ...finding,
+    templateAssessment: {
+      classification: confirmedTemplate
+        ? 'confirmed_template_problem'
+        : likelySystemic
+          ? 'likely_systemic_problem'
+          : 'individual_url_issue',
+      templateKeys: matchedTemplates.map((item) => item.template.key),
+      matchedRepresentativeCount,
+      templateUrlCount: matchedTemplates.reduce((sum, item) => sum + item.template.urlCount, 0),
+    },
+  };
+}
+
 /**
  * Builds a deterministic, JSON-serializable report from completed check and
  * scoring results. It performs no network requests and does not mutate input.
@@ -81,6 +115,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       affectedUrls: [...finding.affectedUrls].sort(),
       evidence: [...finding.evidence].sort((a, b) => a.url.localeCompare(b.url)),
     }))
+    .map((finding) => assessTemplateFinding(finding, audit))
     .sort(compareFindings);
 
   const sitemapCoverageResult = checkResults.find((result) => result.check === 'sitemap_discovered_url_coverage');
