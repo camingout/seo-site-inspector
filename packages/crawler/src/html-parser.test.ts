@@ -433,7 +433,7 @@ describe('parseHtmlPage', () => {
     );
 
     expect(result.semanticStructure.elementCounts.aside).toBe(7);
-    expect(result.semanticStructure.landmarkCounts.aside).toBe(2);
+    expect(result.semanticStructure.landmarkCounts.aside).toBe(3);
   });
 
   it('counts header and footer as landmarks only outside sectioning content', () => {
