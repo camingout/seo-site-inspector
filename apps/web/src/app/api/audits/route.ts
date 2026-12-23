@@ -5,7 +5,7 @@ import {
   createPostgresCrawlSessionRepository,
   enqueueCrawlSession,
 } from '@seo-inspector/audit-orchestrator';
-import { createTemplateAuditPlan, initializeCrawl, normalizeUrl, TEMPLATE_AUDIT_UNSELECTED_REASON, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
+import { createTemplateAuditPlan, initializeCrawl, normalizeUrl, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, validateSitemapPageLimit, type CrawlMode, type CrawlSessionState, type TemplateAuditPlan } from '@seo-inspector/crawler';
 
 import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
 import { pruneAuditHistory } from '@/lib/audit-retention';
@@ -99,7 +99,8 @@ export async function POST(request: Request): Promise<Response> {
       if (!initialState.sitemap || initialState.sitemap.entries.length === 0) {
         throw new Error('Для глибокого аудиту шаблонів потрібен доступний sitemap із URL сторінок.');
       }
-      templateAuditPlan = createTemplateAuditPlan(initialState.sitemap.entries, siteUrl);
+      const discoveryMaxPages = Math.min(MAX_TEMPLATE_AUDIT_PAGES, initialState.options.maxPages);
+      templateAuditPlan = createTemplateAuditPlan(initialState.sitemap.entries, siteUrl, discoveryMaxPages);
       if (templateAuditPlan.inventoryUrlCount === 0 || templateAuditPlan.selectedUrlCount === 0) {
         throw new Error('У sitemap не знайдено придатних URL у межах основного домену.');
       }
@@ -162,7 +163,7 @@ export async function POST(request: Request): Promise<Response> {
         templateAudit: {
           phase: 'discovery',
           plan: templateAuditPlan,
-          discoveryMaxPages: 25,
+          discoveryMaxPages,
           fullAuditMaxPages: initialState.options.maxPages,
         },
       };
