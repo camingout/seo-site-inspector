@@ -114,7 +114,15 @@ export async function POST(request: Request): Promise<Response> {
           // Ensure the homepage is claimed first, followed by the deterministic
           // representative order from the plan rather than sitemap XML order.
           items: initialState.queueSnapshot.items.map((item) => {
-            if (selectedUrls.has(item.url) || item.status !== 'queued') return item;
+            if (selectedUrls.has(item.url)) {
+              const order = selectedOrder.get(item.url);
+              return order === undefined ? item : {
+                ...item,
+                discoveredAt: order,
+                updatedAt: Math.max(item.updatedAt, order),
+              };
+            }
+            if (item.status !== 'queued') return item;
             return {
               ...item,
               status: 'skipped' as const,
