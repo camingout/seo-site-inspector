@@ -521,6 +521,136 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   };
   addCrossPageDuplicateCheck('duplicate_title_across_pages', 'title', 'Title');
   addCrossPageDuplicateCheck('duplicate_meta_description_across_pages', 'metaDescription', 'meta description');
+
+  // Verify hreflang reciprocity only against pages already fetched in this crawl.
+  // Missing/unfetched targets are unknown evidence, never assumed to be broken.
+  const normalizeHreflangUrl = (value: string): string | null => {
+    try { return normalizeUrl(value); } catch { return null; }
+  };
+  const crawledHreflangPages = input.crawl.pages.flatMap((page) =>
+    page.parsed ? [{
+      requestedUrl: page.requestedUrl,
+      finalUrl: page.finalUrl,
+      parsed: page.parsed,
+      aliases: new Set([
+        normalizeHreflangUrl(page.requestedUrl),
+        normalizeHreflangUrl(page.finalUrl ?? page.requestedUrl),
+        normalizeHreflangUrl(page.parsed.sourceUrl),
+      ].filter((value): value is string => value !== null)),
+    }] : [],
+  );
+  const hreflangPageByUrl = new Map<string, (typeof crawledHreflangPages)[number]>();
+  for (const page of crawledHreflangPages) {
+    for (const alias of page.aliases) hreflangPageByUrl.set(alias, page);
+  }
+  const hreflangReciprocityIssues: Array<{
+    sourceUrl: string;
+    targetUrl: string;
+    targetLanguage: string;
+    expectedSourceLanguage: string | null;
+    reason: 'missing_reverse_reference' | 'reverse_language_mismatch';
+  }> = [];
+  const hreflangReciprocityUnknown: Array<{
+    sourceUrl: string;
+    targetUrl: string;
+    targetLanguage: string;
+    reason: 'target_not_crawled' | 'target_not_parsed';
+  }> = [];
+  let hreflangPairCount = 0;
+
+  for (const source of crawledHreflangPages) {
+    const sourceUrl = normalizeHreflangUrl(source.requestedUrl) ??
+      normalizeHreflangUrl(source.parsed.sourceUrl);
+    if (!sourceUrl) continue;
+    const sourceLanguage = source.parsed.htmlLang?.trim().toLowerCase().split('-')[0] ?? null;
+    for (const declaration of source.parsed.hreflang) {
+      const targetUrl = declaration.resolvedUrl
+        ? normalizeHreflangUrl(declaration.resolvedUrl)
+        : null;
+      if (!targetUrl || source.aliases.has(targetUrl)) continue;
+      hreflangPairCount += 1;
+      const target = hreflangPageByUrl.get(targetUrl);
+      if (!target) {
+        const attemptedTarget = input.crawl.pages.find((page) =>
+          normalizeHreflangUrl(page.requestedUrl) === targetUrl ||
+          normalizeHreflangUrl(page.finalUrl ?? '') === targetUrl,
+        );
+        hreflangReciprocityUnknown.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          reason: attemptedTarget ? 'target_not_parsed' : 'target_not_crawled',
+        });
+        continue;
+      }
+
+      const reverseReferences = target.parsed.hreflang.filter((entry) =>
+        entry.resolvedUrl !== null &&
+        [...source.aliases].includes(normalizeHreflangUrl(entry.resolvedUrl) ?? ''),
+      );
+      if (reverseReferences.length === 0) {
+        hreflangReciprocityIssues.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          expectedSourceLanguage: sourceLanguage,
+          reason: 'missing_reverse_reference',
+        });
+        continue;
+      }
+      if (sourceLanguage) {
+        const expected = reverseReferences.some((entry) =>
+          entry.lang.trim().toLowerCase().split('-')[0] === sourceLanguage,
+        );
+        if (!expected) {
+          hreflangReciprocityIssues.push({
+            sourceUrl,
+            targetUrl,
+            targetLanguage: declaration.lang,
+            expectedSourceLanguage: sourceLanguage,
+            reason: 'reverse_language_mismatch',
+          });
+        }
+      }
+    }
+  }
+
+  if (hreflangPairCount > 0) {
+    const reciprocityStatus: CheckResult['status'] = hreflangReciprocityIssues.length > 0
+      ? 'failed'
+      : hreflangReciprocityUnknown.length > 0
+        ? 'insufficient_data'
+        : 'passed';
+    addCrawlCheck({
+      check: 'hreflang_reciprocity',
+      category: 'internationalization',
+      scope: 'site',
+      severity: 'warning',
+      status: reciprocityStatus,
+      url: input.crawl.startUrl,
+      message: hreflangReciprocityIssues.length > 0
+        ? 'Виявлено мовні альтернативи без коректного зворотного hreflang-посилання'
+        : reciprocityStatus === 'insufficient_data'
+          ? 'Недостатньо завантажених сторінок для повної перевірки взаємності hreflang'
+          : 'Взаємні hreflang-посилання між перевіреними сторінками узгоджені',
+      recommendation: hreflangReciprocityIssues.length > 0
+        ? 'Додайте на кожну цільову мовну сторінку зворотне hreflang-посилання на вихідну сторінку з мовним кодом, що відповідає мові вихідного документа.'
+        : reciprocityStatus === 'insufficient_data'
+          ? 'Перевірте незавантажені або недоступні URL окремо. Висновок про відсутність зворотного посилання можна робити лише після отримання HTML цільової сторінки.'
+          : null,
+      evidence: {
+        declaredAlternateCount: hreflangPairCount,
+        checkedPageCount: crawledHreflangPages.length,
+        issueCount: hreflangReciprocityIssues.length,
+        issues: hreflangReciprocityIssues,
+        unknownCount: hreflangReciprocityUnknown.length,
+        unknownTargets: hreflangReciprocityUnknown,
+        languageComparison: 'primary-language-subtag',
+        additionalFetches: 0,
+      },
+      ruleVersion: '1.0',
+    });
+  }
   if (skippedUrls.length > 0 || overflowInternalLinkCount > 0) {
     addCrawlCheck({
       check: 'crawl_skipped_urls',
