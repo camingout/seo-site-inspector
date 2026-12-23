@@ -826,16 +826,18 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                   </span>
                   <span className="text-xs text-slate-500">Знайдено на {finding.affectedUrlCount} сторінках</span>
                   {finding.templateAssessment ? (
-                    <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">
-                      {finding.templateAssessment.classification === 'confirmed_template_problem'
-                        ? 'Підтверджена проблема шаблону'
-                        : finding.templateAssessment.classification === 'likely_systemic_problem'
-                          ? 'Ймовірно системна проблема'
-                          : 'Проблема окремої сторінки'}
-                    </span>
-                    <span className="text-xs text-slate-400">
-                      Проблема зафіксована на {finding.templateAssessment.matchedRepresentativeCount} із {finding.templateAssessment.checkedRepresentativeCount} перевірених представників · шаблонних груп: {finding.templateAssessment.templateKeys.length}
-                    </span>
+                    <>
+                      <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">
+                        {finding.templateAssessment.classification === 'confirmed_template_problem'
+                          ? 'Підтверджена проблема шаблону'
+                          : finding.templateAssessment.classification === 'likely_systemic_problem'
+                            ? 'Ймовірно системна проблема'
+                            : 'Проблема окремої сторінки'}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        Проблема зафіксована на {finding.templateAssessment.matchedRepresentativeCount} із {finding.templateAssessment.checkedRepresentativeCount} перевірених представників · шаблонних груп: {finding.templateAssessment.templateKeys.length}
+                      </span>
+                    </>
                   ) : null}
                 </div>
                 <h5 className="mt-3 font-medium text-slate-100">{finding.message}</h5>
