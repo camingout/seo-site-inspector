@@ -1186,6 +1186,9 @@ describe('iterative structured-data relationship discovery', () => {
       async (url) => {
         fetched.push(url);
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml') || url.endsWith('/sitemap_index.xml') || url.endsWith('/sitemap-index.xml')) {
+          return response(url, 404, '', 'application/xml');
+        }
         if (url === 'https://example.com/') {
           return response(url, 200, `<html><head><meta name="robots" content="nofollow"></head><body>${jsonLd}</body></html>`);
         }
