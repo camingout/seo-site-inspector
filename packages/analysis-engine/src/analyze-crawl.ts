@@ -65,6 +65,33 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             selectedUrls: template.selectedUrls,
             checkedUrls,
             checkedUrlCount: checkedUrls.length,
+            representativeResults: template.selectedUrls.map((url) => {
+              const page = input.crawl.pages.find((item) => item.requestedUrl === url);
+              const queueItem = input.crawl.queue.find((item) => item.url === url);
+              const outcome = page?.parsed
+                ? 'checked' as const
+                : page?.status !== null && page?.status !== undefined && page.status >= 400
+                  ? 'http_error' as const
+                  : page?.error
+                    ? 'fetch_failed' as const
+                    : page?.skipReason
+                      ? 'not_parsed' as const
+                      : queueItem?.status === 'skipped'
+                        ? 'skipped' as const
+                        : page
+                          ? 'not_parsed' as const
+                          : 'not_attempted' as const;
+              return {
+                url,
+                outcome,
+                httpStatus: page?.status ?? null,
+                contentType: page?.contentType ?? null,
+                reason: page?.error ?? page?.skipReason ?? queueItem?.skipReason ??
+                  (page?.status !== null && page?.status !== undefined && page.status >= 400
+                    ? `HTTP ${page.status}`
+                    : null),
+              };
+            }),
             selectionReason: template.selectionReason,
             hreflangGroups: template.hreflangGroups ?? [],
             hreflangOnlyUrls: (template.hreflangGroups ?? []).flat().filter((url) => !sitemapUrlSet.has(url)),
