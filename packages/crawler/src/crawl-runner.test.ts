@@ -1367,32 +1367,17 @@ describe('iterative structured-data relationship discovery', () => {
     };
 
     let state = await initializeCrawl(
-      { startUrl: 'https://example.com/', mode: 'combined', allowExpressFallback: false },
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
       fetcher,
     );
-    const plan = createTemplateAuditPlan(state.sitemap!.entries, state.options.startUrl);
-    const selected = new Set(plan.templates.flatMap((template) => template.selectedUrls));
-    expect(selected.has(target)).toBe(false);
-    const order = new Map(plan.templates.flatMap((template) => template.selectedUrls).map((url, index) => [url, index]));
-    state = {
-      ...state,
-      queueSnapshot: {
-        ...state.queueSnapshot,
-        items: state.queueSnapshot.items.map((item) => selected.has(item.url) ? item : ({
-          ...item,
-          status: 'skipped' as const,
-          skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
-        })).sort((a, b) =>
-          (order.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
-          (order.get(b.url) ?? Number.MAX_SAFE_INTEGER) || a.url.localeCompare(b.url)),
-      },
-      templateAudit: {
-        phase: 'discovery',
-        plan,
-        discoveryMaxPages: 25,
-        fullAuditMaxPages: state.options.maxPages,
-      },
-    };
+    expect(state.templateAudit?.phase).toBe('discovery');
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
+    expect(state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls)).not.toContain(target);
 
     const first = await processCrawlBatch(state, 1, fetcher);
     state = first.state;
