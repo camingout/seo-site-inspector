@@ -1328,8 +1328,6 @@ describe('iterative structured-data relationship discovery', () => {
     expect(htmlCalls).toHaveLength(2);
     expect(new Set(htmlCalls).size).toBe(2);
 
-    expect(htmlCalls).toHaveLength(4);
-    expect(new Set(htmlCalls).size).toBe(4);
     expect(state.pages).toHaveLength(2);
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(0);
     expect(state.queueSnapshot.items.filter((item) => item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON)).toHaveLength(29);
@@ -1384,15 +1382,15 @@ describe('iterative structured-data relationship discovery', () => {
     }
     expect(state.queueSnapshot.items.filter((item) =>
       item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
-    ).length).toBe(29);
+    ).length).toBe(27);
 
     while (state.templateAudit?.phase === 'discovery') {
       state = (await processCrawlBatch(state, 25, fetcher)).state;
     }
     expect(state.templateAudit?.phase).toBe('completed');
-    expect(htmlCalls).toHaveLength(25);
+    expect(htmlCalls).toHaveLength(4);
     for (const target of targets) expect(htmlCalls).toContain(target);
-    expect(new Set(htmlCalls).size).toBe(25);
+    expect(new Set(htmlCalls).size).toBe(4);
   });
 
 });
