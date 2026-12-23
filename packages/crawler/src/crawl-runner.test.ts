@@ -1122,3 +1122,56 @@ describe('HTTP response and transport failure handling', () => {
       .toMatchObject({ status: 'failed', failureReason: 'socket reset', attempts: 1 });
   });
 });
+
+
+describe('iterative structured-data relationship discovery', () => {
+  it('follows ItemList to a detail page, follows its breadcrumb to a category, and deduplicates the cycle', async () => {
+    const fetched: string[] = [];
+    const jsonLd = (value: unknown) => `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
+    const result = await runCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'crawl',
+        maxPages: 5,
+        maxDepth: 4,
+        followRelationshipTargets: true,
+        concurrency: 1,
+      },
+      async (url) => {
+        fetched.push(url);
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/') {
+          return response(url, 200, jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'ItemList',
+            itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@type': 'Product', name: 'Helmet', url: '/product/helmet' } }],
+          }));
+        }
+        if (url === 'https://example.com/product/helmet') {
+          return response(url, 200, jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@id': 'https://example.com/category/helmets', name: 'Helmets' } }],
+          }));
+        }
+        if (url === 'https://example.com/category/helmets') {
+          return response(url, 200, jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'ItemList',
+            itemListElement: [{ '@type': 'ListItem', url: '/product/helmet' }],
+          }));
+        }
+        throw new Error(`Unexpected page request: ${url}`);
+      },
+    );
+
+    expect(result.pages.filter((page) => page.parsed !== null).map((page) => page.requestedUrl).sort()).toEqual([
+      'https://example.com/',
+      'https://example.com/category/helmets',
+      'https://example.com/product/helmet',
+    ]);
+    expect(fetched.filter((url) => url === 'https://example.com/product/helmet')).toHaveLength(1);
+    expect(fetched.filter((url) => url === 'https://example.com/category/helmets')).toHaveLength(1);
+    expect(result.counts.completed).toBe(3);
+  });
+});
