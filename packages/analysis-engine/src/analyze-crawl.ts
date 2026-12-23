@@ -68,28 +68,42 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             representativeResults: template.selectedUrls.map((url) => {
               const page = input.crawl.pages.find((item) => item.requestedUrl === url);
               const queueItem = input.crawl.queue.find((item) => item.url === url);
+              const mediaType = (page?.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+              const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
               const outcome = page?.parsed
                 ? 'checked' as const
                 : page?.status !== null && page?.status !== undefined && page.status >= 400
                   ? 'http_error' as const
-                  : page?.error
-                    ? 'fetch_failed' as const
-                    : page?.skipReason
-                      ? 'not_parsed' as const
-                      : queueItem?.status === 'skipped'
-                        ? 'skipped' as const
-                        : page
-                          ? 'not_parsed' as const
-                          : 'not_attempted' as const;
+                  : page?.status !== null && page?.status !== undefined && page.status >= 300 && page.status < 400
+                    ? 'redirect' as const
+                    : page?.status !== null && [204, 205, 304].includes(page.status)
+                      ? 'no_content' as const
+                      : page?.status === 206
+                        ? 'partial_content' as const
+                        : page?.status !== null && page?.status !== undefined && page.status >= 200 && page.status < 300 && mediaType !== '' && !isHtml
+                          ? 'non_html' as const
+                          : page?.error
+                            ? 'fetch_failed' as const
+                            : page?.skipReason
+                              ? 'not_parsed' as const
+                              : queueItem?.status === 'skipped'
+                                ? 'skipped' as const
+                                : page
+                                  ? 'not_parsed' as const
+                                  : 'not_attempted' as const;
+              const reason = page?.error ?? page?.skipReason ?? queueItem?.skipReason ??
+                (outcome === 'http_error' ? `HTTP ${page?.status}`
+                  : outcome === 'redirect' ? `HTTP ${page?.status}: redirect response was not followed`
+                    : outcome === 'no_content' ? `HTTP ${page?.status}: response has no usable document body`
+                      : outcome === 'partial_content' ? 'HTTP 206: partial content is not treated as a complete HTML document'
+                        : outcome === 'non_html' ? `Unsupported document content type: ${page?.contentType}`
+                          : null);
               return {
                 url,
                 outcome,
                 httpStatus: page?.status ?? null,
                 contentType: page?.contentType ?? null,
-                reason: page?.error ?? page?.skipReason ?? queueItem?.skipReason ??
-                  (page?.status !== null && page?.status !== undefined && page.status >= 400
-                    ? `HTTP ${page.status}`
-                    : null),
+                reason,
               };
             }),
             selectionReason: template.selectionReason,
