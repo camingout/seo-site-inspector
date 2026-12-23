@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
+import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
@@ -1254,6 +1255,139 @@ describe('iterative structured-data relationship discovery', () => {
       { url: 'https://example.com/product/helmet', source: 'structured_data_relationship' },
       { url: 'https://example.com/product/helmet', source: 'internal_link' },
     ]);
+  });
+
+  it('transitions from the bounded 25-page template sample to the complete sitemap audit without refetching samples', async () => {
+    const htmlUrls = [
+      'https://example.com/',
+      ...Array.from({ length: 30 }, (_, index) => `https://example.com/blog/article-${String(index).padStart(2, '0')}`),
+    ];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${htmlUrls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const htmlCalls: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+      htmlCalls.push(url);
+      return response(url, 200, '<html><head><title>Page</title></head><body><main><h1>Page</h1></main></body></html>');
+    };
+
+    let state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', allowExpressFallback: false },
+      fetcher,
+    );
+    const plan = createTemplateAuditPlan(state.sitemap!.entries, state.options.startUrl);
+    const selected = new Set(plan.templates.flatMap((template) => template.selectedUrls));
+    const order = new Map(plan.templates.flatMap((template) => template.selectedUrls).map((url, index) => [url, index]));
+    state = {
+      ...state,
+      queueSnapshot: {
+        ...state.queueSnapshot,
+        items: state.queueSnapshot.items.map((item) => selected.has(item.url) ? item : ({
+          ...item,
+          status: 'skipped' as const,
+          skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
+        })).sort((a, b) =>
+          (order.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(b.url) ?? Number.MAX_SAFE_INTEGER) || a.url.localeCompare(b.url)),
+      },
+      templateAudit: {
+        phase: 'discovery',
+        plan,
+        discoveryMaxPages: 25,
+        fullAuditMaxPages: state.options.maxPages,
+      },
+    };
+
+    let discoveryBatches = 0;
+    while (state.templateAudit?.phase === 'discovery' && discoveryBatches < 30) {
+      const batch = await processCrawlBatch(state, 25, fetcher);
+      state = JSON.parse(JSON.stringify(batch.state)) as typeof state;
+      discoveryBatches += 1;
+    }
+
+    expect(state.templateAudit?.phase).toBe('full_audit');
+    expect(htmlCalls).toHaveLength(25);
+    expect(new Set(htmlCalls).size).toBe(25);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(6);
+
+    while (true) {
+      const batch = await processCrawlBatch(state, 25, fetcher);
+      state = batch.state;
+      if (!batch.hasMore) break;
+    }
+
+    expect(state.pages).toHaveLength(31);
+    expect(htmlCalls).toHaveLength(31);
+    expect(new Set(htmlCalls).size).toBe(31);
+    expect(htmlUrls.every((url) => htmlCalls.filter((called) => called === url).length === 1)).toBe(true);
+    expect(state.templateAudit?.phase).toBe('full_audit');
+  });
+
+  it('replaces an unstarted template sample with a hreflang counterpart within the same 25-fetch budget', async () => {
+    const htmlUrls = [
+      'https://example.com/',
+      ...Array.from({ length: 30 }, (_, index) => `https://example.com/blog/article-${String(index).padStart(2, '0')}`),
+    ];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${htmlUrls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const target = 'https://example.com/blog/article-29';
+    const htmlCalls: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+      htmlCalls.push(url);
+      const html = url === 'https://example.com/'
+        ? '<html><head><link rel="alternate" hreflang="ru" href="/blog/article-29"></head><body><h1>Home</h1></body></html>'
+        : '<html><body><h1>Page</h1></body></html>';
+      return response(url, 200, html);
+    };
+
+    let state = await initializeCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', allowExpressFallback: false },
+      fetcher,
+    );
+    const plan = createTemplateAuditPlan(state.sitemap!.entries, state.options.startUrl);
+    const selected = new Set(plan.templates.flatMap((template) => template.selectedUrls));
+    expect(selected.has(target)).toBe(false);
+    const order = new Map(plan.templates.flatMap((template) => template.selectedUrls).map((url, index) => [url, index]));
+    state = {
+      ...state,
+      queueSnapshot: {
+        ...state.queueSnapshot,
+        items: state.queueSnapshot.items.map((item) => selected.has(item.url) ? item : ({
+          ...item,
+          status: 'skipped' as const,
+          skipReason: TEMPLATE_AUDIT_UNSELECTED_REASON,
+        })).sort((a, b) =>
+          (order.get(a.url) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(b.url) ?? Number.MAX_SAFE_INTEGER) || a.url.localeCompare(b.url)),
+      },
+      templateAudit: {
+        phase: 'discovery',
+        plan,
+        discoveryMaxPages: 25,
+        fullAuditMaxPages: state.options.maxPages,
+      },
+    };
+
+    const first = await processCrawlBatch(state, 25, fetcher);
+    state = first.state;
+    expect(htmlCalls).toEqual(['https://example.com/']);
+    expect(state.queueSnapshot.items.find((item) => item.url === target)).toMatchObject({
+      status: 'queued',
+      sources: ['sitemap', 'internal_link'],
+    });
+    expect(state.queueSnapshot.items.filter((item) =>
+      item.skipReason === TEMPLATE_AUDIT_UNSELECTED_REASON,
+    ).length).toBe(7);
+
+    while (state.templateAudit?.phase === 'discovery') {
+      state = (await processCrawlBatch(state, 25, fetcher)).state;
+    }
+    expect(htmlCalls).toHaveLength(25);
+    expect(htmlCalls).toContain(target);
+    expect(new Set(htmlCalls).size).toBe(25);
   });
 
 });
