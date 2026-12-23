@@ -39,11 +39,17 @@ interface AuditProgressResponse {
     id: string;
     siteUrl: string;
     mode: string;
+    auditType: 'full' | 'template_deep';
     status: AuditStatus;
     createdAt: string;
     startedAt: string | null;
     completedAt: string | null;
   };
+  templateAudit: {
+    inventoryUrlCount: number;
+    selectedUrlCount: number;
+    templateCount: number;
+  } | null;
   progress: {
     total: number;
     processed: number;
@@ -587,13 +593,16 @@ export default function AuditWorkspace() {
           <div className="mt-6 space-y-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-slate-200">{audit.audit.siteUrl}</p>
+              <span className="mt-2 inline-flex rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-semibold text-sky-200">
+                {audit.audit.auditType === 'template_deep' ? 'Глибокий аудит шаблонів' : 'Повний аудит сайту'}
+              </span>
               <p className="mt-1 break-all text-xs text-slate-500">ID: {audit.audit.id}</p>
               <p className="mt-1 text-xs text-slate-500">Створено: {formatDate(audit.audit.createdAt)}</p>
             </div>
 
             <div>
               <div className="mb-2 flex items-end justify-between gap-3">
-                <span className="text-sm text-slate-400">Прогрес обходу</span>
+                <span className="text-sm text-slate-400">{audit.audit.auditType === 'template_deep' ? 'Прогрес вибіркового обходу шаблонів' : 'Прогрес повного обходу'}</span>
                 <span className="text-2xl font-semibold tabular-nums">{audit.progress.percent}%</span>
               </div>
               <div
@@ -612,6 +621,11 @@ export default function AuditWorkspace() {
               <p className="mt-2 text-xs text-slate-500">
                 {audit.progress.processed.toLocaleString('uk-UA')} оброблено з {audit.progress.total.toLocaleString('uk-UA')} URL · залишилося {audit.progress.remaining.toLocaleString('uk-UA')}
               </p>
+              {audit.audit.auditType === 'template_deep' && audit.templateAudit ? (
+                <p className="mt-2 text-xs leading-5 text-sky-200/80">
+                  У sitemap: {audit.templateAudit.inventoryUrlCount.toLocaleString('uk-UA')} URL · відібрано для глибокої перевірки: {audit.templateAudit.selectedUrlCount.toLocaleString('uk-UA')} · груп шаблонів: {audit.templateAudit.templateCount.toLocaleString('uk-UA')}.
+                </p>
+              ) : null}
             </div>
 
             {audit.sessions ? (
