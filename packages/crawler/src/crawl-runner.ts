@@ -536,6 +536,29 @@ export async function processCrawlBatch(
           }
         }
 
+        // Structured-data relationships form a second discovery channel:
+        // ItemList expands toward child/detail pages, while BreadcrumbList
+        // can reveal parent category pages. Re-parse each fetched target and
+        // repeat the process; UrlQueue deduplicates cycles and maxPages/maxDepth
+        // keep the traversal bounded.
+        if (options.followRelationshipTargets && !pageDisallowsFollowing) {
+          const structuredTargets = new Set<string>();
+          for (const relationship of parsed.structuredDataRelationships ?? []) {
+            try {
+              const target = normalizeUrl(new URL(relationship.targetUrl, response.finalUrl).toString());
+              if (target !== normalizeUrl(response.finalUrl) &&
+                  isWithinCrawlScope(target, startUrl, includeSubdomains)) structuredTargets.add(target);
+            } catch {
+              // Malformed or out-of-scope relationship URLs remain page evidence only.
+            }
+          }
+          for (const target of structuredTargets) {
+            const targetRobots = await ensureOriginRobots(target);
+            if (robotsRejection(targetRobots, target)) continue;
+            queue.enqueue(target, item.depth + 1, 'internal_link');
+          }
+        }
+
         if (mode !== 'sitemap' && !pageDisallowsFollowing) for (const link of parsed.links) {
           if (link.linkKind !== 'anchor' && link.linkKind !== 'area') continue;
           // A link-level rel="nofollow" applies to this edge even when the
