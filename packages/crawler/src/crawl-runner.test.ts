@@ -1352,7 +1352,7 @@ describe('iterative structured-data relationship discovery', () => {
       if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
       htmlCalls.push(url);
       const html = url === 'https://example.com/'
-        ? '<html><head><link rel="alternate" hreflang="uk" href="/blog/article-28"><link rel="alternate" hreflang="ru" href="/blog/article-29"></head><body><h1>Home</h1></body></html>'
+        ? '<html><head><link rel="alternate" hreflang="uk" href="/uk/blog/article-28"><link rel="alternate" hreflang="ru" href="/ru/blog/article-28"></head><body><h1>Home</h1></body></html>'
         : '<html><body><h1>Page</h1></body></html>';
       return response(url, 200, html);
     };
