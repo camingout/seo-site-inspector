@@ -33,33 +33,83 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   if (finding.scope !== 'page') return finding;
 
   const affected = new Set(finding.affectedUrls);
-  const matchedGroups = audit.templateAudit.templates.flatMap((template) => {
+  const clusters = audit.templateAudit.templates.flatMap((template) => {
     const checked = new Set(template.checkedUrls);
     const signals = template.detectedSignals;
-    // New reports classify against HTML-derived signal groups. Older persisted
-    // reports without signals retain their URL-template grouping as a fallback.
-    const representativeGroups = signals === undefined
-      ? [template.checkedUrls]
-      : signals.map((signal) => signal.representativeUrls.filter((url) => checked.has(url)));
-    const covered = new Set(representativeGroups.flat());
-    const unclassified = signals === undefined
-      ? []
-      : template.checkedUrls.filter((url) => !covered.has(url)).map((url) => [url]);
-    return [...representativeGroups, ...unclassified].flatMap((representatives) => {
-      const checkedUrls = [...new Set(representatives)].filter((url) => checked.has(url));
-      const matchedUrls = checkedUrls.filter((url) => affected.has(url));
-      return matchedUrls.length > 0 ? [{ template, checkedUrls, matchedUrls }] : [];
-    });
-  });
-  if (matchedGroups.length === 0) return finding;
+    const clustersForTemplate: Array<{
+      template: typeof template;
+      groups: Array<{ urls: string[]; matchedUrls: string[] }>;
+    }> = [];
 
-  const confirmedTemplate = matchedGroups.some((group) =>
-    group.checkedUrls.length >= 2 && group.matchedUrls.length === group.checkedUrls.length,
+    if (signals === undefined) {
+      // Legacy reports have no HTML signal metadata or locale-group identity.
+      // Treat each checked URL as a separate representative, as older versions did.
+      const groups = [...new Set(template.checkedUrls)].map((url) => ({
+        urls: [url],
+        matchedUrls: affected.has(url) ? [url] : [],
+      }));
+      if (groups.some((group) => group.matchedUrls.length > 0)) {
+        clustersForTemplate.push({ template, groups });
+      }
+      return clustersForTemplate;
+    }
+
+    const representativeGroups = template.representativeGroups?.length
+      ? template.representativeGroups
+      : template.checkedUrls.map((url) => [url]);
+    const covered = new Set<string>();
+
+    for (const signal of signals) {
+      const signalUrls = new Set(signal.representativeUrls);
+      for (const url of signalUrls) covered.add(url);
+      const groups = representativeGroups
+        .map((group) => group.filter((url) => signalUrls.has(url) && checked.has(url)))
+        .filter((group) => group.length > 0)
+        .map((urls) => ({
+          urls,
+          matchedUrls: urls.filter((url) => affected.has(url)),
+        }));
+      if (groups.some((group) => group.matchedUrls.length > 0)) {
+        clustersForTemplate.push({ template, groups });
+      }
+    }
+
+    const unclassifiedUrls = template.checkedUrls.filter((url) => !covered.has(url));
+    if (unclassifiedUrls.length > 0) {
+      const unclassified = new Set(unclassifiedUrls);
+      const groups = representativeGroups
+        .map((group) => group.filter((url) => unclassified.has(url) && checked.has(url)))
+        .filter((group) => group.length > 0)
+        .map((urls) => ({
+          urls,
+          matchedUrls: urls.filter((url) => affected.has(url)),
+        }));
+      if (groups.some((group) => group.matchedUrls.length > 0)) {
+        clustersForTemplate.push({ template, groups });
+      }
+    }
+
+    return clustersForTemplate;
+  });
+  if (clusters.length === 0) return finding;
+
+  const confirmedTemplate = clusters.some((cluster) =>
+    cluster.groups.length >= 2 && cluster.groups.every((group) => group.matchedUrls.length > 0),
   );
-  const likelySystemic = matchedGroups.some((group) => group.matchedUrls.length >= 2);
-  const matchedRepresentativeCount = new Set(matchedGroups.flatMap((group) => group.matchedUrls)).size;
-  const checkedRepresentativeCount = new Set(matchedGroups.flatMap((group) => group.checkedUrls)).size;
-  const matchedTemplates = [...new Map(matchedGroups.map((group) => [group.template.key, group.template])).values()];
+  const likelySystemic = clusters.some((cluster) =>
+    cluster.groups.filter((group) => group.matchedUrls.length > 0).length >= 2,
+  );
+  const groupKey = (urls: string[]) => JSON.stringify([...urls].sort());
+  const checkedGroupKeys = new Set(clusters.flatMap((cluster) =>
+    cluster.groups.map((group) => groupKey(group.urls)),
+  ));
+  const matchedGroupKeys = new Set(clusters.flatMap((cluster) =>
+    cluster.groups.filter((group) => group.matchedUrls.length > 0).map((group) => groupKey(group.urls)),
+  ));
+  const matchedTemplates = [...new Map(clusters.map((cluster) => [
+    cluster.template.key,
+    cluster.template,
+  ])).values()];
 
   return {
     ...finding,
@@ -70,8 +120,8 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
           ? 'likely_systemic_problem'
           : 'individual_url_issue',
       templateKeys: matchedTemplates.map((template) => template.key),
-      matchedRepresentativeCount,
-      checkedRepresentativeCount,
+      matchedRepresentativeCount: matchedGroupKeys.size,
+      checkedRepresentativeCount: checkedGroupKeys.size,
     },
   };
 }
