@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplateAuditPlan, expandTemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHreflangGroup } from './template-audit.js';
 
 describe('createTemplateAuditPlan', () => {
   it('groups sibling content URLs and selects a bounded representative sample', () => {
@@ -189,6 +189,46 @@ describe('createTemplateAuditPlan', () => {
     expect(productTemplate?.selectedUrls).toHaveLength(2);
   });
 
+
+  it('does not reselect an hreflang URL from another template during adaptive expansion', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/products/item-one' },
+      { loc: 'https://example.com/products/item-two' },
+      { loc: 'https://example.com/services/item-one' },
+      { loc: 'https://example.com/services/item-two' },
+      { loc: 'https://example.com/services/item-three' },
+    ], 'https://example.com/');
+    const productTemplate = plan.templates.find((item) => item.key === '/products/:slug')!;
+    const serviceTemplate = plan.templates.find((item) => item.key === '/services/:slug')!;
+    const sourceUrl = 'https://example.com/products/item-one';
+    const hreflangUrl = 'https://example.com/services/item-two';
+    const admittedPlan = includeTemplateHreflangGroup(plan, sourceUrl, [hreflangUrl]);
+    const selectedUrls = admittedPlan.templates.flatMap((item) => item.selectedUrls);
+    const signal = {
+      type: 'webpage' as const,
+      confidence: 0.8,
+      evidence: ['Main content'],
+      schemaTypes: [],
+      platformHints: [],
+      structuralFingerprint: ['main'],
+    };
+    const result = expandTemplateAuditPlan(
+      admittedPlan,
+      selectedUrls.map((requestedUrl) => ({ requestedUrl, parsed: { pageTemplateSignal: signal } })),
+      selectedUrls,
+      admittedPlan.selectedUrlCount,
+      25,
+    );
+
+    expect(result.promotedUrls).not.toContain(hreflangUrl);
+    expect(result.promotedUrls).toContain('https://example.com/services/item-three');
+    expect(result.plan.templates.find((item) => item.key === productTemplate.key)?.selectedUrls)
+      .toContain(hreflangUrl);
+    expect(result.plan.templates.find((item) => item.key === serviceTemplate.key)?.selectedUrls)
+      .not.toContain(hreflangUrl);
+    expect(result.plan.selectedUrlCount).toBe(new Set(result.plan.templates.flatMap((item) => item.selectedUrls)).size);
+  });
 
   it('probes up to ten atomic representatives when HTML signals agree', () => {
     const plan = createTemplateAuditPlan([
