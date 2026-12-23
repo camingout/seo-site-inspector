@@ -102,7 +102,7 @@ export interface ResolvedCrawlOptions {
 export interface TemplateAuditSession {
   phase: 'discovery' | 'full_audit';
   plan: TemplateAuditPlan;
-  discoveryMaxPages: 25;
+  discoveryMaxPages: number;
   fullAuditMaxPages: number;
 }
 
