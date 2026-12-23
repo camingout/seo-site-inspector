@@ -241,9 +241,17 @@ export async function GET(
           failed: audit.failed_urls,
         };
     const progress = calculateAuditProgress(status, counts);
-    const configuration = audit.configuration && typeof audit.configuration === 'object' && !Array.isArray(audit.configuration)
-      ? audit.configuration as Record<string, unknown>
-      : {};
+    let configuration: Record<string, unknown> = {};
+    try {
+      const rawConfiguration = typeof audit.configuration === 'string'
+        ? JSON.parse(audit.configuration) as unknown
+        : audit.configuration;
+      if (rawConfiguration && typeof rawConfiguration === 'object' && !Array.isArray(rawConfiguration)) {
+        configuration = rawConfiguration as Record<string, unknown>;
+      }
+    } catch {
+      // Invalid legacy configuration falls back to the ordinary full-audit label.
+    }
     const auditType = configuration.auditType === 'template_deep' ? 'template_deep' : 'full';
     const templateAuditConfig = configuration.templateAudit && typeof configuration.templateAudit === 'object' && !Array.isArray(configuration.templateAudit)
       ? configuration.templateAudit as Record<string, unknown>
@@ -252,7 +260,9 @@ export async function GET(
       ? {
           inventoryUrlCount: Number(templateAuditConfig.inventoryUrlCount) || 0,
           selectedUrlCount: Number(templateAuditConfig.selectedUrlCount) || 0,
-          templateCount: Number(templateAuditConfig.templateCount) || 0,
+          templateCount: Array.isArray(templateAuditConfig.templates)
+            ? templateAuditConfig.templates.length
+            : Number(templateAuditConfig.templateCount) || 0,
         }
       : null;
     const reportKind = audit.has_final_report
