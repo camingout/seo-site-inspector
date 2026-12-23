@@ -18,6 +18,8 @@ interface AuditReportResponse {
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
         checkedUrlCount: number; selectionReason: string;
         detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+        hreflangGroups?: string[][];
+        hreflangOnlyUrls?: string[];
       }>;
     };
     discoveredUrls: number;
@@ -428,6 +430,21 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                               ))}
                             </div>
                           ) : <span className="text-slate-500">Недостатньо сигналів</span>}
+                          {(template.hreflangGroups?.length ?? 0) > 0 && (
+                            <div className="mt-3 border-t border-slate-800 pt-2">
+                              <p className="font-medium text-slate-200">Мовні версії</p>
+                              {(template.hreflangGroups ?? []).map((group, index) => (
+                                <ul key={index} className="mt-1 space-y-1">
+                                  {group.map((url) => (
+                                    <li key={url} className="break-all">
+                                      <a href={url} target="_blank" rel="noreferrer" className="text-sky-300 underline decoration-sky-800 underline-offset-2 hover:text-sky-200">{url}</a>
+                                      {template.hreflangOnlyUrls?.includes(url) && <span className="ml-1 text-amber-300">поза sitemap</span>}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ))}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 text-xs text-slate-400">{template.selectionReason}</td>
                       </tr>
