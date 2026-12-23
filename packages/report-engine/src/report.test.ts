@@ -270,6 +270,7 @@ describe('generateSeoAuditReport', () => {
       classification: 'confirmed_template_problem',
       templateKeys: ['/product/:slug'],
       matchedRepresentativeCount: 3,
+      checkedRepresentativeCount: 3,
       templateUrlCount: 60,
     });
 
