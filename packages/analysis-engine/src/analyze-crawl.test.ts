@@ -1323,6 +1323,68 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.findings.map((finding) => finding.check)).toContain('sitemap_discovered_url_coverage');
   });
 
+  it('excludes images, documents and other static assets from sitemap page coverage', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+            '<url><loc>https://example.com/</loc></url>' +
+            '</urlset>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/image/cache/product.jpg') {
+          return response(url, 200, 'image bytes', 'image/jpeg');
+        }
+        if (url === 'https://example.com/manual.pdf') {
+          return response(url, 200, 'pdf bytes', 'application/pdf');
+        }
+        if (url === 'https://example.com/assets/site.css') {
+          return response(url, 200, 'body {}', 'text/css');
+        }
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home</title></head><body>' +
+            '<a href="/image/cache/product.jpg">Product image</a>' +
+            '<a href="/manual.pdf">Manual</a>' +
+            '<a href="/assets/site.css">Stylesheet</a>' +
+            '<a href="/missing-from-sitemap">Page</a></body></html>');
+        }
+        return response(url, 200,
+          '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap-static-assets', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(crawl.queue.map((item) => item.url)).toEqual(expect.arrayContaining([
+      'https://example.com/image/cache/product.jpg',
+      'https://example.com/manual.pdf',
+      'https://example.com/assets/site.css',
+    ]));
+    expect(result.checkResults.find((item) => item.check === 'sitemap_discovered_url_coverage')).toMatchObject({
+      status: 'failed',
+      evidence: {
+        discoveredUrlCount: 2,
+        inSitemapCount: 1,
+        missingFromSitemapCount: 1,
+        missingFromSitemapPercent: 50,
+        missingUrls: ['https://example.com/missing-from-sitemap'],
+        coverageComplete: true,
+      },
+    });
+  });
+
   it('treats every explicitly bounded Express scope as incomplete for sitemap coverage scoring', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
