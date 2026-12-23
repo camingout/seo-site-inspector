@@ -189,4 +189,57 @@ describe('createTemplateAuditPlan', () => {
     expect(productTemplate?.selectedUrls).toHaveLength(2);
   });
 
+
+  it('adaptively probes a second atomic representative and a third only on divergent signals', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      ...Array.from({ length: 6 }, (_, index) => ({ loc: `https://example.com/page-${index}.html` })),
+    ], 'https://example.com/');
+    const group = plan.templates.find((item) => item.key === '/:page')!;
+    const first = group.candidateGroups[0]![0]!;
+    const second = group.candidateGroups[1]![0]!;
+    const third = group.candidateGroups[2]![0]!;
+    const signal = (type: 'article' | 'product', fingerprint: string[]) => ({
+      type, confidence: 0.9, evidence: [type], schemaTypes: [type], platformHints: [], structuralFingerprint: fingerprint,
+    });
+    const page = (requestedUrl: string, type: 'article' | 'product', fingerprint: string[]) => ({
+      requestedUrl, parsed: { pageTemplateSignal: signal(type, fingerprint) },
+    });
+    const firstExpansion = expandTemplateAuditPlan(
+      plan, [page(first, 'article', ['article', 'content'])], [first], plan.selectedUrlCount, 25,
+    );
+    expect(firstExpansion.promotedUrls).toEqual([second]);
+    const secondExpansion = expandTemplateAuditPlan(
+      firstExpansion.plan,
+      [page(first, 'article', ['article', 'content']), page(second, 'product', ['product', 'gallery'])],
+      [first, second], firstExpansion.plan.selectedUrlCount, 25,
+    );
+    expect(secondExpansion.promotedUrls).toEqual([third]);
+    expect(secondExpansion.plan.templates.find((item) => item.key === '/:page')?.detectedSignals).toHaveLength(2);
+  });
+
+  it('does not partially promote a locale group when it cannot fit the remaining budget', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/en/' },
+      { loc: 'https://example.com/ru/' },
+      { loc: 'https://example.com/en/item-a.html' },
+      { loc: 'https://example.com/ru/item-a.html' },
+      { loc: 'https://example.com/en/item-b.html' },
+      { loc: 'https://example.com/ru/item-b.html' },
+    ], 'https://example.com/', 5);
+    const product = plan.templates.find((item) => item.key === '/:page')!;
+    const selected = product.selectedUrls[0]!;
+    const signal = {
+      type: 'product' as const, confidence: 0.9, evidence: ['Schema.org Product'],
+      schemaTypes: ['product'], platformHints: [], structuralFingerprint: ['product-card'],
+    };
+    const result = expandTemplateAuditPlan(
+      plan, [{ requestedUrl: selected, parsed: { pageTemplateSignal: signal } }],
+      [selected], 4, 5,
+    );
+    expect(result.promotedUrls).toEqual([]);
+    expect(result.plan.selectedUrlCount).toBe(plan.selectedUrlCount);
+  });
+
 });

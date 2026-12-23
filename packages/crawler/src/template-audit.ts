@@ -1,5 +1,6 @@
 import { normalizeUrl } from './url-normalizer.js';
 import { isWithinCrawlScope } from './url-scope.js';
+import type { PageTemplateSignal } from './page-template-signals.js';
 
 export const MAX_TEMPLATE_AUDIT_PAGES = 25;
 export const TEMPLATE_AUDIT_UNSELECTED_REASON = 'URL не вибрано для поглибленої перевірки шаблону; інвентаризацію враховано.';
@@ -16,6 +17,10 @@ export interface TemplateAuditGroup {
   selectedUrls: string[];
   /** Full sitemap URL set for reporting; deferred URLs are never promoted by Template Deep Audit. */
   candidateUrls: string[];
+  /** Atomic locale groups in deterministic sampling order. */
+  candidateGroups: string[][];
+  /** HTML-derived signals observed on selected representatives. */
+  detectedSignals?: Array<{ type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>;
   selectionReason: string;
 }
 
@@ -238,6 +243,7 @@ export function createTemplateAuditPlan(
       urlCount: template.urlCount,
       selectedUrls: selected.map((item) => item.url),
       candidateUrls: template.candidateUrls,
+      candidateGroups: template.units.map((unit) => unit.candidates.map((candidate) => candidate.url)),
       selectionReason: selected.length === 0
         ? 'Повна мовна група не вмістилася в залишок глобального ліміту 25 HTML-сторінок'
         : selected.length < template.urlCount
@@ -251,5 +257,101 @@ export function createTemplateAuditPlan(
     inventoryUrlCount: candidates.length,
     selectedUrlCount: plannedTemplates.reduce((sum, item) => sum + item.selectedUrls.length, 0),
     templates: plannedTemplates,
+  };
+}
+
+/**
+ * Adapt the initial URL-shape sample using HTML classifier signals. A second
+ * atomic sitemap group validates each URL-shape bucket; a third is admitted
+ * only when the first two observations disagree or remain inconclusive.
+ */
+export function expandTemplateAuditPlan(
+  plan: TemplateAuditPlan,
+  pages: readonly { requestedUrl: string; parsed: { pageTemplateSignal: PageTemplateSignal } | null }[],
+  terminalUrls: readonly string[],
+  acceptedCount: number,
+  maxPages = MAX_TEMPLATE_AUDIT_PAGES,
+): { plan: TemplateAuditPlan; promotedUrls: string[] } {
+  let remaining = Math.max(0, Math.min(MAX_TEMPLATE_AUDIT_PAGES, maxPages) - acceptedCount);
+  const pageByUrl = new Map(pages.map((page) => [page.requestedUrl, page]));
+  const terminal = new Set(terminalUrls);
+  const promotedUrls: string[] = [];
+  const groupIsTerminal = (urls: readonly string[]) => urls.every((url) => terminal.has(url));
+  const groupSignature = (urls: readonly string[]) => [...new Set(urls.map((url) => {
+    const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
+    if (!signal) return 'unavailable';
+    return JSON.stringify({
+      type: signal.type,
+      schemaTypes: [...signal.schemaTypes].sort(),
+      structuralFingerprint: [...signal.structuralFingerprint].sort(),
+    });
+  }))].sort().join('||');
+  const groupIsInconclusive = (urls: readonly string[]) => urls.some((url) => {
+    const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
+    return !signal || signal.type === 'unknown' || signal.confidence < 0.45 ||
+      signal.structuralFingerprint.length === 0;
+  });
+
+  const templates = plan.templates.map((template) => {
+    const selected = new Set(template.selectedUrls);
+    const selectedGroups = template.candidateGroups.filter((group) => group.some((url) => selected.has(url)));
+    let shouldProbe = false;
+    if (selectedGroups.length > 0 && selectedGroups.length < 3) {
+      const latestGroup = selectedGroups[selectedGroups.length - 1]!;
+      if (groupIsTerminal(latestGroup)) {
+        if (selectedGroups.length === 1) shouldProbe = true;
+        else {
+          const first = selectedGroups[0]!;
+          const second = selectedGroups[1]!;
+          if (groupIsTerminal(first) && groupIsTerminal(second)) {
+            shouldProbe = groupSignature(first) !== groupSignature(second) ||
+              groupIsInconclusive(first) || groupIsInconclusive(second);
+          }
+        }
+      }
+    }
+    if (shouldProbe && remaining > 0) {
+      const nextGroup = template.candidateGroups.find((group) => !group.some((url) => selected.has(url)));
+      if (nextGroup && nextGroup.length <= remaining) {
+        for (const url of nextGroup) {
+          selected.add(url);
+          promotedUrls.push(url);
+        }
+        remaining -= nextGroup.length;
+      }
+    }
+
+    const detected = new Map<string, { type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>();
+    for (const url of selected) {
+      const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
+      if (!signal) continue;
+      const key = JSON.stringify({
+        type: signal.type,
+        schemaTypes: [...signal.schemaTypes].sort(),
+        structuralFingerprint: [...signal.structuralFingerprint].sort(),
+      });
+      const current = detected.get(key) ?? {
+        type: signal.type, confidence: signal.confidence, evidence: [...signal.evidence], representativeUrls: [],
+      };
+      current.confidence = Math.min(current.confidence, signal.confidence);
+      current.evidence = [...new Set([...current.evidence, ...signal.evidence])];
+      current.representativeUrls.push(url);
+      detected.set(key, current);
+    }
+    const selectedUrls = template.candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat();
+    return {
+      ...template,
+      selectedUrls,
+      detectedSignals: [...detected.values()],
+      selectionReason: selectedUrls.length === 0
+        ? template.selectionReason
+        : selectedUrls.length < template.urlCount
+          ? `Адаптивно перевірено ${selectedUrls.length} URL у повних мовних групах; ліміт 25 сторінок не перевищено`
+          : 'Перевірено всі URL цієї групи',
+    };
+  });
+  return {
+    plan: { ...plan, selectedUrlCount: templates.reduce((sum, template) => sum + template.selectedUrls.length, 0), templates },
+    promotedUrls,
   };
 }

@@ -7,7 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
-import { createTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -811,12 +811,23 @@ export async function processCrawlBatch(
     }
   }
 
-  // Template Deep Audit is a standalone audit mode. Once all selected
-  // representatives and their admitted language counterparts are terminal,
-  // finish this session; never promote deferred sitemap URLs or expand links.
+  // Adapt the selected representatives using actual HTML template signals.
+  // Each URL-shape group gets a second atomic probe; a third is used only when
+  // the first two signals disagree or remain inconclusive.
+  let nextTemplateAuditPlan = state.templateAudit?.plan;
   let nextTemplateAuditPhase = state.templateAudit?.phase;
   if (state.templateAudit?.phase === 'discovery') {
     const discoveryCounts = queue.counts();
+    const acceptedCount = discoveryCounts.queued + discoveryCounts.processing + discoveryCounts.completed + discoveryCounts.failed;
+    const adaptive = expandTemplateAuditPlan(
+      state.templateAudit.plan,
+      pages,
+      queue.list().filter((item) => ['completed', 'failed', 'skipped'].includes(item.status)).map((item) => item.url),
+      acceptedCount,
+      state.templateAudit.discoveryMaxPages,
+    );
+    for (const url of adaptive.promotedUrls) queue.promote(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
+    nextTemplateAuditPlan = adaptive.plan;
     if (discoveryCounts.discovered === 0 && discoveryCounts.queued === 0 && discoveryCounts.processing === 0) {
       nextTemplateAuditPhase = 'completed';
     }
@@ -847,7 +858,7 @@ export async function processCrawlBatch(
     pages,
     queueSnapshot: nextQueueSnapshot,
     ...(state.templateAudit && nextTemplateAuditPhase
-      ? { templateAudit: { ...state.templateAudit, phase: nextTemplateAuditPhase } }
+      ? { templateAudit: { ...state.templateAudit, plan: nextTemplateAuditPlan ?? state.templateAudit.plan, phase: nextTemplateAuditPhase } }
       : {}),
   };
   return {
