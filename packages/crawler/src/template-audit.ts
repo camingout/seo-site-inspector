@@ -286,7 +286,7 @@ export function includeTemplateHreflangGroup(
   for (const rawUrl of targetUrls) {
     try { groupUrls.add(normalizeUrl(rawUrl)); } catch { /* Ignore invalid relationship URLs. */ }
   }
-  let merged = new Set(groupUrls);
+  const merged = new Set(groupUrls);
   const template = plan.templates[templateIndex]!;
   const retainedGroups: string[][] = [];
   for (const existing of template.hreflangGroups ?? []) {
@@ -307,7 +307,7 @@ export function includeTemplateHreflangGroup(
     : item);
   return {
     ...plan,
-    selectedUrlCount: templates.reduce((sum, item) => sum + item.selectedUrls.length, 0),
+    selectedUrlCount: new Set(templates.flatMap((item) => item.selectedUrls)).size,
     templates,
   };
 }
@@ -361,9 +361,8 @@ export function expandTemplateAuditPlan(
       ...(template.hreflangGroups ?? []).flat(),
     ])];
     for (const url of selectedUrls) selected.add(url);
-    // Rebuild the set of observed signals from every admitted locale URL,
-    // including hreflang counterparts that were not listed in the sitemap.
-    detected.clear();
+    // Build the observed signals from every admitted locale URL, including
+    // hreflang counterparts that were not listed in the sitemap.
     for (const url of selectedUrls) {
       const signal = pageByUrl.get(url)?.parsed?.pageTemplateSignal;
       if (!signal) continue;
@@ -392,7 +391,7 @@ export function expandTemplateAuditPlan(
     };
   });
   return {
-    plan: { ...plan, selectedUrlCount: templates.reduce((sum, template) => sum + template.selectedUrls.length, 0), templates },
+    plan: { ...plan, selectedUrlCount: new Set(templates.flatMap((template) => template.selectedUrls)).size, templates },
     promotedUrls,
   };
 }
