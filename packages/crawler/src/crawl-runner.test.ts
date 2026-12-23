@@ -1398,6 +1398,52 @@ describe('iterative structured-data relationship discovery', () => {
   });
 
 
+
+  it('preserves page-level hreflang observations when locale references are not reciprocal', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
+    const targets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+      if (url === 'https://example.com/') {
+        return response(url, 200, '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="ru" href="/ru/home/"></head><body><h1>Home</h1></body></html>');
+      }
+      if (url === targets[0]) {
+        // The Ukrainian page omits the Russian alternate: the relationship is not reciprocal.
+        return response(url, 200, '<html><head><link rel="alternate" hreflang="uk" href="/uk/home/"><link rel="alternate" hreflang="x-default" href="/"></head><body><h1>Українська</h1></body></html>');
+      }
+      if (url === targets[1]) {
+        return response(url, 200, '<html><head><link rel="alternate" hreflang="ru" href="/ru/home/"><link rel="alternate" hreflang="uk" href="/uk/home/"></head><body><h1>Русский</h1></body></html>');
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    };
+
+    let state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        allowExpressFallback: false,
+        templateDeepAudit: true,
+      },
+      fetcher,
+    );
+    while (state.templateAudit?.phase === 'discovery') {
+      state = (await processCrawlBatch(state, 25, fetcher)).state;
+    }
+
+    const home = state.pages.find((page) => page.requestedUrl === 'https://example.com/');
+    const ukrainian = state.pages.find((page) => page.requestedUrl === targets[0]);
+    expect(home?.parsed?.hreflang.map((item) => item.resolvedUrl)).toEqual(targets);
+    expect(ukrainian?.parsed?.hreflang.map((item) => item.resolvedUrl)).toEqual([
+      targets[0],
+      'https://example.com/',
+    ]);
+    const localeGroup = state.templateAudit?.plan.templates
+      .flatMap((template) => template.hreflangGroups ?? [])
+      .find((group) => targets.every((target) => group.includes(target)));
+    expect(localeGroup).toEqual(expect.arrayContaining(['https://example.com/', ...targets]));
+  });
+
   it('rejects the entire hreflang group when any counterpart is blocked by robots.txt', async () => {
     const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
     const targets = ['https://example.com/uk/home/', 'https://example.com/ru/home/'];
