@@ -47,7 +47,7 @@ function templateKey(candidate: Candidate, siblingCounts: Map<string, Set<string
   if (candidate.segments.length === 0) return '/';
   const segments = candidate.segments.map((segment) => dynamicSegment(segment) ? ':id' : segment);
   const last = candidate.segments.at(-1)!;
-  const isProduct = /\\.html$/i.test(last);
+  const isProduct = /\.html$/i.test(last);
 
   // On flat catalogue sites, the .html suffix is an explicit product-page
   // convention. Keep product and non-product URLs in separate template groups.
