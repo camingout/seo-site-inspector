@@ -726,11 +726,13 @@ export function parseHtmlPage(
     .map(([token]) => token);
   const hasProductCards = repeatedCardTokens.length > 0;
   const classTokens = [...classTokenCounts.keys()];
+  // Generic gallery/price classes occur on editorial, service, and event pages.
+  // Treat them as commerce evidence only when the class explicitly names a product.
   const hasProductGallery = classTokens.some((token) =>
-    /(?:product|item)[-_]?(?:gallery|images|media)|(?:gallery|images|media)[-_]?(?:product|item)/i.test(token),
+    /(?:^|[-_])product[-_]?(?:gallery|images|media)(?:$|[-_])|(?:^|[-_])(?:gallery|images|media)[-_]product(?:$|[-_])/i.test(token),
   );
   const hasProductPrice = classTokens.some((token) =>
-    /(?:^|[-_])(?:product[-_]?)?(?:price|amount|cost)(?:$|[-_])/i.test(token),
+    /(?:^|[-_])product[-_]?(?:price|amount|cost)(?:$|[-_])|(?:^|[-_])(?:price|amount|cost)[-_]product(?:$|[-_])/i.test(token),
   );
   const structuralFingerprint = [...classTokenCounts.entries()]
     .filter(([, count]) => count >= 2)
