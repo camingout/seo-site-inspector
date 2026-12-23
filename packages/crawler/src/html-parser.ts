@@ -1,5 +1,6 @@
 import { parse } from 'parse5';
 import { isWithinCrawlScope } from './url-scope.js';
+import { inferPageTemplateSignal, summarizeStructuredData } from './page-template-signals.js';
 
 interface HtmlAttribute {
   name: string;
@@ -67,6 +68,8 @@ export interface ParsedPage {
   links: ParsedLink[];
   hreflang: Array<{ lang: string; href: string; resolvedUrl: string | null }>;
   jsonLd: ParsedJsonLd[];
+  structuredData: import('./page-template-signals.js').StructuredDataSummary;
+  pageTemplateSignal: import('./page-template-signals.js').PageTemplateSignal;
   openGraph: Record<string, string[]>;
   twitterMetadata: Record<string, string[]>;
   images: ParsedImage[];
@@ -362,6 +365,10 @@ export function parseHtmlPage(
   const links: ParsedLink[] = [];
   const hreflang: ParsedPage['hreflang'] = [];
   const jsonLd: ParsedJsonLd[] = [];
+  const microdataTypes: string[] = [];
+  const rdfaTypes: string[] = [];
+  const vocabularies: string[] = [];
+  let itemScopeCount = 0;
   const openGraph: Record<string, string[]> = {};
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
@@ -403,6 +410,15 @@ export function parseHtmlPage(
 
     if (tag) {
       if (tag === 'head') headSeen = true;
+      if (attrs.has('itemscope')) {
+        itemScopeCount += 1;
+        const itemtype = attrs.get('itemtype')?.trim();
+        if (itemtype) microdataTypes.push(itemtype);
+      }
+      const rdfaType = attrs.get('typeof')?.trim();
+      if (rdfaType) rdfaTypes.push(rdfaType);
+      const vocab = attrs.get('vocab')?.trim();
+      if (vocab) vocabularies.push(vocab);
       for (const rule of NESTING_RULES) {
         if (tag === rule.element && current.ancestors.includes(rule.ancestor)) {
           nestingIssues.push({ code: rule.code, element: tag, ancestor: rule.ancestor });
@@ -622,6 +638,8 @@ export function parseHtmlPage(
   const robotsValues = metaValues
     .filter((item) => item.key === 'robots' || item.key === 'googlebot')
     .map((item) => item.value);
+  const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
+  const pageTemplateSignal = inferPageTemplateSignal({ structuredData, elementCounts });
 
   return {
     sourceUrl: source.toString(),
@@ -638,6 +656,8 @@ export function parseHtmlPage(
     links,
     hreflang,
     jsonLd,
+    structuredData,
+    pageTemplateSignal,
     openGraph,
     twitterMetadata,
     images,

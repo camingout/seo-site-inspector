@@ -47,20 +47,19 @@ function templateKey(candidate: Candidate, siblingCounts: Map<string, Set<string
   if (candidate.segments.length === 0) return '/';
   const segments = candidate.segments.map((segment) => dynamicSegment(segment) ? ':id' : segment);
   const last = candidate.segments.at(-1)!;
-  const isProduct = /\.html$/i.test(last);
+  const extension = last.match(/(\.[a-z0-9]{1,8})$/i)?.[1] ?? '';
+  const slug = extension ? last.slice(0, -extension.length) : last;
 
-  // On flat catalogue sites, the .html suffix is an explicit product-page
-  // convention. Keep product and non-product URLs in separate template groups.
-  if (isProduct) {
-    segments[segments.length - 1] = ':product.html';
-    return '/' + segments.join('/');
-  }
-
-  if (segments.length === 1) return '/:category';
+  // URL shape is only an inventory signal. A flat URL may represent a product,
+  // category, article or service page; defer semantic classification until HTML
+  // signals (Schema.org, DOM structure and navigation) have been inspected.
+  if (segments.length === 1) return '/:page';
   const prefix = '/' + candidate.segments.slice(0, -1).join('/');
   const siblings = siblingCounts.get(prefix);
-  if (siblings && siblings.size >= 2 && (slugSegment(last) || dynamicSegment(last))) {
-    segments[segments.length - 1] = ':slug';
+  if (siblings && siblings.size >= 2 && (slugSegment(slug) || dynamicSegment(slug))) {
+    // Preserve a file suffix as part of the URL shape, without assigning it
+    // semantic meaning (for example, .html does not imply a product page).
+    segments[segments.length - 1] = `:slug${extension}`;
   }
   return '/' + segments.join('/');
 }

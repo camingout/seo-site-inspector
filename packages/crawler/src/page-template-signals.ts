@@ -1,0 +1,132 @@
+export type PageTemplateType =
+  | 'product'
+  | 'product_listing'
+  | 'article'
+  | 'service'
+  | 'organization'
+  | 'local_business'
+  | 'event'
+  | 'recipe'
+  | 'job'
+  | 'profile'
+  | 'webpage'
+  | 'unknown';
+
+export interface StructuredDataSummary {
+  types: string[];
+  jsonLdTypeCount: number;
+  microdataTypeCount: number;
+  rdfaTypeCount: number;
+  invalidJsonLdCount: number;
+  itemScopeCount: number;
+  vocabularies: string[];
+}
+
+export interface PageTemplateSignal {
+  type: PageTemplateType;
+  confidence: number;
+  evidence: string[];
+  schemaTypes: string[];
+}
+
+function localTypeName(value: string): string {
+  const trimmed = value.trim().replace(/[\/#]+$/, '');
+  const tail = trimmed.split(/[\/#:]/).filter(Boolean).at(-1) ?? trimmed;
+  return tail.toLowerCase();
+}
+
+function collectJsonLdTypes(value: unknown, output: Set<string>, seen: Set<object>): void {
+  if (!value || typeof value !== 'object') return;
+  if (seen.has(value as object)) return;
+  seen.add(value as object);
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonLdTypes(item, output, seen);
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  const rawType = record['@type'];
+  for (const type of Array.isArray(rawType) ? rawType : [rawType]) {
+    if (typeof type === 'string' && type.trim()) output.add(localTypeName(type));
+  }
+  for (const [key, nested] of Object.entries(record)) {
+    if (key === '@context') continue;
+    if (nested && typeof nested === 'object') collectJsonLdTypes(nested, output, seen);
+  }
+}
+
+export function summarizeStructuredData(input: {
+  jsonLd: Array<{ parsed: unknown | null; valid: boolean }>;
+  microdataTypes?: readonly string[];
+  rdfaTypes?: readonly string[];
+  itemScopeCount?: number;
+  vocabularies?: readonly string[];
+}): StructuredDataSummary {
+  const types = new Set<string>();
+  for (const block of input.jsonLd) {
+    if (block.valid) collectJsonLdTypes(block.parsed, types, new Set());
+  }
+  for (const value of input.microdataTypes ?? []) {
+    for (const type of value.split(/\s+/).filter(Boolean)) types.add(localTypeName(type));
+  }
+  for (const value of input.rdfaTypes ?? []) {
+    for (const type of value.split(/\s+/).filter(Boolean)) types.add(localTypeName(type));
+  }
+  return {
+    types: [...types].sort(),
+    jsonLdTypeCount: input.jsonLd.filter((item) => item.valid && item.parsed !== null).length,
+    microdataTypeCount: input.microdataTypes?.length ?? 0,
+    rdfaTypeCount: input.rdfaTypes?.length ?? 0,
+    invalidJsonLdCount: input.jsonLd.filter((item) => !item.valid).length,
+    itemScopeCount: input.itemScopeCount ?? 0,
+    vocabularies: [...new Set(input.vocabularies ?? [])].sort(),
+  };
+}
+
+export function inferPageTemplateSignal(input: {
+  structuredData: StructuredDataSummary;
+  elementCounts: Record<string, number>;
+  hasFilterControls?: boolean;
+  hasProductCards?: boolean;
+}): PageTemplateSignal {
+  const types = new Set(input.structuredData.types);
+  const scores = new Map<PageTemplateType, { score: number; evidence: string[] }>();
+  const add = (type: PageTemplateType, points: number, evidence: string) => {
+    const current = scores.get(type) ?? { score: 0, evidence: [] };
+    current.score += points;
+    current.evidence.push(evidence);
+    scores.set(type, current);
+  };
+
+  if (types.has('product') || types.has('individualproduct')) add('product', 8, 'Schema.org Product');
+  if (types.has('productgroup')) add('product', 6, 'Schema.org ProductGroup');
+  if (types.has('offer') || types.has('aggregateoffer')) add('product', 2, 'Schema.org Offer');
+  if (types.has('itemlist')) add('product_listing', 5, 'Schema.org ItemList');
+  if (types.has('collectionpage')) add('product_listing', 3, 'Schema.org CollectionPage');
+  if (types.has('article') || types.has('blogposting') || types.has('newsarticle')) add('article', 8, 'Schema.org Article');
+  if (types.has('service')) add('service', 8, 'Schema.org Service');
+  if (types.has('localbusiness')) add('local_business', 8, 'Schema.org LocalBusiness');
+  if (types.has('organization')) add('organization', 6, 'Schema.org Organization');
+  if (types.has('event')) add('event', 8, 'Schema.org Event');
+  if (types.has('recipe')) add('recipe', 8, 'Schema.org Recipe');
+  if (types.has('jobposting')) add('job', 8, 'Schema.org JobPosting');
+  if (types.has('person')) add('profile', 5, 'Schema.org Person');
+  if (types.has('webpage') || types.has('webpageelement')) add('webpage', 1, 'Schema.org WebPage');
+
+  if (input.hasProductCards) add('product_listing', 3, 'Виявлено повторювані картки товарів');
+  if (input.hasFilterControls) add('product_listing', 2, 'Виявлено елементи фільтрації');
+  if ((input.elementCounts['article'] ?? 0) > 0) add('article', 1, 'HTML article');
+  if ((input.elementCounts['form'] ?? 0) > 0 && input.hasFilterControls) add('product_listing', 1, 'Форма фільтрації');
+
+  const ranked = [...scores.entries()].sort((a, b) => b[1].score - a[1].score);
+  const winner = ranked[0];
+  if (!winner) return { type: 'unknown', confidence: 0, evidence: [], schemaTypes: input.structuredData.types };
+
+  const secondScore = ranked[1]?.[1].score ?? 0;
+  const confidence = Math.max(0, Math.min(0.99, winner[1].score / (winner[1].score + secondScore + 2)));
+  return {
+    type: winner[0],
+    confidence: Number(confidence.toFixed(2)),
+    evidence: winner[1].evidence,
+    schemaTypes: input.structuredData.types,
+  };
+}
