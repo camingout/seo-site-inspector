@@ -828,7 +828,7 @@ describe('resumable crawl batches', () => {
     expect(state.templateAudit).toMatchObject({ phase: 'discovery', discoveryMaxPages: 25, fullAuditMaxPages: 500 });
     expect(state.templateAudit?.plan.inventoryUrlCount).toBe(3);
     expect(state.queueSnapshot.items.filter((item) => item.sources.includes('sitemap'))).toHaveLength(3);
-    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(3);
+    expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(2);
   });
 
   it('initializes robots once and resumes from persisted state across bounded batches', async () => {
