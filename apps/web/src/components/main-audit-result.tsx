@@ -136,7 +136,6 @@ export default function MainAuditResult({
       if (!controller.signal.aborted) setComparison(payload);
     }).catch((cause: unknown) => {
       if (!controller.signal.aborted) setComparisonError(cause instanceof Error ? cause.message : 'Не вдалося порівняти аудити');
-    }).finally(() => {
     });
     return () => controller.abort();
   }, [auditId, hasReport, reportKey]);
