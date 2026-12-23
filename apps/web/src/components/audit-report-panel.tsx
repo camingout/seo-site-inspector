@@ -17,7 +17,7 @@ interface AuditReportResponse {
       templates: Array<{
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
         checkedUrlCount: number;
-        representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
+        representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
         selectionReason: string;
         detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
         hreflangGroups?: string[][];
@@ -455,6 +455,10 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                               const status = {
                                 checked: { label: 'HTML перевірено', className: 'text-emerald-300' },
                                 http_error: { label: 'HTTP-помилка', className: 'text-rose-300' },
+                                redirect: { label: 'Редирект не завершено', className: 'text-amber-300' },
+                                non_html: { label: 'Не-HTML відповідь', className: 'text-amber-300' },
+                                no_content: { label: 'Відповідь без документа', className: 'text-amber-300' },
+                                partial_content: { label: 'Неповна відповідь', className: 'text-amber-300' },
                                 fetch_failed: { label: 'Помилка завантаження', className: 'text-rose-300' },
                                 skipped: { label: 'Не завантажувався', className: 'text-amber-300' },
                                 not_parsed: { label: 'HTML не розібрано', className: 'text-amber-300' },
