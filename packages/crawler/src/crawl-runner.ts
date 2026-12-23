@@ -11,6 +11,7 @@ import { createTemplateAuditPlan, TEMPLATE_AUDIT_UNSELECTED_REASON } from './tem
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
+export const MAX_STRUCTURED_RELATIONSHIP_TARGETS = 25;
 
 export interface ExpressAuditScope {
   kind: 'express';
@@ -552,10 +553,23 @@ export async function processCrawlBatch(
               // Malformed or out-of-scope relationship URLs remain page evidence only.
             }
           }
+          // Keep relationship discovery bounded independently of the site's
+          // full crawl limit. The marker is stored in the resumable queue snapshot,
+          // so later batches cannot reset this 25-target discovery budget.
+          let remainingRelationshipBudget = Math.max(
+            0,
+            MAX_STRUCTURED_RELATIONSHIP_TARGETS -
+              queue.list().filter((queued) => queued.sources.includes('structured_data_relationship')).length,
+          );
           for (const target of structuredTargets) {
+            if (remainingRelationshipBudget <= 0) break;
+            const existing = queue.get(target);
+            if (existing?.sources.includes('structured_data_relationship')) continue;
             const targetRobots = await ensureOriginRobots(target);
             if (robotsRejection(targetRobots, target)) continue;
             queue.enqueue(target, item.depth + 1, 'internal_link');
+            queue.discover(target, item.depth + 1, 'structured_data_relationship');
+            remainingRelationshipBudget -= 1;
           }
         }
 
