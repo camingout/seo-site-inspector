@@ -88,9 +88,9 @@ export function summarizeStructuredData(input: {
     // repeated Product entities within each syntax independently to avoid
     // treating one entity expressed in both syntaxes as a listing.
     productEntityCount: Math.max(
-      (input.microdataTypes ?? []).flatMap((value) => value.split(/\\s+/).filter(Boolean))
+      (input.microdataTypes ?? []).flatMap((value) => value.split(/\s+/).filter(Boolean))
         .filter((value) => localTypeName(value) === 'product').length,
-      (input.rdfaTypes ?? []).flatMap((value) => value.split(/\\s+/).filter(Boolean))
+      (input.rdfaTypes ?? []).flatMap((value) => value.split(/\s+/).filter(Boolean))
         .filter((value) => localTypeName(value) === 'product').length,
     ),
     vocabularies: [...new Set(input.vocabularies ?? [])].sort(),
