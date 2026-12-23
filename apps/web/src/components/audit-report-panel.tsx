@@ -17,7 +17,7 @@ interface AuditReportResponse {
       templates: Array<{
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
         checkedUrlCount: number;
-        representativeResults: Array<{ url: string; outcome: 'checked' | 'http_error' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
+        representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
         selectionReason: string;
         detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
         hreflangGroups?: string[][];
@@ -451,7 +451,7 @@ export default function AuditReportPanel({ auditId, showSummary = true }: { audi
                         <td className="py-3 text-xs text-slate-400">
                           <p>{template.selectionReason}</p>
                           <ul className="mt-2 space-y-2">
-                            {template.representativeResults.map((item) => {
+                            {(template.representativeResults ?? template.selectedUrls.map((url) => ({ url, outcome: template.checkedUrls.includes(url) ? 'checked' as const : 'not_attempted' as const, httpStatus: null, contentType: null, reason: null }))).map((item) => {
                               const status = {
                                 checked: { label: 'HTML перевірено', className: 'text-emerald-300' },
                                 http_error: { label: 'HTTP-помилка', className: 'text-rose-300' },
