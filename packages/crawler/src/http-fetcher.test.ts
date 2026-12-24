@@ -859,6 +859,24 @@ describe('fetchHttpPage', () => {
     expect(httpRequest).not.toHaveBeenCalled();
   });
 
+  it('revalidates every redirect DNS answer and rejects a public-to-private DNS change', async () => {
+    vi.mocked(lookup)
+      .mockResolvedValueOnce([{ address: '93.184.216.34', family: 4 }] as never)
+      .mockResolvedValueOnce([{ address: '127.0.0.1', family: 4 }] as never);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: '/private-hop' },
+      }).request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'dns_resolved_non_public_ip' });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(httpRequest).toHaveBeenCalledOnce();
+  });
+
   it('follows a redirect chain and returns the final response', async () => {
     const options: FakeResponseOptions[] = [
       { status: 302, headers: { location: '/next' } },
