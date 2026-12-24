@@ -239,12 +239,17 @@ describe('fetchSitemapTree', () => {
     expect(result.entries).toHaveLength(1);
   });
 
-  it('stops sitemap discovery at the shared wall-clock deadline', async () => {
+  it('stops sitemap discovery at the shared wall-clock deadline and aborts the active fetch', async () => {
+    let requestSignal: AbortSignal | undefined;
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/', maxDurationMs: 1_000 },
-      async () => new Promise<HttpFetchResult>(() => undefined),
+      async (_url, fetchOptions) => {
+        requestSignal = fetchOptions.signal;
+        return new Promise<HttpFetchResult>(() => undefined);
+      },
     );
 
+    expect(requestSignal?.aborted).toBe(true);
     expect(result.truncated).toBe(true);
     expect(result.failures[0]?.code).toBe('deadline_exceeded');
     expect(result.documents).toHaveLength(0);
