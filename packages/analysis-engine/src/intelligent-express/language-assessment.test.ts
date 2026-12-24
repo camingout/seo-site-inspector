@@ -169,7 +169,28 @@ describe('assessIeaLanguages', () => {
     expect(result.observedLanguages).toEqual([]);
     expect(result.declaredAlternateLanguages).toEqual([]);
     expect(result.invalidHtmlLangUrls).toEqual(['https://example.com/en/about']);
-    expect(result.alternates[0]?.status).toBe('invalid_language');
+    expect(result.alternates[0]?.status).toBe('x_default');
+  });
+
+  it('reports a non-reciprocal alternate when its observed target has a compatible language', () => {
+    const source = page({
+      htmlLang: 'en',
+      hreflang: [
+        { lang: 'uk', href: '/uk/about', resolvedUrl: 'https://example.com/uk/about' },
+      ],
+    });
+    const target = page({
+      sourceUrl: 'https://example.com/uk/about',
+      htmlLang: 'uk',
+      hreflang: [],
+    });
+
+    const result = assessIeaLanguages([
+      { observationId: 'source', page: source },
+      { observationId: 'target', page: target },
+    ]);
+
+    expect(result.alternates[0]?.status).toBe('non_reciprocal');
   });
 
   it('does not treat one observed language and no alternates as proof of multilingual support', () => {
