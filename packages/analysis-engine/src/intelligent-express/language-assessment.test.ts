@@ -114,7 +114,7 @@ describe('assessIeaLanguages', () => {
     expect(result.alternates.map((item) => item.status)).toEqual([
       'target_not_observed',
       'target_not_observed',
-    ], 'https://example.com/');
+    ]);
   });
 
   it('checks target language and reciprocal declarations only for observed pages', () => {
@@ -239,6 +239,6 @@ describe('assessIeaLanguages', () => {
       { observationId: 'en', page: page({ sourceUrl: 'https://example.com/en/', htmlLang: 'en' }) },
     ];
 
-    expect(assessIeaLanguages(pages, 'https://example.com/')).toEqual(assessIeaLanguages([...pages].reverse()));
+    expect(assessIeaLanguages(pages, 'https://example.com/')).toEqual(assessIeaLanguages([...pages].reverse(), 'https://example.com/'));
   });
 });
