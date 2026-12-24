@@ -22,6 +22,7 @@ interface RelationshipReference {
 
 interface RedirectGroup {
   redirect: RedirectObservation;
+  redirectedUrl: string;
   references: RelationshipReference[];
 }
 
@@ -81,7 +82,7 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
     if (!finalKey || finalKey === target) return;
 
     const rootCauseId = `redirect:${target}->${finalKey}`;
-    const group = groups.get(rootCauseId) ?? { redirect, references: [] };
+    const group = groups.get(rootCauseId) ?? { redirect, redirectedUrl: target, references: [] };
     const duplicate = group.references.some((item) =>
       item.sourceUrl === reference.sourceUrl &&
       item.signalType === reference.signalType &&
@@ -136,12 +137,13 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
         scope: 'site',
         severity: 'warning',
         status: 'failed',
-        url: group.redirect.requestedUrl,
-        message: `SEO-сигнали використовують URL, що перенаправляється: ${group.redirect.requestedUrl}`,
+        url: group.redirectedUrl,
+        message: `SEO-сигнали використовують URL, що перенаправляється: ${group.redirectedUrl}`,
         recommendation: 'Замініть URL у canonical, hreflang та sitemap на кінцеву адресу після редиректу. Переконайтеся, що ці SEO-сигнали ведуть безпосередньо на потрібну сторінку без проміжних перенаправлень.',
         evidence: {
           rootCauseId,
-          redirectedUrl: group.redirect.requestedUrl,
+          redirectedUrl: group.redirectedUrl,
+          requestedUrl: group.redirect.requestedUrl,
           finalUrl: group.redirect.finalUrl,
           redirectChain: group.redirect.chain,
           signalTypes,

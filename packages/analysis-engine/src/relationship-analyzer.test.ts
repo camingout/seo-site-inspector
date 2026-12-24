@@ -98,6 +98,36 @@ describe('analyzeUrlRelationships', () => {
     expect(result).toHaveLength(1);
   });
 
+
+  it('shows the exact intermediate alias referenced in a multi-hop redirect chain', () => {
+    const result = analyzeUrlRelationships({
+      startUrl: 'https://example.com/',
+      pages: [
+        crawledPage({
+          requestedUrl: 'https://example.com/start/',
+          finalUrl: 'https://example.com/final',
+          redirectChain: [
+            { from: 'https://example.com/start/', to: 'https://example.com/middle', status: 301 },
+            { from: 'https://example.com/middle', to: 'https://example.com/final', status: 308 },
+          ],
+          parsed: {
+            sourceUrl: 'https://example.com/final',
+            canonical: 'https://example.com/middle',
+            hreflang: [],
+          } as unknown as CrawledPageResult['parsed'],
+        }),
+      ],
+      sitemapEntries: [],
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.evidence).toMatchObject({
+      redirectedUrl: 'https://example.com/middle',
+      requestedUrl: 'https://example.com/start/',
+      finalUrl: 'https://example.com/final',
+    });
+  });
+
   it('ignores malformed declarations and does not emit duplicate references', () => {
     const result = analyzeUrlRelationships({
       startUrl: 'https://example.com/',
