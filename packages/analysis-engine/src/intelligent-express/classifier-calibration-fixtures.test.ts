@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { classifierCalibrationFixtures } from './classifier-calibration-fixtures.js';
+
+describe('Intelligent Express classifier calibration fixtures', () => {
+  it('has unique, stable fixture and page identifiers', () => {
+    const fixtureIds = classifierCalibrationFixtures.map((fixture) => fixture.id);
+    expect(new Set(fixtureIds).size).toBe(fixtureIds.length);
+
+    for (const fixture of classifierCalibrationFixtures) {
+      const pageIds = fixture.pages.map((page) => page.id);
+      expect(new Set(pageIds).size).toBe(pageIds.length);
+      expect(fixture.purpose.length).toBeGreaterThan(0);
+      expect(fixture.invariants.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('covers every required site-level calibration outcome', () => {
+    const expected = new Set(classifierCalibrationFixtures.map((fixture) => fixture.expectedSiteType));
+    expect(expected).toEqual(new Set(['ecommerce', 'blog_media', 'service', 'corporate', 'mixed', 'unknown']));
+  });
+
+  it('covers required false-positive, abstention, and invariance cases', () => {
+    const ids = new Set(classifierCalibrationFixtures.map((fixture) => fixture.id));
+    for (const id of [
+      'site-small-corporate-brochure',
+      'site-mixed-imbalanced-commerce-service',
+      'site-ecommerce-isolated-service-page',
+      'page-duplicate-visible-structured-facts',
+      'page-visible-structured-contradiction',
+      'page-repeated-semantic-template-inactive',
+      'page-misleading-slug-and-navigation',
+      'pages-shared-chrome-different-main-roles',
+      'invariant-css-classes-and-ids-change',
+      'invariant-css-framework-changes',
+      'page-structured-data-absent-malformed-unrelated',
+      'page-title-heading-slug-duplicate',
+      'page-incomplete-main-extraction',
+      'page-failed-and-redirect-only',
+      'page-ambiguous-role-pair',
+      'site-multilingual-counterparts',
+      'inventory-budget-and-truncation',
+    ]) {
+      expect(ids.has(id), `Missing calibration fixture: ${id}`).toBe(true);
+    }
+  });
+
+  it('does not encode unapproved numeric scoring weights', () => {
+    const serialized = JSON.stringify(classifierCalibrationFixtures);
+    expect(serialized).not.toMatch(/"score"\s*:/);
+    expect(serialized).not.toMatch(/"contribution"\s*:/);
+    expect(serialized).not.toMatch(/"penalty"\s*:/);
+  });
+
+  it('keeps CSS and global navigation signals explicitly non-evidentiary', () => {
+    for (const fixture of classifierCalibrationFixtures) {
+      for (const page of fixture.pages) {
+        expect(page.evidence).not.toContain('css_classes');
+        expect(page.evidence).not.toContain('css_ids');
+        expect(page.evidence).not.toContain('global_navigation');
+      }
+    }
+  });
+});
