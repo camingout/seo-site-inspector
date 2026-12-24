@@ -79,6 +79,8 @@ export interface AuditBatchContext<Payload = unknown> {
   job: AuditJob<Payload>;
   workerId: string;
   renewLease(): Promise<void>;
+  /** Aborted when the lease is lost or the worker batch is stopping. */
+  signal?: AbortSignal;
 }
 
 export interface AuditBatchResult<Payload = unknown, Output = unknown> {
