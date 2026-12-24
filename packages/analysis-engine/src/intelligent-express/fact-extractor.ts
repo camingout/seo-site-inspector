@@ -6,9 +6,11 @@ import type {
   IeaRoleEvidence,
 } from '@seo-inspector/shared';
 import type { ParsedPage } from '@seo-inspector/crawler';
+import { createIeaFactIdentity, getIeaFactOwnership } from './fact-identity.js';
 
 export interface IeaExtractedFact {
   factKey: string;
+  contradictionKey: string | null;
   family: IeaEvidenceFamily;
   signalId: string;
   polarity: IeaEvidencePolarity;
@@ -34,10 +36,6 @@ function normalizedType(value: string): string {
     .replace(/^schema:/i, '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
-}
-
-function stableFactKey(subject: string, predicate: string, value: string): string {
-  return [subject.trim(), predicate.trim(), value.trim().toLowerCase().replace(/\s+/g, ' ')].join(':');
 }
 
 /**
@@ -73,14 +71,23 @@ export function getIeaExtractionCompleteness(page: ParsedPage): IeaExtractionCom
 export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[] {
   const { page, observationId } = input;
   const facts = new Map<string, IeaExtractedFact>();
-  const add = (fact: Omit<IeaExtractedFact, 'factKey'>) => {
-    const factKey = stableFactKey(fact.subject, fact.predicate, fact.value);
+  const add = (fact: Omit<IeaExtractedFact, 'factKey' | 'contradictionKey'>) => {
+    const ownership = getIeaFactOwnership(fact.predicate);
+    if (ownership !== fact.family) {
+      throw new Error(`IEA fact predicate "${fact.predicate}" is not owned by family "${fact.family}".`);
+    }
+    const { factKey, contradictionKey } = createIeaFactIdentity({
+      scope: fact.scope,
+      subject: fact.subject,
+      predicate: fact.predicate,
+      value: fact.value,
+    });
     const existing = facts.get(factKey);
     if (existing) {
       existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
       return;
     }
-    facts.set(factKey, { ...fact, factKey, provenance: [...new Set(fact.provenance)].sort() });
+    facts.set(factKey, { ...fact, factKey, contradictionKey, provenance: [...new Set(fact.provenance)].sort() });
   };
 
   const sourceTypeEntries: Array<[IeaFactSource, readonly string[]]> = [
