@@ -117,7 +117,7 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
       }, baseUrl);
     }
 
-    for (const link of page.parsed.links) {
+    for (const link of page.parsed.links ?? []) {
       if (link.isInternal !== true || !link.resolvedUrl) continue;
       addReference(link.resolvedUrl, {
         sourceUrl,
