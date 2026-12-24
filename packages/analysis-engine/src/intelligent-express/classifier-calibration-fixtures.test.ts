@@ -51,13 +51,19 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(serialized).not.toMatch(/"penalty"\s*:/);
   });
 
-  it('keeps CSS and global navigation signals explicitly non-evidentiary', () => {
+  it('keeps CSS, URL slugs, and global navigation as perturbations rather than evidence', () => {
     for (const fixture of classifierCalibrationFixtures) {
       for (const page of fixture.pages) {
-        expect(page.evidence).not.toContain('css_classes');
-        expect(page.evidence).not.toContain('css_ids');
-        expect(page.evidence).not.toContain('global_navigation');
+        const evidence = page.evidence.join(' ');
+        expect(evidence).not.toMatch(/css|styling|framework|slug|navigation/i);
       }
     }
+    const perturbations = classifierCalibrationFixtures.flatMap((fixture) =>
+      fixture.pages.flatMap((page) => page.perturbations ?? []),
+    );
+    expect(perturbations).toContain('different_css_classes_and_ids');
+    expect(perturbations).toContain('different_css_framework');
+    expect(perturbations).toContain('misleading_global_navigation');
+    expect(perturbations).toContain('misleading_url_slug');
   });
 });
