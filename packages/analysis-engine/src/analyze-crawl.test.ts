@@ -1383,6 +1383,63 @@ describe('analyzeCrawlResult', () => {
 
 
 
+  it('uses observed Content-Type before URL extensions for sitemap page coverage', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(url, 200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+            '<url><loc>https://example.com/</loc></url>' +
+            '<url><loc>https://example.com/download</loc></url>' +
+            '<url><loc>https://example.com/manual.pdf</loc></url>' +
+            '</urlset>',
+            'application/xml');
+        }
+        if (url === 'https://example.com/download') {
+          return response(url, 200, 'PDF bytes', 'application/pdf');
+        }
+        if (url === 'https://example.com/manual.pdf') {
+          return response(url, 200,
+            '<html><head><title>HTML manual</title></head><body><h1>Manual</h1></body></html>',
+            'text/html');
+        }
+        if (url === 'https://example.com/') {
+          return response(url, 200,
+            '<html><head><title>Home</title></head><body>' +
+            '<a href="/download">Download</a>' +
+            '<a href="/manual.pdf">Manual</a>' +
+            '<a href="/missing-from-sitemap">Missing page</a></body></html>');
+        }
+        return response(url, 200,
+          '<html><head><title>Page</title></head><body><h1>Page</h1></body></html>');
+      },
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap-content-type-priority', siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.checkResults.find((item) => item.check === 'sitemap_discovered_url_coverage')).toMatchObject({
+      status: 'failed',
+      evidence: {
+        discoveredUrlCount: 3,
+        inSitemapCount: 2,
+        missingFromSitemapCount: 1,
+        missingFromSitemapPercent: 33.3,
+        missingUrls: ['https://example.com/missing-from-sitemap'],
+        coverageComplete: true,
+      },
+    });
+  });
+
   it('does not penalize sitemap coverage from an incomplete crawl sample', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/', mode: 'combined', concurrency: 1, maxPages: 3 },
