@@ -1,10 +1,12 @@
-import { normalizeUrl, type CrawledPageResult } from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, normalizeUrl, type CrawledPageResult, type RobotsFetchResult } from '@seo-inspector/crawler';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 
 export interface AnalyzeUrlRelationshipsInput {
   startUrl: string;
   pages: readonly CrawledPageResult[];
   sitemapEntries: readonly { loc: string; sourceSitemap: string }[];
+  robotsByOrigin?: Readonly<Record<string, RobotsFetchResult>>;
+  userAgent?: string;
 }
 
 interface RedirectObservation {
@@ -154,4 +156,160 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
         ruleVersion: '1.0',
       } satisfies CheckResult;
     });
+}
+
+type RelationshipPage = CrawledPageResult & { parsed: NonNullable<CrawledPageResult['parsed']> };
+
+function primaryLanguage(value: string | null | undefined): string | null {
+  const normalizedValue = value?.trim().toLowerCase().replaceAll('_', '-');
+  if (!normalizedValue || normalizedValue === 'x-default') return null;
+  const primary = normalizedValue.split('-')[0];
+  return primary && /^[a-z]{2,8}$/.test(primary) ? primary : null;
+}
+
+function hasNoIndex(value: string | null | undefined): boolean {
+  return (value ?? '').split(/[;,\\s]+/).some((part) => {
+    const token = part.split(':').at(-1)?.toLowerCase();
+    return token === 'noindex' || token === 'none';
+  });
+}
+
+function relationshipFinding(
+  check: string,
+  url: string,
+  message: string,
+  recommendation: string,
+  evidence: Record<string, unknown>,
+): CheckResult {
+  return {
+    check,
+    category: 'url relationships',
+    scope: 'site',
+    severity: 'warning',
+    status: 'failed',
+    url,
+    message,
+    recommendation,
+    evidence: { ...evidence, confidence: 'confirmed' },
+    ruleVersion: '1.0',
+  };
+}
+
+/** Adds cross-page indexability, canonical and language consistency edges to the redirect graph. */
+export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationshipsInput): CheckResult[] {
+  const parsedPages = input.pages.filter((page): page is RelationshipPage => page.parsed !== null);
+  const pageByAlias = new Map<string, RelationshipPage>();
+  const finalByAlias = new Map<string, string>();
+
+  for (const page of parsedPages) {
+    const finalUrl = page.finalUrl ?? page.requestedUrl;
+    const aliases = new Set([page.requestedUrl, finalUrl, ...page.redirectChain.flatMap((hop) => [hop.from, hop.to])]);
+    for (const alias of aliases) {
+      const key = normalized(alias);
+      if (key) {
+        pageByAlias.set(key, page);
+        finalByAlias.set(key, normalized(finalUrl) ?? finalUrl);
+      }
+    }
+  }
+
+  const resolve = (value: string, base: string) => resolveUrl(value, base);
+  const canonicalFor = (page: RelationshipPage) => page.parsed.canonical
+    ? resolve(page.parsed.canonical, page.finalUrl ?? page.requestedUrl)
+    : null;
+  const findings: CheckResult[] = [];
+
+  for (const source of parsedPages) {
+    const sourceUrl = source.finalUrl ?? source.requestedUrl;
+    const canonicalUrl = canonicalFor(source);
+    if (canonicalUrl) {
+      const targetPage = pageByAlias.get(canonicalUrl);
+      const targetUrl = targetPage?.finalUrl ?? canonicalUrl;
+      if (targetPage) {
+        const noindexSources = [
+          ...(hasNoIndex(targetPage.parsed.metaRobots) ? ['meta robots'] : []),
+          ...(hasNoIndex(targetPage.xRobotsTag) ? ['X-Robots-Tag'] : []),
+        ];
+        if (noindexSources.length > 0) {
+          findings.push(relationshipFinding(
+            'seo_relationship_canonical_noindex', sourceUrl,
+            'Canonical вказує на сторінку з директивою noindex',
+            'Якщо цільова сторінка має бути канонічною, приберіть noindex з meta robots та X-Robots-Tag. Якщо вона навмисно виключена з індексу, змініть canonical на доступну для індексації сторінку або перегляньте сам зв’язок.',
+            { issueType: 'canonical_target_noindex', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, noindexSources, metaRobots: targetPage.parsed.metaRobots, xRobotsTag: targetPage.xRobotsTag ?? null },
+          ));
+        }
+      }
+
+      let robotsDecision: ReturnType<typeof evaluateRobotsAccess> | null = null;
+      let robotsStatus = 'unknown';
+      try {
+        const policy = input.robotsByOrigin?.[new URL(canonicalUrl).origin];
+        robotsStatus = policy?.status ?? 'unknown';
+        if (policy?.status === 'available' && policy.parsed) {
+          robotsDecision = evaluateRobotsAccess(policy.parsed, canonicalUrl, input.userAgent ?? 'SEO-Site-Inspector');
+        } else if (policy?.status === 'not_found') {
+          robotsDecision = { allowed: true, matchedRule: null, matchedAgent: null };
+        }
+      } catch {
+        // Missing/invalid policy is unknown, never assumed blocked.
+      }
+      if (robotsDecision && !robotsDecision.allowed) {
+        findings.push(relationshipFinding(
+          'seo_relationship_canonical_robots_blocked', sourceUrl,
+          'Canonical вказує на URL, заборонений правилами robots.txt',
+          'Дозвольте обхід canonical-цілі у robots.txt, якщо пошукові системи мають перевіряти її та враховувати canonical. Якщо блокування навмисне, canonical має вести на іншу доступну сторінку.',
+          { issueType: 'canonical_target_robots_blocked', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, robotsStatus, robotsMatchedRule: robotsDecision.matchedRule, robotsMatchedAgent: robotsDecision.matchedAgent },
+        ));
+      }
+    }
+
+    for (const alternate of source.parsed.hreflang) {
+      const hreflangTarget = resolve(alternate.href, sourceUrl);
+      if (!hreflangTarget) continue;
+      const target = pageByAlias.get(hreflangTarget);
+      if (!target) continue;
+      const targetFinalUrl = target.finalUrl ?? target.requestedUrl;
+      const targetCanonical = canonicalFor(target);
+
+      if (targetCanonical) {
+        const canonicalFinal = finalByAlias.get(targetCanonical) ?? targetCanonical;
+        const targetFinal = normalized(targetFinalUrl) ?? targetFinalUrl;
+        if (canonicalFinal !== targetFinal) {
+          findings.push(relationshipFinding(
+            'seo_relationship_hreflang_canonical_mismatch', sourceUrl,
+            'Hreflang веде на мовну сторінку, canonical якої вказує на інший URL',
+            'Переконайтеся, що canonical кожної мовної версії вказує на її власну основну URL. Не канонізуйте альтернативну мовну сторінку на іншу мову, якщо вона має залишатися окремою версією для індексації.',
+            { issueType: 'hreflang_target_canonical_mismatch', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, targetFinalUrl, targetCanonical },
+          ));
+        }
+      }
+
+      const declaredLanguage = primaryLanguage(alternate.lang);
+      const targetHtmlLanguage = primaryLanguage(target.parsed.htmlLang);
+      if (declaredLanguage && targetHtmlLanguage && declaredLanguage !== targetHtmlLanguage) {
+        findings.push(relationshipFinding(
+          'seo_relationship_language_conflict', sourceUrl,
+          'Мова в hreflang не відповідає мові HTML цільової сторінки',
+          'Задайте в hreflang код мови, який відповідає фактичному вмісту цільової сторінки, або виправте атрибут html lang, якщо він помилковий. Перевірте обидві мовні версії.',
+          { issueType: 'hreflang_html_lang_mismatch', sourceUrl, hreflangLanguage: alternate.lang, targetUrl: hreflangTarget, targetHtmlLang: target.parsed.htmlLang, targetFinalUrl },
+        ));
+      }
+    }
+
+    const selfLanguage = source.parsed.hreflang.find((alternate) => {
+      const target = resolve(alternate.href, sourceUrl);
+      return target !== null && (finalByAlias.get(target) ?? target) === (normalized(sourceUrl) ?? sourceUrl);
+    });
+    const declaredSelfLanguage = primaryLanguage(selfLanguage?.lang);
+    const htmlLanguage = primaryLanguage(source.parsed.htmlLang);
+    if (declaredSelfLanguage && htmlLanguage && declaredSelfLanguage !== htmlLanguage) {
+      findings.push(relationshipFinding(
+        'seo_relationship_language_conflict', sourceUrl,
+        'Мова self-hreflang не відповідає атрибуту HTML lang цієї сторінки',
+        'Узгодьте self-referencing hreflang із фактичною мовою документа та значенням html lang. Перевірте також мовні версії, що посилаються одна на одну.',
+        { issueType: 'self_hreflang_html_lang_mismatch', sourceUrl, selfHreflangLanguage: selfLanguage?.lang ?? null, htmlLang: source.parsed.htmlLang },
+      ));
+    }
+  }
+  return findings;
 }

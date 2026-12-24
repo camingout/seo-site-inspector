@@ -5,7 +5,7 @@ import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleI
 import { analyzeCrawledPages } from './analyze.js';
 import { buildSitemapProfile } from './sitemap-profile.js';
 import { toCheckContext } from './crawler-adapter.js';
-import { analyzeUrlRelationships } from './relationship-analyzer.js';
+import { analyzeSeoRelationshipDependencies, analyzeUrlRelationships } from './relationship-analyzer.js';
 import type { AuditAnalysisResult } from './types.js';
 
 function hasNoIndexDirective(value: string | null | undefined): boolean {
@@ -1040,6 +1040,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     sitemapEntries: input.crawl.sitemap?.entries ?? [],
   });
   relationshipChecks.forEach(addCrawlCheck);
+  analyzeSeoRelationshipDependencies({
+    startUrl: input.crawl.startUrl,
+    pages: input.crawl.pages,
+    sitemapEntries: input.crawl.sitemap?.entries ?? [],
+    ...(input.crawl.robotsByOrigin ? { robotsByOrigin: input.crawl.robotsByOrigin } : {}),
+    ...(input.crawl.userAgent ? { userAgent: input.crawl.userAgent } : {}),
+  }).forEach(addCrawlCheck);
   if (sitemapChecks.length === 0 && crawlChecks.length === 0) {
     return sitemapProfile
       ? { ...base, report: { ...base.report, sitemapProfile } }
@@ -1071,7 +1078,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: result.severity,
       status: result.status,
       url: result.url,
-      ...(result.check === 'seo_relationship_redirected_url' || result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
+      ...(result.check.startsWith('seo_relationship_') || result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
         result.check === 'crawl_page_errors' || result.check === 'sitemap_url_http_status' ||
         result.check === 'sitemap_url_noindex' || result.check === 'sitemap_url_fetchability' ||
         result.check === 'internal_link_broken' || result.check === 'internal_link_target_status'

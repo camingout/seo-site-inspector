@@ -965,6 +965,39 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     ) : null}
                   </div>
                 ) : null}
+                {finding.relationshipDetails && finding.relationshipDetails.length > 0 && finding.check !== 'seo_relationship_redirected_url' ? (
+                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+                    <p className="text-xs font-semibold text-slate-300">Зв&apos;язок між SEO-сигналами</p>
+                    {finding.relationshipDetails.map((detail, detailIndex) => {
+                      const evidence = detail.evidence;
+                      const rows: Array<[string, unknown]> = [
+                        ['Сторінка-джерело', evidence.sourceUrl],
+                        ['Canonical', evidence.canonicalUrl],
+                        ['Hreflang URL', evidence.hreflangUrl],
+                        ['Цільова URL', evidence.targetUrl ?? evidence.targetFinalUrl],
+                        ['Canonical цільової сторінки', evidence.targetCanonical],
+                        ['Мова в hreflang', evidence.hreflangLanguage ?? evidence.selfHreflangLanguage],
+                        ['HTML lang', evidence.targetHtmlLang ?? evidence.htmlLang],
+                        ['Директива noindex', Array.isArray(evidence.noindexSources) ? evidence.noindexSources.join(', ') : null],
+                        ['Meta robots', evidence.metaRobots],
+                        ['X-Robots-Tag', evidence.xRobotsTag],
+                        ['Статус robots.txt', evidence.robotsStatus],
+                        ['Правило robots.txt', evidence.robotsMatchedRule],
+                      ].filter((entry): entry is [string, unknown] => entry[1] !== null && entry[1] !== undefined && entry[1] !== '');
+                      return (
+                        <div key={String(evidence.issueType ?? detail.url) + ':' + detailIndex} className="space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
+                          {rows.map(([label, value]) => (
+                            <div key={label} className="space-y-0.5">
+                              <p className="text-xs text-slate-500">{label}</p>
+                              <p className="break-all text-xs text-slate-200">{String(value)}</p>
+                            </div>
+                          ))}
+                          <p className="text-xs text-slate-500">Підтвердження: {String(evidence.confidence ?? 'не визначено')}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {finding.relationshipDetails && finding.relationshipDetails.length > 0 ? (
                   <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Пов&apos;язані SEO-сигнали та першопричина</p>
