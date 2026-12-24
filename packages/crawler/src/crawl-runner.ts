@@ -575,11 +575,15 @@ export async function processCrawlBatch(
     const remaining = (originCooldowns[origin] ?? 0) - Date.now();
     if (remaining > 0) {
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, remaining);
         const onAbort = () => {
           clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
           reject(signal?.reason ?? new Error('Crawl batch cancelled'));
         };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, remaining);
         if (signal?.aborted) onAbort();
         else signal?.addEventListener('abort', onAbort, { once: true });
       });
