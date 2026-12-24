@@ -1,6 +1,8 @@
 import type {
   IeaEvidenceFamily,
   IeaEvidencePolarity,
+  IeaExtractionCompleteness,
+  IeaFactSource,
   IeaRoleEvidence,
 } from '@seo-inspector/shared';
 import type { ParsedPage } from '@seo-inspector/crawler';
@@ -17,6 +19,7 @@ export interface IeaExtractedFact {
   subject: string;
   predicate: string;
   scope: 'page';
+  provenance: IeaFactSource[];
 }
 
 export interface ExtractIeaFactsInput {
@@ -25,11 +28,42 @@ export interface ExtractIeaFactsInput {
 }
 
 function normalizedType(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value.trim()
+    .replace(/^https?:\/\/(?:www\.)?schema\.org\//i, '')
+    .replace(/^schema\.org\//i, '')
+    .replace(/^schema:/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 function stableFactKey(subject: string, predicate: string, value: string): string {
   return [subject.trim(), predicate.trim(), value.trim().toLowerCase().replace(/\s+/g, ' ')].join(':');
+}
+
+/**
+ * Describes which parts of the stored page snapshot were fully available to
+ * extraction. Missing completeness metadata in older snapshots stays unknown.
+ */
+export function getIeaExtractionCompleteness(page: ParsedPage): IeaExtractionCompleteness {
+  const traversalTruncated = page.semanticStructure?.traversalTruncated;
+  const textExtractionTruncated = page.diagnostics?.textExtractionTruncated;
+  const metadataTraversalTruncated = page.semanticStructure?.metadataTraversalTruncated;
+
+  return {
+    document: traversalTruncated === true || textExtractionTruncated === true
+      ? 'partial'
+      : traversalTruncated === false && textExtractionTruncated === false
+        ? 'complete'
+        : 'unknown',
+    structuredData: metadataTraversalTruncated === true
+      ? 'partial'
+      : metadataTraversalTruncated === false
+        ? 'complete'
+        : 'unknown',
+    mainContent: page.mainContent
+      ? page.mainContent.extractionComplete ? 'complete' : 'partial'
+      : 'unknown',
+  };
 }
 
 /**
@@ -41,15 +75,38 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   const facts = new Map<string, IeaExtractedFact>();
   const add = (fact: Omit<IeaExtractedFact, 'factKey'>) => {
     const factKey = stableFactKey(fact.subject, fact.predicate, fact.value);
-    if (!facts.has(factKey)) facts.set(factKey, { ...fact, factKey });
+    const existing = facts.get(factKey);
+    if (existing) {
+      existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
+      return;
+    }
+    facts.set(factKey, { ...fact, factKey, provenance: [...new Set(fact.provenance)].sort() });
   };
 
-  const schemaTypes = new Set([
+  const sourceTypeEntries: Array<[IeaFactSource, readonly string[]]> = [
+    ['json_ld', page.structuredData.jsonLdTypes ?? []],
+    ['microdata', page.structuredData.microdataTypes ?? []],
+    ['rdfa', page.structuredData.rdfaTypes ?? []],
+  ];
+  const structuredTypeSources = new Map<string, Set<IeaFactSource>>();
+
+  for (const [source, values] of sourceTypeEntries) {
+    for (const rawType of values) {
+      const type = normalizedType(rawType);
+      if (!type) continue;
+      const sources = structuredTypeSources.get(type) ?? new Set<IeaFactSource>();
+      sources.add(source);
+      structuredTypeSources.set(type, sources);
+    }
+  }
+
+  const aggregateTypes = new Set([
     ...page.structuredData.types,
     ...(page.structuredData.primaryTypes ?? []),
   ].map(normalizedType).filter(Boolean));
 
-  for (const type of [...schemaTypes].sort()) {
+  for (const type of [...aggregateTypes].sort()) {
+    const provenance = structuredTypeSources.get(type);
     add({
       family: 'structured_semantic_data',
       subject: page.sourceUrl,
@@ -61,6 +118,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       sourceUrl: page.sourceUrl,
       explanation: `Наявна Schema.org сутність типу ${type}.`,
       value: type,
+      provenance: provenance?.size ? [...provenance] : ['legacy_aggregate'],
     });
   }
 
@@ -78,6 +136,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       sourceUrl: page.sourceUrl,
       explanation: 'BreadcrumbList містить посилання на сторінку ієрархії.',
       value: target,
+      provenance: ['structured_relationship'],
     });
   }
 
@@ -95,8 +154,13 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       sourceUrl: page.sourceUrl,
       explanation: 'Парсер визначив одну явну основну Schema.org сутність сторінки.',
       value: primaryEntityType,
+      provenance: [...(structuredTypeSources.get(primaryEntityType) ?? new Set<IeaFactSource>(['legacy_aggregate']))],
     });
   } else if (mainEntityTypes.length > 1) {
+    const conflictProvenance = new Set<IeaFactSource>();
+    for (const type of mainEntityTypes) {
+      for (const source of structuredTypeSources.get(type) ?? (['legacy_aggregate'] as IeaFactSource[])) conflictProvenance.add(source);
+    }
     add({
       family: 'structured_semantic_data',
       subject: page.sourceUrl,
@@ -108,9 +172,9 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       sourceUrl: page.sourceUrl,
       explanation: 'Структуровані дані містять кілька несумісних кандидатів основної сутності.',
       value: mainEntityTypes.sort().join('|'),
+      provenance: [...conflictProvenance],
     });
   }
-
 
   if (page.mainContent) {
     if (page.mainContent.hasMainLandmark) {
@@ -125,10 +189,11 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
         sourceUrl: page.sourceUrl,
         explanation: 'Документ містить семантичну область основного вмісту <main>.',
         value: 'present',
+        provenance: ['main_content'],
       });
     }
     for (const heading of page.mainContent.headings) {
-      const value = heading.text.trim().replace(/\\s+/g, ' ');
+      const value = heading.text.trim().replace(/\s+/g, ' ');
       if (!value) continue;
       add({
         family: 'main_content_semantics',
@@ -141,6 +206,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
         sourceUrl: page.sourceUrl,
         explanation: `Заголовок H${heading.level} витягнуто саме з основного вмісту сторінки.`,
         value,
+        provenance: ['main_content'],
       });
     }
   }
@@ -161,5 +227,6 @@ export function toIeaRoleEvidence(facts: readonly IeaExtractedFact[]): IeaRoleEv
     sourceUrl: fact.sourceUrl,
     explanation: fact.explanation,
     factKey: fact.factKey,
+    provenance: fact.provenance,
   }));
 }

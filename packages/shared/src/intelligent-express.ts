@@ -39,6 +39,26 @@ export type IeaEvidenceFamily = z.infer<typeof ieaEvidenceFamilySchema>;
 export const ieaEvidencePolaritySchema = z.enum(['supports', 'contradicts']);
 export type IeaEvidencePolarity = z.infer<typeof ieaEvidencePolaritySchema>;
 
+export const ieaFactSourceSchema = z.enum([
+  'json_ld',
+  'microdata',
+  'rdfa',
+  'legacy_aggregate',
+  'main_content',
+  'structured_relationship',
+]);
+export type IeaFactSource = z.infer<typeof ieaFactSourceSchema>;
+
+export const ieaExtractionCompletenessStateSchema = z.enum(['complete', 'partial', 'unknown']);
+export type IeaExtractionCompletenessState = z.infer<typeof ieaExtractionCompletenessStateSchema>;
+
+export const ieaExtractionCompletenessSchema = z.object({
+  document: ieaExtractionCompletenessStateSchema,
+  structuredData: ieaExtractionCompletenessStateSchema,
+  mainContent: ieaExtractionCompletenessStateSchema,
+}).strict();
+export type IeaExtractionCompleteness = z.infer<typeof ieaExtractionCompletenessSchema>;
+
 export const ieaRoleEvidenceSchema = z.object({
   family: ieaEvidenceFamilySchema,
   signalId: z.string().min(1),
@@ -48,6 +68,7 @@ export const ieaRoleEvidenceSchema = z.object({
   sourceUrl: z.string().url(),
   explanation: z.string().min(1),
   factKey: z.string().min(1).optional(),
+  provenance: z.array(ieaFactSourceSchema).min(1).optional(),
 }).strict();
 export type IeaRoleEvidence = z.infer<typeof ieaRoleEvidenceSchema>;
 
