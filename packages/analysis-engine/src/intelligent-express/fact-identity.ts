@@ -82,8 +82,9 @@ export function getIeaFactCardinality(predicate: string): IeaFactCardinality {
   return ieaFactPredicateCardinality[predicate as keyof typeof ieaFactPredicateCardinality] ?? 'single';
 }
 
-function normalizeFactValue(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+function normalizeFactValue(value: string, scope: IeaFactScope): string {
+  const normalized = value.trim().replace(/\s+/g, ' ');
+  return scope === 'site_entity' ? normalized : normalized.toLowerCase();
 }
 
 /**
@@ -103,7 +104,7 @@ export function createIeaFactIdentity(input: {
   }
 
   return {
-    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value)]),
+    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value, input.scope)]),
     // Multiple schema types can coexist (for example Product and WebPage);
     // their presence alone must never be interpreted as a contradiction.
     contradictionKey: getIeaFactCardinality(predicate) === 'single'
