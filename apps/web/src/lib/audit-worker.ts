@@ -141,7 +141,7 @@ export async function executeAuditWorkerOnce(
         auditId,
         repository: pageObservationRepository,
       }),
-      processBatch: (state, configuredBatchSize, fetchDocument) => processCrawlBatch(
+      processBatch: (state, configuredBatchSize, fetchDocument, signal) => processCrawlBatch(
         state,
         resolveSafeCrawlBatchSize(
           configuredBatchSize,
@@ -149,6 +149,7 @@ export async function executeAuditWorkerOnce(
           state.options.timeoutMs,
         ),
         fetchDocument,
+        signal,
       ),
     }),
     workerId: `vercel-${randomUUID()}`,
