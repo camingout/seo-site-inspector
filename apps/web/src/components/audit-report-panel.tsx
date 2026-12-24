@@ -864,7 +864,15 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       {group.findings.map((finding) => (
                         <div key={finding.check + ':' + finding.message} className="min-w-0 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
                           <p className="break-words text-sm font-medium text-slate-200">{finding.message}</p>
-                          <p className="mt-1 break-words text-xs text-slate-500">{finding.check}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <p className="break-words text-xs text-slate-500">{finding.check}</p>
+                            <a
+                              href={'#finding-' + encodeURIComponent(finding.check + ':' + finding.message)}
+                              className="text-xs font-medium text-sky-300 underline decoration-sky-900 underline-offset-2 hover:text-sky-200"
+                            >
+                              Перейти до проблеми у звіті
+                            </a>
+                          </div>
                           {finding.relationshipRoles.length > 0 ? (
                             <p className="mt-1 text-xs text-violet-200">Роль: {finding.relationshipRoles.map((role) =>
                               role === 'cause' ? 'першопричина' : role === 'consequence' ? 'наслідок' : role === 'adjacent' ? 'суміжна проблема' : role === 'uncertain' ? 'не визначено' : role
@@ -933,7 +941,11 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       {scoreModuleLabels[moduleId] ?? moduleId}
                     </h5>
                   ) : null}
-                  <article key={finding.check + ':' + index} className="border-b border-slate-800 pb-4 last:border-0 sm:rounded-xl sm:border sm:bg-slate-950/50 sm:p-4">
+                  <article
+                    id={'finding-' + encodeURIComponent(finding.check + ':' + finding.message)}
+                    key={finding.check + ':' + index}
+                    className="scroll-mt-24 border-b border-slate-800 pb-4 last:border-0 sm:rounded-xl sm:border sm:bg-slate-950/50 sm:p-4"
+                  >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
                     {severityLabels[finding.severity]}
