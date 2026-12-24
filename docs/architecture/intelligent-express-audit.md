@@ -159,16 +159,6 @@ Template discovery must identify materially different page types, not cosmetic v
 - For multilingual sites, prioritize a balanced set of representative primary-language templates and their known counterparts. The initial target may be around ten primary-language representatives plus their counterparts, but the hard ceiling and group atomicity always win.
 
 
-### General policy
-
-1. Deduplicate by normalized canonical page identity where safe; retain alternate language variants when they are materially distinct.
-2. Prefer successfully fetched pages with complete observations, but do not hide failures from coverage reporting.
-3. Reserve the homepage when it is in the observed inventory.
-4. Select pages that add a new role, language, directory/template family, or structured-data type.
-5. Avoid spending the budget on many near-identical URLs from one template.
-6. Break ties with stable normalized URL ordering, never random selection or crawl completion order.
-7. Persist the selected URLs and policy version so the selection is reproducible.
-
 ### Role-aware priorities
 
 - Ecommerce: homepage, category/listing, product detail, then supporting contact/about pages.
