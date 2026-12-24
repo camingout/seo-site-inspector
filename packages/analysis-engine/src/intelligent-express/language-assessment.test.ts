@@ -164,6 +164,8 @@ describe('assessIeaLanguages', () => {
     expect(result.alternates[0]?.targetObserved).toBe(false);
     expect(result.observedLanguages).toEqual(['en']);
     expect(result.outOfScopePageUrls).toEqual(['https://shop.example.com/uk/about']);
+    expect(result.declaredAlternateLanguages).toEqual([]);
+    expect(result.multilingualEvidence).toBe('single_language_observed');
   });
 
   it('reports mismatched target language and non-reciprocal observed alternates', () => {
