@@ -318,6 +318,7 @@ function requestOnce(
         if (settled) return;
         settled = true;
         clearTimeout(deadline);
+        if (onAbort) signal?.removeEventListener('abort', onAbort);
         resolve({ status, headers, body: Buffer.alloc(0) });
         return;
       }
