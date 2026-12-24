@@ -145,7 +145,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     purpose: 'Product-like URL text and service-like navigation labels cannot outweigh unrelated main content.',
     expectedSiteType: 'unknown',
     pages: [
-      { id: 'product-service-special', expectedRole: 'other', evidence: ['main_content_unrelated_to_slug', 'misleading_global_navigation'], extraction: 'complete' },
+      { id: 'product-service-special', expectedRole: 'other', evidence: ['main_content_unrelated_to_slug'], perturbations: ['misleading_url_slug', 'misleading_global_navigation'], extraction: 'complete' },
     ],
     invariants: ['slug_text_alone_is_not_role_evidence', 'global_navigation_is_not_classifier_evidence'],
   },
@@ -165,7 +165,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     expectedSiteType: 'unknown',
     pages: [
       { id: 'before', expectedRole: 'article', evidence: ['same_semantic_snapshot'], extraction: 'complete' },
-      { id: 'after', expectedRole: 'article', evidence: ['same_semantic_snapshot', 'different_css_classes_and_ids'], extraction: 'complete' },
+      { id: 'after', expectedRole: 'article', evidence: ['same_semantic_snapshot'], perturbations: ['different_css_classes_and_ids'], extraction: 'complete' },
     ],
     invariants: ['css_classes_ids_and_styling_hooks_are_never_inputs', 'semantic_equivalence_preserves_classification'],
   },
@@ -175,7 +175,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     expectedSiteType: 'unknown',
     pages: [
       { id: 'framework-a', expectedRole: 'service_detail', evidence: ['same_semantic_snapshot'], extraction: 'complete' },
-      { id: 'framework-b', expectedRole: 'service_detail', evidence: ['same_semantic_snapshot', 'different_css_framework'], extraction: 'complete' },
+      { id: 'framework-b', expectedRole: 'service_detail', evidence: ['same_semantic_snapshot'], perturbations: ['different_css_framework'], extraction: 'complete' },
     ],
     invariants: ['css_framework_is_never_a_fingerprint_or_classifier_input'],
   },
