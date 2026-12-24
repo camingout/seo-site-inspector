@@ -21,6 +21,7 @@ export interface CrawlBatchHandlerOptions {
     state: CrawlSessionState,
     batchSize: number,
     fetchDocument?: (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>,
+    signal?: AbortSignal,
   ) => Promise<CrawlBatchResult>;
   fetchDocumentForAudit?: (auditId: string) =>
     (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -37,15 +38,15 @@ export function createCrawlBatchHandler(
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1_000) {
     throw new RangeError('batchSize must be an integer between 1 and 1000');
   }
-  const processBatch = options.processBatch ?? ((state, size, fetchDocument) =>
-    processCrawlBatch(state, size, fetchDocument));
+  const processBatch = options.processBatch ?? ((state, size, fetchDocument, signal) =>
+    processCrawlBatch(state, size, fetchDocument, signal));
 
-  return async ({ job, renewLease }) => {
+  return async ({ job, renewLease, signal }) => {
     await renewLease();
     const fetchDocument = options.fetchDocumentForAudit?.(job.auditId);
     const batch = fetchDocument
-      ? await processBatch(job.payload, batchSize, fetchDocument)
-      : await processBatch(job.payload, batchSize);
+      ? await processBatch(job.payload, batchSize, fetchDocument, signal)
+      : await processBatch(job.payload, batchSize, undefined, signal);
     return {
       done: !batch.hasMore,
       output: toCrawlBatchPersistenceOutput(batch),

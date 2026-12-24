@@ -21,6 +21,7 @@ export interface CrawlSessionWorkerOptions {
     state: CrawlSessionState,
     batchSize: number,
     fetchDocument?: (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>,
+    signal?: AbortSignal,
   ) => Promise<CrawlBatchResult>;
 }
 
@@ -52,7 +53,7 @@ export async function executeCrawlSessionWorkersOnce(
           auditId,
           repository: observations,
         }),
-        processBatch: (state, configuredBatchSize, fetchDocument) =>
+        processBatch: (state, configuredBatchSize, fetchDocument, signal) =>
           (options.processBatch ?? processCrawlBatch)(
             state,
             resolveSafeCrawlBatchSize(
@@ -61,6 +62,7 @@ export async function executeCrawlSessionWorkersOnce(
               state.options.timeoutMs,
             ),
             fetchDocument,
+            signal,
           ),
       }),
       workerId: `vercel-${kind}-${randomUUID()}`,

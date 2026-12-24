@@ -39,6 +39,32 @@ describe('AuditJobRunner', () => {
     ]);
   });
 
+
+  it('aborts the active batch when lease renewal fails', async () => {
+    const repository = new InMemoryAuditJobRepository<number>();
+    await repository.enqueue({ id: 'job-abort', auditId: 'audit-abort', payload: 1 });
+    repository.renewLease = async () => { throw new Error('lease revoked'); };
+    let observedSignal: AbortSignal | undefined;
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-abort',
+      leaseMs: 1_000,
+      heartbeatIntervalMs: 5,
+      processBatch: async ({ signal }) => {
+        observedSignal = signal;
+        return new Promise((_, reject) => {
+          if (signal?.aborted) reject(signal.reason);
+          else signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    });
+
+    const outcome = await runner.runNextBatch();
+    expect(observedSignal?.aborted).toBe(true);
+    expect(outcome.status).toBe('queued');
+    expect(await repository.get('job-abort')).toMatchObject({ status: 'queued', lastError: 'lease revoked' });
+  });
+
   it('tracks retry attempts per batch rather than across the entire job', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({ id: 'job-many', auditId: 'audit-many', payload: 0, maxAttempts: 1 });

@@ -1655,4 +1655,41 @@ describe('iterative structured-data relationship discovery', () => {
       .toHaveLength(25);
   });
 
+
+  it('aborts an active page fetch without recording a failed page result', async () => {
+    const fetcher = async (url: string, options?: { signal?: AbortSignal }) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'application/xml');
+      return new Promise<HttpFetchResult>((_resolve, reject) => {
+        const signal = options?.signal;
+        const onAbort = () => reject(signal?.reason ?? new Error('aborted'));
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    };
+    const state = await initializeCrawl({
+      startUrl: 'https://example.com/',
+      mode: 'crawl',
+      allowExpressFallback: false,
+    }, fetcher as never);
+    const controller = new AbortController();
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const pageFetcher = async (url: string, options: { signal?: AbortSignal }) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      markStarted();
+      return new Promise<HttpFetchResult>((_resolve, reject) => {
+        const signal = options.signal;
+        const onAbort = () => reject(signal?.reason ?? new Error('aborted'));
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    };
+
+    const batch = processCrawlBatch(state, 1, pageFetcher as never, controller.signal);
+    await started;
+    controller.abort(new Error('Cancelled by worker'));
+    await expect(batch).rejects.toThrow('Cancelled by worker');
+  });
+
 });

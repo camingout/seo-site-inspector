@@ -54,6 +54,7 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
     const leaseToken = claimed.leaseToken;
     if (!leaseToken) throw new Error('Repository returned a processing job without a lease token');
 
+    const abortController = new AbortController();
     let heartbeatError: unknown;
     let heartbeatFailed = false;
     let renewalInFlight: Promise<void> | null = null;
@@ -70,6 +71,7 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
         if (!heartbeatFailed) {
           heartbeatFailed = true;
           heartbeatError = error;
+          abortController.abort(error);
         }
         throw error;
       }).finally(() => {
@@ -90,6 +92,7 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
         job: claimed,
         workerId: this.workerId,
         renewLease,
+        signal: abortController.signal,
       });
 
       clearInterval(heartbeat);
@@ -107,6 +110,7 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
       });
       return { status: job.status === 'completed' ? 'completed' : job.status === 'failed' ? 'failed' : 'queued', job };
     } catch (error) {
+      abortController.abort(error);
       clearInterval(heartbeat);
       if (renewalInFlight) {
         try { await renewalInFlight; } catch { /* Keep the original batch/lease error. */ }
