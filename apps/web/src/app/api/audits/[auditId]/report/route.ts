@@ -137,6 +137,9 @@ export async function GET(request: Request, context: {
           sitemapDetails: getSitemapFindingDetails(finding).slice(0, 50),
           sitemapDetailsTotal: getSitemapFindingDetails(finding).length,
         } : {}),
+        ...(finding.check.startsWith('hreflang_') ? {
+          hreflangDetails: finding.evidence.slice(0, 50).map((item) => ({ url: item.url, evidence: item.evidence })),
+        } : {}),
         ...(isInternalLinkFinding(finding.check) ? {
           linkDetails: finding.evidence.slice(linkOffset, linkOffset + linkPageSize).map((item) => ({
             sourceUrl: typeof item.evidence.sourceUrl === 'string' ? item.evidence.sourceUrl : null,
