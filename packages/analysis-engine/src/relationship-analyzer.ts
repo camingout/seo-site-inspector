@@ -351,6 +351,52 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       }
     }
 
+    for (const link of source.parsed.links ?? []) {
+      if (link.isInternal !== true || !link.resolvedUrl) continue;
+      const internalLinkTarget = resolve(link.resolvedUrl, sourceUrl);
+      if (!internalLinkTarget) continue;
+      const observedTarget = observedPageByAlias.get(internalLinkTarget);
+      if (!observedTarget) continue;
+
+      const targetFinalUrl = observedTarget.finalUrl ?? internalLinkTarget;
+      if (observedTarget.status !== null && observedTarget.status >= 400) {
+        findings.push(relationshipFinding(
+          'seo_relationship_internal_link_target_http_error', sourceUrl,
+          `Внутрішнє посилання веде на URL з HTTP ${observedTarget.status}`,
+          'Виправте посилання на сторінці-джерелі або відновіть цільову сторінку. Якщо URL був переміщений, оновіть посилання безпосередньо на кінцеву адресу.',
+          {
+            issueType: 'internal_link_target_http_error',
+            rootCauseId: `http-target:${targetIdentity(internalLinkTarget, observedTarget)}`,
+            relationshipRole: 'consequence',
+            sourceUrl,
+            declaredUrl: link.href,
+            targetUrl: internalLinkTarget,
+            targetFinalUrl,
+            targetHttpStatus: observedTarget.status,
+            linkText: link.text ?? null,
+          },
+        ));
+      } else if (observedTarget.error) {
+        findings.push(relationshipFinding(
+          'seo_relationship_internal_link_target_fetch_failed', sourceUrl,
+          'Не вдалося перевірити доступність цілі внутрішнього посилання',
+          'Повторіть перевірку після усунення мережевої помилки. Не вважайте сторінку відсутньою лише через тимчасову помилку обходу.',
+          {
+            issueType: 'internal_link_target_fetch_failed',
+            rootCauseId: `fetch-target:${targetIdentity(internalLinkTarget, observedTarget)}`,
+            relationshipRole: 'uncertain',
+            sourceUrl,
+            declaredUrl: link.href,
+            targetUrl: internalLinkTarget,
+            targetFinalUrl,
+            fetchError: observedTarget.error,
+            confidence: 'probable',
+            linkText: link.text ?? null,
+          },
+        ));
+      }
+    }
+
     const selfLanguage = source.parsed.hreflang.find((alternate) => {
       const target = resolve(alternate.href, sourceUrl);
       return target !== null && (finalByAlias.get(target) ?? target) === (normalized(sourceUrl) ?? sourceUrl);
