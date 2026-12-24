@@ -426,6 +426,32 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
         }
       }
 
+      const targetCanonical = canonicalFor(targetPage);
+      if (targetCanonical) {
+        const canonicalFinal = finalByAlias.get(targetCanonical)
+          ?? normalized(observedPageByAlias.get(targetCanonical)?.finalUrl ?? targetCanonical)
+          ?? targetCanonical;
+        if (canonicalFinal !== targetKey) {
+          findings.push(relationshipFinding(
+            'seo_relationship_internal_link_target_canonical_mismatch', sourceUrl,
+            'Внутрішнє посилання веде на сторінку, canonical якої вказує на інший URL',
+            'Оновіть внутрішнє посилання безпосередньо на canonical URL цільової сторінки. Якщо canonical вказує помилково, виправте його замість перенаправлення внутрішнього посилання на іншу сторінку.',
+            {
+              issueType: 'internal_link_target_canonical_mismatch',
+              rootCauseId: `sitemap-canonical:${targetKey}`,
+              relationshipRole: 'consequence',
+              sourceUrl,
+              declaredUrl: link.href,
+              targetUrl: internalLinkTarget,
+              targetFinalUrl,
+              canonicalUrl: targetCanonical,
+              canonicalFinalUrl: canonicalFinal,
+              linkText: link.text ?? null,
+            },
+          ));
+        }
+      }
+
       let robotsDecision: ReturnType<typeof evaluateRobotsAccess> | null = null;
       let robotsStatus = 'unknown';
       try {
