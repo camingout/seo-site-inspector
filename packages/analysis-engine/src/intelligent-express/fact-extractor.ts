@@ -28,7 +28,12 @@ export interface ExtractIeaFactsInput {
 }
 
 function normalizedType(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value.trim()
+    .replace(/^https?:\/\/(?:www\.)?schema\.org\//i, '')
+    .replace(/^schema\.org\//i, '')
+    .replace(/^schema:/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 function stableFactKey(subject: string, predicate: string, value: string): string {
