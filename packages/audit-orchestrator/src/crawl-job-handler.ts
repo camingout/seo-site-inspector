@@ -21,6 +21,7 @@ export interface CrawlBatchHandlerOptions {
     state: CrawlSessionState,
     batchSize: number,
     fetchDocument?: (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>,
+    signal?: AbortSignal,
   ) => Promise<CrawlBatchResult>;
   fetchDocumentForAudit?: (auditId: string) =>
     (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -40,12 +41,12 @@ export function createCrawlBatchHandler(
   const processBatch = options.processBatch ?? ((state, size, fetchDocument) =>
     processCrawlBatch(state, size, fetchDocument));
 
-  return async ({ job, renewLease }) => {
+  return async ({ job, renewLease, signal }) => {
     await renewLease();
     const fetchDocument = options.fetchDocumentForAudit?.(job.auditId);
     const batch = fetchDocument
-      ? await processBatch(job.payload, batchSize, fetchDocument)
-      : await processBatch(job.payload, batchSize);
+      ? await processBatch(job.payload, batchSize, fetchDocument, signal)
+      : await processBatch(job.payload, batchSize, undefined, signal);
     return {
       done: !batch.hasMore,
       output: toCrawlBatchPersistenceOutput(batch),
