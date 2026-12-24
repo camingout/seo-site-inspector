@@ -16,7 +16,7 @@ Hard limits and invariants:
 - No network access is permitted from the IEA classifier or selector.
 - Reuse stored HTML-derived facts, HTTP metadata, links, breadcrumbs, structured data, and base check results. Never refetch a page to improve confidence.
 - Missing, contradictory, or insufficient evidence is a valid outcome, not an automatic failure.
-- Every classification and recommendation must retain evidence references and confidence.
+- Every page-role classification and recommendation must retain evidence references and the applicable page-role confidence. Site-type conclusions must retain qualifying rules and evidence; the rule-based site-type classifier has no numeric confidence score.
 - A page type that is not present in the sample is reported as not checked, never as passed.
 
 ## 2. Input contract
@@ -36,9 +36,9 @@ For each eligible URL, when available:
 
 - normalized URL, final URL, crawl depth, discovery sources, and HTTP status;
 - HTML language, title, meta description, canonical, robots directives, and hreflang alternates;
-- headings, main landmarks, breadcrumbs, navigation labels, and internal-link relationships;
+- headings, main landmarks, breadcrumbs, and in-main internal-link relationships; global navigation labels may be retained only as user-facing context and must not influence classification;
 - Schema.org item types and selected properties (for example Product, Article, Organization, LocalBusiness, Service, BreadcrumbList);
-- stable DOM/template fingerprints and URL path segments;
+- semantic/content-derived page facts and URL path structure; selector/CSS fingerprints and raw-markup similarity are not classifier evidence. Repeated meaningful template structure is reserved/inactive for page-role scoring.
 - base technical check outcomes and observation completeness.
 
 Raw HTML may be retained by the crawler for other purposes, but IEA consumes normalized extracted facts. The input must identify absent facts separately from empty values.
@@ -50,10 +50,10 @@ The result is a separate module report, not a technical check run and not a scor
 It contains:
 
 - run status: `completed`, `insufficient_data`, or `failed`;
-- site-type candidates, selected type (or `unknown`), confidence, and evidence;
+- site-type candidates, deterministic qualifying rules, selected type (`ecommerce`, `blog_media`, `corporate`, `service`, `mixed`, or `unknown`), qualifying page/fact evidence, and abstention reason; site type has no numeric confidence score;
 - observed language candidates and implementation assessment;
 - sampled pages with one or more role candidates, confidence, and evidence;
-- role coverage: present, selected, checked, unavailable, and not represented;
+- role coverage using the matrix states: `not_observed`, `not_selected_budget`, `selected_not_analyzed`, `analyzed`, and `partially_analyzed`;
 - deep-check results grouped by page and check family;
 - limitations, skipped checks, and evidence gaps;
 - provenance: source observation identifiers, sampling policy version, and classifier version.
@@ -76,12 +76,12 @@ Classification is deterministic and multi-signal. Candidate signals include:
 | Signal family | Examples | Notes |
 | --- | --- | --- |
 | Structured data | Product, Offer, Article, Organization, LocalBusiness, Service | Strong when consistent across pages; absence is neutral |
-| Navigation and links | shop/catalog/cart, editorial sections, service menu, contact paths | Labels are contextual, not decisive alone |
+| In-main relationships | Observed in-main links to product, editorial, service, and contact sections | Global navigation labels are context only and are not classifier evidence |
 | URL patterns | product/category/article/service path patterns | Weak alone; avoid relying on slugs |
-| Page content and DOM | price/availability, author/date, service descriptions, business details | Use extracted facts, not brittle single selectors |
-| Repeated templates | recurring product cards, article layouts, service detail templates | Helps distinguish a real section from an isolated page |
+| Main-content facts | price/availability, author/date, service descriptions, business details | Use normalized semantic facts, not raw DOM similarity or selector patterns |
+| Repeated meaningful template structure | May be used as a sampling-only diversity descriptor; it is not active page-role scoring evidence | No score contribution until a separate semantic comparison contract is approved |
 
-A single marker cannot determine the site type. The classifier ranks candidates from accumulated positive and contradictory evidence. If the leading candidate does not clear the configured confidence threshold, or the top candidates are too close, return `unknown` or `mixed` as appropriate. The threshold and weights must be versioned and covered by fixtures; they are not user-tunable in the first version.
+A single marker cannot determine the site type. Evaluate each site-type candidate against the deterministic minimum-evidence rules in the template-classifier contract. If two or more candidates independently qualify, return `mixed`; if exactly one qualifies, return that type; if none qualifies, return `unknown`. Do not apply page-role score thresholds, numeric confidence, or a candidate-margin rule to site-type classification.
 
 ## 5. Language detection and multilingual assessment
 
@@ -116,7 +116,7 @@ Initial roles:
 - `other`;
 - `unknown`.
 
-Signals combine URL patterns, breadcrumbs, structured data, page content, navigation context, and template fingerprints. Examples:
+Signals combine URL/path structure, breadcrumbs, relevant structured data, normalized main-content facts, and in-main link relationships. Global navigation is excluded; repeated meaningful template structure is inactive for role scoring. Examples:
 
 - Product requires more than a product-like slug; Product/Offer data, price/availability facts, or consistent product-template evidence should support it.
 - Category/listing requires evidence of a collection or listing (for example repeated item links/cards and category breadcrumbs), not merely a category-like URL.
@@ -144,8 +144,8 @@ Template discovery must identify materially different page types, not cosmetic v
 1. Deduplicate by normalized canonical page identity where safe; retain alternate language variants when they are materially distinct.
 2. Prefer successfully fetched pages with complete observations, but do not hide failures from coverage reporting.
 3. Reserve the homepage when it is in the observed inventory.
-4. Select pages that add a new role, language, directory/template family, or structured-data type.
-5. Avoid spending the budget on many near-identical URLs from one template.
+4. Select pages that add a new preliminary role hint, language, directory/path family, semantic structure family, or structured-data type. These are sampling hints, not final classifier labels or role-score contributions.
+5. Avoid spending the budget on many near-identical URLs from one semantic structure family; never derive this family from CSS, IDs, styling hooks, shared chrome, raw-markup similarity, or arbitrary DOM counts.
 6. Break ties with stable normalized URL ordering, never random selection or crawl completion order.
 7. Persist the selected URLs and policy version so the selection is reproducible.
 8. Count every distinct HTML page URL against the same 25-URL hard budget, including language counterparts. Do not treat language versions as free additions.
@@ -207,7 +207,7 @@ The report must disclose:
 - whether the inventory is complete or only a lower bound;
 - which site types, languages, and roles were observed;
 - which expected roles were absent, not selected, or not checked;
-- confidence and evidence behind material conclusions.
+- page-role confidence and evidence behind material conclusions; for site type, show qualifying rules and supporting evidence without a numeric confidence label.
 
 When Express is the first iteration of Full Audit, the provisional technical report and IEA report remain clearly provisional. The final Full Audit remains authoritative for the technical Health Score. The IEA report must not make the provisional score appear final.
 
