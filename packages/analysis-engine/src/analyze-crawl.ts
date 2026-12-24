@@ -1044,8 +1044,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     startUrl: input.crawl.startUrl,
     pages: input.crawl.pages,
     sitemapEntries: input.crawl.sitemap?.entries ?? [],
-    robotsByOrigin: input.crawl.robotsByOrigin,
-    userAgent: input.crawl.userAgent,
+    ...(input.crawl.robotsByOrigin ? { robotsByOrigin: input.crawl.robotsByOrigin } : {}),
+    ...(input.crawl.userAgent ? { userAgent: input.crawl.userAgent } : {}),
   }).forEach(addCrawlCheck);
   if (sitemapChecks.length === 0 && crawlChecks.length === 0) {
     return sitemapProfile

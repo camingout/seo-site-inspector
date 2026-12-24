@@ -39,7 +39,7 @@ describe('analyzeUrlRelationships', () => {
     });
     expect(result).toHaveLength(1);
     expect(result[0]?.check).toBe('seo_relationship_canonical_robots_blocked');
-    expect(result[0]?.evidence).toMatchObject({ robotsMatchedRule: '/private/' });
+    expect(result[0]?.evidence).toMatchObject({ robotsMatchedRule: 'Disallow: /private/' });
   });
 
   it('flags hreflang targets canonicalized to a different language URL', () => {
