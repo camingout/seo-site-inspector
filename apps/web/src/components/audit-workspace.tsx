@@ -505,9 +505,9 @@ export default function AuditWorkspace() {
                 <h3 className="font-semibold text-slate-100">Перевірка основної адреси</h3>
                 <p className="mt-2 break-words text-sm leading-6 text-slate-400">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
               </div>
-              <div className="min-w-0 space-y-2">
+              <div className="min-w-0 divide-y divide-slate-800">
                 {domainCheck.probes.map((probe) => (
-                  <div key={probe.url} className="min-w-0 max-w-full overflow-hidden rounded-lg border border-slate-800 px-3 py-2 text-xs">
+                  <div key={probe.url} className="min-w-0 max-w-full overflow-hidden px-1 py-3 text-xs first:pt-1 last:pb-1">
                     <p className="min-w-0 break-all font-medium text-slate-200">{probe.url}</p>
                     <p className={probe.error ? 'mt-1 text-amber-300' : 'mt-1 text-slate-400'}>
                       {probe.error ? 'Не вдалося перевірити' : 'HTTP ' + probe.status}
