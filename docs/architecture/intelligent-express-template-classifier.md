@@ -54,8 +54,8 @@ Each page-role candidate receives a deterministic evidence score from 0 to 100. 
 | Breadcrumb and hierarchy context | 10 | Extracted breadcrumb trail and parent/child relationships |
 | Internal-link relationships | 10 | In-main links to/from observed pages, repeated item links, known role relationships |
 | URL/path structure | 5 | Root path, stable directory/pattern family, language prefix; never slug text alone |
-| Repeated meaningful template structure | 10 | Repeated semantic/content arrangement across pages, excluding styling and shared chrome |
-| **Total possible** | **100** | |
+| Repeated meaningful template structure | 0 (reserved; inactive) | Not scored in this version; requires a separately approved semantic comparison contract |
+| **Active family maximum** | **90** | Scores are normalized to a 0–100 scale after summing active families; the reserved template family contributes nothing |
 
 ### Scoring rules
 
@@ -68,6 +68,8 @@ Each page-role candidate receives a deterministic evidence score from 0 to 100. 
 7. Structured data absence is neutral. Valid structured data is supportive, not mandatory; malformed or contradictory observed data may lower confidence.
 8. Global navigation, CSS, IDs, classes, and styling never contribute points.
 9. The policy version, family caps, individual signal rules, and penalties must be stored with the result and covered by fixtures.
+10. The active raw score is the sum of the six active families (maximum 90), normalized as round(raw_score / 90 * 100). The reserved repeated-template family is excluded from both numerator and denominator; it cannot silently contribute evidence or affect confidence.
+11. A fact may contribute points to at most one evidence family. Other observations of that same fact may be recorded as corroboration or contradiction, but add no second positive contribution.
 
 The first implementation must use a checked-in, versioned ruleset. Do not introduce LLM inference, embeddings, learned weights, external services, or user-tunable weights in this version.
 
@@ -79,8 +81,20 @@ Confidence must reflect independent evidence, not the number of extracted fields
 - A breadcrumb and a URL path that merely repeat the same hierarchy are partially correlated; cap their combined corroboration so they cannot simulate independent content evidence.
 - Repeated cards and links to those same cards are related listing evidence; do not count both at full strength.
 - A title, H1, and slug repeating the same keyword are not three independent confirmations.
-- Repetition across distinct pages can strengthen a template signal only when the pages have independently observed, meaningful semantic/content structure.
+- Repetition across distinct pages is not scored as a template signal in this version. It may be retained as descriptive context only.
 - Shared layout across all pages is not a template signal.
+
+### Cross-family fact identity and deduplication
+
+Every normalized factual claim must carry a stable fact_key based on the subject, predicate, normalized value, and scope (page or site entity), independent of the extraction source. The same fact_key observed in multiple representations is one scoring fact:
+
+- Assign each fact key one primary scoring family using a versioned ownership map. A fact key can contribute points only through that family.
+- Equivalent visible text, JSON-LD, microdata, Open Graph, and extracted metadata are duplicate representations when they assert the same normalized fact. Record their provenance, but do not add their contributions across families.
+- Independent representations may raise an evidence-quality/provenance flag, but must not increase the numeric score unless a separately documented fixture-backed rule explicitly permits it.
+- If representations disagree (for example, visible price differs from Product/Offer price), retain both observations under the same fact key as a contradiction. Apply the documented penalty only once to the owning family; do not count the disagreement as extra positive evidence elsewhere.
+- Similar wording is not automatically the same fact: title and H1 are duplicates only when normalized subject, purpose, and value match. A distinct editorial heading or a separate product attribute remains a separate fact.
+
+The ownership map must be explicit in the versioned ruleset. Where ownership is ambiguous, the fact is non-scoring until assigned; the classifier must not choose whichever family gives the highest score.
 
 For each candidate, record the evidence family, signal identifier, polarity (`supports` or `contradicts`), contribution/penalty, source observation, and a short explanation.
 
@@ -103,7 +117,7 @@ A page may retain several ranked candidates. The classifier selects at most one 
 
 ## 6. Page-role decision thresholds
 
-Apply the following initial thresholds to the 0–100 score. They are proposed starting values and must be validated against the fixture set before implementation.
+Apply the following initial thresholds to the normalized 0–100 score. They are proposed starting values and must be validated against the fixture set before implementation. These bands describe the score range only; they are not calibrated probabilities and do not by themselves determine eligibility.
 
 - **High confidence:** score >= 80.
 - **Medium confidence:** score 65–79.
@@ -119,6 +133,8 @@ A primary role may be selected only when all conditions hold:
 5. No unresolved contradiction invalidates a required role precondition.
 
 Otherwise return `unknown` as the primary role and preserve ranked candidates with reasons. A high numeric score does not override a failed hard precondition. `other` also requires complete enough evidence to establish that the page is a real, analyzed page.
+
+A **Medium** candidate (65–79) is eligible for selection only if every hard gate above passes; Medium is not an automatic abstention and is not a claim of 65–79% correctness. When selected, report the primary role together with confidence: medium, its normalized score, the independent supporting families, and the evidence that satisfied each hard gate. High candidates are subject to the same hard gates. Low and Unsupported candidates are never selected as primary roles in this version.
 
 The classifier must not lower thresholds just to fill the 25-page sample or to make every selected page receive a role.
 
@@ -141,11 +157,31 @@ For the initial policy, a site-type candidate requires either:
 - at least two independently observed pages with the corresponding confidently selected core roles; or
 - one confidently selected core-role page plus independent site-level evidence and a second observed relationship that corroborates the section.
 
-The site-type decision uses the same evidence-family principles and a separate versioned aggregation table. Do not simply average page-role scores: account for the number of observed pages, inventory completeness, and repeated templates so one large section does not hide a genuinely mixed site.
+### Deterministic site-type decision policy (versioned rules, not a score)
 
-Select a single site type only when its candidate is sufficiently supported and leads the next candidate by at least 15 points. Return `mixed` when at least two site-type patterns each meet their minimum evidence requirement and neither is merely an isolated page. Otherwise return `unknown`.
+Site type is a rule-based classification in this version. It does not use a numeric 0–100 score, weighted average, confidence percentage, or 15-point margin. This avoids introducing a second scoring model whose weights have not been validated. The policy version and every satisfied/failed rule must be included in the result.
 
-The site-type threshold and aggregation weights are provisional and must be validated on representative fixtures before implementation. The report must state that site-type conclusions describe the observed sample, not necessarily every URL on the domain.
+A **qualifying core page** is a page with a selected High or Medium primary role that passes all page-role hard gates. A page classified Low, Unsupported, or Unknown cannot satisfy a site-type minimum.
+
+| Site-type candidate | Minimum qualifying evidence |
+| --- | --- |
+| `ecommerce` | At least two distinct qualifying `product_detail` pages, or one qualifying product page plus a distinct qualifying `category_listing` page; at least one independent commerce fact/relationship (such as price/availability, Offer, or purchase/variant relationship) must be observed. |
+| `blog_media` | At least two distinct qualifying `article` pages, or one qualifying article plus a distinct editorial listing; at least one independent editorial fact/relationship (such as author/date or Article metadata) must corroborate the section. |
+| `service` | At least two distinct qualifying `service_detail` pages, or one qualifying service page plus independent site-level provider evidence and a distinct observed service-section relationship. |
+| `corporate` | A qualifying `home` page plus at least one distinct qualifying `about_organization` or `contact` page, with site-level organization identity evidence. A small brochure site can qualify; a large URL count is not required. |
+
+A single isolated product/article/service page never satisfies a site-type candidate by itself. The corroborating fact must be independent under the fact_key deduplication rule and cannot simply repeat the page-role evidence that already established the core page.
+
+Apply the decision in this order:
+
+1. Evaluate each candidate independently against its minimum evidence rule.
+2. If two or more distinct site-type candidates qualify, return `mixed`, regardless of their relative page counts. A dominant section must not erase a smaller independently verified section.
+3. If exactly one candidate qualifies, return that site type.
+4. If none qualifies, return `unknown`.
+
+A candidate is not disqualified merely because another section has many more URLs. Conversely, one isolated page or an uncorroborated URL pattern cannot create a second site type. For a site to be called `mixed`, each side must independently meet its candidate rule above.
+
+The result must include qualifying page IDs, supporting independent fact keys, rules satisfied, rules not met for near-candidates, and sample/inventory completeness. Site-type conclusions describe only the observed sample and must not be presented as a guarantee about every URL on the domain. This rule-based policy and its thresholds remain provisional until fixture review; do not invent alternate weights or numeric margins during implementation.
 
 ## 8. Conflict handling and abstention
 
@@ -192,7 +228,13 @@ Each result must include:
 
 Required deterministic fixtures include:
 - clean ecommerce, blog/media, service-led, and corporate sites;
-- mixed sites with two substantial sections;
+- mixed sites with two independently qualifying sections;
+- a small brochure site with a homepage, about page, and contact page that qualifies as corporate despite low URL count;
+- a mixed site with a large ecommerce section and a smaller but independently qualifying service section that must still return `mixed`;
+- a site with a large ecommerce section and one isolated service page that must remain `ecommerce`, not `mixed`;
+- duplicate visible/structured representations of the same price or title that must not score twice across families;
+- genuinely conflicting visible and structured values that produce one documented contradiction penalty;
+- semantically equivalent pages with repeated content structure, demonstrating that the inactive template family contributes zero until separately specified;
 - one isolated product/article/service page on a different site type;
 - false-positive URL slugs and misleading navigation labels;
 - repeated global chrome with different main-content roles;
@@ -218,9 +260,11 @@ Acceptance criteria:
 ## 11. Open decisions for design review
 
 The following values are proposed, not final implementation constants:
-- exact per-signal contributions and contradiction penalties within each family cap;
+- exact per-signal contributions and contradiction penalties within each active family cap;
+- the fact-key ownership map assigning normalized facts to one scoring family;
+- fixture calibration of the deterministic site-type candidate rules, including small brochure and imbalanced mixed-site cases;
+- whether and how repeated meaningful template structure should be defined in a later design decision before it can contribute points;
 - whether the proposed role thresholds (65 minimum, 12-point margin) produce acceptable precision/coverage on the agreed fixtures;
-- whether the site-type aggregation minimum (two pages or one page plus independent corroboration) is too strict for small brochure sites;
 - how to represent multiple genuine primary page functions in the report without implying a single definitive role.
 
 These must be settled during design review and fixture calibration. They must not be silently changed during implementation.
