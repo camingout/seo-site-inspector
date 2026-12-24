@@ -358,7 +358,10 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const observedTarget = observedPageByAlias.get(internalLinkTarget);
       if (!observedTarget) continue;
 
-      const targetFinalUrl = observedTarget.finalUrl ?? internalLinkTarget;
+      const targetPage = pageByAlias.get(internalLinkTarget);
+      const targetFinalUrl = observedTarget.finalUrl ?? targetPage?.finalUrl ?? internalLinkTarget;
+      const targetKey = normalized(targetFinalUrl) ?? targetFinalUrl;
+
       if (observedTarget.status !== null && observedTarget.status >= 400) {
         findings.push(relationshipFinding(
           'seo_relationship_internal_link_target_http_error', sourceUrl,
@@ -395,11 +398,6 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
           },
         ));
       }
-    }
-
-      const targetPage = pageByAlias.get(internalLinkTarget);
-      const targetFinalUrl = observedTarget.finalUrl ?? targetPage?.finalUrl ?? internalLinkTarget;
-      const targetKey = normalized(targetFinalUrl) ?? targetFinalUrl;
 
       if (targetPage) {
         const noindexSources = [
@@ -465,6 +463,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
           },
         ));
       }
+    }
 
     const selfLanguage = source.parsed.hreflang.find((alternate) => {
       const target = resolve(alternate.href, sourceUrl);
