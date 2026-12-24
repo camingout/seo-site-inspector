@@ -89,6 +89,16 @@ describe('assessIeaLanguages', () => {
     expect(result.multilingualEvidence).toBe('confirmed');
   });
 
+  it('does not treat regional variants of one language as multilingual evidence', () => {
+    const result = assessIeaLanguages([
+      { observationId: 'en', page: page({ htmlLang: 'en' }) },
+      { observationId: 'us', page: page({ sourceUrl: 'https://example.com/en-us/', htmlLang: 'en-US' }) },
+    ]);
+
+    expect(result.observedLanguages).toEqual(['en', 'en-US']);
+    expect(result.multilingualEvidence).toBe('single_language_observed');
+  });
+
   it('marks alternate declarations as declared-only when counterpart pages are not in the snapshot', () => {
     const result = assessIeaLanguages([{
       observationId: 'en',
