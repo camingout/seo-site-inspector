@@ -1,0 +1,81 @@
+import type { IeaEvidenceFamily } from '@seo-inspector/shared';
+
+/**
+ * Versioned, source-independent ownership for normalized IEA fact predicates.
+ * This map assigns facts to families only; it contains no scoring weights.
+ */
+export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-24.v1';
+
+export type IeaFactScope = 'page' | 'site_entity';
+export type IeaFactOwnership = IeaEvidenceFamily | 'inactive';
+
+export const ieaFactFamilyOwnership = {
+  schema_type: 'structured_semantic_data',
+  primary_entity_type_conflict: 'structured_semantic_data',
+  organization_identity: 'structured_semantic_data',
+  website_identity: 'structured_semantic_data',
+  structured_entity_property: 'structured_semantic_data',
+
+  main_landmark: 'main_content_semantics',
+  main_heading_h1: 'main_content_semantics',
+  main_heading_h2: 'main_content_semantics',
+  main_heading_h3: 'main_content_semantics',
+  main_heading_h4: 'main_content_semantics',
+  main_heading_h5: 'main_content_semantics',
+  main_heading_h6: 'main_content_semantics',
+
+  product_identity: 'role_specific_content_facts',
+  product_name: 'role_specific_content_facts',
+  offer_price: 'role_specific_content_facts',
+  offer_currency: 'role_specific_content_facts',
+  offer_availability: 'role_specific_content_facts',
+  article_author: 'role_specific_content_facts',
+  article_date: 'role_specific_content_facts',
+  article_body_presence: 'role_specific_content_facts',
+  service_proposition: 'role_specific_content_facts',
+  service_provider: 'role_specific_content_facts',
+  contact_method: 'role_specific_content_facts',
+  contact_point: 'role_specific_content_facts',
+
+  breadcrumb_target: 'breadcrumb_hierarchy_context',
+  breadcrumb_item: 'breadcrumb_hierarchy_context',
+  breadcrumb_position: 'breadcrumb_hierarchy_context',
+
+  main_content_link_target: 'internal_link_relationships',
+  listing_detail_relationship: 'internal_link_relationships',
+
+  url_directory: 'url_path_structure',
+  url_language_prefix: 'url_path_structure',
+
+  repeated_meaningful_template_structure: 'inactive',
+} as const satisfies Record<string, IeaFactOwnership>;
+
+export function getIeaFactOwnership(predicate: string): IeaFactOwnership | null {
+  return ieaFactFamilyOwnership[predicate as keyof typeof ieaFactFamilyOwnership] ?? null;
+}
+
+function normalizeFactValue(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Identity is independent of extraction representation. Equivalent visible,
+ * JSON-LD, Microdata, RDFa or metadata observations share the same fact key.
+ */
+export function createIeaFactIdentity(input: {
+  scope: IeaFactScope;
+  subject: string;
+  predicate: string;
+  value: string;
+}): { factKey: string; contradictionKey: string } {
+  const subject = input.subject.trim();
+  const predicate = input.predicate.trim();
+  if (!subject || !predicate) {
+    throw new Error('IEA fact identity requires a non-empty subject and predicate.');
+  }
+
+  return {
+    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value)]),
+    contradictionKey: JSON.stringify([input.scope, subject, predicate]),
+  };
+}
