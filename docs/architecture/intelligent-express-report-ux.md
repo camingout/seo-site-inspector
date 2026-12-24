@@ -36,7 +36,7 @@ The module header must distinguish these states:
 
 | State | Meaning | Required presentation |
 | --- | --- | --- |
-| running | Express/IEA analysis is still in progress | Progress state; do not display a completed summary |
+| running | The parent audit/session indicates that Express/IEA work is still in progress | Show progress from the explicit session state; do not imply this is a completed IEA result |
 | completed | The module completed with supported conclusions | Completed state and coverage summary |
 | insufficient_data | The module ran but could not support material conclusions | Explain missing/contradictory evidence; retain supported partial results |
 | failed | The IEA module itself failed | Isolated module error; preserve the technical audit and its score |
@@ -49,7 +49,7 @@ When Express is the preliminary phase of Full Audit:
 - If Full Audit fails, retain the provisional report but continue to identify it as provisional/incomplete. Do not imply it is a final Full Audit result.
 - A standalone user-selected Express run may be marked complete when its own module finishes; do not call it a Full Audit.
 
-The UI must not infer lifecycle state from timing or page count. It must use explicit audit/session state.
+The running state is derived from the existing parent audit/session lifecycle; it is not a new persisted IEA result status. The completed, insufficient_data, and failed states describe the IEA module outcome. The UI must not infer lifecycle state from timing or page count. It must use explicit audit/session state.
 
 ## 4. Overview summary
 
@@ -191,7 +191,7 @@ The module must not block access to the technical report when IEA has insufficie
 - The report must work on narrow mobile screens without horizontal page overflow.
 - Long URLs, identifiers, evidence labels, and translated text must wrap or truncate safely with a way to inspect the full value.
 - Prefer stacked sections/cards on mobile; wide comparison tables must become stacked key/value rows or provide a deliberate contained scroll region.
-- No finding or coverage state may rely on color alone; pair severity/status color with text or an icon/label.
+- Preserve the existing severity-specific tile border/background treatments in the report; they encode severity and must not be removed as decoration. No finding or coverage state may rely on color alone, so pair the existing color treatment with text or an icon/label.
 - Preserve readable contrast, keyboard navigation, visible focus, semantic headings, and accessible names for expand/collapse controls.
 - Keep essential summary and coverage visible without requiring users to expand many nested sections.
 - Do not use dense multi-column layouts for evidence on small screens.
