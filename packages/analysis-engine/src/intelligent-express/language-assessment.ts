@@ -153,9 +153,11 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAs
     }
   }
 
-  const multilingualEvidence: IeaMultilingualEvidenceStatus = observedLanguages.length >= 2
+  const observedLanguageFamilies = new Set(observedLanguages.map((language) => language.split('-')[0]?.toLowerCase()));
+  const declaredLanguageFamilies = new Set([...declaredLanguages].map((language) => language.split('-')[0]?.toLowerCase()));
+  const multilingualEvidence: IeaMultilingualEvidenceStatus = observedLanguageFamilies.size >= 2
     ? 'confirmed'
-    : declaredLanguages.size >= 2
+    : declaredLanguageFamilies.size >= 2
       ? 'declared_only'
       : observedLanguages.length === 1
         ? 'single_language_observed'
