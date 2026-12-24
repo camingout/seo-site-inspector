@@ -560,7 +560,7 @@ describe('extractIeaFacts', () => {
     const facts = extractIeaFacts({ observationId: 'obs-website-id', page: parsed });
     const names = facts.filter((fact) => fact.predicate === 'website_name');
 
-    expect(names.map((fact) => fact.subject).sort()).toEqual(['https://example.com/#site', 'https://example.com/']);
+    expect(names.map((fact) => fact.subject).sort()).toEqual(['https://example.com/', 'https://example.com/#site']);
   });
 
   it('extracts publisher as an Organization relationship and ignores unresolved name-only references', () => {
