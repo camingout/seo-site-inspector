@@ -74,6 +74,10 @@ implements AuditJobRepository<Payload, Output> {
     return job ? mapJob<Payload>(this.sessions, job) : null;
   }
 
+  async isLeaseActive(input: { jobId: string; leaseToken: string; workerId: string; now: string }): Promise<boolean> {
+    return this.sessions.isJobLeaseActive(input);
+  }
+
   async renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>> {
     const job = await this.sessions.renewJobLease(input);
     return mapJob<Payload>(this.sessions, job);
