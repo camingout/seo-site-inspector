@@ -190,7 +190,7 @@ function relationshipFinding(
     url,
     message,
     recommendation,
-    evidence: { ...evidence, confidence: 'confirmed' },
+    evidence: { confidence: 'confirmed', ...evidence },
     ruleVersion: '1.0',
   };
 }
