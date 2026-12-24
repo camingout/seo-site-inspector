@@ -20,8 +20,10 @@ export interface IeaExtractedFact {
   value: string;
   subject: string;
   predicate: string;
-  scope: 'page';
+  scope: 'page' | 'site_entity';
   provenance: IeaFactSource[];
+  sourceObservations?: Array<{ observationId: string; sourceUrl: string }>;
+  entityTypes?: string[];
 }
 
 export interface ExtractIeaFactsInput {
@@ -66,6 +68,176 @@ function namedValues(value: unknown): string[] {
     const record = asRecord(item);
     return record ? scalarValues(record.name) : [];
   });
+}
+
+const ORGANIZATION_TYPES = new Set([
+  'organization', 'airline', 'consortium', 'corporation', 'educationalorganization',
+  'fundingscheme', 'governmentorganization', 'librarysystem', 'medicalorganization',
+  'ngo', 'newsmediaorganization', 'onlinebusiness', 'performinggroup', 'project',
+  'researchorganization', 'sportsorganization', 'workersunion',
+]);
+
+const LOCAL_BUSINESS_TYPES = new Set([
+  'localbusiness', 'animalshelter', 'automotivebusiness', 'autobodyshop', 'autodealer',
+  'autopartsstore', 'autorental', 'autorepair', 'autowash', 'gasstation', 'motorcycledealer',
+  'motorcyclerepair', 'childcare', 'dentist', 'drycleaningorlaundry', 'emergencyservice',
+  'firestation', 'hospital', 'policestation', 'employmentagency', 'entertainmentbusiness',
+  'adultentertainment', 'amusementpark', 'artgallery', 'casino', 'comedyclub', 'movietheater',
+  'nightclub', 'financialservice', 'accountingservice', 'automatedteller', 'bank',
+  'insuranceagency', 'foodestablishment', 'bakery', 'barorpub', 'brewery', 'cafeorcoffeeshop',
+  'distillery', 'fastfoodrestaurant', 'icecreamshop', 'restaurant', 'winery', 'governmentoffice',
+  'healthandbeautybusiness', 'beautysalon', 'dayspa', 'hairsalon', 'healthclub', 'nailsalon',
+  'tattooparlor', 'homeandconstructionbusiness', 'electrician', 'generalcontractor', 'hvacbusiness',
+  'housepainter', 'locksmith', 'movingcompany', 'plumber', 'roofingcontractor', 'internetcafe',
+  'legalservice', 'attorney', 'notary', 'library', 'lodgingbusiness', 'bedandbreakfast',
+  'campground', 'hostel', 'hotel', 'motel', 'resort', 'medicalbusiness', 'communityhealth',
+  'diagnosticlab', 'medicalclinic', 'pharmacy', 'physician', 'veterinarycare', 'professionalservice',
+  'radiostation', 'realestateagent', 'recyclingcenter', 'selfstorage', 'shoppingcenter',
+  'sportsactivitylocation', 'bowlingalley', 'exercisegym', 'golfcourse', 'publicswimmingpool',
+  'skiresort', 'sportsclub', 'stadiumorarena', 'tenniscomplex', 'store', 'bikestore', 'bookstore',
+  'clothingstore', 'computerstore', 'departmentstore', 'electronicsstore', 'florist', 'furniturestore',
+  'gardenstore', 'grocerystore', 'hardwarestore', 'hobbyshop', 'homegoodsstore', 'jewelrystore',
+  'liquorstore', 'mensclothingstore', 'mobilephonestore', 'movierentalstore', 'musicstore',
+  'officeequipmentstore', 'outletstore', 'pawnshop', 'petstore', 'shoestore', 'sportinggoodsstore',
+  'tireshop', 'toystore', 'wholesalestore', 'televisionstation', 'touristinformationcenter',
+  'travelagency',
+]);
+
+function schemaTypes(entity: JsonLdRecord): string[] {
+  return (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
+    .filter((value): value is string => typeof value === 'string')
+    .map(normalizedType)
+    .filter(Boolean);
+}
+
+function isOrganizationEntity(entity: JsonLdRecord): boolean {
+  const types = schemaTypes(entity);
+  return types.length > 0
+    && !types.some((type) => LOCAL_BUSINESS_TYPES.has(type))
+    && types.every((type) => ORGANIZATION_TYPES.has(type));
+}
+
+function absoluteIdentifier(value: unknown, sourceUrl: string): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    return new URL(value.trim(), sourceUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
+function absoluteWebUrl(value: unknown, sourceUrl: string): string | null {
+  const resolved = absoluteIdentifier(value, sourceUrl);
+  if (!resolved) return null;
+  try {
+    const parsed = new URL(resolved);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function referenceValue(value: unknown, sourceUrl: string): string | null {
+  if (typeof value === 'string') return absoluteIdentifier(value, sourceUrl);
+  const record = asRecord(value);
+  if (!record) return null;
+  return absoluteIdentifier(record['@id'] ?? record.url, sourceUrl);
+}
+
+function siteEntityPropertyValues(predicate: string, value: unknown, sourceUrl: string): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  if (predicate === 'organization_url' || predicate === 'website_url') {
+    return [...new Set(values.map((item) => absoluteWebUrl(item, sourceUrl)).filter((item): item is string => item !== null))].sort();
+  }
+  if (predicate === 'organization_logo') {
+    return [...new Set(values.map((item) => referenceValue(item, sourceUrl)).filter((item): item is string => item !== null))];
+  }
+  if (predicate === 'organization_same_as' || predicate === 'website_in_language') {
+    return [...new Set(values.flatMap((item) => {
+      if (typeof item !== 'string' || !item.trim()) return [];
+      const normalized = predicate === 'organization_same_as'
+        ? absoluteIdentifier(item, sourceUrl)
+        : item.trim().split(' ').filter(Boolean).join('-').toLowerCase();
+      return normalized ? [normalized] : [];
+    }))].sort();
+  }
+  return [...new Set(values
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => item.trim().split(' ').filter(Boolean).join(' ')))].sort();
+}
+
+/** Extract site identity only from independently declared, eligible JSON-LD entities. */
+function extractSiteEntityJsonLdFacts(input: {
+  page: ParsedPage;
+  observationId: string;
+  add: (fact: Omit<IeaExtractedFact, 'factKey' | 'contradictionKey'>) => void;
+}): void {
+  const { page, observationId, add } = input;
+  const entities = page.jsonLd
+    .filter((block) => block.valid && block.parsed !== null)
+    .flatMap((block) => jsonLdEntityRecords(block.parsed));
+  const eligible = entities.filter((entity) =>
+    schemaTypes(entity).includes('website') || isOrganizationEntity(entity));
+  const byId = new Map<string, JsonLdRecord>();
+  for (const entity of eligible) {
+    const id = absoluteIdentifier(entity['@id'], page.sourceUrl);
+    if (id) byId.set(id, entity);
+  }
+
+  const emit = (entityId: string, predicate: string, rawValue: unknown, entityType: string) => {
+    const values = siteEntityPropertyValues(predicate, rawValue, page.sourceUrl);
+    for (const value of values) {
+      add({
+        family: 'structured_semantic_data',
+        subject: entityId,
+        predicate,
+        scope: 'site_entity',
+        entityTypes: [entityType],
+        signalId: `jsonld_${predicate}`,
+        polarity: 'supports',
+        sourceObservationId: observationId,
+        sourceUrl: page.sourceUrl,
+        explanation: 'Факт ідентичності сайту витягнуто зі збереженого JSON-LD.',
+        value,
+        provenance: ['json_ld'],
+      });
+    }
+  };
+
+  for (const entity of eligible) {
+    const types = schemaTypes(entity);
+    const isWebsite = types.includes('website');
+    const isOrganization = !isWebsite && isOrganizationEntity(entity);
+    const explicitId = absoluteIdentifier(entity['@id'], page.sourceUrl);
+    const websiteUrl = absoluteWebUrl(entity.url, page.sourceUrl);
+    const entityId = explicitId ?? (isWebsite ? websiteUrl : null);
+    if (!entityId) continue;
+
+    if (isOrganization) {
+      emit(entityId, 'organization_name', entity.name, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_url', entity.url, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_legal_name', entity.legalName, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_description', entity.description, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_logo', entity.logo, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_same_as', entity.sameAs, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      continue;
+    }
+
+    emit(entityId, 'website_name', entity.name, 'website');
+    emit(entityId, 'website_url', entity.url, 'website');
+    emit(entityId, 'website_in_language', entity.inLanguage, 'website');
+
+    const publishers = Array.isArray(entity.publisher) ? entity.publisher : [entity.publisher];
+    for (const publisher of publishers) {
+      const publisherRecord = asRecord(publisher);
+      const publisherId = referenceValue(publisher, page.sourceUrl);
+      if (!publisherId) continue;
+      const resolvedPublisher = byId.get(publisherId) ?? publisherRecord;
+      if (!resolvedPublisher || !isOrganizationEntity(resolvedPublisher)) continue;
+      const resolvedId = absoluteIdentifier(resolvedPublisher['@id'], page.sourceUrl) ?? publisherId;
+      emit(entityId, 'website_publisher', resolvedId, 'website');
+    }
+  }
 }
 
 /** Read only independent JSON-LD nodes, never arbitrary nested properties. */
@@ -327,12 +499,21 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       predicate: fact.predicate,
       value: fact.value,
     });
+    const sourceObservation = { observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl };
     const existing = facts.get(factKey);
     if (existing) {
       existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
+      existing.entityTypes = [...new Set([...(existing.entityTypes ?? []), ...(fact.entityTypes ?? [])])].sort();
+      existing.sourceObservations = mergeSourceObservations(existing.sourceObservations ?? [], [sourceObservation]);
       return;
     }
-    facts.set(factKey, { ...fact, factKey, contradictionKey, provenance: [...new Set(fact.provenance)].sort() });
+    facts.set(factKey, {
+      ...fact,
+      factKey,
+      contradictionKey,
+      provenance: [...new Set(fact.provenance)].sort(),
+      sourceObservations: [sourceObservation],
+    });
   };
 
   const sourceTypeEntries: Array<[IeaFactSource, readonly string[]]> = [
@@ -374,6 +555,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
     });
   }
 
+  extractSiteEntityJsonLdFacts({ page, observationId, add });
   extractPrimaryJsonLdRoleFacts({ page, observationId, add });
   extractUrlDirectoryFacts({ page, observationId, add });
   extractBreadcrumbJsonLdFacts({ page, observationId, add });
@@ -487,6 +669,49 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   return [...facts.values()].sort((a, b) =>
     a.family.localeCompare(b.family) || a.factKey.localeCompare(b.factKey),
   );
+}
+
+function mergeSourceObservations(
+  left: Array<{ observationId: string; sourceUrl: string }>,
+  right: Array<{ observationId: string; sourceUrl: string }>,
+): Array<{ observationId: string; sourceUrl: string }> {
+  const unique = new Map<string, { observationId: string; sourceUrl: string }>();
+  for (const item of [...left, ...right]) unique.set(`${item.observationId}\\u0000${item.sourceUrl}`, item);
+  return [...unique.values()].sort((a, b) =>
+    a.observationId.localeCompare(b.observationId) || a.sourceUrl.localeCompare(b.sourceUrl),
+  );
+}
+
+/** Merge facts from multiple stored page snapshots by their stable fact identity. */
+export function mergeIeaFacts(factGroups: readonly (readonly IeaExtractedFact[])[]): IeaExtractedFact[] {
+  const merged = new Map<string, IeaExtractedFact>();
+  for (const fact of factGroups.flat()) {
+    const existing = merged.get(fact.factKey);
+    if (!existing) {
+      merged.set(fact.factKey, {
+        ...fact,
+        provenance: [...new Set(fact.provenance)].sort(),
+        entityTypes: [...new Set(fact.entityTypes ?? [])].sort(),
+        sourceObservations: mergeSourceObservations(
+          fact.sourceObservations ?? [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }],
+          [],
+        ),
+      });
+      continue;
+    }
+    existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
+    existing.entityTypes = [...new Set([...(existing.entityTypes ?? []), ...(fact.entityTypes ?? [])])].sort();
+    existing.sourceObservations = mergeSourceObservations(
+      existing.sourceObservations ?? [{ observationId: existing.sourceObservationId, sourceUrl: existing.sourceUrl }],
+      fact.sourceObservations ?? [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }],
+    );
+    const first = existing.sourceObservations[0];
+    if (first) {
+      existing.sourceObservationId = first.observationId;
+      existing.sourceUrl = first.sourceUrl;
+    }
+  }
+  return [...merged.values()].sort((a, b) => a.factKey.localeCompare(b.factKey));
 }
 
 /** Convert extracted facts to the shared evidence contract without assigning weight. */
