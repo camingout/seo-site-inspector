@@ -187,7 +187,7 @@ export interface SeoAuditReport {
   siteDiagnostics?: SiteDiagnostics;
   findings: ReportFinding[];
   /** Findings sharing an explicit analyzer rootCauseId; no URL-only inference is performed. */
-  relationshipRootCauses: RelationshipRootCauseGroup[];
+  relationshipRootCauses?: RelationshipRootCauseGroup[];
   recommendations: Array<{
     check: string;
     severity: CheckResult['severity'];
