@@ -91,7 +91,25 @@ describe('AuditJobRunner', () => {
     expect(await repository.get('job-cancel-poll')).toMatchObject({ status: 'processing' });
   });
 
-  it('tracks retry attempts per batch rather than across the entire job', async () => {
+  it('checks cancellation again before committing a batch shorter than the poll interval', async () => {
+    const repository = new InMemoryAuditJobRepository<number>();
+    await repository.enqueue({ id: 'job-cancel-fast', auditId: 'audit-cancel-fast', payload: 1 });
+    repository.isWorkActive = async () => false;
+    const runner = new AuditJobRunner({
+      repository,
+      workerId: 'worker-cancel-fast',
+      leaseMs: 1_000,
+      heartbeatIntervalMs: 500,
+      cancellationPollIntervalMs: 5_000,
+      processBatch: async () => ({ done: true }),
+    });
+
+    const outcome = await runner.runNextBatch();
+    expect(outcome.status).toBe('cancelled');
+    expect(await repository.get('job-cancel-fast')).toMatchObject({ status: 'processing' });
+  });
+
+  it('tracks retry attempts per batch rather than across the entire job', async () =>
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({ id: 'job-many', auditId: 'audit-many', payload: 0, maxAttempts: 1 });
     const runner = new AuditJobRunner({
