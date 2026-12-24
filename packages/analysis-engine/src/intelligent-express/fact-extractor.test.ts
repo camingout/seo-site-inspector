@@ -266,6 +266,80 @@ describe('extractIeaFacts', () => {
     });
   });
 
+
+  it('extracts Product name and a single unambiguous Offer from stored JSON-LD only', () => {
+    const parsed = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: ' Touring Helmet ',
+          offers: { '@type': 'Offer', price: '129.90', priceCurrency: 'EUR', availability: 'https://schema.org/InStock' },
+          relatedLink: { '@type': 'Article', author: 'Not the page author' },
+        },
+      }],
+      structuredData: { ...page().structuredData, primaryTypes: ['Product'], jsonLdTypes: ['Product', 'Offer', 'Article'] },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-product-jsonld', page: parsed });
+    const roleFacts = facts.filter((fact) => fact.family === 'role_specific_content_facts');
+    expect(roleFacts.map((fact) => [fact.predicate, fact.value]).sort()).toEqual([
+      ['offer_availability', 'https://schema.org/InStock'],
+      ['offer_currency', 'EUR'],
+      ['offer_price', '129.90'],
+      ['product_name', 'Touring Helmet'],
+    ]);
+    expect(roleFacts.every((fact) => fact.provenance.includes('json_ld'))).toBe(true);
+  });
+
+  it('extracts Article author, publication date and body presence from a primary JSON-LD node', () => {
+    const parsed = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@graph': [
+          { '@type': 'WebPage', mainEntity: { '@id': '#article' } },
+          { '@id': '#article', '@type': 'NewsArticle', author: { '@type': 'Person', name: 'Ada Writer' }, datePublished: '2026-12-20', articleBody: 'Full article text' },
+        ] },
+      }],
+      structuredData: { ...page().structuredData, primaryTypes: ['NewsArticle'], jsonLdTypes: ['WebPage', 'NewsArticle', 'Person'] },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-article-jsonld', page: parsed });
+    expect(facts.filter((fact) => fact.family === 'role_specific_content_facts')
+      .map((fact) => [fact.predicate, fact.value]).sort()).toEqual([
+      ['article_author', 'Ada Writer'],
+      ['article_body_presence', 'present'],
+      ['article_date', '2026-12-20'],
+    ]);
+  });
+
+  it('extracts Service proposition and provider from stored JSON-LD', () => {
+    const parsed = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@type': 'Service', description: 'Motorcycle maintenance', provider: { '@type': 'Organization', name: 'Example Garage' } },
+      }],
+      structuredData: { ...page().structuredData, primaryTypes: ['Service'], jsonLdTypes: ['Service', 'Organization'] },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-service-jsonld', page: parsed });
+    expect(facts.filter((fact) => fact.family === 'role_specific_content_facts')
+      .map((fact) => [fact.predicate, fact.value]).sort()).toEqual([
+      ['service_proposition', 'Motorcycle maintenance'],
+      ['service_provider', 'Example Garage'],
+    ]);
+  });
+
+  it('does not extract nested, invalid, secondary or ambiguous JSON-LD entities as page-role facts', () => {
+    const parsed = page({
+      jsonLd: [
+        { raw: '', valid: true, error: null, parsed: { '@type': 'Product', name: 'Primary product', relatedItem: { '@type': 'Article', author: 'Nested author' } } },
+        { raw: '', valid: false, error: 'invalid JSON', parsed: { '@type': 'Product', name: 'Invalid product' } },
+      ],
+      structuredData: { ...page().structuredData, primaryTypes: ['Product', 'Article'], jsonLdTypes: ['Product', 'Article'] },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-jsonld-guard', page: parsed });
+    expect(facts.filter((fact) => fact.family === 'role_specific_content_facts')).toHaveLength(0);
+  });
+
   it('does not assign classifier weights during extraction', () => {
     const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
     expect(evidence.every((item) => item.contribution === 0)).toBe(true);
