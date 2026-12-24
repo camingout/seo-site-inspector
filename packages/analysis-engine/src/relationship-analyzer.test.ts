@@ -434,4 +434,104 @@ describe('analyzeUrlRelationships', () => {
     });
   });
 
+ 
+  it('correlates internal links to observed HTTP errors with canonical references to the same target', () => {
+    const targetUrl = 'https://example.com/missing';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: targetUrl,
+        hreflang: [],
+        links: [{
+          href: '/missing',
+          resolvedUrl: targetUrl,
+          text: 'Missing page',
+          rel: [],
+          hreflang: null,
+          target: null,
+          type: null,
+          linkKind: 'anchor',
+          isInternal: true,
+        }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      status: 404,
+      parsed: null,
+    });
+
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+    const canonical = result.find((item) => item.check === 'seo_relationship_canonical_target_http_error');
+    const internalLink = result.find((item) => item.check === 'seo_relationship_internal_link_target_http_error');
+
+    expect(internalLink?.evidence).toMatchObject({
+      issueType: 'internal_link_target_http_error',
+      rootCauseId: 'http-target:https://example.com/missing',
+      relationshipRole: 'consequence',
+      sourceUrl: 'https://example.com/source',
+      declaredUrl: '/missing',
+      targetHttpStatus: 404,
+      linkText: 'Missing page',
+    });
+    expect(internalLink?.evidence.rootCauseId).toBe(canonical?.evidence.rootCauseId);
+  });
+
+  it('keeps internal-link target fetch failures uncertain', () => {
+    const targetUrl = 'https://example.com/temporarily-unreachable';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: null,
+        hreflang: [],
+        links: [{
+          href: targetUrl,
+          resolvedUrl: targetUrl,
+          text: 'Temporary target',
+          rel: [],
+          hreflang: null,
+          target: null,
+          type: null,
+          linkKind: 'anchor',
+          isInternal: true,
+        }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: null,
+      redirectChain: [],
+      status: null,
+      error: 'connect timeout',
+      parsed: null,
+    });
+
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_internal_link_target_fetch_failed');
+
+    expect(finding?.evidence).toMatchObject({
+      rootCauseId: 'fetch-target:https://example.com/temporarily-unreachable',
+      relationshipRole: 'uncertain',
+      confidence: 'probable',
+      fetchError: 'connect timeout',
+      linkText: 'Temporary target',
+    });
+  });
+
 });
