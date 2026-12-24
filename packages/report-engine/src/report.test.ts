@@ -159,6 +159,53 @@ describe('generateSeoAuditReport', () => {
     expect(report.findings.every((finding) => finding.scope === 'link')).toBe(true);
   });
 
+  it('groups findings only when they share an explicit root cause ID', () => {
+    const sharedRootCauseId = 'http-target:https://example.com/missing/';
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({
+          check: 'seo_relationship_canonical_target_http_error',
+          url: 'https://example.com/source-a/',
+          evidence: { rootCauseId: sharedRootCauseId, confidence: 'confirmed', relationshipRole: 'consequence' },
+        }),
+        check({
+          check: 'seo_relationship_hreflang_target_http_error',
+          url: 'https://example.com/source-b/',
+          evidence: { rootCauseId: sharedRootCauseId, confidence: 'confirmed', relationshipRole: 'consequence' },
+        }),
+        check({
+          check: 'seo_relationship_language_conflict',
+          url: 'https://example.com/unrelated/',
+          evidence: { confidence: 'confirmed', relationshipRole: 'adjacent' },
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.relationshipRootCauses).toEqual([{
+      id: sharedRootCauseId,
+      confidence: 'confirmed',
+      findingCount: 2,
+      affectedUrls: ['https://example.com/source-a/', 'https://example.com/source-b/'],
+      findings: [
+        {
+          check: 'seo_relationship_canonical_target_http_error',
+          message: 'Відсутній Title',
+          relationshipRoles: ['consequence'],
+          affectedUrls: ['https://example.com/source-a/'],
+        },
+        {
+          check: 'seo_relationship_hreflang_target_http_error',
+          message: 'Відсутній Title',
+          relationshipRoles: ['consequence'],
+          affectedUrls: ['https://example.com/source-b/'],
+        },
+      ],
+    }]);
+  });
+
   it('prioritizes severity before affected page count', () => {
     const report = generateSeoAuditReport({
       audit,
