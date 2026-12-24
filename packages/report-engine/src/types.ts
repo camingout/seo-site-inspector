@@ -35,8 +35,22 @@ export interface TemplateAuditReportMetadata {
   }>
 }
 
+export interface CrawlRetryReportDiagnostic {
+  url: string;
+  attempts: Array<{
+    status: 429 | 503;
+    attempt: number;
+    retryAfter: string | null;
+    cooldownMs: number;
+    reason: 'retry_after' | 'fallback_backoff' | 'retry_budget_exhausted';
+    exhausted: boolean;
+  }>;
+}
+
 export interface ReportAuditMetadata {
   auditType?: 'full' | 'template_deep';
+  /** Bounded HTTP 429/503 retry history retained for audit transparency. */
+  crawlRetryDiagnostics?: CrawlRetryReportDiagnostic[];
   templateAudit?: TemplateAuditReportMetadata;
   id: string;
   siteUrl: string;
