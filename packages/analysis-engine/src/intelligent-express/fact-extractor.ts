@@ -184,6 +184,67 @@ function extractPrimaryJsonLdRoleFacts(input: {
   }
 }
 
+
+/** Extract only explicit BreadcrumbList/ListItem nodes from valid stored JSON-LD. */
+function extractBreadcrumbJsonLdFacts(input: {
+  page: ParsedPage;
+  observationId: string;
+  add: (fact: Omit<IeaExtractedFact, 'factKey' | 'contradictionKey'>) => void;
+}): void {
+  const { page, observationId, add } = input;
+  const breadcrumbLists = page.jsonLd
+    .filter((block) => block.valid && block.parsed !== null)
+    .flatMap((block) => jsonLdEntityRecords(block.parsed))
+    .filter((entity) => {
+      const types = (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
+        .filter((type): type is string => typeof type === 'string')
+        .map(normalizedType);
+      return types.includes('breadcrumblist');
+    });
+
+  for (const breadcrumbList of breadcrumbLists) {
+    for (const listItem of asRecords(breadcrumbList.itemListElement)) {
+      const position = singleDistinct(scalarValues(listItem.position));
+      const item = listItem.item;
+      const label = singleDistinct([
+        ...scalarValues(listItem.name),
+        ...namedValues(item),
+        ...(typeof item === 'string' ? scalarValues(item) : []),
+      ]);
+      if (position) {
+        add({
+          family: 'breadcrumb_hierarchy_context',
+          subject: page.sourceUrl,
+          predicate: 'breadcrumb_position',
+          scope: 'page',
+          signalId: 'jsonld_breadcrumb_position',
+          polarity: 'supports',
+          sourceObservationId: observationId,
+          sourceUrl: page.sourceUrl,
+          explanation: 'Позицію елемента BreadcrumbList витягнуто зі збереженого JSON-LD.',
+          value: position,
+          provenance: ['json_ld'],
+        });
+      }
+      if (label) {
+        add({
+          family: 'breadcrumb_hierarchy_context',
+          subject: page.sourceUrl,
+          predicate: 'breadcrumb_item',
+          scope: 'page',
+          signalId: 'jsonld_breadcrumb_item',
+          polarity: 'supports',
+          sourceObservationId: observationId,
+          sourceUrl: page.sourceUrl,
+          explanation: 'Назву елемента BreadcrumbList витягнуто зі збереженого JSON-LD.',
+          value: position ? `${position}:${label}` : label,
+          provenance: ['json_ld'],
+        });
+      }
+    }
+  }
+}
+
 /**
  * Describes which parts of the stored page snapshot were fully available to
  * extraction. Missing completeness metadata in older snapshots stays unknown.
@@ -276,6 +337,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   }
 
   extractPrimaryJsonLdRoleFacts({ page, observationId, add });
+  extractBreadcrumbJsonLdFacts({ page, observationId, add });
 
   for (const relationship of page.structuredDataRelationships) {
     if (relationship.kind !== 'breadcrumb') continue;
