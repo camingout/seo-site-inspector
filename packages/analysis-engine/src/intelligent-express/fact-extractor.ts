@@ -346,6 +346,23 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
         provenance: ['main_content'],
       });
     }
+
+    for (const link of page.mainContent.links) {
+      if (link.isInternal !== true || !link.resolvedUrl) continue;
+      add({
+        family: 'internal_link_relationships',
+        subject: page.sourceUrl,
+        predicate: 'main_content_link_target',
+        scope: 'page',
+        signalId: 'main_content_internal_link_target',
+        polarity: 'supports',
+        sourceObservationId: observationId,
+        sourceUrl: page.sourceUrl,
+        explanation: 'Внутрішню ціль посилання витягнуто з основного вмісту сторінки.',
+        value: link.resolvedUrl,
+        provenance: ['main_content'],
+      });
+    }
   }
 
   return [...facts.values()].sort((a, b) =>
