@@ -359,7 +359,8 @@ describe('PostgresAuditJobRepository', () => {
     expect(await repository!.get(jobId)).toMatchObject({
       status: 'processing', leaseToken: claimed!.leaseToken, leaseOwner: 'cancelled-audit-worker',
     });
-    expect(await repository!.getOutputs(jobId)).toEqual([]);
+    const outputRows = await sql!.unsafe('SELECT output FROM crawl_jobs WHERE id=$1::uuid', [jobId]);
+    expect(outputRows[0]?.output).toEqual([]);
   });
 
   it.skipIf(!repository)('fences stale workers after an expired lease is reclaimed', async () => {
