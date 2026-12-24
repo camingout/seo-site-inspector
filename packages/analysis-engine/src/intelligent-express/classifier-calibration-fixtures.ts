@@ -12,6 +12,7 @@ export type ClassifierCalibrationFixture = {
     id: string;
     expectedRole: 'home' | 'category_listing' | 'product_detail' | 'article' | 'service_detail' | 'contact' | 'about_organization' | 'other' | 'unknown';
     evidence: string[];
+    perturbations?: string[];
     extraction: 'complete' | 'incomplete' | 'failed' | 'redirect_only';
   }>;
   invariants: string[];
