@@ -1220,6 +1220,31 @@ describe('HTTP response and transport failure handling', () => {
       .toMatchObject({ status: 'completed', attempts: 2 });
   });
 
+  it('applies a 429 cooldown only to the exact origin while another in-scope origin continues', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url><url><loc>https://www.example.com/b</loc></url></urlset>';
+    const fetchedPages: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+      fetchedPages.push(url);
+      if (url === 'https://example.com/a') {
+        const throttled = response(url, 429, 'slow down');
+        return { ...throttled, headers: { ...throttled.headers, 'retry-after': '30' } };
+      }
+      return response(url, 200, '<html><body><h1>Other origin</h1></body></html>');
+    };
+    const initialized = await initializeCrawl({
+      startUrl: 'https://example.com/', mode: 'sitemap', includeSubdomains: true, concurrency: 1,
+    }, fetcher);
+    const batch = await processCrawlBatch(initialized, 2, fetcher);
+    expect(fetchedPages).toEqual(['https://example.com/a', 'https://www.example.com/b']);
+    expect(batch.processedPages.map((page) => page.requestedUrl)).toEqual(['https://www.example.com/b']);
+    expect(batch.processedPages[0]).toMatchObject({ status: 200, error: null });
+    expect(batch.state.originCooldowns?.['https://example.com']).toBeGreaterThan(Date.now());
+    expect(batch.state.originCooldowns?.['https://www.example.com']).toBeUndefined();
+    expect(batch.hasMore).toBe(true);
+  });
+
   it('records a transport exception as a failed URL with its error message', async () => {
     const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');
     const fetcher = async (url: string) => {
