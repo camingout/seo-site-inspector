@@ -374,6 +374,7 @@ function requestOnce(
       return;
     }
 
+    request.on('error', (error: Error) => fail(normalizeRequestError(error)));
     if (signal?.aborted) {
       onAbort();
       return;
@@ -384,7 +385,6 @@ function requestOnce(
       request.setTimeout(timeoutMs, () => {
         request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
       });
-      request.on('error', (error: Error) => fail(normalizeRequestError(error)));
       request.end();
     } catch (error) {
       try {
