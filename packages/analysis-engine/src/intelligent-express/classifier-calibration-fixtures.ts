@@ -11,6 +11,15 @@ export type ClassifierCalibrationFixture = {
   expectedSiteType: 'ecommerce' | 'blog_media' | 'service' | 'corporate' | 'mixed' | 'unknown' | null;
   pages: Array<{
     id: string;
+    /** Concrete facts grounded in fields already persisted by ParsedPage. */
+    factExamples?: Array<{
+      subject: 'page';
+      predicate: string;
+      normalizedValue: string;
+      sourceFields: string[];
+      provenance: string[];
+      identityGroup?: string;
+    }>;
     expectedRole: 'home' | 'category_listing' | 'product_detail' | 'article' | 'service_detail' | 'contact' | 'about_organization' | 'other' | 'unknown';
     evidence: string[];
     perturbations?: string[];
@@ -26,9 +35,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     purpose: 'A conventional store with independently supported category and product pages.',
     expectedSiteType: 'ecommerce',
     pages: [
-      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'core_section_links'], extraction: 'complete' },
-      { id: 'category', expectedRole: 'category_listing', evidence: ['main_item_collection', 'category_breadcrumb'], extraction: 'complete' },
-      { id: 'product-a', expectedRole: 'product_detail', evidence: ['main_product_identity', 'price_or_availability', 'product_offer'], extraction: 'complete' },
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'core_section_links'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'main_landmark', normalizedValue: 'present', sourceFields: ['mainContent.hasMainLandmark'], provenance: ['main_content'] }] },
+      { id: 'category', expectedRole: 'category_listing', evidence: ['main_item_collection', 'category_breadcrumb'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'main_heading_h1', normalizedValue: 'Accessories', sourceFields: ['mainContent.headings[].text'], provenance: ['main_content'] }, { subject: 'page', predicate: 'breadcrumb_target', normalizedValue: 'https://example.test/category/accessories', sourceFields: ['structuredDataRelationships[].targetUrl'], provenance: ['structured_relationship'] }] },
+      { id: 'product-a', expectedRole: 'product_detail', evidence: ['main_product_identity', 'price_or_availability', 'product_offer'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] }, { subject: 'page', predicate: 'main_heading_h1', normalizedValue: 'Trail helmet', sourceFields: ['mainContent.headings[].text'], provenance: ['main_content'] }] },
       { id: 'product-b', expectedRole: 'product_detail', evidence: ['main_product_identity', 'price_or_availability'], extraction: 'complete' },
     ],
     invariants: ['ecommerce_requires_independent_commerce_support'],
@@ -40,7 +49,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     expectedSiteType: 'blog_media',
     pages: [
       { id: 'home', expectedRole: 'home', evidence: ['editorial_site_purpose'], extraction: 'complete' },
-      { id: 'article-a', expectedRole: 'article', evidence: ['editorial_body', 'author_or_date'], extraction: 'complete' },
+      { id: 'article-a', expectedRole: 'article', evidence: ['editorial_body', 'author_or_date'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes', 'structuredData.microdataTypes'], provenance: ['json_ld', 'microdata'], identityGroup: 'article-type-same-fact' }, { subject: 'page', predicate: 'main_heading_h1', normalizedValue: 'A guide to maintenance', sourceFields: ['mainContent.headings[].text'], provenance: ['main_content'] }] },
       { id: 'article-b', expectedRole: 'article', evidence: ['editorial_body', 'article_metadata'], extraction: 'complete' },
       { id: 'listing', expectedRole: 'category_listing', evidence: ['editorial_item_collection'], extraction: 'complete' },
     ],
@@ -53,7 +62,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     expectedSiteType: 'service',
     pages: [
       { id: 'home', expectedRole: 'home', evidence: ['provider_identity'], extraction: 'complete' },
-      { id: 'service-a', expectedRole: 'service_detail', evidence: ['service_proposition', 'provider_context'], extraction: 'complete' },
+      { id: 'service-a', expectedRole: 'service_detail', evidence: ['service_proposition', 'provider_context'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] }, { subject: 'page', predicate: 'main_heading_h1', normalizedValue: 'Motorcycle maintenance', sourceFields: ['mainContent.headings[].text'], provenance: ['main_content'] }] },
       { id: 'service-b', expectedRole: 'service_detail', evidence: ['service_proposition', 'booking_action'], extraction: 'complete' },
       { id: 'contact', expectedRole: 'contact', evidence: ['main_contact_methods'], extraction: 'complete' },
     ],
