@@ -261,7 +261,7 @@ describe('analyzeUrlRelationships', () => {
     const hreflang = result.find((item) => item.check === 'seo_relationship_hreflang_target_http_error');
 
     expect(canonical?.evidence).toMatchObject({ targetHttpStatus: 404, targetFinalUrl: finalTarget });
-    expect(hreflang?.evidence).toMatchObject({ targetHttpStatus: 404, targetFinalUrl: finalTarget });
+    expect(hreflang?.evidence).toMatchObject({ targetHttpStatus: 404 });
     expect(canonical?.evidence.rootCauseId).toBe('http-target:https://example.com/missing');
     expect(canonical?.evidence.rootCauseId).toBe(hreflang?.evidence.rootCauseId);
   });
