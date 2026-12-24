@@ -39,6 +39,7 @@ function legacyReport(): SeoAuditReport {
       ],
     },
     sitemapCoverage: null,
+    relationshipRootCauses: [],
     findings: [{
       check: 'missing_title', category: 'metadata', scope: 'page', severity: 'warning',
       message: 'Title missing', recommendation: 'Add a title', occurrences: 1,
