@@ -967,7 +967,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                 ) : null}
                 {finding.relationshipDetails && finding.relationshipDetails.length > 0 ? (
                   <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-                    <p className="text-xs font-semibold text-slate-300">Пов'язані SEO-сигнали та першопричина</p>
+                    <p className="text-xs font-semibold text-slate-300">Пов&apos;язані SEO-сигнали та першопричина</p>
                     {finding.relationshipDetails.map((detail, detailIndex) => {
                       const evidence = detail.evidence;
                       const chain = Array.isArray(evidence.redirectChain)
