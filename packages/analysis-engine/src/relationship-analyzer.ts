@@ -304,9 +304,13 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       }
     }
 
+    const seenHreflangDeclarations = new Set<string>();
     for (const alternate of source.parsed.hreflang) {
       const hreflangTarget = resolve(alternate.href, sourceUrl);
       if (!hreflangTarget) continue;
+      const declarationKey = `${alternate.lang.trim().toLowerCase()}|${hreflangTarget}`;
+      if (seenHreflangDeclarations.has(declarationKey)) continue;
+      seenHreflangDeclarations.add(declarationKey);
       const target = pageByAlias.get(hreflangTarget);
       const observedTarget = observedPageByAlias.get(hreflangTarget);
       if (observedTarget && (observedTarget.status !== null && observedTarget.status >= 400)) {
