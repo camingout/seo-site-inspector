@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from './fact-extractor.js';
+import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
 
 function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
@@ -226,8 +227,7 @@ describe('extractIeaFacts', () => {
     });
   });
 
-  it('returns extracted facts and completeness from the same page snapshot', async () => {
-    const { extractIeaPageSnapshot } = await import('./snapshot-extractor.js');
+  it('returns extracted facts and completeness from the same page snapshot', () => {
     const snapshot = extractIeaPageSnapshot({
       observationId: 'obs-bundle',
       page: page({
