@@ -265,7 +265,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
             'seo_relationship_canonical_noindex', sourceUrl,
             'Canonical вказує на сторінку з директивою noindex',
             'Якщо цільова сторінка має бути канонічною, приберіть noindex з meta robots та X-Robots-Tag. Якщо вона навмисно виключена з індексу, змініть canonical на доступну для індексації сторінку або перегляньте сам зв’язок.',
-            { issueType: 'canonical_target_noindex', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, noindexSources, metaRobots: targetPage.parsed.metaRobots, xRobotsTag: targetPage.xRobotsTag ?? null },
+            { issueType: 'canonical_target_noindex', rootCauseId: `indexability:noindex:${normalized(targetUrl) ?? targetUrl}`, relationshipRole: 'consequence', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, noindexSources, metaRobots: targetPage.parsed.metaRobots, xRobotsTag: targetPage.xRobotsTag ?? null },
           ));
         }
       }
@@ -288,7 +288,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
           'seo_relationship_canonical_robots_blocked', sourceUrl,
           'Canonical вказує на URL, заборонений правилами robots.txt',
           'Дозвольте обхід canonical-цілі у robots.txt, якщо пошукові системи мають перевіряти її та враховувати canonical. Якщо блокування навмисне, canonical має вести на іншу доступну сторінку.',
-          { issueType: 'canonical_target_robots_blocked', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, robotsStatus, robotsMatchedRule: robotsDecision.matchedRule, robotsMatchedAgent: robotsDecision.matchedAgent },
+          { issueType: 'canonical_target_robots_blocked', rootCauseId: `robots:blocked:${normalized(targetUrl) ?? targetUrl}`, relationshipRole: 'consequence', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, robotsStatus, robotsMatchedRule: robotsDecision.matchedRule, robotsMatchedAgent: robotsDecision.matchedAgent },
         ));
       }
     }
@@ -357,5 +357,72 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       ));
     }
   }
+
+  // Sitemap entries are indexation declarations too: correlate them with
+  // already-observed page metadata and robots policy without issuing requests.
+  const seenSitemapTargets = new Set<string>();
+  for (const entry of input.sitemapEntries) {
+    const sitemapUrl = resolve(entry.loc, input.startUrl);
+    if (!sitemapUrl || seenSitemapTargets.has(sitemapUrl)) continue;
+    seenSitemapTargets.add(sitemapUrl);
+
+    const targetPage = pageByAlias.get(sitemapUrl);
+    const observedTarget = observedPageByAlias.get(sitemapUrl);
+    const targetUrl = observedTarget?.finalUrl ?? targetPage?.finalUrl ?? sitemapUrl;
+    const targetKey = normalized(targetUrl) ?? targetUrl;
+
+    if (targetPage) {
+      const noindexSources = [
+        ...(hasNoIndex(targetPage.parsed.metaRobots) ? ['meta robots'] : []),
+        ...(hasNoIndex(targetPage.xRobotsTag) ? ['X-Robots-Tag'] : []),
+      ];
+      if (noindexSources.length > 0) {
+        findings.push(relationshipFinding(
+          'seo_relationship_sitemap_noindex', targetUrl,
+          'Sitemap містить URL сторінки з директивою noindex',
+          'Видаліть noindex, якщо сторінка має індексуватися, або приберіть URL із sitemap, якщо виключення з індексу навмисне.',
+          { issueType: 'sitemap_target_noindex', rootCauseId: `indexability:noindex:${targetKey}`, relationshipRole: 'consequence', sitemapUrl, sourceSitemap: entry.sourceSitemap, targetFinalUrl: targetUrl, noindexSources, metaRobots: targetPage.parsed.metaRobots, xRobotsTag: targetPage.xRobotsTag ?? null },
+        ));
+      }
+
+      const targetCanonical = canonicalFor(targetPage);
+      if (targetCanonical) {
+        const canonicalFinal = finalByAlias.get(targetCanonical)
+          ?? normalized(observedPageByAlias.get(targetCanonical)?.finalUrl ?? targetCanonical)
+          ?? targetCanonical;
+        if (canonicalFinal !== targetKey) {
+          findings.push(relationshipFinding(
+            'seo_relationship_sitemap_canonical_mismatch', targetUrl,
+            'Sitemap містить URL, canonical якої вказує на іншу сторінку',
+            'Оновіть sitemap так, щоб він містив canonical URL сторінки, або перегляньте canonical, якщо URL у sitemap має залишатися основною сторінкою.',
+            { issueType: 'sitemap_target_canonical_mismatch', rootCauseId: `sitemap-canonical:${targetKey}`, relationshipRole: 'consequence', sitemapUrl, sourceSitemap: entry.sourceSitemap, targetFinalUrl: targetUrl, canonicalUrl: targetCanonical, canonicalFinalUrl: canonicalFinal },
+          ));
+        }
+      }
+    }
+
+    let robotsDecision: ReturnType<typeof evaluateRobotsAccess> | null = null;
+    let robotsStatus = 'unknown';
+    try {
+      const policy = input.robotsByOrigin?.[new URL(sitemapUrl).origin];
+      robotsStatus = policy?.status ?? 'unknown';
+      if (policy?.status === 'available' && policy.parsed) {
+        robotsDecision = evaluateRobotsAccess(policy.parsed, sitemapUrl, input.userAgent ?? 'SEO-Site-Inspector');
+      } else if (policy?.status === 'not_found') {
+        robotsDecision = { allowed: true, matchedRule: null, matchedAgent: null };
+      }
+    } catch {
+      // Missing/invalid policy is unknown, never assumed blocked.
+    }
+    if (robotsDecision && !robotsDecision.allowed) {
+      findings.push(relationshipFinding(
+        'seo_relationship_sitemap_robots_blocked', targetUrl,
+        'Sitemap містить URL, заборонений правилами robots.txt',
+        'Дозвольте обхід URL у robots.txt, якщо сторінка має бути доступною для пошукових систем, або видаліть її із sitemap, якщо блокування навмисне.',
+        { issueType: 'sitemap_target_robots_blocked', rootCauseId: `robots:blocked:${targetKey}`, relationshipRole: 'consequence', sitemapUrl, sourceSitemap: entry.sourceSitemap, targetFinalUrl: targetUrl, robotsStatus, robotsMatchedRule: robotsDecision.matchedRule, robotsMatchedAgent: robotsDecision.matchedAgent },
+      ));
+    }
+  }
+
   return findings;
 }
