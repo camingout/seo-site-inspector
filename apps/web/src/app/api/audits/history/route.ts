@@ -60,13 +60,38 @@ export async function GET(request: Request): Promise<Response> {
           WHERE audit_id = a.id ORDER BY generated_at DESC LIMIT 1
         ) provisional ON TRUE
         LEFT JOIN LATERAL (
+          SELECT cs.id
+          FROM audit_crawl_sessions cs
+          WHERE cs.audit_id = a.id
+          ORDER BY CASE cs.kind WHEN 'full' THEN 0 ELSE 1 END
+          LIMIT 1
+        ) primary_session ON TRUE
+        LEFT JOIN LATERAL (
           SELECT
-            COUNT(*) FILTER (WHERE NOT (a.configuration->>'auditType' = 'template_deep' AND u.skip_reason = $3)) AS total_urls,
-            COUNT(*) FILTER (
-              WHERE NOT (a.configuration->>'auditType' = 'template_deep' AND u.skip_reason = $3)
-                AND u.crawl_status IN ('completed', 'skipped', 'failed')
-            ) AS processed_urls
-          FROM urls u WHERE u.audit_id = a.id
+            CASE WHEN primary_session.id IS NOT NULL THEN
+              (SELECT COUNT(*) FROM crawl_session_pages p
+               WHERE p.session_id = primary_session.id
+                 AND (a.configuration->>'auditType' IS DISTINCT FROM 'template_deep'
+                   OR p.skip_reason IS DISTINCT FROM $3))
+            ELSE
+              (SELECT COUNT(*) FROM urls legacy
+               WHERE legacy.audit_id = a.id
+                 AND (a.configuration->>'auditType' IS DISTINCT FROM 'template_deep'
+                   OR legacy.skip_reason IS DISTINCT FROM $3))
+            END AS total_urls,
+            CASE WHEN primary_session.id IS NOT NULL THEN
+              (SELECT COUNT(*) FROM crawl_session_pages p
+               WHERE p.session_id = primary_session.id
+                 AND (a.configuration->>'auditType' IS DISTINCT FROM 'template_deep'
+                   OR p.skip_reason IS DISTINCT FROM $3)
+                 AND p.queue_status IN ('completed', 'skipped', 'failed'))
+            ELSE
+              (SELECT COUNT(*) FROM urls legacy
+               WHERE legacy.audit_id = a.id
+                 AND (a.configuration->>'auditType' IS DISTINCT FROM 'template_deep'
+                   OR legacy.skip_reason IS DISTINCT FROM $3)
+                 AND legacy.crawl_status IN ('completed', 'skipped', 'failed'))
+            END AS processed_urls
         ) u ON TRUE
         ORDER BY a.created_at DESC, a.id DESC
         LIMIT $1 OFFSET $2`,
