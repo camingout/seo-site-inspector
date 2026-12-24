@@ -92,6 +92,37 @@ describe('extractIeaFacts', () => {
     expect(facts.some((fact) => fact.value.includes('related'))).toBe(false);
   });
 
+  it('extracts only main-scoped semantic headings and ignores page-wide headings', () => {
+    const parsed = page({
+      headings: [
+        { level: 1, text: 'Global header' },
+        { level: 1, text: 'Main title' },
+        { level: 2, text: 'Main section' },
+      ],
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [
+          { level: 1, text: 'Main title' },
+          { level: 2, text: 'Main section' },
+        ],
+        links: [],
+        extractionComplete: true,
+      },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-main', page: parsed });
+    const mainFacts = facts.filter((fact) => fact.family === 'main_content_semantics');
+    expect(mainFacts.map((fact) => fact.value).sort()).toEqual(['Main section', 'Main title', 'present']);
+    expect(mainFacts.some((fact) => fact.value === 'Global header')).toBe(false);
+  });
+
+  it('uses source-independent fact identity based on page subject, predicate and normalized value', () => {
+    const facts = extractIeaFacts({ observationId: 'obs-identity', page: page() });
+    const productType = facts.find((fact) => fact.value === 'product');
+    expect(productType?.factKey).toContain('https://example.com/products/item');
+    expect(productType?.factKey).toContain('schema_type');
+    expect(productType?.factKey).not.toContain('structured_semantic_data');
+  });
+
   it('extracts breadcrumb hierarchy but not ItemList child links', () => {
     const facts = extractIeaFacts({ observationId: 'obs-1', page: page() });
     expect(facts.some((fact) => fact.family === 'breadcrumb_hierarchy_context')).toBe(true);
