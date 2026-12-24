@@ -12,6 +12,22 @@ import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHrefla
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
 export const MAX_STRUCTURED_RELATIONSHIP_TARGETS = 25;
+export const MAX_HTTP_RETRY_ATTEMPTS = 3;
+export const MAX_ORIGIN_COOLDOWN_MS = 60_000;
+const HTTP_RETRY_STATUSES = new Set([429, 503]);
+
+export function parseRetryAfter(value: string | null | undefined, now = Date.now()): number | null {
+  if (!value || !value.trim()) return null;
+  const raw = value.trim();
+  if (/^\\d+(?:\\.\\d+)?$/.test(raw)) {
+    const seconds = Number(raw);
+    if (!Number.isFinite(seconds)) return null;
+    return Math.max(0, Math.min(MAX_ORIGIN_COOLDOWN_MS, Math.round(seconds * 1_000)));
+  }
+  const timestamp = Date.parse(raw);
+  if (!Number.isFinite(timestamp)) return null;
+  return Math.max(0, Math.min(MAX_ORIGIN_COOLDOWN_MS, timestamp - now));
+}
 
 export interface ExpressAuditScope {
   kind: 'express';
@@ -63,6 +79,7 @@ export interface CrawledPageResult {
   parsed: ParsedPage | null;
   error: string | null;
   skipReason: string | null;
+  retryDiagnostics?: import('./url-queue.js').UrlRetryDiagnostic[];
 }
 
 export interface CrawlRunnerResult {
@@ -82,6 +99,8 @@ export interface CrawlRunnerResult {
   auditScope?: ExpressAuditScope;
   /** Final bounded template-discovery plan, including HTML-derived classifications. */
   templateAudit?: TemplateAuditSession;
+  /** Exact-origin HTTP 429/503 cooldown deadlines, persisted across worker batches. */
+  originCooldowns?: Record<string, number>;
 }
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -545,6 +564,13 @@ export async function processCrawlBatch(
     return null;
   };
   const processedPages: CrawledPageResult[] = [];
+  const originCooldowns: Record<string, number> = { ...(state.originCooldowns ?? {}) };
+  const waitForOriginCooldown = async (url: string): Promise<void> => {
+    const origin = new URL(url).origin;
+    const remaining = (originCooldowns[origin] ?? 0) - Date.now();
+    if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+    if ((originCooldowns[origin] ?? 0) <= Date.now()) delete originCooldowns[origin];
+  };
   // Persisted page results make redirect-target deduplication work across batches.
   const processedFinalUrls = new Set(pages.flatMap((page) => page.finalUrl ? [page.finalUrl] : []));
   let nextTemplateAuditPlan = state.templateAudit?.plan;
@@ -577,6 +603,7 @@ export async function processCrawlBatch(
       const itemRobots = await ensureOriginRobots(item.url);
       const itemRejection = robotsRejection(itemRobots, item.url);
       if (itemRejection) { queue.skip(item.url, itemRejection); return; }
+      await waitForOriginCooldown(item.url);
       const response = await fetchDocument(item.url, {
         startUrl,
         includeSubdomains,
@@ -589,6 +616,30 @@ export async function processCrawlBatch(
           return robotsRejection(targetRobots, targetUrl);
         },
       });
+      if (HTTP_RETRY_STATUSES.has(response.status)) {
+        const rawRetryAfterValue = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'retry-after')?.[1];
+        const rawRetryAfter = Array.isArray(rawRetryAfterValue) ? rawRetryAfterValue[0] ?? null : typeof rawRetryAfterValue === 'string' ? rawRetryAfterValue : null;
+        const parsedCooldown = parseRetryAfter(rawRetryAfter);
+        const canRetry = item.attempts < MAX_HTTP_RETRY_ATTEMPTS;
+        const fallbackCooldown = Math.min(MAX_ORIGIN_COOLDOWN_MS, 2_000 * (2 ** Math.max(0, item.attempts - 1)));
+        const cooldownMs = canRetry ? (parsedCooldown ?? fallbackCooldown) : 0;
+        const exhausted = !canRetry;
+        queue.recordRetryDiagnostic(item.url, {
+          status: response.status as 429 | 503,
+          attempt: item.attempts,
+          retryAfter: rawRetryAfter,
+          cooldownMs,
+          reason: exhausted ? 'retry_budget_exhausted' : parsedCooldown !== null ? 'retry_after' : 'fallback_backoff',
+          exhausted,
+        });
+        if (canRetry) {
+          const origin = new URL(item.url).origin;
+          originCooldowns[origin] = Math.max(originCooldowns[origin] ?? 0, Date.now() + cooldownMs);
+          queue.fail(item.url, 'HTTP ' + response.status + '; retry scheduled after origin cooldown.');
+          queue.retry(item.url);
+          return;
+        }
+      }
       const isDuplicateFinalUrl = processedFinalUrls.has(response.finalUrl);
       processedFinalUrls.add(response.finalUrl);
       const contentType = String(response.headers['content-type'] ?? '').trim();
@@ -775,6 +826,7 @@ export async function processCrawlBatch(
         redirectChain: response.redirectChain,
         parsed,
         error: null,
+        retryDiagnostics: queue.get(item.url)?.retryDiagnostics,
         skipReason: isDuplicateFinalUrl
           ? 'Final URL was already processed from another requested URL.'
           : response.status === 206
@@ -1026,6 +1078,7 @@ export async function processCrawlBatch(
   const nextState: CrawlSessionState = {
     ...state,
     robotsByOrigin,
+    originCooldowns,
     pages,
     queueSnapshot: nextQueueSnapshot,
     ...(state.templateAudit && nextTemplateAuditPhase
