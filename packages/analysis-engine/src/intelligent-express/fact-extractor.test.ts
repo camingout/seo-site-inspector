@@ -429,6 +429,28 @@ describe('extractIeaFacts', () => {
     expect(breadcrumbFacts.some((fact) => fact.value.includes('Unrelated'))).toBe(false);
   });
 
+  it('extracts parent URL directories as multi-valued supporting context, excluding the leaf slug', () => {
+    const parsed = page({
+      sourceUrl: 'https://example.com/shop/motorcycles/helmet-model?campaign=spring#details',
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-url-directories', page: parsed });
+    const directories = facts.filter((fact) => fact.predicate === 'url_directory');
+
+    expect(directories.map((fact) => fact.value)).toEqual(['motorcycles', 'shop']);
+    expect(directories.every((fact) => fact.family === 'url_path_structure')).toBe(true);
+    expect(directories.every((fact) => fact.contradictionKey === null)).toBe(true);
+    expect(directories.every((fact) => fact.provenance.includes('url_path'))).toBe(true);
+    expect(directories.some((fact) => fact.value.includes('helmet-model') || fact.value.includes('campaign'))).toBe(false);
+    expect(getIeaFactCardinality('url_directory')).toBe('multiple');
+  });
+
+  it('does not emit URL directory facts for a root URL or a single-segment path', () => {
+    for (const sourceUrl of ['https://example.com/', 'https://example.com/product']) {
+      const facts = extractIeaFacts({ observationId: 'obs-url-root', page: page({ sourceUrl }) });
+      expect(facts.some((fact) => fact.predicate === 'url_directory')).toBe(false);
+    }
+  });
+
   it('does not extract nested, invalid, secondary or ambiguous JSON-LD entities as page-role facts', () => {
     const parsed = page({
       jsonLd: [

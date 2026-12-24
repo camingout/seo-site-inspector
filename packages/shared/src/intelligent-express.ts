@@ -46,6 +46,7 @@ export const ieaFactSourceSchema = z.enum([
   'legacy_aggregate',
   'main_content',
   'structured_relationship',
+  'url_path',
 ]);
 export type IeaFactSource = z.infer<typeof ieaFactSourceSchema>;
 
