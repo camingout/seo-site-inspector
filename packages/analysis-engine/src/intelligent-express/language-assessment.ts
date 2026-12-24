@@ -39,6 +39,7 @@ export interface IeaLanguageAssessment {
   multilingualEvidence: IeaMultilingualEvidenceStatus;
   alternates: IeaLanguageAlternateAssessment[];
   invalidHtmlLangUrls: string[];
+  outOfScopePageUrls: string[];
 }
 
 function normalizeLanguageTag(value: string | null | undefined): string | null {
@@ -91,8 +92,17 @@ function hasReciprocalAlternate(
  * snapshots. Unobserved hreflang targets remain unverified; this function never
  * requests or discovers additional pages.
  */
-export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAssessment {
-  const orderedPages = [...pages].sort((left, right) =>
+export function assessIeaLanguages(pages: IeaLanguagePageInput[], scopeStartUrl: string): IeaLanguageAssessment {
+  const normalizedScopeStartUrl = normalizeHttpUrl(scopeStartUrl);
+  const outOfScopePageUrls: string[] = [];
+  const inScopePages = pages.filter((item) => {
+    const pageUrl = normalizeHttpUrl(item.page.sourceUrl);
+    if (!pageUrl || !normalizedScopeStartUrl) return false;
+    if (isWithinCrawlScope(pageUrl, normalizedScopeStartUrl, false, true)) return true;
+    outOfScopePageUrls.push(pageUrl);
+    return false;
+  });
+  const orderedPages = [...inScopePages].sort((left, right) =>
     left.page.sourceUrl.localeCompare(right.page.sourceUrl),
   );
   const observedByUrl = new Map<string, IeaLanguagePageInput>();
@@ -178,5 +188,6 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAs
     multilingualEvidence,
     alternates,
     invalidHtmlLangUrls: [...new Set(invalidHtmlLangUrls)].sort(),
+    outOfScopePageUrls: [...new Set(outOfScopePageUrls)].sort(),
   };
 }
