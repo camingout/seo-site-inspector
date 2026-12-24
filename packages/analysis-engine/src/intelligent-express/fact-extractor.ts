@@ -74,7 +74,7 @@ const ORGANIZATION_TYPES = new Set([
   'fundingscheme', 'governmentorganization', 'librarysystem', 'medicalorganization',
   'ngo', 'newsmediaorganization', 'onlinebusiness', 'performinggroup', 'project',
   'researchorganization', 'sportsorganization', 'workersunion',
-].map((value) => value.replace(/\\s+/g, '')));
+]);
 
 const LOCAL_BUSINESS_TYPES = new Set([
   'localbusiness', 'animalshelter', 'automotivebusiness', 'autobodyshop', 'autodealer',
@@ -100,7 +100,7 @@ const LOCAL_BUSINESS_TYPES = new Set([
   'officeequipmentstore', 'outletstore', 'pawnshop', 'petstore', 'shoestore', 'sportinggoodsstore',
   'tireshop', 'toystore', 'wholesalestore', 'televisionstation', 'touristinformationcenter',
   'travelagency',
-].map((value) => value.replace(/\\s+/g, '')));
+]);
 
 function schemaTypes(entity: JsonLdRecord): string[] {
   return (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
@@ -155,13 +155,13 @@ function siteEntityPropertyValues(predicate: string, value: unknown, sourceUrl: 
       if (typeof item !== 'string' || !item.trim()) return [];
       const normalized = predicate === 'organization_same_as'
         ? absoluteIdentifier(item, sourceUrl)
-        : item.trim().replace(/\\s+/g, '-').toLowerCase();
+        : item.trim().split(' ').filter(Boolean).join('-').toLowerCase();
       return normalized ? [normalized] : [];
     }))].sort();
   }
   return [...new Set(values
     .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-    .map((item) => item.trim().replace(/\\s+/g, ' ')))].sort();
+    .map((item) => item.trim().split(' ').filter(Boolean).join(' ')))].sort();
 }
 
 /** Extract site identity only from independently declared, eligible JSON-LD entities. */
