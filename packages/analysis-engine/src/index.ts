@@ -13,6 +13,8 @@ export type {
 
 export { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
 export { extractIeaPageSnapshot } from './intelligent-express/snapshot-extractor.js';
+export { assessIeaLanguages } from './intelligent-express/language-assessment.js';
+export type { IeaLanguagePageInput, IeaLanguageAssessment, IeaLanguageAlternateAssessment, IeaLanguageAlternateStatus, IeaMultilingualEvidenceStatus } from './intelligent-express/language-assessment.js';
 export type { ExtractIeaPageSnapshotInput, IeaExtractedPageSnapshot } from './intelligent-express/snapshot-extractor.js';
 export type { ExtractIeaFactsInput, IeaExtractedFact } from './intelligent-express/fact-extractor.js';
 export { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership, IEA_FACT_OWNERSHIP_POLICY_VERSION, ieaFactFamilyOwnership, ieaFactPredicateCardinality } from './intelligent-express/fact-identity.js';
