@@ -58,6 +58,7 @@ export function getIeaFactOwnership(predicate: string): IeaFactOwnership | null 
 /** Predicates that may legitimately have several distinct values on one page. */
 export const ieaFactPredicateCardinality = {
   schema_type: 'multiple',
+  main_content_link_target: 'multiple',
 } as const satisfies Record<string, IeaFactCardinality>;
 
 export function getIeaFactCardinality(predicate: string): IeaFactCardinality {
