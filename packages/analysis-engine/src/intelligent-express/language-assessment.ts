@@ -135,7 +135,8 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[], scopeStartUrl:
       const language = isXDefault ? 'x-default' : normalizeLanguageTag(alternate.lang);
       const targetUrl = normalizeHttpUrl(alternate.resolvedUrl, item.page.sourceUrl)
         ?? normalizeHttpUrl(alternate.href, item.page.sourceUrl);
-      if (language && language !== 'x-default') declaredLanguages.add(language);
+      const targetInScope = targetUrl !== null && isWithinCrawlScope(targetUrl, sourceUrl, false, true);
+      if (language && language !== 'x-default' && targetInScope) declaredLanguages.add(language);
 
       const target = targetInScope && targetUrl ? observedByUrl.get(targetUrl) : undefined;
       const targetHtmlLang = targetInScope && targetUrl ? pageLanguages.get(targetUrl) ?? null : null;
