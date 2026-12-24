@@ -25,6 +25,10 @@ export interface StructuredDataSummary {
   productEntityCount: number;
   /** Whether an ItemList/CollectionPage explicitly contains Product list items. */
   hasProductListSchema?: boolean;
+  /** Source-specific normalized type observations; optional for legacy crawl snapshots. */
+  jsonLdTypes?: string[];
+  microdataTypes?: string[];
+  rdfaTypes?: string[];
   vocabularies: string[];
 }
 
@@ -246,6 +250,13 @@ export function summarizeStructuredData(input: {
     types: [...types].sort(),
     primaryTypes: [...primaryTypes].sort(),
     hasProductListSchema: jsonLdSummary.hasProductListSchema,
+    jsonLdTypes: [...jsonLdSummary.types].sort(),
+    microdataTypes: [...new Set((input.microdataTypes ?? []).flatMap((value) =>
+      value.split(/\s+/).filter(Boolean).map(localTypeName),
+    ))].sort(),
+    rdfaTypes: [...new Set((input.rdfaTypes ?? []).flatMap((value) =>
+      value.split(/\s+/).filter(Boolean).map(localTypeName),
+    ))].sort(),
     jsonLdTypeCount: input.jsonLd.filter((item) => item.valid && item.parsed !== null).length,
     microdataTypeCount: input.microdataTypes?.length ?? 0,
     rdfaTypeCount: input.rdfaTypes?.length ?? 0,
