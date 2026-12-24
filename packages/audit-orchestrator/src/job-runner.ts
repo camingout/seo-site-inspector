@@ -126,6 +126,9 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
         renewLease,
         signal: abortController.signal,
       });
+      // A batch may finish before the first timer tick. Check once more before
+      // attempting its lease-fenced commit so a recent cancellation is observed.
+      await pollCancellation();
 
       clearInterval(heartbeat);
       clearInterval(cancellationPoll);
