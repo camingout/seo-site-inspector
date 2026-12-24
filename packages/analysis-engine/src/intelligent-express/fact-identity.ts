@@ -59,6 +59,8 @@ export function getIeaFactOwnership(predicate: string): IeaFactOwnership | null 
 export const ieaFactPredicateCardinality = {
   schema_type: 'multiple',
   main_content_link_target: 'multiple',
+  contact_method: 'multiple',
+  contact_point: 'multiple',
 } as const satisfies Record<string, IeaFactCardinality>;
 
 export function getIeaFactCardinality(predicate: string): IeaFactCardinality {

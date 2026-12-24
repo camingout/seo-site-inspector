@@ -359,6 +359,39 @@ describe('extractIeaFacts', () => {
     ]);
   });
 
+  it('extracts explicit Service provider ContactPoint methods and values as multi-valued facts', () => {
+    const parsed = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: {
+          '@type': 'Service',
+          provider: {
+            '@type': 'Organization',
+            name: 'Example Garage',
+            contactPoint: [
+              { '@type': 'ContactPoint', telephone: '+380441234567' },
+              { '@type': 'ContactPoint', email: 'service@example.com' },
+            ],
+          },
+        },
+      }],
+      structuredData: { ...page().structuredData, primaryTypes: ['Service'], jsonLdTypes: ['Service', 'Organization', 'ContactPoint'] },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-service-contact', page: parsed });
+    const contactFacts = facts.filter((fact) => ['contact_method', 'contact_point'].includes(fact.predicate));
+
+    expect(contactFacts.map((fact) => [fact.predicate, fact.value]).sort()).toEqual([
+      ['contact_method', 'email'],
+      ['contact_method', 'telephone'],
+      ['contact_point', 'email:service@example.com'],
+      ['contact_point', 'telephone:+380441234567'],
+    ]);
+    expect(contactFacts.every((fact) => fact.contradictionKey === null)).toBe(true);
+    expect(contactFacts.every((fact) => fact.provenance.includes('json_ld'))).toBe(true);
+    expect(getIeaFactCardinality('contact_method')).toBe('multiple');
+    expect(getIeaFactCardinality('contact_point')).toBe('multiple');
+  });
+
   it('does not extract nested, invalid, secondary or ambiguous JSON-LD entities as page-role facts', () => {
     const parsed = page({
       jsonLd: [
