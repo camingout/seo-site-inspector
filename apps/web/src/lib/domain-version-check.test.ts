@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildAllowedRedirectOrigins, checkDomainVersions } from './domain-version-check.js';
-import { describePathProbe } from './domain-path-probe-label.js';
+import { describePathProbe, shouldShowPathProbe } from './domain-path-probe-label.js';
 import { HttpFetcherError, type HttpFetchResult } from '@seo-inspector/crawler';
 
 function response(url: string, finalUrl: string, status = 200, redirects: HttpFetchResult['redirectChain'] = []): HttpFetchResult {
@@ -19,16 +19,28 @@ function redirectResponse(url: string, status = 301): HttpFetchResult {
   return response(url, target.toString(), 200, [{ from: url, to: target.toString(), status }]);
 }
 
+describe('shouldShowPathProbe', () => {
+  it('hides the expected 404 when the synthetic URL was preserved', () => {
+    expect(shouldShowPathProbe({ pathPreserved: true, pathProbeStatus: 404 })).toBe(false);
+  });
+
+  it('keeps visible unexpected or inconclusive path-preservation results', () => {
+    expect(shouldShowPathProbe({ pathPreserved: false, pathProbeStatus: 404 })).toBe(true);
+    expect(shouldShowPathProbe({ pathPreserved: null, pathProbeStatus: null })).toBe(true);
+    expect(shouldShowPathProbe({ pathPreserved: true, pathProbeStatus: 200 })).toBe(true);
+  });
+});
+
 describe('describePathProbe', () => {
   it('explains that HTTP 404 belongs to the synthetic test URL when path and query are preserved', () => {
     expect(describePathProbe({ pathPreserved: true, pathProbeStatus: 404 })).toBe(
-      'Шлях і query збережено · тестовий URL: HTTP 404 (тестовий шлях не має відповідного ресурсу; це не помилка головної сторінки)',
+      'URL не змінено під час редіректу · тестовий URL: HTTP 404 (тестовий шлях не має відповідного ресурсу; це не помилка головної сторінки)',
     );
   });
 
   it('keeps path preservation distinct from a successful synthetic URL response', () => {
     expect(describePathProbe({ pathPreserved: true, pathProbeStatus: 200 })).toBe(
-      'Шлях і query збережено · тестовий URL: HTTP 200',
+      'URL не змінено під час редіректу · тестовий URL: HTTP 200',
     );
     expect(describePathProbe({ pathPreserved: false, pathProbeStatus: 404 })).toBe(
       'Шлях або query змінено під час перенаправлення',
