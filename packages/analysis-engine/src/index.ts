@@ -11,5 +11,5 @@ export type {
   AuditAnalysisResult,
 } from './types.js';
 
-export { extractIeaFacts, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
+export { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
 export type { ExtractIeaFactsInput, IeaExtractedFact } from './intelligent-express/fact-extractor.js';
