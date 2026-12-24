@@ -128,7 +128,36 @@ Conflicting signals remain visible as ranked candidates. If no candidate is suff
 
 ## 7. Representative page selection (maximum 25 URLs)
 
-Selection is deterministic, bounded, and based only on the available inventory and extracted facts.
+Selection is deterministic, bounded, and based only on the available inventory and extracted facts. The 25-URL limit is a strict ceiling, not a target to fill.
+
+### Template-discovery signal policy
+
+Template discovery must identify materially different page types, not cosmetic variations:
+
+- Allowed evidence includes semantic document structure, meaningful content/heading patterns, structured data, breadcrumbs, URL/path patterns, internal-link relationships, and repeated content structures.
+- CSS class names, CSS IDs, styling hooks, visual theme tokens, and framework-specific class patterns are never evidence and must not enter template fingerprints.
+- Global navigation, header/footer/site chrome, and repeated shared layout are not page-template evidence. A functional filter control may contribute filter/listing evidence only when it is inside the page's `main` content.
+- DOM/template fingerprints must be derived from meaningful semantic/content structure, not selector names or styling implementation.
+
+### General policy
+
+1. Deduplicate by normalized canonical page identity where safe; retain alternate language variants when they are materially distinct.
+2. Prefer successfully fetched pages with complete observations, but do not hide failures from coverage reporting.
+3. Reserve the homepage when it is in the observed inventory.
+4. Select pages that add a new role, language, directory/template family, or structured-data type.
+5. Avoid spending the budget on many near-identical URLs from one template.
+6. Break ties with stable normalized URL ordering, never random selection or crawl completion order.
+7. Persist the selected URLs and policy version so the selection is reproducible.
+8. Count every distinct HTML page URL against the same 25-URL hard budget, including language counterparts. Do not treat language versions as free additions.
+
+### Hreflang group atomicity
+
+- Discover known language counterparts from already-observed hreflang declarations before finalizing the sample.
+- A representative and its known hreflang counterparts form one atomic selection group. Select the whole group or skip the group; never select a representative while omitting a known counterpart merely to fill the budget.
+- If the complete group does not fit in the remaining budget, skip it and continue to the next eligible group. The final sample may contain fewer than 25 URLs.
+- Unknown or unavailable counterparts remain explicit coverage gaps; do not fetch extra pages solely to discover them.
+- For multilingual sites, prioritize a balanced set of representative primary-language templates and their known counterparts. The initial target may be around ten primary-language representatives plus their counterparts, but the hard ceiling and group atomicity always win.
+
 
 ### General policy
 
