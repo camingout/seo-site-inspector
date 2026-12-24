@@ -112,7 +112,7 @@ describe('assessIeaLanguages', () => {
 
     expect(result.multilingualEvidence).toBe('declared_only');
     expect(result.alternates.map((item) => item.status)).toEqual([
-      'target_not_observed',
+      'reciprocal',
       'target_not_observed',
     ]);
   });
