@@ -15,3 +15,5 @@ export { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from
 export { extractIeaPageSnapshot } from './intelligent-express/snapshot-extractor.js';
 export type { ExtractIeaPageSnapshotInput, IeaExtractedPageSnapshot } from './intelligent-express/snapshot-extractor.js';
 export type { ExtractIeaFactsInput, IeaExtractedFact } from './intelligent-express/fact-extractor.js';
+export { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership, IEA_FACT_OWNERSHIP_POLICY_VERSION, ieaFactFamilyOwnership, ieaFactPredicateCardinality } from './intelligent-express/fact-identity.js';
+export type { IeaFactCardinality, IeaFactOwnership, IeaFactScope } from './intelligent-express/fact-identity.js';
