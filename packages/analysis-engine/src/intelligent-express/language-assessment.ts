@@ -8,6 +8,7 @@ export interface IeaLanguagePageInput {
 export type IeaLanguageAlternateStatus =
   | 'invalid_language'
   | 'invalid_target'
+  | 'x_default'
   | 'target_not_observed'
   | 'target_language_unknown'
   | 'language_mismatch'
@@ -119,9 +120,8 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAs
     const sourceLanguage = pageLanguages.get(sourceUrl) ?? null;
 
     for (const alternate of item.page.hreflang) {
-      const language = alternate.lang.trim().toLowerCase() === 'x-default'
-        ? 'x-default'
-        : normalizeLanguageTag(alternate.lang);
+      const isXDefault = alternate.lang.trim().toLowerCase() === 'x-default';
+      const language = isXDefault ? 'x-default' : normalizeLanguageTag(alternate.lang);
       const targetUrl = normalizeHttpUrl(alternate.resolvedUrl, item.page.sourceUrl)
         ?? normalizeHttpUrl(alternate.href, item.page.sourceUrl);
       if (language && language !== 'x-default') declaredLanguages.add(language);
@@ -130,7 +130,8 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAs
       const targetHtmlLang = targetUrl ? pageLanguages.get(targetUrl) ?? null : null;
       let status: IeaLanguageAlternateStatus;
 
-      if (!language) status = 'invalid_language';
+      if (isXDefault) status = targetUrl ? 'x_default' : 'invalid_target';
+      else if (!language) status = 'invalid_language';
       else if (!targetUrl) status = 'invalid_target';
       else if (!target) status = 'target_not_observed';
       else if (!languageTagsCompatible(language, targetHtmlLang ?? '')) status = targetHtmlLang
