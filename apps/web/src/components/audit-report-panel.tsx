@@ -909,7 +909,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                           {evidence.missingSelfReference === true ? <p className="text-xs text-amber-300">На сторінці не знайдено точного self-reference.</p> : null}
                           {declarations.length > 0 ? <div className="space-y-1">
                             <p className="text-xs text-slate-400">Знайдені декларації:</p>
-                            {declarations.map((item, i) => <p key={item.lang + ':' + i} className="break-all text-xs text-slate-200">hreflang="{item.lang}" → {item.href}{item.resolvedUrl && item.resolvedUrl !== item.href ? ' · resolved: ' + item.resolvedUrl : ''}</p>)}
+                            {declarations.map((item, i) => <p key={item.lang + ':' + i} className="break-all text-xs text-slate-200">hreflang=&quot;{item.lang}&quot; → {item.href}{item.resolvedUrl && item.resolvedUrl !== item.href ? ' · resolved: ' + item.resolvedUrl : ''}</p>)}
                           </div> : null}
                           {candidates.map((item, i) => <div key={item.lang + ':' + i} className="space-y-1 rounded-md border border-amber-900/70 bg-amber-950/20 p-2 text-xs">
                             <p className="text-amber-300">Self-reference не збігається з кінцевою URL ({item.reason}).</p>
@@ -917,11 +917,11 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                             <p className="break-all text-slate-300">URL сторінки: {item.pageUrl}</p>
                           </div>)}
                           {invalid.map((item, i) => <p key={item.lang + ':' + i} className="break-all text-xs text-rose-300">Некоректна ціль ({item.lang}): {item.href}</p>)}
-                          {duplicates.map((item) => <p key={item.lang} className="text-xs text-rose-300">Мітка "{item.lang}" оголошена {item.count} рази.</p>)}
+                          {duplicates.map((item) => <p key={item.lang} className="text-xs text-rose-300">Мітка &quot;{item.lang}&quot; оголошена {item.count} рази.</p>)}
                           {issues.map((item, i) => <div key={item.sourceUrl + ':' + i} className="space-y-1 border-t border-slate-800 pt-2 text-xs">
                             <p className="break-all text-slate-300">Джерело: {item.sourceUrl}</p>
-                            <p className="break-all text-slate-300">Ціль: {item.targetUrl} · декларація "{item.targetLanguage}"</p>
-                            <p className="text-amber-300">Очікувана зворотна мітка: "{item.expectedSourceLanguage ?? 'невідома'}"; фактично: {item.actualReverseLanguages?.length ? item.actualReverseLanguages.map((language) => '"' + language + '"').join(', ') : 'відсутня'}.</p>
+                            <p className="break-all text-slate-300">Ціль: {item.targetUrl} · декларація &quot;{item.targetLanguage}&quot;</p>
+                            <p className="text-amber-300">Очікувана зворотна мітка: &quot;{item.expectedSourceLanguage ?? 'невідома'}&quot;; фактично: {item.actualReverseLanguages?.length ? item.actualReverseLanguages.map((language) => '"' + language + '"').join(', ') : 'відсутня'}.</p>
                             {item.sourceHtmlLang || item.sourceSelfHreflangLanguage ? <p className="text-slate-400">Мова HTML джерела: {item.sourceHtmlLang ?? 'не задана'} · мова self hreflang: {item.sourceSelfHreflangLanguage ?? 'не визначена'}</p> : null}
                             <p className="text-slate-500">Причина: {item.reason}</p>
                           </div>)}
