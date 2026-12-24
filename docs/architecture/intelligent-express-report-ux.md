@@ -11,7 +11,7 @@ This document defines how the Intelligent Express Audit (IEA) result should be p
 2. The technical Health Score remains authoritative for technical health. IEA must not add, subtract, blend, or imply a second numeric health score.
 3. The report communicates what was observed, selected, analyzed, skipped, and left unknown. It must never turn missing coverage into a pass.
 4. Every material conclusion must be traceable to evidence already collected and to the source page(s).
-5. Confidence describes classifier evidence strength, not a calibrated probability or quality grade.
+5. Page-role confidence describes evidence strength, not a calibrated probability or quality grade. Site type is rule-based and is explained through qualifying rules and evidence, not a confidence band.
 6. Express results remain visibly provisional when they are the first phase of a Full Audit. A final Full Audit result must not inherit a provisional visual status.
 7. The report should be useful when data is sparse or partially unavailable; uncertainty is a first-class result, not an empty/error screen.
 
@@ -22,7 +22,7 @@ The IEA report appears as a separate section in the audit result, adjacent to (n
 Recommended information order:
 
 1. **IEA overview** — module status, short interpretation, and the reason Express was used.
-2. **Site profile** — selected site type or “unknown”, observed languages, and evidence confidence.
+2. **Site profile** — selected site type or “unknown”, observed languages, and a concise explanation of qualifying rules/evidence. Page-role confidence is shown with page-level analysis.
 3. **Analysis coverage** — inventory size/completeness, selected and analyzed page counts, and role coverage.
 4. **Key findings** — actionable findings grouped by issue/root cause, with affected pages.
 5. **Page-level analysis** — selected pages, their primary role and confidence, and applicable checks.
@@ -68,7 +68,7 @@ The overview should answer, without requiring expansion:
 - If multiple site types qualify as mixed, state that the observed site has multiple substantial types; do not force one primary type.
 - Show observed languages, not inferred complete language coverage.
 - Do not display a numeric score or confidence band for site type: the site-type classifier is rule-based and does not produce numeric confidence.
-- For page-role classifications, keep the High/Medium/Low/Unknown confidence band visually secondary to the selected role.
+- For page-role classifications, keep the High/Medium/Low/Unsupported candidate band visually secondary to the selected role. Show `unknown` as an abstention outcome, not as a confidence band.
 - Provide a concise evidence explanation on expansion. Do not present classifier scores as probabilities.
 
 ### Findings summary
@@ -142,7 +142,7 @@ Each selected page should expose:
 
 - URL (and final URL if different);
 - selected primary role, or explicit unknown/abstention;
-- confidence band and concise rationale;
+- page-role confidence band (or explicit abstention) and concise rationale;
 - analysis state (analyzed, unavailable, incomplete);
 - applicable check results;
 - links to related cross-page findings and technical audit findings.
