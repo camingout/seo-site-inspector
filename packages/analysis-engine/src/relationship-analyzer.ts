@@ -17,7 +17,7 @@ interface RedirectObservation {
 
 interface RelationshipReference {
   sourceUrl: string;
-  signalType: 'canonical' | 'hreflang' | 'sitemap';
+  signalType: 'canonical' | 'hreflang' | 'sitemap' | 'internal-link';
   declaredUrl: string;
   language?: string;
 }
@@ -116,6 +116,15 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
         language: alternate.lang,
       }, baseUrl);
     }
+
+    for (const link of page.parsed.links) {
+      if (link.isInternal !== true || !link.resolvedUrl) continue;
+      addReference(link.resolvedUrl, {
+        sourceUrl,
+        signalType: 'internal-link',
+        declaredUrl: link.href,
+      }, baseUrl);
+    }
   }
 
   for (const entry of input.sitemapEntries) {
@@ -141,7 +150,7 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
         status: 'failed',
         url: group.redirectedUrl,
         message: `SEO-сигнали використовують URL, що перенаправляється: ${group.redirectedUrl}`,
-        recommendation: 'Замініть URL у canonical, hreflang та sitemap на кінцеву адресу після редиректу. Переконайтеся, що ці SEO-сигнали ведуть безпосередньо на потрібну сторінку без проміжних перенаправлень.',
+        recommendation: 'Замініть URL у canonical, hreflang, sitemap та внутрішніх посиланнях на кінцеву адресу після редиректу. Переконайтеся, що ці SEO-сигнали ведуть безпосередньо на потрібну сторінку без проміжних перенаправлень.',
         evidence: {
           rootCauseId,
           redirectedUrl: group.redirectedUrl,
