@@ -190,7 +190,7 @@ function relationshipFinding(
     url,
     message,
     recommendation,
-    evidence: { ...evidence, confidence: 'confirmed' },
+    evidence: { confidence: 'confirmed', ...evidence },
     ruleVersion: '1.0',
   };
 }
@@ -199,7 +199,19 @@ function relationshipFinding(
 export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationshipsInput): CheckResult[] {
   const parsedPages = input.pages.filter((page): page is RelationshipPage => page.parsed !== null);
   const pageByAlias = new Map<string, RelationshipPage>();
+  const observedPageByAlias = new Map<string, CrawledPageResult>();
   const finalByAlias = new Map<string, string>();
+
+  // Keep transport observations even when a response cannot be parsed as HTML.
+  // A canonical or hreflang target returning 404/5xx is still actionable evidence.
+  for (const page of input.pages) {
+    const finalUrl = page.finalUrl ?? page.requestedUrl;
+    const aliases = new Set([page.requestedUrl, finalUrl, ...page.redirectChain.flatMap((hop) => [hop.from, hop.to])]);
+    for (const alias of aliases) {
+      const key = normalized(alias);
+      if (key) observedPageByAlias.set(key, page);
+    }
+  }
 
   for (const page of parsedPages) {
     const finalUrl = page.finalUrl ?? page.requestedUrl;
@@ -224,7 +236,23 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
     const canonicalUrl = canonicalFor(source);
     if (canonicalUrl) {
       const targetPage = pageByAlias.get(canonicalUrl);
-      const targetUrl = targetPage?.finalUrl ?? canonicalUrl;
+      const observedTarget = observedPageByAlias.get(canonicalUrl);
+      const targetUrl = observedTarget?.finalUrl ?? targetPage?.finalUrl ?? canonicalUrl;
+      if (observedTarget && (observedTarget.status !== null && observedTarget.status >= 400)) {
+        findings.push(relationshipFinding(
+          'seo_relationship_canonical_target_http_error', sourceUrl,
+          `Canonical вказує на URL з HTTP ${observedTarget.status}`,
+          'Відновіть canonical-ціль або змініть canonical на доступну сторінку з коректною HTTP-відповіддю. Перевірте, чи статус не є навмисним.',
+          { issueType: 'canonical_target_http_error', rootCauseId: `http-target:${normalized(canonicalUrl) ?? canonicalUrl}`, relationshipRole: 'consequence', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, targetHttpStatus: observedTarget.status },
+        ));
+      } else if (observedTarget?.error) {
+        findings.push(relationshipFinding(
+          'seo_relationship_canonical_target_fetch_failed', sourceUrl,
+          'Не вдалося перевірити доступність canonical-цілі',
+          'Повторіть перевірку після усунення мережевої помилки. Не змінюйте canonical лише на підставі тимчасової помилки обходу.',
+          { issueType: 'canonical_target_fetch_failed', rootCauseId: `fetch-target:${normalized(canonicalUrl) ?? canonicalUrl}`, relationshipRole: 'uncertain', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, fetchError: observedTarget.error, confidence: 'probable' },
+        ));
+      }
       if (targetPage) {
         const noindexSources = [
           ...(hasNoIndex(targetPage.parsed.metaRobots) ? ['meta robots'] : []),
@@ -267,6 +295,22 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const hreflangTarget = resolve(alternate.href, sourceUrl);
       if (!hreflangTarget) continue;
       const target = pageByAlias.get(hreflangTarget);
+      const observedTarget = observedPageByAlias.get(hreflangTarget);
+      if (observedTarget && (observedTarget.status !== null && observedTarget.status >= 400)) {
+        findings.push(relationshipFinding(
+          'seo_relationship_hreflang_target_http_error', sourceUrl,
+          `Hreflang ${alternate.lang} веде на URL з HTTP ${observedTarget.status}`,
+          'Відновіть цільову мовну сторінку або замініть hreflang на її актуальну доступну URL. Переконайтеся, що альтернативна версія справді існує.',
+          { issueType: 'hreflang_target_http_error', rootCauseId: `http-target:${normalized(hreflangTarget) ?? hreflangTarget}`, relationshipRole: 'consequence', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, targetHttpStatus: observedTarget.status },
+        ));
+      } else if (observedTarget?.error) {
+        findings.push(relationshipFinding(
+          'seo_relationship_hreflang_target_fetch_failed', sourceUrl,
+          `Не вдалося перевірити hreflang-ціль ${alternate.lang}`,
+          'Повторіть перевірку після усунення мережевої помилки. Тимчасову помилку обходу не слід трактувати як відсутність мовної версії.',
+          { issueType: 'hreflang_target_fetch_failed', rootCauseId: `fetch-target:${normalized(hreflangTarget) ?? hreflangTarget}`, relationshipRole: 'uncertain', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, fetchError: observedTarget.error, confidence: 'probable' },
+        ));
+      }
       if (!target) continue;
       const targetFinalUrl = target.finalUrl ?? target.requestedUrl;
       const targetCanonical = canonicalFor(target);
