@@ -131,6 +131,7 @@ describe('crawl persistence envelopes', () => {
       status: 429 as const, attempt: 1, retryAfter: '30', cooldownMs: 30_000,
       reason: 'retry_after' as const, exhausted: false,
     };
+    const cooldowns = { 'https://example.com': Date.now() + 30_000 };
     const batch = {
       kind: 'batch', processedPages: [],
       changedQueueItems: [{
@@ -139,11 +140,11 @@ describe('crawl persistence envelopes', () => {
       }],
       newDiscoverySources: [], robots: { status: 'not_found' },
       userAgent: 'SEO-Site-Inspector',
-      originCooldowns: { 'https://example.com': Date.now() + 30_000 },
+      originCooldowns: cooldowns,
     } as unknown as CrawlPersistenceOutput;
 
     const restored = restoreCrawlSessionState([initial, batch]);
-    expect(restored.originCooldowns).toEqual(batch.originCooldowns);
+    expect(restored.originCooldowns).toEqual(cooldowns);
     expect(restored.queueSnapshot.items[0]?.retryDiagnostics).toEqual([retryDiagnostic]);
   });
 
