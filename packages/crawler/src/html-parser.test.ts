@@ -526,6 +526,26 @@ describe('parseHtmlPage', () => {
     ]);
   });
 
+  it('isolates main-content headings and links from global and nested navigation chrome', () => {
+    const result = parseHtmlPage(
+      '<header><h1>Site header</h1><a href="/header">Header link</a></header>' +
+        '<main><h1>Page purpose</h1><nav><a href="/menu">Menu link</a></nav>' +
+        '<article><h2>Article section</h2><a href="/item">Item link</a></article></main>' +
+        '<footer><a href="/footer">Footer link</a></footer>',
+      'https://example.com/page',
+    );
+
+    expect(result.mainContent).toEqual({
+      hasMainLandmark: true,
+      headings: [
+        { level: 1, text: 'Page purpose' },
+        { level: 2, text: 'Article section' },
+      ],
+      links: [expect.objectContaining({ resolvedUrl: 'https://example.com/item', text: 'Item link' })],
+      extractionComplete: true,
+    });
+  });
+
   it('counts semantic elements and reports duplicate SEO elements', () => {
     const result = parseHtmlPage(
       '<title>One</title><title>Two</title><meta name="description" content="A"><meta name="description" content="B"><link rel="canonical" href="/a"><link rel="canonical" href="/b"><main><article><h1>A</h1><h1>B</h1></article></main>',
