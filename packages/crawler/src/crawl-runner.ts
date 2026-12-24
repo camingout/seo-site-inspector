@@ -258,7 +258,7 @@ export async function initializeCrawl(
 ): Promise<CrawlSessionState> {
   let options = resolveOptions(input);
   const { startUrl, mode, includeSubdomains, timeoutMs, userAgent } = options;
-  const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent }, fetchDocument);
+  const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent, signal: input.signal }, fetchDocument);
   const robotsByOrigin: Record<string, RobotsFetchResult> = { [new URL(startUrl).origin]: robots };
   const sitemap = await fetchSitemapTree({
     startUrl,
