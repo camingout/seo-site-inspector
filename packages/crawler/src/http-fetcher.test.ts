@@ -355,8 +355,7 @@ describe('fetchHttpPage', () => {
     }) as never);
 
     const pending = fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/', signal: controller.signal });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     controller.abort();
 
     await expect(pending).rejects.toMatchObject({ code: 'request_aborted' });
@@ -860,6 +859,7 @@ describe('fetchHttpPage', () => {
   });
 
   it('revalidates every redirect DNS answer and rejects a public-to-private DNS change', async () => {
+    vi.mocked(lookup).mockClear();
     vi.mocked(lookup)
       .mockResolvedValueOnce([{ address: '93.184.216.34', family: 4 }] as never)
       .mockResolvedValueOnce([{ address: '127.0.0.1', family: 4 }] as never);
