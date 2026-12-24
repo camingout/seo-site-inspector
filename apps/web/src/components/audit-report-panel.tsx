@@ -141,6 +141,18 @@ interface AuditReportResponse {
   } | null;
   modulePages?: Record<string, number>;
   moduleSeverities?: Record<string, Severity>;
+  relationshipRootCauses?: Array<{
+    id: string;
+    confidence: 'confirmed' | 'probable' | 'unknown';
+    findingCount: number;
+    affectedUrls: string[];
+    findings: Array<{
+      check: string;
+      message: string;
+      relationshipRoles: string[];
+      affectedUrls: string[];
+    }>;
+  }>;
   findings: Array<{
     templateAssessment?: {
       classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
@@ -822,6 +834,68 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
               ) : null}
               </div>
             </details>
+          ) : null}
+
+          {(report.relationshipRootCauses?.length ?? 0) > 0 ? (
+            <section aria-labelledby="relationship-root-causes-heading" className="mt-6 w-full min-w-0 max-w-full rounded-xl border border-violet-900/70 bg-violet-950/20 p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.15em] text-violet-300">SEO-залежності</p>
+                  <h4 id="relationship-root-causes-heading" className="mt-1 text-lg font-semibold text-slate-100">Спільні першопричини</h4>
+                  <p className="mt-1 text-sm leading-5 text-slate-400">Групи формуються лише за явним ідентифікатором першопричини з аналізатора, а не за простим збігом URL.</p>
+                </div>
+                <span className="rounded-lg border border-violet-800/70 px-2.5 py-1 text-xs text-violet-200">{report.relationshipRootCauses?.length ?? 0} груп</span>
+              </div>
+              <div className="mt-4 grid min-w-0 gap-3">
+                {report.relationshipRootCauses?.map((group) => (
+                  <article key={group.id} className="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3 sm:p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h5 className="min-w-0 flex-1 text-sm font-semibold text-slate-100">Першопричина · {group.findingCount} типи проблем</h5>
+                      <span className={'rounded-full border px-2 py-0.5 text-xs ' + (group.confidence === 'confirmed'
+                        ? 'border-emerald-800 bg-emerald-950/40 text-emerald-200'
+                        : group.confidence === 'probable'
+                          ? 'border-amber-800 bg-amber-950/40 text-amber-200'
+                          : 'border-slate-700 bg-slate-900 text-slate-300')}>
+                        {group.confidence === 'confirmed' ? 'Підтверджена' : group.confidence === 'probable' ? 'Ймовірна' : 'Невизначена'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">Зачеплено URL: {group.affectedUrls.length}</p>
+                    <div className="mt-3 space-y-3">
+                      {group.findings.map((finding) => (
+                        <div key={finding.check + ':' + finding.message} className="min-w-0 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                          <p className="break-words text-sm font-medium text-slate-200">{finding.message}</p>
+                          <p className="mt-1 break-words text-xs text-slate-500">{finding.check}</p>
+                          {finding.relationshipRoles.length > 0 ? (
+                            <p className="mt-1 text-xs text-violet-200">Роль: {finding.relationshipRoles.map((role) =>
+                              role === 'cause' ? 'першопричина' : role === 'consequence' ? 'наслідок' : role === 'adjacent' ? 'суміжна проблема' : role === 'uncertain' ? 'не визначено' : role
+                            ).join(', ')}</p>
+                          ) : null}
+                          <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto overscroll-contain">
+                            {finding.affectedUrls.map((url) => (
+                              <li key={url} className="break-all text-xs text-sky-300">
+                                <a href={url} target="_blank" rel="noreferrer" className="underline decoration-sky-900 underline-offset-2 hover:text-sky-200">{url}</a>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                    {group.affectedUrls.length > 0 ? (
+                      <details className="mt-3 border-t border-slate-800 pt-2">
+                        <summary className="cursor-pointer text-xs font-medium text-slate-400">Усі зачеплені URL ({group.affectedUrls.length})</summary>
+                        <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto overscroll-contain">
+                          {group.affectedUrls.map((url) => (
+                            <li key={url} className="break-all text-xs text-sky-300">
+                              <a href={url} target="_blank" rel="noreferrer" className="underline decoration-sky-900 underline-offset-2 hover:text-sky-200">{url}</a>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            </section>
           ) : null}
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
