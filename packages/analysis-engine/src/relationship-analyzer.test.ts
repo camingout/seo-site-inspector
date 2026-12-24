@@ -215,6 +215,57 @@ describe('analyzeUrlRelationships', () => {
     expect(canonical?.evidence.rootCauseId).toBe(hreflang?.evidence.rootCauseId);
   });
 
+  it('groups HTTP errors reached through different observed aliases by their final URL', () => {
+    const canonicalSource = crawledPage({
+      requestedUrl: 'https://example.com/canonical-source',
+      finalUrl: 'https://example.com/canonical-source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/canonical-source',
+        canonical: 'https://example.com/old-canonical',
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const hreflangSource = crawledPage({
+      requestedUrl: 'https://example.com/hreflang-source',
+      finalUrl: 'https://example.com/hreflang-source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/hreflang-source',
+        canonical: null,
+        hreflang: [{ lang: 'en', href: 'https://example.com/old-language', resolvedUrl: 'https://example.com/old-language' }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const finalTarget = 'https://example.com/missing';
+    const canonicalAlias = crawledPage({
+      requestedUrl: 'https://example.com/old-canonical',
+      finalUrl: finalTarget,
+      redirectChain: [{ from: 'https://example.com/old-canonical', to: finalTarget, status: 301 }],
+      status: 404,
+      parsed: null,
+    });
+    const hreflangAlias = crawledPage({
+      requestedUrl: 'https://example.com/old-language',
+      finalUrl: finalTarget,
+      redirectChain: [{ from: 'https://example.com/old-language', to: finalTarget, status: 301 }],
+      status: 404,
+      parsed: null,
+    });
+
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [canonicalSource, hreflangSource, canonicalAlias, hreflangAlias],
+      sitemapEntries: [],
+    });
+    const canonical = result.find((item) => item.check === 'seo_relationship_canonical_target_http_error');
+    const hreflang = result.find((item) => item.check === 'seo_relationship_hreflang_target_http_error');
+
+    expect(canonical?.evidence).toMatchObject({ targetHttpStatus: 404, targetFinalUrl: finalTarget });
+    expect(hreflang?.evidence).toMatchObject({ targetHttpStatus: 404 });
+    expect(canonical?.evidence.rootCauseId).toBe('http-target:https://example.com/missing');
+    expect(canonical?.evidence.rootCauseId).toBe(hreflang?.evidence.rootCauseId);
+  });
+
   it('keeps transient fetch failures uncertain instead of reporting a confirmed broken target', () => {
     const targetUrl = 'https://example.com/temporarily-unreachable';
     const source = crawledPage({
