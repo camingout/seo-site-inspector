@@ -181,7 +181,31 @@ describe('analyzeCrawlResult', () => {
         issues: [expect.objectContaining({ reason: 'reverse_language_mismatch', expectedSourceLanguage: 'uk' })] } });
   });
 
-  it('reports insufficient data when a reciprocal hreflang source has no document language', async () => {
+  it('uses the self hreflang language instead of a conflicting HTML lang for reciprocity', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/en/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/en/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/"><link rel="alternate" hreflang="en" href="/en/"></head><body><h1>English</h1></body></html>');
+        if (url === 'https://example.com/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk" href="/"><link rel="alternate" hreflang="en" href="/en/"></head><body><h1>Українська</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-html-lang-conflict', siteUrl: 'https://example.com/en/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
+      .toMatchObject({ status: 'passed', evidence: { issueCount: 0, unknownCount: 0 } });
+    expect(result.checkResults.find((item) => item.check === 'html_lang_consistency'))
+      .toMatchObject({ status: 'failed', evidence: { htmlLang: 'uk', expectedLanguage: 'en' } });
+  });
+
+  it('uses the source page self hreflang language when HTML lang is missing', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
       async (url) => {
@@ -200,8 +224,7 @@ describe('analyzeCrawlResult', () => {
       generatedAt: '2026-12-18T00:02:00.000Z', crawl,
     });
     expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
-      .toMatchObject({ status: 'insufficient_data', evidence: { issueCount: 0,
-        unknownCount: 1, unknownTargets: [expect.objectContaining({ reason: 'source_language_unavailable' })] } });
+      .toMatchObject({ status: 'passed', evidence: { issueCount: 0, unknownCount: 0 } });
   });
 
   it('does not treat HTTP 206 Partial Content as a complete HTML page', async () => {

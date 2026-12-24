@@ -628,34 +628,100 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
         .map(([lang, count]) => ({ lang, count }));
       const hasSelfReference = declarations.some((entry) =>
         entry.resolvedUrl !== null && normalizeUrl(entry.resolvedUrl) === sourceUrl);
+      const selfReferenceCandidates = declarations.flatMap((entry) => {
+        if (!entry.resolvedUrl || !sourceUrl) return [];
+        const declared = normalizeUrl(entry.resolvedUrl);
+        if (!declared || declared === sourceUrl) return [];
+        try {
+          const declaredUrl = new URL(declared);
+          const pageUrl = new URL(sourceUrl);
+          const trimSlash = (path: string) => path.endsWith('/') && path !== '/' ? path.slice(0, -1) : path;
+          return declaredUrl.origin === pageUrl.origin
+            && trimSlash(declaredUrl.pathname) === trimSlash(pageUrl.pathname)
+            && declaredUrl.search === pageUrl.search
+            ? [{ lang: entry.lang, href: entry.href, resolvedUrl: declared, pageUrl: sourceUrl, reason: 'trailing_slash_mismatch' }]
+            : [];
+        } catch { return []; }
+      });
       const missingSelfReference = !hasSelfReference;
       const issuesDetected = invalidTargets.length > 0 || duplicateLanguages.length > 0 || missingSelfReference;
-      const status = issuesDetected
-        ? 'failed'
-        : context.page.diagnostics.metadataTraversalTruncated
-          ? 'insufficient_data'
-          : 'passed';
-
+      const status = issuesDetected ? 'failed'
+        : context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'passed';
+      const message = selfReferenceCandidates.length > 0
+        ? 'Self-reference hreflang не збігається з кінцевою URL сторінки'
+        : missingSelfReference
+          ? 'Відсутнє self-reference у hreflang-деклараціях'
+          : invalidTargets.length > 0
+            ? 'Hreflang містить некоректні або нерозв’язані URL'
+            : duplicateLanguages.length > 0
+              ? 'У hreflang повторюються мовні позначки'
+              : status === 'insufficient_data'
+                ? 'Недостатньо даних для повної перевірки hreflang'
+                : 'Hreflang-декларації містять self-reference та унікальні мовні позначки';
+      const recommendation = issuesDetected
+        ? selfReferenceCandidates.length > 0
+          ? 'Замініть адресу self-reference на кінцеву URL цієї сторінки без перенаправлення. Узгодьте це значення з canonical та sitemap.'
+          : 'Перевірте кожну декларацію окремо: URL має бути абсолютним і доступним, мовний код — унікальним, а одна з декларацій має посилатися на кінцеву URL цієї сторінки.'
+        : status === 'insufficient_data' ? 'Повторіть аналіз після усунення обмежень витягування HTML.' : null;
       return result(context, 'hreflang_consistency', 'internationalization', 'warning', status,
-        issuesDetected
-          ? 'Виявлено некоректні або неповні hreflang-декларації'
-          : status === 'insufficient_data'
-            ? 'Недостатньо даних для повної перевірки hreflang'
-            : 'Hreflang-декларації містять self-reference та унікальні мовні позначки',
-        issuesDetected
-          ? 'Переконайтеся, що кожна мовна версія має коректний абсолютний URL, кожна мовна позначка оголошена один раз, а сторінка посилається сама на себе. Взаємність посилань між сторінками перевіряється окремо.'
-          : status === 'insufficient_data'
-            ? 'Повторіть аналіз після усунення обмежень витягування HTML.'
-            : null,
-        {
-          declarationCount: declarations.length,
+        message, recommendation, {
+          sourceUrl: context.url, declarationCount: declarations.length,
           declarations: declarations.map(({ lang, href, resolvedUrl }) => ({ lang, href, resolvedUrl })),
-          invalidTargets,
-          duplicateLanguages,
-          hasSelfReference,
-          missingSelfReference,
-          crossPageReciprocityChecked: false,
+          invalidTargets, duplicateLanguages, hasSelfReference, missingSelfReference,
+          selfReferenceCandidates, crossPageReciprocityChecked: false,
         },
+      );
+    },
+  },
+  {
+    id: 'html_lang_consistency',
+    name: 'HTML language matches hreflang self-reference',
+    description: 'Compares the document language with the language declared for the page itself in hreflang.',
+    category: 'internationalization', scope: 'page', defaultEnabled: true, version: '1.0', severity: 'warning',
+    run: (context) => {
+      const normalizeUrl = (value: string): string | null => {
+        try { const url = new URL(value); url.hash = ''; return url.toString(); } catch { return null; }
+      };
+      const sourceUrl = normalizeUrl(context.url);
+      const selfDeclarations = (context.page.hreflang ?? []).filter((entry) => {
+        if (!entry.resolvedUrl || entry.lang.trim().toLowerCase() === 'x-default') return false;
+        const target = normalizeUrl(entry.resolvedUrl);
+        if (target === sourceUrl) return true;
+        if (!target || !sourceUrl) return false;
+        try {
+          const targetUrl = new URL(target), pageUrl = new URL(sourceUrl);
+          const trimSlash = (path: string) => path.endsWith('/') && path !== '/' ? path.slice(0, -1) : path;
+          return targetUrl.origin === pageUrl.origin
+            && trimSlash(targetUrl.pathname) === trimSlash(pageUrl.pathname)
+            && targetUrl.search === pageUrl.search;
+        } catch { return false; }
+      });
+      const selfLanguages = [...new Set(selfDeclarations.map((entry) =>
+        entry.lang.trim().toLowerCase().split('-')[0] ?? '').filter(Boolean))];
+      if (selfLanguages.length !== 1) {
+        return result(context, 'html_lang_consistency', 'internationalization', 'warning', 'skipped',
+          'Не вдалося однозначно визначити мову сторінки за self-reference hreflang', null,
+          { htmlLang: context.page.htmlLang ?? null, expectedLanguage: null, selfReferenceLanguages: selfLanguages });
+      }
+      const expectedLanguage = selfLanguages[0]!;
+      const htmlLang = context.page.htmlLang?.trim() ?? '';
+      const actualLanguage = htmlLang.toLowerCase().split('-')[0] ?? '';
+      const mismatch = !htmlLang || actualLanguage !== expectedLanguage;
+      const status = mismatch
+        ? context.page.diagnostics.metadataTraversalTruncated ? 'insufficient_data' : 'failed'
+        : 'passed';
+      return result(context, 'html_lang_consistency', 'internationalization', 'warning', status,
+        !htmlLang
+          ? status === 'insufficient_data' ? 'Недостатньо даних для перевірки HTML lang' : 'Відсутній атрибут HTML lang'
+          : mismatch
+            ? `Мова HTML lang="${htmlLang}" не відповідає self-reference hreflang="${expectedLanguage}"`
+            : `HTML lang="${htmlLang}" відповідає self-reference hreflang`,
+        mismatch
+          ? status === 'insufficient_data'
+            ? 'Повторіть аналіз після усунення обмежень витягування HTML.'
+            : `Встановіть для елемента html атрибут lang="${expectedLanguage}", щоб він відповідав мовній версії сторінки.`
+          : null,
+        { htmlLang: htmlLang || null, actualLanguage: actualLanguage || null, expectedLanguage, selfReferenceLanguages: selfLanguages },
       );
     },
   },

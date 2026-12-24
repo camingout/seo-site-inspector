@@ -667,6 +667,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     targetUrl: string;
     targetLanguage: string;
     expectedSourceLanguage: string | null;
+    actualReverseLanguages?: string[];
+    sourceHtmlLang?: string | null;
+    sourceSelfHreflangLanguage?: string | null;
     reason: 'missing_reverse_reference' | 'reverse_language_mismatch';
   }> = [];
   const hreflangReciprocityUnknown: Array<{
@@ -681,7 +684,15 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     const sourceUrl = normalizeHreflangUrl(source.requestedUrl) ??
       normalizeHreflangUrl(source.parsed.sourceUrl);
     if (!sourceUrl) continue;
-    const sourceLanguage = source.parsed.htmlLang?.trim().toLowerCase().split('-')[0] ?? null;
+    const selfLanguageCandidates = source.parsed.hreflang.flatMap((entry) => {
+      if (!entry.resolvedUrl || entry.lang.trim().toLowerCase() === 'x-default') return [];
+      const targetUrl = normalizeHreflangUrl(entry.resolvedUrl);
+      return targetUrl && source.aliases.has(targetUrl) ? [entry.lang.trim().toLowerCase().split('-')[0] ?? ''] : [];
+    }).filter(Boolean);
+    const uniqueSelfLanguages = [...new Set(selfLanguageCandidates)];
+    const sourceSelfHreflangLanguage = uniqueSelfLanguages.length === 1 ? uniqueSelfLanguages[0]! : null;
+    const sourceHtmlLang = source.parsed.htmlLang?.trim().toLowerCase().split('-')[0] ?? null;
+    const sourceLanguage = sourceSelfHreflangLanguage ?? sourceHtmlLang;
     for (const declaration of source.parsed.hreflang) {
       const targetUrl = declaration.resolvedUrl
         ? normalizeHreflangUrl(declaration.resolvedUrl)
@@ -713,6 +724,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           targetUrl,
           targetLanguage: declaration.lang,
           expectedSourceLanguage: sourceLanguage,
+          actualReverseLanguages: [], sourceHtmlLang, sourceSelfHreflangLanguage,
           reason: 'missing_reverse_reference',
         });
         continue;
@@ -733,6 +745,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             targetUrl,
             targetLanguage: declaration.lang,
             expectedSourceLanguage: sourceLanguage,
+            actualReverseLanguages: reverseReferences.map((entry) => entry.lang.trim().toLowerCase()),
+            sourceHtmlLang, sourceSelfHreflangLanguage,
             reason: 'reverse_language_mismatch',
           });
         }
@@ -761,7 +775,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       status: reciprocityStatus,
       url: input.crawl.startUrl,
       message: hreflangReciprocityIssues.length > 0
-        ? 'Виявлено мовні альтернативи без коректного зворотного hreflang-посилання'
+        ? (() => {
+            const issue = hreflangReciprocityIssues[0]!;
+            const actual = issue.actualReverseLanguages?.length
+              ? issue.actualReverseLanguages.map((language) => `"${language}"`).join(', ')
+              : 'зворотну декларацію не знайдено';
+            return `Некоректна взаємність hreflang: ${issue.sourceUrl} → ${issue.targetUrl}; очікується "${issue.expectedSourceLanguage ?? 'невідома'}", фактично: ${actual}`;
+          })()
         : reciprocityStatus === 'insufficient_data'
           ? 'Недостатньо завантажених сторінок для повної перевірки взаємності hreflang'
           : 'Взаємні hreflang-посилання між перевіреними сторінками узгоджені',
