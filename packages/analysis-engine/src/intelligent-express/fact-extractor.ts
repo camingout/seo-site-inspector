@@ -83,10 +83,6 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
     ['microdata', page.structuredData.microdataTypes ?? []],
     ['rdfa', page.structuredData.rdfaTypes ?? []],
   ];
-  const hasSourceSpecificTypes = sourceTypeEntries.some(([, values]) => values.length > 0)
-    || page.structuredData.jsonLdTypes !== undefined
-    || page.structuredData.microdataTypes !== undefined
-    || page.structuredData.rdfaTypes !== undefined;
   const structuredTypeSources = new Map<string, Set<IeaFactSource>>();
 
   for (const [source, values] of sourceTypeEntries) {
@@ -117,9 +113,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       sourceUrl: page.sourceUrl,
       explanation: `Наявна Schema.org сутність типу ${type}.`,
       value: type,
-      provenance: provenance?.size
-        ? [...provenance]
-        : [hasSourceSpecificTypes ? 'legacy_aggregate' : 'legacy_aggregate'],
+      provenance: provenance?.size ? [...provenance] : ['legacy_aggregate'],
     });
   }
 
@@ -160,7 +154,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   } else if (mainEntityTypes.length > 1) {
     const conflictProvenance = new Set<IeaFactSource>();
     for (const type of mainEntityTypes) {
-      for (const source of structuredTypeSources.get(type) ?? ['legacy_aggregate']) conflictProvenance.add(source);
+      for (const source of structuredTypeSources.get(type) ?? (['legacy_aggregate'] as IeaFactSource[])) conflictProvenance.add(source);
     }
     add({
       family: 'structured_semantic_data',
