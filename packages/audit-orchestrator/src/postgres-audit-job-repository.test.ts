@@ -338,10 +338,12 @@ describe('PostgresAuditJobRepository', () => {
       workerId: 'cancelled-audit-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
     });
     expect(claimed?.id).toBe(jobId);
+    expect(await repository!.isWorkActive({ jobId })).toBe(true);
     await sql!.unsafe(
       "UPDATE audits SET status='cancelled',completed_at=$1::timestamptz WHERE id=$2::uuid",
       ['2026-12-19T00:00:02.000Z', auditId],
     );
+    expect(await repository!.isWorkActive({ jobId })).toBe(false);
 
     await expect(repository!.renewLease({
       jobId, leaseToken: claimed!.leaseToken!, workerId: 'cancelled-audit-worker',
