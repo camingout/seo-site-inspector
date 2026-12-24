@@ -894,7 +894,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       const evidence = detail.evidence;
                       const declarations = Array.isArray(evidence.declarations) ? evidence.declarations as Array<{ lang: string; href: string; resolvedUrl: string | null }> : [];
                       const candidates = Array.isArray(evidence.selfReferenceCandidates) ? evidence.selfReferenceCandidates as Array<{ lang: string; href: string; resolvedUrl: string; pageUrl: string; reason: string }> : [];
-                      const issues = Array.isArray(evidence.issues) ? evidence.issues as Array<{ sourceUrl: string; targetUrl: string; targetLanguage: string; expectedSourceLanguage: string | null; actualReverseLanguages?: string[]; reason: string }> : [];
+                      const issues = Array.isArray(evidence.issues) ? evidence.issues as Array<{ sourceUrl: string; targetUrl: string; targetLanguage: string; expectedSourceLanguage: string | null; actualReverseLanguages?: string[]; sourceHtmlLang?: string | null; sourceSelfHreflangLanguage?: string | null; reason: string }> : [];
                       const invalid = Array.isArray(evidence.invalidTargets) ? evidence.invalidTargets as Array<{ lang: string; href: string }> : [];
                       const duplicates = Array.isArray(evidence.duplicateLanguages) ? evidence.duplicateLanguages as Array<{ lang: string; count: number }> : [];
                       return (
@@ -906,6 +906,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                               <p className="text-slate-300">Очікувана мова: <span className="font-semibold text-sky-300">{String(evidence.expectedLanguage ?? 'не визначена')}</span></p>
                             </div>
                           ) : null}
+                          {evidence.missingSelfReference === true ? <p className="text-xs text-amber-300">На сторінці не знайдено точного self-reference.</p> : null}
                           {declarations.length > 0 ? <div className="space-y-1">
                             <p className="text-xs text-slate-400">Знайдені декларації:</p>
                             {declarations.map((item, i) => <p key={item.lang + ':' + i} className="break-all text-xs text-slate-200">hreflang="{item.lang}" → {item.href}{item.resolvedUrl && item.resolvedUrl !== item.href ? ' · resolved: ' + item.resolvedUrl : ''}</p>)}
@@ -921,6 +922,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                             <p className="break-all text-slate-300">Джерело: {item.sourceUrl}</p>
                             <p className="break-all text-slate-300">Ціль: {item.targetUrl} · декларація "{item.targetLanguage}"</p>
                             <p className="text-amber-300">Очікувана зворотна мітка: "{item.expectedSourceLanguage ?? 'невідома'}"; фактично: {item.actualReverseLanguages?.length ? item.actualReverseLanguages.map((language) => '"' + language + '"').join(', ') : 'відсутня'}.</p>
+                            {item.sourceHtmlLang || item.sourceSelfHreflangLanguage ? <p className="text-slate-400">Мова HTML джерела: {item.sourceHtmlLang ?? 'не задана'} · мова self hreflang: {item.sourceSelfHreflangLanguage ?? 'не визначена'}</p> : null}
                             <p className="text-slate-500">Причина: {item.reason}</p>
                           </div>)}
                         </div>
