@@ -905,7 +905,7 @@ describe('resumable crawl batches', () => {
       return response(url, 200, '<html><body><h1>Page</h1></body></html>');
     };
 
-    let state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    const state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
     const first = await processCrawlBatch(state, 1, fetcher);
     state = first.state;
 
