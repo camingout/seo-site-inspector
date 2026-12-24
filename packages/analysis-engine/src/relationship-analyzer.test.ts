@@ -376,4 +376,62 @@ describe('analyzeUrlRelationships', () => {
     });
   });
 
+  it('correlates internal links that point to an observed redirect alias', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: null,
+        hreflang: [],
+        links: [{
+          href: '/old-destination',
+          resolvedUrl: 'https://example.com/old-destination',
+          text: 'Destination',
+          rel: [],
+          hreflang: null,
+          target: null,
+          type: null,
+          linkKind: 'anchor',
+          isInternal: true,
+        }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const destination = crawledPage({
+      requestedUrl: 'https://example.com/old-destination',
+      finalUrl: 'https://example.com/new-destination',
+      redirectChain: [{
+        from: 'https://example.com/old-destination',
+        to: 'https://example.com/new-destination',
+        status: 301,
+      }],
+      parsed: {
+        sourceUrl: 'https://example.com/new-destination',
+        canonical: null,
+        hreflang: [],
+        links: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+
+    const result = analyzeUrlRelationships({
+      startUrl: 'https://example.com/',
+      pages: [source, destination],
+      sitemapEntries: [],
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.evidence).toMatchObject({
+      redirectedUrl: 'https://example.com/old-destination',
+      finalUrl: 'https://example.com/new-destination',
+      signalTypes: ['internal-link'],
+      referenceCount: 1,
+      references: [{
+        sourceUrl: 'https://example.com/source',
+        signalType: 'internal-link',
+        declaredUrl: '/old-destination',
+      }],
+    });
+  });
+
 });
