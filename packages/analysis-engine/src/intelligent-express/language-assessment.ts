@@ -159,7 +159,7 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAs
     ? 'confirmed'
     : declaredLanguageFamilies.size >= 2
       ? 'declared_only'
-      : observedLanguages.length === 1
+      : observedLanguageFamilies.size === 1
         ? 'single_language_observed'
         : 'unknown';
 
