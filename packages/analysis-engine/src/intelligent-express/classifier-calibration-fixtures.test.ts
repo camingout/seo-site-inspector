@@ -88,6 +88,21 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(duplicateRepresentations[0]?.provenance).toEqual(['json_ld', 'microdata']);
   });
 
+  it('links site-type scenarios to concrete extracted page facts without encoding qualification rules', () => {
+    const byId = new Map(classifierCalibrationFixtures.map((fixture) => [fixture.id, fixture]));
+    const predicatesFor = (fixtureId: string, pageId: string) =>
+      byId.get(fixtureId)?.pages.find((page) => page.id === pageId)?.factExamples?.map((fact) => fact.predicate) ?? [];
+
+    expect(predicatesFor('site-clean-ecommerce', 'product-b')).toContain('offer_price');
+    expect(predicatesFor('site-clean-blog-media', 'article-b')).toContain('article_author');
+    expect(predicatesFor('site-clean-service', 'service-b')).toContain('service_proposition');
+    expect(predicatesFor('site-mixed-balanced', 'product-a')).toContain('product_name');
+    expect(predicatesFor('site-mixed-balanced', 'article-a')).toContain('article_body_presence');
+    expect(predicatesFor('site-mixed-imbalanced-commerce-service', 'service-b')).toContain('service_proposition');
+    expect(predicatesFor('site-ecommerce-isolated-service-page', 'service-one-off')).toContain('schema_type');
+    expect(predicatesFor('site-editorial-with-isolated-product', 'product-one-off')).toContain('product_name');
+  });
+
   it('does not encode unapproved numeric scoring weights', () => {
     const serialized = JSON.stringify(classifierCalibrationFixtures);
     expect(serialized).not.toMatch(/"score"\s*:/);
