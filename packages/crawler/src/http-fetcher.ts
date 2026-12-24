@@ -240,7 +240,6 @@ function requestOnce(
     let settled = false;
     let request: ClientRequest | undefined;
     let activeResponse: import('node:http').IncomingMessage | undefined;
-    let onAbort: (() => void) | undefined;
     let responseStatus: number | undefined;
     let responseHeaders: IncomingHttpHeaders | undefined;
     let bytesReceived = 0;
@@ -253,7 +252,7 @@ function requestOnce(
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
-      if (onAbort) signal?.removeEventListener('abort', onAbort);
+      signal?.removeEventListener('abort', onAbort);
       const enriched = error instanceof HttpFetcherError ? error : new HttpFetcherError(error.message, 'request_failed', url.toString());
       reject(new HttpFetcherError(enriched.message, enriched.code, enriched.url, {
         ...enriched.diagnostics,
@@ -311,7 +310,7 @@ function requestOnce(
         if (settled) return;
         settled = true;
         clearTimeout(deadline);
-        if (onAbort) signal?.removeEventListener('abort', onAbort);
+        signal?.removeEventListener('abort', onAbort);
         resolve({ status, headers, body: Buffer.alloc(0) });
         return;
       }
