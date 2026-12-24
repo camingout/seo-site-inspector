@@ -138,17 +138,14 @@ implements AuditJobRepository<Payload, Output> {
     });
   }
 
-  async isLeaseActive(input: { jobId: string; leaseToken: string; workerId: string; now: string }): Promise<boolean> {
-    validTime(input.now, 'now');
+  async isWorkActive(input: { jobId: string }): Promise<boolean> {
     const rows = await this.client.unsafe<Array<{ active: boolean }>>(
       `SELECT EXISTS (
          SELECT 1 FROM crawl_jobs j
          JOIN audits a ON a.id=j.audit_id
-         WHERE j.id=$1::uuid AND j.status='processing'
-           AND j.lease_token=$2::uuid AND j.lease_owner=$3
-           AND j.lease_expires_at > $4::timestamptz AND a.status='running'
+         WHERE j.id=$1::uuid AND a.status='running'
        ) AS active`,
-      [input.jobId, input.leaseToken, input.workerId, input.now],
+      [input.jobId],
     );
     return rows[0]?.active === true;
   }
