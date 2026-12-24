@@ -1,4 +1,4 @@
-import type { ParsedPage } from '@seo-inspector/crawler';
+import { isWithinCrawlScope, type ParsedPage } from '@seo-inspector/crawler';
 
 export interface IeaLanguagePageInput {
   observationId: string;
@@ -8,6 +8,7 @@ export interface IeaLanguagePageInput {
 export type IeaLanguageAlternateStatus =
   | 'invalid_language'
   | 'invalid_target'
+  | 'out_of_scope'
   | 'x_default'
   | 'target_not_observed'
   | 'target_language_unknown'
@@ -126,13 +127,15 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[]): IeaLanguageAs
         ?? normalizeHttpUrl(alternate.href, item.page.sourceUrl);
       if (language && language !== 'x-default') declaredLanguages.add(language);
 
-      const target = targetUrl ? observedByUrl.get(targetUrl) : undefined;
-      const targetHtmlLang = targetUrl ? pageLanguages.get(targetUrl) ?? null : null;
+      const targetInScope = targetUrl !== null && isWithinCrawlScope(targetUrl, sourceUrl, false, true);
+      const target = targetInScope && targetUrl ? observedByUrl.get(targetUrl) : undefined;
+      const targetHtmlLang = targetInScope && targetUrl ? pageLanguages.get(targetUrl) ?? null : null;
       let status: IeaLanguageAlternateStatus;
 
       if (isXDefault) status = targetUrl ? 'x_default' : 'invalid_target';
       else if (!language) status = 'invalid_language';
       else if (!targetUrl) status = 'invalid_target';
+      else if (!targetInScope) status = 'out_of_scope';
       else if (!target) status = 'target_not_observed';
       else if (!languageTagsCompatible(language, targetHtmlLang ?? '')) status = targetHtmlLang
         ? 'language_mismatch'
