@@ -83,7 +83,7 @@ describe('assessIeaLanguages', () => {
         sourceUrl: 'https://example.com/en/about',
         htmlLang: 'en',
       }) },
-    ]);
+    ], 'https://example.com/');
 
     expect(result.observedLanguages).toEqual(['en', 'uk-UA']);
     expect(result.multilingualEvidence).toBe('confirmed');
@@ -93,7 +93,7 @@ describe('assessIeaLanguages', () => {
     const result = assessIeaLanguages([
       { observationId: 'en', page: page({ htmlLang: 'en' }) },
       { observationId: 'us', page: page({ sourceUrl: 'https://example.com/en-us/', htmlLang: 'en-US' }) },
-    ]);
+    ], 'https://example.com/');
 
     expect(result.observedLanguages).toEqual(['en', 'en-US']);
     expect(result.multilingualEvidence).toBe('single_language_observed');
@@ -108,13 +108,13 @@ describe('assessIeaLanguages', () => {
           { lang: 'uk', href: '/uk/about', resolvedUrl: 'https://example.com/uk/about' },
         ],
       }),
-    }]);
+    }], 'https://example.com/');
 
     expect(result.multilingualEvidence).toBe('declared_only');
     expect(result.alternates.map((item) => item.status)).toEqual([
       'target_not_observed',
       'target_not_observed',
-    ]);
+    ], 'https://example.com/');
   });
 
   it('checks target language and reciprocal declarations only for observed pages', () => {
@@ -138,7 +138,7 @@ describe('assessIeaLanguages', () => {
     const result = assessIeaLanguages([
       { observationId: 'uk', page: uk },
       { observationId: 'en', page: en },
-    ]);
+    ], 'https://example.com/');
 
     expect(result.alternates.filter((item) => item.language === 'uk').every((item) => item.status === 'reciprocal')).toBe(true);
     expect(result.alternates.filter((item) => item.language === 'en').every((item) => item.status === 'reciprocal')).toBe(true);
@@ -158,10 +158,12 @@ describe('assessIeaLanguages', () => {
     const result = assessIeaLanguages([
       { observationId: 'source', page: source },
       { observationId: 'out-of-scope', page: outOfScope },
-    ]);
+    ], 'https://example.com/');
 
     expect(result.alternates[0]?.status).toBe('out_of_scope');
     expect(result.alternates[0]?.targetObserved).toBe(false);
+    expect(result.observedLanguages).toEqual(['en']);
+    expect(result.outOfScopePageUrls).toEqual(['https://shop.example.com/uk/about']);
   });
 
   it('reports mismatched target language and non-reciprocal observed alternates', () => {
@@ -180,7 +182,7 @@ describe('assessIeaLanguages', () => {
     const result = assessIeaLanguages([
       { observationId: 'source', page: source },
       { observationId: 'target', page: target },
-    ]);
+    ], 'https://example.com/');
 
     expect(result.alternates[0]?.status).toBe('language_mismatch');
   });
@@ -194,7 +196,7 @@ describe('assessIeaLanguages', () => {
           { lang: 'x-default', href: '/global', resolvedUrl: 'https://example.com/global' },
         ],
       }),
-    }]);
+    }], 'https://example.com/');
 
     expect(result.observedLanguages).toEqual([]);
     expect(result.declaredAlternateLanguages).toEqual([]);
@@ -218,13 +220,13 @@ describe('assessIeaLanguages', () => {
     const result = assessIeaLanguages([
       { observationId: 'source', page: source },
       { observationId: 'target', page: target },
-    ]);
+    ], 'https://example.com/');
 
     expect(result.alternates[0]?.status).toBe('non_reciprocal');
   });
 
   it('does not treat one observed language and no alternates as proof of multilingual support', () => {
-    const result = assessIeaLanguages([{ observationId: 'en', page: page() }]);
+    const result = assessIeaLanguages([{ observationId: 'en', page: page() }], 'https://example.com/');
 
     expect(result.multilingualEvidence).toBe('single_language_observed');
     expect(result.declaredAlternateLanguages).toEqual([]);
@@ -237,6 +239,6 @@ describe('assessIeaLanguages', () => {
       { observationId: 'en', page: page({ sourceUrl: 'https://example.com/en/', htmlLang: 'en' }) },
     ];
 
-    expect(assessIeaLanguages(pages)).toEqual(assessIeaLanguages([...pages].reverse()));
+    expect(assessIeaLanguages(pages, 'https://example.com/')).toEqual(assessIeaLanguages([...pages].reverse()));
   });
 });
