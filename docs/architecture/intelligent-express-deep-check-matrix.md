@@ -44,6 +44,8 @@ A check may emit more than one finding only when the findings describe distinct 
 
 Shared checks provide contextual interpretation, not a second technical audit. Existing canonical, indexability, redirect, HTTP target, sitemap, and internal-link findings remain authoritative for their technical status.
 
+Classifier neutrality for optional structured data: absence of optional Schema.org types/properties is neutral evidence and must not lower page-role or site-type classification. A check may still emit a `recommendation` (never an automatic `error`) for relevant markup omission only after the page role is confidently selected, the markup is genuinely applicable, and extraction/parser completeness confirms the omission.
+
 ## 3. Role-specific checks
 
 ### Homepage — `home`
@@ -144,7 +146,7 @@ Do not derive numeric weights or a composite IEA score in this version. Do not c
 Add fixtures for each role with:
 - positive evidence, missing optional evidence, and contradictory evidence;
 - complete versus incomplete extraction;
-- one-page and multi-page same-template comparisons;
+- one-page and multi-page same-role comparisons, without claiming template equivalence;
 - known hreflang counterpart present, missing, unavailable, and role-mismatched;
 - direct visible/structured-data conflict;
 - role candidates below and above the classifier threshold, including Medium candidates that pass every hard gate and Medium candidates that fail one or more hard gates;
