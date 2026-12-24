@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { extractIeaFacts, toIeaRoleEvidence } from './fact-extractor.js';
+import type { ParsedPage } from '@seo-inspector/crawler';
+
+function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
+  return {
+    sourceUrl: 'https://example.com/products/item',
+    baseUrl: 'https://example.com/products/item',
+    title: 'Item',
+    metaDescription: null,
+    canonical: null,
+    metaRobots: null,
+    htmlLang: 'en',
+    headings: [],
+    links: [],
+    hreflang: [],
+    jsonLd: [],
+    structuredData: {
+      types: ['Product', 'Product', 'WebPage'],
+      primaryTypes: ['Product'],
+      jsonLdTypeCount: 2,
+      microdataTypeCount: 0,
+      rdfaTypeCount: 0,
+      invalidJsonLdCount: 0,
+      itemScopeCount: 0,
+      productEntityCount: 1,
+      vocabularies: ['https://schema.org'],
+    },
+    pageTemplateSignal: {
+      type: 'product',
+      confidence: 0.8,
+      evidence: ['Schema.org Product'],
+      schemaTypes: ['product'],
+      platformHints: [],
+      structuralFingerprint: [],
+    },
+    structuredDataRelationships: [
+      {
+        kind: 'breadcrumb',
+        targetUrl: 'https://example.com/products',
+        position: 2,
+        label: 'Products',
+        itemType: null,
+        listType: 'BreadcrumbList',
+        confidence: 1,
+      },
+      {
+        kind: 'item_list',
+        targetUrl: 'https://example.com/products/related',
+        position: 1,
+        label: 'Related',
+        itemType: 'Product',
+        listType: 'ItemList',
+        confidence: 1,
+      },
+    ],
+    openGraph: {},
+    twitterMetadata: {},
+    images: [],
+    semanticStructure: {
+      elementCounts: {},
+      landmarkCounts: {},
+      headingCount: 0,
+      imageCount: 0,
+      linkCount: 0,
+      parseErrorCount: 0,
+      traversalTruncated: false,
+      metadataTraversalTruncated: false,
+      maxDomDepth: 0,
+      nestingIssues: [],
+      sectionsWithoutHeading: 0,
+      articlesWithoutHeading: 0,
+    },
+    diagnostics: {
+      htmlParseErrors: [],
+      duplicateTitleElements: 0,
+      duplicateMetaDescriptions: 0,
+      duplicateCanonicals: 0,
+      duplicateH1: 0,
+      duplicateIds: 0,
+      duplicateIdSamples: [],
+      textExtractionTruncated: false,
+    },
+    ...overrides,
+  };
+}
+
+describe('extractIeaFacts', () => {
+  it('deduplicates repeated schema declarations and representations by fact identity', () => {
+    const facts = extractIeaFacts({ observationId: 'obs-1', page: page() });
+    expect(facts.filter((fact) => fact.value === 'product')).toHaveLength(1);
+    expect(facts.some((fact) => fact.value.includes('related'))).toBe(false);
+  });
+
+  it('extracts breadcrumb hierarchy but not ItemList child links', () => {
+    const facts = extractIeaFacts({ observationId: 'obs-1', page: page() });
+    expect(facts.some((fact) => fact.family === 'breadcrumb_hierarchy_context')).toBe(true);
+    expect(facts.some((fact) => fact.value.includes('/products/related'))).toBe(false);
+  });
+
+  it('keeps contradictory primary entity candidates explicit', () => {
+    const facts = extractIeaFacts({
+      observationId: 'obs-2',
+      page: page({ structuredData: {
+        ...page().structuredData,
+        primaryTypes: ['Product', 'Article'],
+      } }),
+    });
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(true);
+  });
+
+  it('does not assign classifier weights during extraction', () => {
+    const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
+    expect(evidence.every((item) => item.contribution === 0)).toBe(true);
+  });
+});
