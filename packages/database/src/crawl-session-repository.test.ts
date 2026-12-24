@@ -210,6 +210,11 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
       });
       expect(claimed).toMatchObject({ id: job.id, status: 'processing' });
 
+      expect(await repository!.isJobLeaseActive({
+        jobId: job.id, leaseToken: claimed!.leaseToken!, workerId: 'cancelled-session-worker',
+        now: '2100-01-01T00:00:01.500Z',
+      })).toBe(true);
+
       await sql!.unsafe(
         "UPDATE audit_crawl_sessions SET status='cancelled',completed_at=$1::timestamptz WHERE id=$2::uuid",
         ['2100-01-01T00:00:02.000Z', session.id],
@@ -219,6 +224,10 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
         ['2100-01-01T00:00:02.000Z', auditId],
       );
 
+      expect(await repository!.isJobLeaseActive({
+        jobId: job.id, leaseToken: claimed!.leaseToken!, workerId: 'cancelled-session-worker',
+        now: '2100-01-01T00:00:03.000Z',
+      })).toBe(false);
       await expect(repository!.renewJobLease({
         jobId: job.id, leaseToken: claimed!.leaseToken!, workerId: 'cancelled-session-worker',
         now: '2100-01-01T00:00:03.000Z', leaseMs: 10_000,
