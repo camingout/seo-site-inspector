@@ -245,6 +245,44 @@ function extractBreadcrumbJsonLdFacts(input: {
   }
 }
 
+
+/** Extract parent path segments as supporting context; never use the leaf slug. */
+function extractUrlDirectoryFacts(input: {
+  page: ParsedPage;
+  observationId: string;
+  add: (fact: Omit<IeaExtractedFact, 'factKey' | 'contradictionKey'>) => void;
+}): void {
+  const { page, observationId, add } = input;
+  let segments: string[];
+  try {
+    segments = new URL(page.sourceUrl).pathname.split('/').filter(Boolean);
+  } catch {
+    return;
+  }
+  for (const rawSegment of segments.slice(0, -1)) {
+    let value: string;
+    try {
+      value = decodeURIComponent(rawSegment).trim();
+    } catch {
+      value = rawSegment.trim();
+    }
+    if (!value) continue;
+    add({
+      family: 'url_path_structure',
+      subject: page.sourceUrl,
+      predicate: 'url_directory',
+      scope: 'page',
+      signalId: 'url_parent_directory',
+      polarity: 'supports',
+      sourceObservationId: observationId,
+      sourceUrl: page.sourceUrl,
+      explanation: 'Сегмент батьківського каталогу URL збережено як допоміжний контекст; кінцевий slug не використовується.',
+      value,
+      provenance: ['url_path'],
+    });
+  }
+}
+
 /**
  * Describes which parts of the stored page snapshot were fully available to
  * extraction. Missing completeness metadata in older snapshots stays unknown.
@@ -337,6 +375,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   }
 
   extractPrimaryJsonLdRoleFacts({ page, observationId, add });
+  extractUrlDirectoryFacts({ page, observationId, add });
   extractBreadcrumbJsonLdFacts({ page, observationId, add });
 
   for (const relationship of page.structuredDataRelationships) {
