@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractIeaFacts, toIeaRoleEvidence } from './fact-extractor.js';
+import { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from './fact-extractor.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
 
 function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
@@ -138,6 +138,92 @@ describe('extractIeaFacts', () => {
       } }),
     });
     expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(true);
+  });
+
+  it('merges provenance from JSON-LD, Microdata and RDFa without duplicating facts', () => {
+    const parsed = page({
+      structuredData: {
+        ...page().structuredData,
+        types: ['Product', 'Article'],
+        primaryTypes: ['Product'],
+        jsonLdTypes: ['Product'],
+        microdataTypes: ['https://schema.org/Product'],
+        rdfaTypes: ['https://schema.org/Article'],
+      },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-provenance', page: parsed });
+    const product = facts.find((fact) => fact.predicate === 'schema_type' && fact.value === 'product');
+    const article = facts.find((fact) => fact.predicate === 'schema_type' && fact.value === 'article');
+
+    expect(product?.provenance).toEqual(['json_ld', 'microdata']);
+    expect(article?.provenance).toEqual(['rdfa']);
+    expect(facts.filter((fact) => fact.predicate === 'schema_type' && fact.value === 'product')).toHaveLength(1);
+  });
+
+  it('marks source provenance as legacy when reading older aggregate-only snapshots', () => {
+    const facts = extractIeaFacts({ observationId: 'obs-legacy', page: page() });
+    expect(facts.find((fact) => fact.value === 'product')?.provenance).toEqual(['legacy_aggregate']);
+  });
+
+  it('preserves fact provenance when converting to role evidence', () => {
+    const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-main', page: page({
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [{ level: 1, text: 'Main title' }],
+        links: [],
+        extractionComplete: true,
+      },
+    }) }));
+    expect(evidence.find((item) => item.signalId === 'main_landmark_present')?.provenance)
+      .toEqual(['main_content']);
+  });
+
+  it('reports completeness independently for document, structured data and main content', () => {
+    expect(getIeaExtractionCompleteness(page({
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [],
+        links: [],
+        extractionComplete: true,
+      },
+    }))).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    });
+
+    expect(getIeaExtractionCompleteness(page({
+      semanticStructure: {
+        ...page().semanticStructure,
+        traversalTruncated: true,
+        metadataTraversalTruncated: true,
+      },
+      diagnostics: { ...page().diagnostics, textExtractionTruncated: true },
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [],
+        links: [],
+        extractionComplete: false,
+      },
+    }))).toEqual({
+      document: 'partial',
+      structuredData: 'partial',
+      mainContent: 'partial',
+    });
+  });
+
+  it('keeps completeness unknown when legacy snapshots lack extraction metadata', () => {
+    const legacy = {
+      ...page(),
+      semanticStructure: undefined,
+      diagnostics: undefined,
+      mainContent: undefined,
+    } as unknown as ParsedPage;
+    expect(getIeaExtractionCompleteness(legacy)).toEqual({
+      document: 'unknown',
+      structuredData: 'unknown',
+      mainContent: 'unknown',
+    });
   });
 
   it('does not assign classifier weights during extraction', () => {
