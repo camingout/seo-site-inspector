@@ -16,6 +16,26 @@ function response(url: string, body: Buffer, headers: HttpFetchResult['headers']
 }
 
 describe('fetchSitemapTree', () => {
+  it('propagates cancellation to the active document fetch and records a cancelled result', async () => {
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | undefined;
+    const pending = fetchSitemapTree(
+      { startUrl: 'https://example.com/', signal: controller.signal },
+      async (_url, fetchOptions) => {
+        receivedSignal = fetchOptions.signal;
+        return new Promise<HttpFetchResult>(() => undefined);
+      },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+
+    const result = await pending;
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(result.truncated).toBe(true);
+    expect(result.failures).toContainEqual(expect.objectContaining({ code: 'cancelled' }));
+  });
+
   it('reports invalid initial sitemap declarations without suppressing valid ones', async () => {
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
