@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from './fact-extractor.js';
+import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
 
 function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
@@ -223,6 +224,28 @@ describe('extractIeaFacts', () => {
       document: 'unknown',
       structuredData: 'unknown',
       mainContent: 'unknown',
+    });
+  });
+
+  it('returns extracted facts and completeness from the same page snapshot', () => {
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'obs-bundle',
+      page: page({
+        mainContent: {
+          hasMainLandmark: true,
+          headings: [{ level: 1, text: 'Main title' }],
+          links: [],
+          extractionComplete: true,
+        },
+      }),
+    });
+
+    expect(snapshot.pageUrl).toBe('https://example.com/products/item');
+    expect(snapshot.facts.some((fact) => fact.signalId === 'main_landmark_present')).toBe(true);
+    expect(snapshot.completeness).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
     });
   });
 
