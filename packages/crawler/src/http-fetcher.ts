@@ -172,7 +172,10 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string, sig
       reject(abortError(url));
       return;
     }
-    let timer: ReturnType<typeof setTimeout>;
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new HttpFetcherError('DNS resolution timed out', 'request_timeout', url));
+    }, timeoutMs);
     const cleanup = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
@@ -181,10 +184,6 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string, sig
       cleanup();
       reject(abortError(url));
     };
-    timer = setTimeout(() => {
-      cleanup();
-      reject(new HttpFetcherError('DNS resolution timed out', 'request_timeout', url));
-    }, timeoutMs);
     signal?.addEventListener('abort', onAbort, { once: true });
     promise.then(
       (value) => { cleanup(); resolve(value); },
@@ -268,6 +267,12 @@ function requestOnce(
         bytesReceived,
         responseComplete,
       }));
+    };
+
+    const onAbort = () => {
+      activeResponse?.destroy();
+      request?.destroy(abortError(url.toString()));
+      fail(abortError(url.toString()));
     };
 
     const requestOptions = {
@@ -370,11 +375,6 @@ function requestOnce(
       return;
     }
 
-    onAbort = () => {
-      activeResponse?.destroy();
-      request?.destroy(abortError(url.toString()));
-      fail(abortError(url.toString()));
-    };
     if (signal?.aborted) {
       onAbort();
       return;
