@@ -88,7 +88,7 @@ describe('crawl job handler', () => {
     });
     expect(claimed).not.toBeNull();
 
-    const result = await handler({ job: claimed!, workerId: 'worker-crawl', renewLease });
+    const result = await handler({ job: claimed!, workerId: 'worker-crawl', renewLease, signal: new AbortController().signal });
 
     expect(renewLease).toHaveBeenCalledOnce();
     expect(processBatch).toHaveBeenCalledWith(state, 7, undefined, expect.any(AbortSignal));
