@@ -468,7 +468,7 @@ export class PostgresCrawlSessionRepository {
          SELECT 1 FROM crawl_session_jobs j
          JOIN audit_crawl_sessions s ON s.id=j.session_id
          JOIN audits a ON a.id=s.audit_id
-         WHERE j.id=$1::uuid AND s.status='running' AND a.status='running'
+         WHERE j.id=$1::uuid AND j.status='processing' AND s.status='running' AND a.status='running'
        ) AS active`,
       [input.jobId],
     );
