@@ -38,8 +38,8 @@ export function createCrawlBatchHandler(
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1_000) {
     throw new RangeError('batchSize must be an integer between 1 and 1000');
   }
-  const processBatch = options.processBatch ?? ((state, size, fetchDocument) =>
-    processCrawlBatch(state, size, fetchDocument));
+  const processBatch = options.processBatch ?? ((state, size, fetchDocument, signal) =>
+    processCrawlBatch(state, size, fetchDocument, signal));
 
   return async ({ job, renewLease, signal }) => {
     await renewLease();
