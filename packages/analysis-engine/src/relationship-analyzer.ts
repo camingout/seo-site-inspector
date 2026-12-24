@@ -226,6 +226,8 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
   }
 
   const resolve = (value: string, base: string) => resolveUrl(value, base);
+  const targetIdentity = (url: string, observed: CrawledPageResult | undefined) =>
+    normalized(observed?.finalUrl ?? url) ?? url;
   const canonicalFor = (page: RelationshipPage) => page.parsed.canonical
     ? resolve(page.parsed.canonical, page.finalUrl ?? page.requestedUrl)
     : null;
@@ -243,14 +245,14 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
           'seo_relationship_canonical_target_http_error', sourceUrl,
           `Canonical вказує на URL з HTTP ${observedTarget.status}`,
           'Відновіть canonical-ціль або змініть canonical на доступну сторінку з коректною HTTP-відповіддю. Перевірте, чи статус не є навмисним.',
-          { issueType: 'canonical_target_http_error', rootCauseId: `http-target:${normalized(canonicalUrl) ?? canonicalUrl}`, relationshipRole: 'consequence', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, targetHttpStatus: observedTarget.status },
+          { issueType: 'canonical_target_http_error', rootCauseId: `http-target:${targetIdentity(canonicalUrl, observedTarget)}`, relationshipRole: 'consequence', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, targetHttpStatus: observedTarget.status },
         ));
       } else if (observedTarget?.error) {
         findings.push(relationshipFinding(
           'seo_relationship_canonical_target_fetch_failed', sourceUrl,
           'Не вдалося перевірити доступність canonical-цілі',
           'Повторіть перевірку після усунення мережевої помилки. Не змінюйте canonical лише на підставі тимчасової помилки обходу.',
-          { issueType: 'canonical_target_fetch_failed', rootCauseId: `fetch-target:${normalized(canonicalUrl) ?? canonicalUrl}`, relationshipRole: 'uncertain', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, fetchError: observedTarget.error, confidence: 'probable' },
+          { issueType: 'canonical_target_fetch_failed', rootCauseId: `fetch-target:${targetIdentity(canonicalUrl, observedTarget)}`, relationshipRole: 'uncertain', sourceUrl, canonicalUrl, targetFinalUrl: targetUrl, fetchError: observedTarget.error, confidence: 'probable' },
         ));
       }
       if (targetPage) {
@@ -301,14 +303,14 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
           'seo_relationship_hreflang_target_http_error', sourceUrl,
           `Hreflang ${alternate.lang} веде на URL з HTTP ${observedTarget.status}`,
           'Відновіть цільову мовну сторінку або замініть hreflang на її актуальну доступну URL. Переконайтеся, що альтернативна версія справді існує.',
-          { issueType: 'hreflang_target_http_error', rootCauseId: `http-target:${normalized(hreflangTarget) ?? hreflangTarget}`, relationshipRole: 'consequence', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, targetHttpStatus: observedTarget.status },
+          { issueType: 'hreflang_target_http_error', rootCauseId: `http-target:${targetIdentity(hreflangTarget, observedTarget)}`, relationshipRole: 'consequence', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, targetHttpStatus: observedTarget.status },
         ));
       } else if (observedTarget?.error) {
         findings.push(relationshipFinding(
           'seo_relationship_hreflang_target_fetch_failed', sourceUrl,
           `Не вдалося перевірити hreflang-ціль ${alternate.lang}`,
           'Повторіть перевірку після усунення мережевої помилки. Тимчасову помилку обходу не слід трактувати як відсутність мовної версії.',
-          { issueType: 'hreflang_target_fetch_failed', rootCauseId: `fetch-target:${normalized(hreflangTarget) ?? hreflangTarget}`, relationshipRole: 'uncertain', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, fetchError: observedTarget.error, confidence: 'probable' },
+          { issueType: 'hreflang_target_fetch_failed', rootCauseId: `fetch-target:${targetIdentity(hreflangTarget, observedTarget)}`, relationshipRole: 'uncertain', sourceUrl, hreflangLanguage: alternate.lang, hreflangUrl: hreflangTarget, fetchError: observedTarget.error, confidence: 'probable' },
         ));
       }
       if (!target) continue;
