@@ -645,6 +645,35 @@ describe('Checks Engine registry and runner', () => {
     });
   });
 
+  it('reports when HTML lang differs from its hreflang self-reference', () => {
+    const result = runPageChecks({
+      ...context, url: 'https://example.com/en/download',
+      page: { ...context.page, htmlLang: 'uk', hreflang: [
+        { lang: 'uk', href: 'https://example.com/download', resolvedUrl: 'https://example.com/download' },
+        { lang: 'en', href: 'https://example.com/en/download', resolvedUrl: 'https://example.com/en/download' },
+      ] },
+    }).find((item) => item.check === 'html_lang_consistency');
+    expect(result).toMatchObject({ status: 'failed',
+      message: 'Мова HTML lang="uk" не відповідає self-reference hreflang="en"',
+      recommendation: expect.stringContaining('lang="en"'),
+      evidence: { htmlLang: 'uk', actualLanguage: 'uk', expectedLanguage: 'en', selfReferenceLanguages: ['en'] } });
+  });
+
+  it('identifies self-reference URLs that differ only by a trailing slash', () => {
+    const result = runPageChecks({
+      ...context, url: 'https://example.com/download',
+      page: { ...context.page, hreflang: [
+        { lang: 'uk', href: 'https://example.com/download/', resolvedUrl: 'https://example.com/download/' },
+        { lang: 'en', href: 'https://example.com/en/download/', resolvedUrl: 'https://example.com/en/download/' },
+      ] },
+    }).find((item) => item.check === 'hreflang_consistency');
+    expect(result).toMatchObject({ status: 'failed',
+      message: 'Self-reference hreflang не збігається з кінцевою URL сторінки',
+      evidence: { sourceUrl: 'https://example.com/download', hasSelfReference: false,
+        selfReferenceCandidates: [expect.objectContaining({ lang: 'uk', resolvedUrl: 'https://example.com/download/',
+          pageUrl: 'https://example.com/download', reason: 'trailing_slash_mismatch' })] } });
+  });
+
   it('skips hreflang checks when no alternatives are declared, unless head extraction was truncated', () => {
     const absent = runPageChecks(context).find((item) => item.check === 'hreflang_consistency');
     expect(absent?.status).toBe('skipped');
