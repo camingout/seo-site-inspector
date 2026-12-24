@@ -63,6 +63,7 @@ export const ieaFactPredicateCardinality = {
   contact_point: 'multiple',
   breadcrumb_item: 'multiple',
   breadcrumb_position: 'multiple',
+  url_directory: 'multiple',
 } as const satisfies Record<string, IeaFactCardinality>;
 
 export function getIeaFactCardinality(predicate: string): IeaFactCardinality {
