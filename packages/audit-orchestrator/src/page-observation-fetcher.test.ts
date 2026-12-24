@@ -67,6 +67,61 @@ describe('createAuditScopedPageFetcher', () => {
     expect(repository.claim).toHaveBeenCalledTimes(2);
   });
 
+
+  it('stops waiting for another page-observation lease when the batch is cancelled', async () => {
+    const controller = new AbortController();
+    const repository = {
+      claim: vi.fn(async () => ({ action: 'wait' as const })),
+      complete: vi.fn(),
+      abandon: vi.fn(),
+      renew: vi.fn(),
+    } as unknown as Pick<PostgresPageObservationRepository, 'claim' | 'complete' | 'abandon' | 'renew'>;
+    const fetchDocument = vi.fn(async (url: string) => response(url));
+    const fetchPage = createAuditScopedPageFetcher({
+      auditId: 'audit-cache-cancel-wait',
+      repository,
+      fetchDocument,
+      waitPollMs: 1_000,
+    });
+
+    const pending = fetchPage('https://example.com/page', { ...options, signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller.abort(new Error('Cancelled while waiting for page cache lease'));
+
+    await expect(pending).rejects.toThrow('Cancelled while waiting for page cache lease');
+    expect(repository.claim).toHaveBeenCalledOnce();
+    expect(fetchDocument).not.toHaveBeenCalled();
+    expect(repository.complete).not.toHaveBeenCalled();
+  });
+
+  it('does not persist a page observation if cancellation arrives after the HTTP response', async () => {
+    const controller = new AbortController();
+    const repository = {
+      claim: vi.fn(async (input: { leaseToken: string }) => ({
+        action: 'fetch' as const,
+        leaseToken: input.leaseToken,
+        leaseExpiresAt: '2026-12-21T10:02:00.000Z',
+      })),
+      complete: vi.fn(async () => true),
+      abandon: vi.fn(async () => true),
+      renew: vi.fn(async () => true),
+    } as unknown as Pick<PostgresPageObservationRepository, 'claim' | 'complete' | 'abandon' | 'renew'>;
+    const fetchDocument = vi.fn(async (url: string) => {
+      controller.abort(new Error('Cancelled before cache commit'));
+      return response(url);
+    });
+    const fetchPage = createAuditScopedPageFetcher({
+      auditId: 'audit-cache-cancel-commit',
+      repository,
+      fetchDocument,
+    });
+
+    await expect(fetchPage('https://example.com/page', { ...options, signal: controller.signal }))
+      .rejects.toThrow('Cancelled before cache commit');
+    expect(repository.complete).not.toHaveBeenCalled();
+    expect(repository.abandon).toHaveBeenCalledOnce();
+  });
+
   it('does not cache robots or sitemap requests without the page redirect callback', async () => {
     const repository = {
       claim: vi.fn(),

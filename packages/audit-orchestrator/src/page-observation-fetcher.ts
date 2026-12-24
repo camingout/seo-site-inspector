@@ -89,8 +89,23 @@ function requestPolicy(options: HttpFetcherOptions): PageFetchPolicy {
   };
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Page observation wait cancelled'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      reject(signal?.reason ?? new Error('Page observation wait cancelled'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 /**
@@ -131,6 +146,7 @@ export function createAuditScopedPageFetcher(input: {
     const waitDeadline = Date.now() + maxWaitMs;
 
     while (true) {
+      options.signal?.throwIfAborted();
       const now = new Date().toISOString();
       const leaseToken = randomUUID();
       const claim = await input.repository.claim({
@@ -143,12 +159,13 @@ export function createAuditScopedPageFetcher(input: {
         leaseMs: 120_000,
       });
 
+      options.signal?.throwIfAborted();
       if (claim.action === 'reuse') return { ...restoreResponse(claim.response), observationCacheKey: cacheKey };
       if (claim.action === 'wait') {
         if (Date.now() >= waitDeadline) {
           throw new Error('Timed out waiting for another worker to fetch this page');
         }
-        await delay(Math.min(waitPollMs, Math.max(1, waitDeadline - Date.now())));
+        await delay(Math.min(waitPollMs, Math.max(1, waitDeadline - Date.now())), options.signal);
         continue;
       }
 
@@ -163,6 +180,7 @@ export function createAuditScopedPageFetcher(input: {
       }, 30_000);
       try {
         const response = await fetchDocument(url, options);
+        options.signal?.throwIfAborted();
         const contentType = String(response.headers['content-type'] ?? '').trim();
         const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
         const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
