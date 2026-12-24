@@ -43,7 +43,7 @@ export const ieaRoleEvidenceSchema = z.object({
   family: ieaEvidenceFamilySchema,
   signalId: z.string().min(1),
   polarity: ieaEvidencePolaritySchema,
-  contribution: z.number().int().min(0).max(20),
+  contribution: z.number().int().min(0).max(25),
   sourceObservationId: z.string().min(1),
   sourceUrl: z.string().url(),
   explanation: z.string().min(1),
@@ -58,7 +58,22 @@ export const ieaRoleCandidateSchema = z.object({
   confidence: ieaConfidenceBandSchema,
   evidenceFamilies: z.array(ieaEvidenceFamilySchema),
   evidence: z.array(ieaRoleEvidenceSchema),
-}).strict();
+}).strict().superRefine((value, context) => {
+  const expected = value.normalizedScore >= 80
+    ? 'high'
+    : value.normalizedScore >= 65
+      ? 'medium'
+      : value.normalizedScore >= 50
+        ? 'low'
+        : 'unsupported';
+  if (value.confidence !== expected) {
+    context.addIssue({
+      code: 'custom',
+      path: ['confidence'],
+      message: 'Confidence band must match the normalized score range.',
+    });
+  }
+});
 export type IeaRoleCandidate = z.infer<typeof ieaRoleCandidateSchema>;
 
 export const ieaRoleAbstentionReasonSchema = z.enum([
@@ -80,6 +95,20 @@ export const ieaPageRoleAssessmentSchema = z.object({
   abstentionReason: ieaRoleAbstentionReasonSchema.nullable(),
   hardGatesPassed: z.boolean(),
 }).strict().superRefine((value, context) => {
+  const expectedConfidence = value.normalizedScore >= 80
+    ? 'high'
+    : value.normalizedScore >= 65
+      ? 'medium'
+      : value.normalizedScore >= 50
+        ? 'low'
+        : 'unsupported';
+  if (value.confidence !== expectedConfidence) {
+    context.addIssue({
+      code: 'custom',
+      path: ['confidence'],
+      message: 'Confidence band must match the normalized score range.',
+    });
+  }
   if (value.selectedRole === 'unknown' && value.abstentionReason === null) {
     context.addIssue({
       code: 'custom',
@@ -87,7 +116,7 @@ export const ieaPageRoleAssessmentSchema = z.object({
       message: 'An unknown page role must include an explicit abstention reason.',
     });
   }
-  if (value.selectedRole !== 'unknown' && (!value.hardGatesPassed || value.abstentionReason !== null)) {
+  if (value.selectedRole !== 'unknown' && (value.normalizedScore < 65 || (value.confidence !== 'high' && value.confidence !== 'medium') || !value.hardGatesPassed || value.abstentionReason !== null)) {
     context.addIssue({
       code: 'custom',
       path: ['hardGatesPassed'],
