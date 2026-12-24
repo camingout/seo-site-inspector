@@ -172,9 +172,6 @@ export default function MainAuditResult({
   const loading = reportKey !== null && (activeState?.loading ?? true);
   const error = activeState?.error ?? null;
   const score = report?.healthScore.overallScore;
-  const issueTotal = report
-    ? report.severityCounts.critical + report.severityCounts.error + report.severityCounts.warning
-    : 0;
 
   return (
     <>
