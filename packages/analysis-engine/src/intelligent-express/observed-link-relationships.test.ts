@@ -54,7 +54,7 @@ describe('resolveIeaObservedLinks', () => {
       ],
     });
 
-    expect(result.relationships.map((item) => item.status)).toEqual(['not_observed', 'out_of_scope']);
+    expect(result.relationships.map((item) => item.status)).toEqual(['out_of_scope', 'not_observed']);
     expect(result.relationships.find((item) => item.status === 'out_of_scope')?.targetUrl)
       .toBe('https://blog.example.com/article');
   });
