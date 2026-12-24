@@ -446,7 +446,7 @@ export default function AuditWorkspace() {
 
   return (
     <div className="grid w-full min-w-0 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section id="new-audit-form" className="min-w-0 max-w-full scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
+      <section id="new-audit-form" className="min-w-0 max-w-full scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
         <div className="mb-6">
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Новий аудит</p>
           <h2 className="mt-2 text-2xl font-semibold">Перевір свій сайт</h2>
@@ -489,18 +489,18 @@ export default function AuditWorkspace() {
             </div>
           ) : null}
 
-          <p className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-sm text-slate-400">
+          <p className="text-sm leading-6 text-slate-500">
             Аудит підтримує сайти із sitemap до 500 унікальних сторінок.
           </p>
 
           {error ? (
-            <p role="alert" className="rounded-xl border border-rose-900/70 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
+            <p role="alert" className="text-sm leading-6 text-rose-300">
               {error}
             </p>
           ) : null}
 
           {domainCheck ? (
-            <div className="min-w-0 max-w-full space-y-4 overflow-hidden rounded-xl border border-slate-700 bg-slate-950/70 p-4">
+            <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
               <div>
                 <h3 className="font-semibold text-slate-100">Перевірка основної адреси</h3>
                 <p className="mt-2 break-words text-sm leading-6 text-slate-400">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
@@ -541,9 +541,9 @@ export default function AuditWorkspace() {
               {domainCheck.issues.map((issue) => <p key={issue} className="text-sm text-rose-300">• {issue}</p>)}
               {domainCheck.warnings.map((warning) => <p key={warning} className="text-sm text-amber-300">• {warning}</p>)}
               {!domainCheck.ready && primaryUrl ? (
-                <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+                <div className="space-y-3">
                   <p className="text-sm font-medium text-slate-200">Приклад правила для Apache (.htaccess)</p>
-                  <pre className="overflow-x-auto whitespace-pre rounded-lg bg-slate-950 p-3 text-xs leading-5 text-sky-200">{htaccessSnippet(primaryUrl, domainCheck.domain)}</pre>
+                  <pre className="overflow-x-auto whitespace-pre text-xs leading-5 text-sky-200">{htaccessSnippet(primaryUrl, domainCheck.domain)}</pre>
                   <p className="text-xs leading-5 text-slate-500">Додай правило до наявного .htaccess перед правилами CMS, не замінюючи весь файл. Переконайся, що mod_rewrite увімкнений. Для Nginx, CDN або проксі потрібне відповідне правило. Не вставляй приклад без адаптації; перевір відсутність циклів і збереження шляхів та параметрів URL.</p>
                 </div>
               ) : null}
