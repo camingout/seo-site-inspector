@@ -160,6 +160,7 @@ interface AuditReportResponse {
     affectedUrlsPage?: number;
     affectedUrlsPageSize?: number;
     affectedUrlsHasMore?: boolean;
+    hreflangDetails?: Array<{ url: string; evidence: Record<string, unknown> }>;
     linkDetails?: Array<{
       sourceUrl: string | null;
       targetUrl: string;
@@ -886,6 +887,47 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   </div>
                 ) : null}
                 <p className="mt-3 text-xs text-slate-500">{finding.occurrences} випадків · {finding.affectedUrlCount} сторінок</p>
+                {finding.hreflangDetails && finding.hreflangDetails.length > 0 ? (
+                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+                    <p className="text-xs font-semibold text-slate-300">Діагностика мовних декларацій</p>
+                    {finding.hreflangDetails.map((detail, detailIndex) => {
+                      const evidence = detail.evidence;
+                      const declarations = Array.isArray(evidence.declarations) ? evidence.declarations as Array<{ lang: string; href: string; resolvedUrl: string | null }> : [];
+                      const candidates = Array.isArray(evidence.selfReferenceCandidates) ? evidence.selfReferenceCandidates as Array<{ lang: string; href: string; resolvedUrl: string; pageUrl: string; reason: string }> : [];
+                      const issues = Array.isArray(evidence.issues) ? evidence.issues as Array<{ sourceUrl: string; targetUrl: string; targetLanguage: string; expectedSourceLanguage: string | null; actualReverseLanguages?: string[]; reason: string }> : [];
+                      const invalid = Array.isArray(evidence.invalidTargets) ? evidence.invalidTargets as Array<{ lang: string; href: string }> : [];
+                      const duplicates = Array.isArray(evidence.duplicateLanguages) ? evidence.duplicateLanguages as Array<{ lang: string; count: number }> : [];
+                      return (
+                        <div key={detail.url + ':' + detailIndex} className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+                          <p className="break-all text-xs font-medium text-sky-300">{detail.url}</p>
+                          {typeof evidence.htmlLang === 'string' || typeof evidence.expectedLanguage === 'string' ? (
+                            <div className="grid gap-1 text-xs sm:grid-cols-2">
+                              <p className="text-slate-300">HTML lang: <span className="font-semibold text-amber-300">{String(evidence.htmlLang ?? 'не задано')}</span></p>
+                              <p className="text-slate-300">Очікувана мова: <span className="font-semibold text-sky-300">{String(evidence.expectedLanguage ?? 'не визначена')}</span></p>
+                            </div>
+                          ) : null}
+                          {declarations.length > 0 ? <div className="space-y-1">
+                            <p className="text-xs text-slate-400">Знайдені декларації:</p>
+                            {declarations.map((item, i) => <p key={item.lang + ':' + i} className="break-all text-xs text-slate-200">hreflang="{item.lang}" → {item.href}{item.resolvedUrl && item.resolvedUrl !== item.href ? ' · resolved: ' + item.resolvedUrl : ''}</p>)}
+                          </div> : null}
+                          {candidates.map((item, i) => <div key={item.lang + ':' + i} className="space-y-1 rounded-md border border-amber-900/70 bg-amber-950/20 p-2 text-xs">
+                            <p className="text-amber-300">Self-reference не збігається з кінцевою URL ({item.reason}).</p>
+                            <p className="break-all text-slate-300">Оголошено: {item.resolvedUrl}</p>
+                            <p className="break-all text-slate-300">URL сторінки: {item.pageUrl}</p>
+                          </div>)}
+                          {invalid.map((item, i) => <p key={item.lang + ':' + i} className="break-all text-xs text-rose-300">Некоректна ціль ({item.lang}): {item.href}</p>)}
+                          {duplicates.map((item) => <p key={item.lang} className="text-xs text-rose-300">Мітка "{item.lang}" оголошена {item.count} рази.</p>)}
+                          {issues.map((item, i) => <div key={item.sourceUrl + ':' + i} className="space-y-1 border-t border-slate-800 pt-2 text-xs">
+                            <p className="break-all text-slate-300">Джерело: {item.sourceUrl}</p>
+                            <p className="break-all text-slate-300">Ціль: {item.targetUrl} · декларація "{item.targetLanguage}"</p>
+                            <p className="text-amber-300">Очікувана зворотна мітка: "{item.expectedSourceLanguage ?? 'невідома'}"; фактично: {item.actualReverseLanguages?.length ? item.actualReverseLanguages.map((language) => '"' + language + '"').join(', ') : 'відсутня'}.</p>
+                            <p className="text-slate-500">Причина: {item.reason}</p>
+                          </div>)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {finding.sitemapDetails && finding.sitemapDetails.length > 0 ? (
                   <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі sitemap ({finding.sitemapDetailsTotal ?? finding.sitemapDetails.length})</p>
