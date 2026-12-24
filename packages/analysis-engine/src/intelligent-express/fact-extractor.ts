@@ -23,6 +23,7 @@ export interface IeaExtractedFact {
   scope: 'page' | 'site_entity';
   provenance: IeaFactSource[];
   sourceObservations?: Array<{ observationId: string; sourceUrl: string }>;
+  entityTypes?: string[];
 }
 
 export interface ExtractIeaFactsInput {
@@ -182,7 +183,7 @@ function extractSiteEntityJsonLdFacts(input: {
     if (id) byId.set(id, entity);
   }
 
-  const emit = (entityId: string, predicate: string, rawValue: unknown) => {
+  const emit = (entityId: string, predicate: string, rawValue: unknown, entityType: string) => {
     const values = siteEntityPropertyValues(predicate, rawValue, page.sourceUrl);
     for (const value of values) {
       add({
@@ -190,6 +191,7 @@ function extractSiteEntityJsonLdFacts(input: {
         subject: entityId,
         predicate,
         scope: 'site_entity',
+        entityTypes: [entityType],
         signalId: `jsonld_${predicate}`,
         polarity: 'supports',
         sourceObservationId: observationId,
@@ -211,18 +213,18 @@ function extractSiteEntityJsonLdFacts(input: {
     if (!entityId) continue;
 
     if (isOrganization) {
-      emit(entityId, 'organization_name', entity.name);
-      emit(entityId, 'organization_url', entity.url);
-      emit(entityId, 'organization_legal_name', entity.legalName);
-      emit(entityId, 'organization_description', entity.description);
-      emit(entityId, 'organization_logo', entity.logo);
-      emit(entityId, 'organization_same_as', entity.sameAs, true);
+      emit(entityId, 'organization_name', entity.name, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_url', entity.url, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_legal_name', entity.legalName, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_description', entity.description, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_logo', entity.logo, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
+      emit(entityId, 'organization_same_as', entity.sameAs, types.find((type) => ORGANIZATION_TYPES.has(type)) ?? 'organization');
       continue;
     }
 
-    emit(entityId, 'website_name', entity.name);
-    emit(entityId, 'website_url', entity.url);
-    emit(entityId, 'website_in_language', entity.inLanguage, true);
+    emit(entityId, 'website_name', entity.name, 'website');
+    emit(entityId, 'website_url', entity.url, 'website');
+    emit(entityId, 'website_in_language', entity.inLanguage, 'website');
 
     const publishers = Array.isArray(entity.publisher) ? entity.publisher : [entity.publisher];
     for (const publisher of publishers) {
@@ -232,7 +234,7 @@ function extractSiteEntityJsonLdFacts(input: {
       const resolvedPublisher = byId.get(publisherId) ?? publisherRecord;
       if (!resolvedPublisher || !isOrganizationEntity(resolvedPublisher)) continue;
       const resolvedId = absoluteIdentifier(resolvedPublisher['@id'], page.sourceUrl) ?? publisherId;
-      emit(entityId, 'website_publisher', resolvedId);
+      emit(entityId, 'website_publisher', resolvedId, 'website');
     }
   }
 }
@@ -687,6 +689,7 @@ export function mergeIeaFacts(factGroups: readonly (readonly IeaExtractedFact[])
       merged.set(fact.factKey, {
         ...fact,
         provenance: [...new Set(fact.provenance)].sort(),
+        entityTypes: [...new Set(fact.entityTypes ?? [])].sort(),
         sourceObservations: mergeSourceObservations(
           fact.sourceObservations ?? [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }],
           [],
@@ -695,6 +698,7 @@ export function mergeIeaFacts(factGroups: readonly (readonly IeaExtractedFact[])
       continue;
     }
     existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
+    existing.entityTypes = [...new Set([...(existing.entityTypes ?? []), ...(fact.entityTypes ?? [])])].sort();
     existing.sourceObservations = mergeSourceObservations(
       existing.sourceObservations ?? [{ observationId: existing.sourceObservationId, sourceUrl: existing.sourceUrl }],
       fact.sourceObservations ?? [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }],
