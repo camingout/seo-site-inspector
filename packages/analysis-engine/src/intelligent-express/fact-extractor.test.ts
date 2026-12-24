@@ -392,6 +392,43 @@ describe('extractIeaFacts', () => {
     expect(getIeaFactCardinality('contact_point')).toBe('multiple');
   });
 
+  it('extracts ordered breadcrumb labels and positions from explicit BreadcrumbList nodes', () => {
+    const parsed = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@graph': [
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: { '@id': 'https://example.com/' } },
+              { '@type': 'ListItem', position: 2, item: { '@type': 'Thing', name: 'Products' } },
+              { '@type': 'ListItem', position: 3, name: 'Item' },
+            ],
+          },
+          { '@type': 'WebPage', hasPart: { '@type': 'BreadcrumbList', itemListElement: [{ position: 99, name: 'Unrelated' }] } },
+        ] },
+      }],
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-breadcrumb-jsonld', page: parsed });
+    const breadcrumbFacts = facts.filter((fact) => ['breadcrumb_item', 'breadcrumb_position'].includes(fact.predicate));
+
+    expect(breadcrumbFacts.filter((fact) => fact.predicate === 'breadcrumb_item').map((fact) => fact.value)).toEqual([
+      '1:Home',
+      '2:Products',
+      '3:Item',
+    ]);
+    expect(breadcrumbFacts.filter((fact) => fact.predicate === 'breadcrumb_position').map((fact) => fact.value)).toEqual([
+      '1',
+      '2',
+      '3',
+    ]);
+    expect(breadcrumbFacts.every((fact) => fact.contradictionKey === null)).toBe(true);
+    expect(breadcrumbFacts.every((fact) => fact.provenance.includes('json_ld'))).toBe(true);
+    expect(getIeaFactCardinality('breadcrumb_item')).toBe('multiple');
+    expect(getIeaFactCardinality('breadcrumb_position')).toBe('multiple');
+    expect(breadcrumbFacts.some((fact) => fact.value.includes('Unrelated'))).toBe(false);
+  });
+
   it('does not extract nested, invalid, secondary or ambiguous JSON-LD entities as page-role facts', () => {
     const parsed = page({
       jsonLd: [
