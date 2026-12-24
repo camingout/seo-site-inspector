@@ -521,6 +521,17 @@ describe('extractIeaFacts', () => {
     expect(new Set(legalNames.map((fact) => fact.contradictionKey)).size).toBe(1);
   });
 
+
+  it('preserves case distinctions in site-entity values while keeping page fact normalization unchanged', () => {
+    const lower = createIeaFactIdentity({ scope: 'site_entity', subject: 'https://example.com/#org', predicate: 'organization_legal_name', value: 'Example Ltd' });
+    const upper = createIeaFactIdentity({ scope: 'site_entity', subject: 'https://example.com/#org', predicate: 'organization_legal_name', value: 'EXAMPLE LTD' });
+    const pageLower = createIeaFactIdentity({ scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'Product' });
+    const pageUpper = createIeaFactIdentity({ scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'product' });
+
+    expect(lower.factKey).not.toBe(upper.factKey);
+    expect(pageLower.factKey).toBe(pageUpper.factKey);
+  });
+
   it('keeps sameAs and inLanguage values multi-valued without contradiction keys', () => {
     const parsed = page({ jsonLd: [{
       raw: '', valid: true, error: null,
