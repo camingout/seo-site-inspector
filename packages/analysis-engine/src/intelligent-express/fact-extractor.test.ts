@@ -226,6 +226,29 @@ describe('extractIeaFacts', () => {
     });
   });
 
+  it('returns extracted facts and completeness from the same page snapshot', async () => {
+    const { extractIeaPageSnapshot } = await import('./snapshot-extractor.js');
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'obs-bundle',
+      page: page({
+        mainContent: {
+          hasMainLandmark: true,
+          headings: [{ level: 1, text: 'Main title' }],
+          links: [],
+          extractionComplete: true,
+        },
+      }),
+    });
+
+    expect(snapshot.pageUrl).toBe('https://example.com/products/item');
+    expect(snapshot.facts.some((fact) => fact.signalId === 'main_landmark_present')).toBe(true);
+    expect(snapshot.completeness).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    });
+  });
+
   it('does not assign classifier weights during extraction', () => {
     const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
     expect(evidence.every((item) => item.contribution === 0)).toBe(true);
