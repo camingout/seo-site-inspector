@@ -10,7 +10,7 @@ This matrix turns the initial deep-check families into explicit, reviewable cont
 Every check result must carry:
 
 - stable check identifier and matrix version;
-- subject page URL and primary page role (plus role confidence);
+- subject page URL and the classifier's selected primary page role (or `unknown`), confidence band, and normalized score. A selected role is usable only when the classifier's hard gates pass; `Low`, `Unsupported`, and abstained/`unknown` results are not selected roles;
 - disposition: `error`, `warning`, `recommendation`, `not_applicable`, or `insufficient_data`;
 - concise explanation and evidence references to stored observations;
 - optional affected URL(s) and relationship role;
@@ -24,7 +24,7 @@ A check may emit more than one finding only when the findings describe distinct 
 2. Do not make network requests, infer response state from a URL, or treat absent extracted data as proof of absence unless extraction completeness is known.
 3. Distinguish observed false from unknown/not observed. Missing optional structured data is not automatically an error.
 4. Preserve source and target URLs for relationship findings.
-5. Role-specific checks run only when the selected role clears its confidence threshold. Otherwise return `insufficient_data` or `not_applicable` according to the precondition.
+5. Role-specific checks run only when the classifier has selected that exact primary role at `High` or `Medium` confidence and all classifier hard gates pass. `Medium` is eligible only when every hard gate passes; the score band alone never makes a role eligible. If another role is confidently selected, the check is `not_applicable`. If the classifier returns `unknown`, `Low`, `Unsupported`, or abstains because of a close candidate/conflict/incomplete evidence, return `insufficient_data`. Do not use site type or preliminary selector hints as a substitute for a selected page role.
 6. Findings already produced by base technical checks should be referenced/reused, not duplicated under a new IEA identifier. IEA may add role context or summarize their relevance.
 7. No IEA disposition changes the technical Health Score.
 
@@ -112,8 +112,8 @@ These checks operate only over selected pages and known relationships. They must
 
 | Check ID | Required evidence | Error / warning condition | Abstain / not applicable |
 | --- | --- | --- | --- |
-| `iea.cross.template_consistency` | Same-template selected pages and normalized facts | Recommendation for materially inconsistent shared elements only when pages are confidently in the same template/role | Insufficient data with fewer than two comparable pages |
-| `iea.cross.language_role_coverage` | Atomic hreflang groups, role assignments, known counterpart URLs | Warning when a known counterpart is missing/unavailable or maps to a materially different role; distinguish technical hreflang errors already reported by base checks | Insufficient data for unknown/unfetched counterparts |
+| `iea.cross.role_consistency` | At least two selected pages with the same confidently selected primary page role, comparable page purpose, and normalized role-relevant facts | Recommendation for materially inconsistent role-relevant facts only when the compared evidence is complete and genuinely comparable; do not describe the pages as the same template or infer a repeated template | Insufficient data if fewer than two comparable pages have selected roles, or if role confidence/evidence is incomplete |
+| `iea.cross.language_role_coverage` | Atomic hreflang groups and confidently selected primary roles for both fetched language counterparts | Warning only when both counterparts have selected `High`/`Medium` roles and those roles materially differ; reuse base technical findings for missing, unavailable, or broken hreflang targets rather than duplicating them | Insufficient data when either counterpart is unfetched, unavailable, `unknown`, `Low`, `Unsupported`, or otherwise lacks a selected role; do not infer role mismatch from selector hints or site type |
 | `iea.cross.language_content_alignment` | Extracted headings/title/main-content summaries for known language counterparts | Recommendation for obvious mismatch (e.g. counterpart has unrelated page purpose), not for ordinary translation differences | Insufficient data if either counterpart content is incomplete |
 | `iea.cross.site_entity_consistency` | Organization/LocalBusiness identity facts across selected pages | Warning for direct conflicting names/identifiers/addresses where values are expected to be shared | Insufficient data if facts are missing or entity scope differs |
 
@@ -147,7 +147,10 @@ Add fixtures for each role with:
 - one-page and multi-page same-template comparisons;
 - known hreflang counterpart present, missing, unavailable, and role-mismatched;
 - direct visible/structured-data conflict;
-- role candidates below and above the confidence threshold.
+- role candidates below and above the classifier threshold, including Medium candidates that pass every hard gate and Medium candidates that fail one or more hard gates;
+- role-specific checks skipped as `not_applicable` for a confidently selected different role versus `insufficient_data` for classifier abstention;
+- same-role pages with comparable and non-comparable facts, ensuring role consistency is never mislabeled as template equivalence;
+- multilingual counterparts where both roles are selected and materially different, versus one or both roles abstaining.
 
 Acceptance criteria:
 
