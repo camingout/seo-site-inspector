@@ -50,6 +50,7 @@ export type {
   ParsedImage,
   ParsedJsonLd,
   ParsedPage,
+  ParsedMainContent,
 } from './html-parser.js';
 export { UrlQueue } from './url-queue.js';
 export type { UrlQueueItem, UrlQueueOptions, UrlQueueSnapshot, UrlQueueOverflowSample, UrlQueueStatus } from './url-queue.js';
