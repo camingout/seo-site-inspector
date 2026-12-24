@@ -25,8 +25,8 @@ function normalizedType(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function stableFactKey(family: IeaEvidenceFamily, signalId: string, value: string): string {
-  return [family, signalId, value.trim().toLowerCase().replace(/\s+/g, ' ')].join(':');
+function stableFactKey(family: IeaEvidenceFamily, value: string): string {
+  return [family, value.trim().toLowerCase().replace(/\s+/g, ' ')].join(':');
 }
 
 /**
@@ -37,7 +37,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   const { page, observationId } = input;
   const facts = new Map<string, IeaExtractedFact>();
   const add = (fact: Omit<IeaExtractedFact, 'factKey'>) => {
-    const factKey = stableFactKey(fact.family, fact.signalId, fact.value);
+    const factKey = stableFactKey(fact.family, fact.value);
     if (!facts.has(factKey)) facts.set(factKey, { ...fact, factKey });
   };
 
@@ -73,7 +73,8 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
   }
 
   const mainEntityTypes = [...new Set((page.structuredData.primaryTypes ?? []).map(normalizedType).filter(Boolean))];
-  if (mainEntityTypes.length === 1) {
+  const [primaryEntityType] = mainEntityTypes;
+  if (mainEntityTypes.length === 1 && primaryEntityType) {
     add({
       family: 'structured_semantic_data',
       signalId: 'explicit_primary_entity_type',
@@ -81,7 +82,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       sourceObservationId: observationId,
       sourceUrl: page.sourceUrl,
       explanation: 'Парсер визначив одну явну основну Schema.org сутність сторінки.',
-      value: mainEntityTypes[0],
+      value: primaryEntityType,
     });
   } else if (mainEntityTypes.length > 1) {
     add({
