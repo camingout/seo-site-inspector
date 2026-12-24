@@ -16,6 +16,7 @@ describe('toCheckContext', () => {
         metaDescription: 'Description',
         canonical: 'https://example.com/page/',
         metaRobots: null,
+        htmlLang: 'uk',
         headings: [{ level: 1, text: 'Main heading' }],
         hreflang: [],
         images: [{ alt: 'Photo', hasAlt: true }],
