@@ -1728,6 +1728,15 @@ describe('analyzeCrawlResult', () => {
       crawl,
     });
     const representatives = result.report.audit.templateAudit?.templates.flatMap((template) => template.representativeResults ?? []);
+    expect(result.report.audit.crawlRetryDiagnostics).toEqual([
+      expect.objectContaining({
+        url: 'https://example.com/article-2',
+        attempts: expect.arrayContaining([
+          expect.objectContaining({ status: 503, attempt: 1, exhausted: false }),
+          expect.objectContaining({ status: 503, attempt: 3, exhausted: true, reason: 'retry_budget_exhausted' }),
+        ]),
+      }),
+    ]);
     expect(representatives?.find((item) => item.url === 'https://example.com/article-2')).toMatchObject({
       outcome: 'http_error',
       httpStatus: 503,
