@@ -129,6 +129,8 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
     });
   }
 
+  extractPrimaryJsonLdRoleFacts({ page, observationId, add });
+
   for (const relationship of page.structuredDataRelationships) {
     if (relationship.kind !== 'breadcrumb') continue;
     const target = relationship.targetUrl;
