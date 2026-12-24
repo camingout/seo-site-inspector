@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findActiveAuditId, isAuditActive } from '@/lib/audit-history';
-import { describePathProbe, type DomainVersionCheck } from '@/lib/domain-version-check';
+import { type DomainVersionCheck } from '@/lib/domain-version-check';
+import { describePathProbe } from '@/lib/domain-path-probe-label';
 import AuditReportPanel from './audit-report-panel';
 import MainAuditResult from './main-audit-result';
 import AuditUrlInventory from './audit-url-inventory';
