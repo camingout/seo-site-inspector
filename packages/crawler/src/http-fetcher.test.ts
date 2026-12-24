@@ -343,6 +343,37 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).toHaveBeenCalledOnce();
   });
 
+  it('aborts an active HTTP request and destroys its response stream', async () => {
+    const controller = new AbortController();
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      requestDestroy = created.request.destroy;
+      responseDestroy = created.response.destroy;
+      return created.request as never;
+    }) as never);
+
+    const pending = fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/', signal: controller.signal });
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ code: 'request_aborted' });
+    expect(requestDestroy).toHaveBeenCalledWith(expect.objectContaining({ code: 'request_aborted' }));
+    expect(responseDestroy).toHaveBeenCalledOnce();
+  });
+
+  it('stops waiting when DNS lookup is aborted (the platform lookup itself is not cancellable)', async () => {
+    const controller = new AbortController();
+    vi.mocked(lookup).mockImplementationOnce(() => new Promise(() => {}) as never);
+    const pending = fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/', signal: controller.signal });
+    await Promise.resolve();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'request_aborted' });
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
   it('reports DNS resolution failures without opening a connection', async () => {
     vi.mocked(lookup).mockRejectedValueOnce(new Error('DNS unavailable'));
 
