@@ -38,7 +38,6 @@ function normalizedType(value: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-
 type JsonLdRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): JsonLdRecord | null {
