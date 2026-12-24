@@ -905,7 +905,7 @@ describe('resumable crawl batches', () => {
       return response(url, 200, '<html><body><h1>Page</h1></body></html>');
     };
 
-    const state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    let state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
     const first = await processCrawlBatch(state, 1, fetcher);
     state = first.state;
 
@@ -1206,7 +1206,7 @@ describe('HTTP response and transport failure handling', () => {
       }
       return response(url, 200, '<html><body><h1>Recovered</h1></body></html>');
     };
-    let state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    const state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
     const first = await processCrawlBatch(state, 1, fetcher);
     expect(first.hasMore).toBe(true);
     expect(first.state.pages).toHaveLength(0);
