@@ -20,6 +20,7 @@ export interface CrawlBatchPersistenceOutput {
   newDiscoverySources: CrawlBatchResult['newDiscoverySources'];
   robots: CrawlSessionState['robots'];
   robotsByOrigin?: Record<string, RobotsFetchResult>;
+  originCooldowns?: Record<string, number>;
   userAgent: string;
   overflowInternalLinkCount?: number;
   overflowInternalLinkSamples?: UrlQueueOverflowSample[];
@@ -46,6 +47,7 @@ export function toCrawlBatchPersistenceOutput(
     newDiscoverySources: batch.newDiscoverySources,
     robots: batch.state.robots,
     ...(batch.state.robotsByOrigin ? { robotsByOrigin: batch.state.robotsByOrigin } : {}),
+    ...(batch.state.originCooldowns ? { originCooldowns: batch.state.originCooldowns } : {}),
     userAgent: batch.state.options.userAgent,
     ...(batch.state.templateAudit ? { templateAudit: batch.state.templateAudit } : {}),
     ...((batch.state.queueSnapshot?.overflowInternalLinkCount ?? 0) > 0 ? {
@@ -226,6 +228,7 @@ function isCrawledPage(value: unknown): value is CrawlSessionState['pages'][numb
     (isRecord(value.parsed) || value.parsed === null) &&
     (typeof value.error === 'string' || value.error === null) &&
     (typeof value.skipReason === 'string' || value.skipReason === null) &&
+    (value.retryDiagnostics === undefined || (Array.isArray(value.retryDiagnostics) && value.retryDiagnostics.length <= 3 && value.retryDiagnostics.every((entry) => isRecord(entry) && [429, 503].includes(Number(entry.status)) && Number.isInteger(entry.attempt) && Number(entry.attempt) >= 1 && Number(entry.attempt) <= 3 && (entry.retryAfter === null || typeof entry.retryAfter === 'string') && Number.isFinite(entry.cooldownMs) && Number(entry.cooldownMs) >= 0 && Number(entry.cooldownMs) <= 60_000 && ['retry_after', 'fallback_backoff', 'retry_budget_exhausted'].includes(String(entry.reason)) && typeof entry.exhausted === 'boolean'))) &&
     (value.xRobotsTag === undefined || typeof value.xRobotsTag === 'string' || value.xRobotsTag === null) &&
     (value.observationCacheKey === undefined || typeof value.observationCacheKey === 'string');
 }
@@ -302,6 +305,9 @@ export function restoreCrawlSessionState(
       (rawOutput.templateAudit !== undefined && !isTemplateAuditSession(rawOutput.templateAudit)) ||
       !isRecord(rawOutput.robots) ||
       (rawOutput.robotsByOrigin !== undefined && !isRecord(rawOutput.robotsByOrigin)) ||
+      (rawOutput.originCooldowns !== undefined && (!isRecord(rawOutput.originCooldowns) || Object.entries(rawOutput.originCooldowns).length > 100 || Object.entries(rawOutput.originCooldowns).some(([origin, deadline]) => {
+        try { return new URL(origin).origin !== origin || !Number.isFinite(deadline) || Number(deadline) < 0; } catch { return true; }
+      }))) ||
       typeof rawOutput.userAgent !== 'string' || rawOutput.userAgent.trim().length === 0 ||
       (rawOutput.overflowInternalLinkCount !== undefined && (!Number.isInteger(rawOutput.overflowInternalLinkCount) || Number(rawOutput.overflowInternalLinkCount) < 0)) ||
       (rawOutput.overflowInternalLinkSamples !== undefined && (!Array.isArray(rawOutput.overflowInternalLinkSamples) || rawOutput.overflowInternalLinkSamples.length > 100)) ||
@@ -384,6 +390,7 @@ export function restoreCrawlSessionState(
       ...(output.robotsByOrigin ? {
         robotsByOrigin: { ...(state.robotsByOrigin ?? {}), ...output.robotsByOrigin },
       } : {}),
+      ...(output.originCooldowns ? { originCooldowns: output.originCooldowns } : {}),
       ...(output.templateAudit ? { templateAudit: output.templateAudit } : {}),
       pages: nextPages,
       queueSnapshot: validatedNextSnapshot,
@@ -416,6 +423,7 @@ export function toCrawlRunnerResult(state: CrawlSessionState): CrawlRunnerResult
     mode: state.options.mode,
     robots: state.robots,
     ...(state.robotsByOrigin ? { robotsByOrigin: state.robotsByOrigin } : {}),
+    ...(state.originCooldowns ? { originCooldowns: state.originCooldowns } : {}),
     sitemap: state.sitemap,
     pages: state.pages.map((page) => ({ ...page })),
     queue: queue.list(),

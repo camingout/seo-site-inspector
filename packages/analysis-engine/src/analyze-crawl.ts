@@ -99,6 +99,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     failedUrls: input.crawl.counts.failed,
     skippedUrls: input.crawl.counts.skipped,
     httpErrorUrls: input.crawl.pages.filter((page) => page.status !== null && page.status >= 400).length,
+    ...(input.crawl.pages.some((page) => page.retryDiagnostics?.length) ? {
+      crawlRetryDiagnostics: input.crawl.pages.flatMap((page) => page.retryDiagnostics?.length
+        ? [{ url: page.requestedUrl, attempts: page.retryDiagnostics }]
+        : []),
+    } : {}),
     ...(input.crawl.auditScope ? { auditScope: input.crawl.auditScope } : {}),
     ...(input.crawl.templateAudit ? {
       auditType: 'template_deep' as const,

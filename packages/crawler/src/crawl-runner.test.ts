@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
+import { initializeCrawl, parseRetryAfter, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
 import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
@@ -16,6 +16,27 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
     redirectChain: [],
   };
 }
+
+describe('Retry-After parsing', () => {
+  const now = Date.UTC(2026, 11, 24, 10, 0, 0);
+
+  it('parses delta-seconds and caps the cooldown', () => {
+    expect(parseRetryAfter('30', now)).toBe(30_000);
+    expect(parseRetryAfter('120', now)).toBe(60_000);
+    expect(parseRetryAfter('0', now)).toBe(0);
+  });
+
+  it('parses HTTP-date and clamps past or excessively distant dates', () => {
+    expect(parseRetryAfter(new Date(now + 30_000).toUTCString(), now)).toBe(30_000);
+    expect(parseRetryAfter(new Date(now - 5_000).toUTCString(), now)).toBe(0);
+    expect(parseRetryAfter(new Date(now + 120_000).toUTCString(), now)).toBe(60_000);
+  });
+
+  it('rejects invalid values so the crawler can use bounded fallback backoff', () => {
+    expect(parseRetryAfter('later', now)).toBeNull();
+    expect(parseRetryAfter('', now)).toBeNull();
+  });
+});
 
 describe('sitemap page limit', () => {
   const sitemap = (urls: string[], overrides: Partial<SitemapTreeResult> = {}): SitemapTreeResult => ({
@@ -1143,15 +1164,19 @@ describe('HTTP response and transport failure handling', () => {
       const fetcher = async (url: string) => {
         if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
         if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'text/plain');
-        return response(url, status, 'upstream response', 'text/html');
+        const result = response(url, status, 'upstream response', 'text/html');
+        return status === 429 || status === 503
+          ? { ...result, headers: { ...result.headers, 'retry-after': '0' } }
+          : result;
       };
 
       const initialized = await initializeCrawl(
         { startUrl: 'https://example.com/', mode: 'crawl' },
         fetcher,
       );
-      const batch = await processCrawlBatch(initialized, 1, fetcher);
-      const page = batch.processedPages.find((item) => item.requestedUrl === 'https://example.com/');
+      let batch = await processCrawlBatch(initialized, 1, fetcher);
+      while (batch.hasMore) batch = await processCrawlBatch(batch.state, 1, fetcher);
+      const page = batch.state.pages.find((item) => item.requestedUrl === 'https://example.com/');
 
       expect(page).toMatchObject({
         requestedUrl: 'https://example.com/',
@@ -1161,9 +1186,64 @@ describe('HTTP response and transport failure handling', () => {
         parsed: null,
       });
       expect(batch.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
-        .toMatchObject({ status: 'completed', attempts: 1 });
+        .toMatchObject({ status: 'completed', attempts: status === 429 || status === 503 ? 3 : 1 });
+      if (status === 429 || status === 503) {
+        expect(page?.retryDiagnostics).toHaveLength(3);
+        expect(page?.retryDiagnostics?.at(-1)).toMatchObject({ status, exhausted: true, reason: 'retry_budget_exhausted' });
+      }
     },
   );
+
+  it('retries a throttled URL, then preserves its retry history when the next attempt succeeds', async () => {
+    let pageCalls = 0;
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url.endsWith('/sitemap.xml')) return response(url, 404, '', 'text/plain');
+      pageCalls += 1;
+      if (pageCalls === 1) {
+        const throttled = response(url, 429, 'slow down');
+        return { ...throttled, headers: { ...throttled.headers, 'retry-after': '0' } };
+      }
+      return response(url, 200, '<html><body><h1>Recovered</h1></body></html>');
+    };
+    const state = await initializeCrawl({ startUrl: 'https://example.com/', mode: 'crawl' }, fetcher);
+    const first = await processCrawlBatch(state, 1, fetcher);
+    expect(first.hasMore).toBe(true);
+    expect(first.state.pages).toHaveLength(0);
+    expect(first.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
+      .toMatchObject({ status: 'queued', attempts: 1, retryDiagnostics: [{ status: 429, attempt: 1, exhausted: false }] });
+    const second = await processCrawlBatch(first.state, 1, fetcher);
+    const page = second.state.pages.find((item) => item.requestedUrl === 'https://example.com/');
+    expect(page).toMatchObject({ status: 200, error: null });
+    expect(page?.retryDiagnostics).toHaveLength(1);
+    expect(second.state.queueSnapshot.items.find((item) => item.url === 'https://example.com/'))
+      .toMatchObject({ status: 'completed', attempts: 2 });
+  });
+
+  it('applies a 429 cooldown only to the exact origin while another in-scope origin continues', async () => {
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/a</loc></url><url><loc>https://www.example.com/b</loc></url></urlset>';
+    const fetchedPages: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+      fetchedPages.push(url);
+      if (url === 'https://example.com/a') {
+        const throttled = response(url, 429, 'slow down');
+        return { ...throttled, headers: { ...throttled.headers, 'retry-after': '30' } };
+      }
+      return response(url, 200, '<html><body><h1>Other origin</h1></body></html>');
+    };
+    const initialized = await initializeCrawl({
+      startUrl: 'https://example.com/', mode: 'sitemap', includeSubdomains: true, concurrency: 1,
+    }, fetcher);
+    const batch = await processCrawlBatch(initialized, 2, fetcher);
+    expect(fetchedPages).toEqual(['https://example.com/a', 'https://www.example.com/b']);
+    expect(batch.processedPages.map((page) => page.requestedUrl)).toEqual(['https://www.example.com/b']);
+    expect(batch.processedPages[0]).toMatchObject({ status: 200, error: null });
+    expect(batch.state.originCooldowns?.['https://example.com']).toBeGreaterThan(Date.now());
+    expect(batch.state.originCooldowns?.['https://www.example.com']).toBeUndefined();
+    expect(batch.hasMore).toBe(true);
+  });
 
   it('records a transport exception as a failed URL with its error message', async () => {
     const { initializeCrawl, processCrawlBatch } = await import('./crawl-runner.js');

@@ -3,6 +3,15 @@ import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 
 export type UrlQueueStatus = 'discovered' | 'queued' | 'processing' | 'completed' | 'skipped' | 'failed';
 
+export interface UrlRetryDiagnostic {
+  status: 429 | 503;
+  attempt: number;
+  retryAfter: string | null;
+  cooldownMs: number;
+  reason: 'retry_after' | 'fallback_backoff' | 'retry_budget_exhausted';
+  exhausted: boolean;
+}
+
 export interface UrlQueueItem {
   url: string;
   depth: number;
@@ -13,6 +22,7 @@ export interface UrlQueueItem {
   attempts: number;
   skipReason?: string;
   failureReason?: string;
+  retryDiagnostics?: UrlRetryDiagnostic[];
 }
 
 export interface UrlQueueOptions {
@@ -220,6 +230,15 @@ export class UrlQueue {
     return this.copy(item);
   }
 
+  recordRetryDiagnostic(url: string, diagnostic: UrlRetryDiagnostic): UrlQueueItem {
+    const item = this.require(url, 'processing');
+    item.retryDiagnostics ??= [];
+    if (item.retryDiagnostics.length >= 3) throw new Error('URL retry diagnostic limit exceeded');
+    item.retryDiagnostics.push({ ...diagnostic });
+    item.updatedAt = Date.now();
+    return this.copy(item);
+  }
+
   retry(url: string): UrlQueueItem {
     const item = this.require(url, 'failed');
     // A failed item already owns a page-cap slot; retrying it must reuse that
@@ -347,6 +366,11 @@ export class UrlQueue {
           !Number.isInteger(candidate.attempts) || candidate.attempts < 0 ||
           (candidate.skipReason !== undefined && (typeof candidate.skipReason !== 'string' || !candidate.skipReason.trim())) ||
           (candidate.failureReason !== undefined && (typeof candidate.failureReason !== 'string' || !candidate.failureReason.trim())) ||
+          (candidate.retryDiagnostics !== undefined && (!Array.isArray(candidate.retryDiagnostics) || candidate.retryDiagnostics.length > 3 || candidate.retryDiagnostics.some((entry) =>
+            !entry || ![429, 503].includes(entry.status) || !Number.isInteger(entry.attempt) || entry.attempt < 1 || entry.attempt > 3 ||
+            (entry.retryAfter !== null && typeof entry.retryAfter !== 'string') || !Number.isFinite(entry.cooldownMs) || entry.cooldownMs < 0 || entry.cooldownMs > 60_000 ||
+            !['retry_after', 'fallback_backoff', 'retry_budget_exhausted'].includes(entry.reason) || typeof entry.exhausted !== 'boolean'
+          ))) ||
           (candidate.status === 'skipped'
             ? candidate.skipReason === undefined || candidate.failureReason !== undefined
             : candidate.skipReason !== undefined) ||
@@ -380,6 +404,6 @@ export class UrlQueue {
   }
 
   private copy(item: UrlQueueItem): UrlQueueItem {
-    return { ...item, sources: [...item.sources] };
+    return { ...item, sources: [...item.sources], ...(item.retryDiagnostics ? { retryDiagnostics: item.retryDiagnostics.map((entry) => ({ ...entry })) } : {}) };
   }
 }

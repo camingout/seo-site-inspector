@@ -108,6 +108,46 @@ describe('crawl persistence envelopes', () => {
     });
     expect(toCrawlBatchPersistenceOutput(batch)).not.toHaveProperty('state');
   });
+  it('persists per-origin cooldowns and retry diagnostics across worker batch recovery', () => {
+    const initial = {
+      kind: 'initialization',
+      state: {
+        version: 1,
+        options: validOptions,
+        robots: { status: 'not_found' },
+        sitemap: null,
+        pages: [],
+        queueSnapshot: {
+          version: 1,
+          items: [{
+            url: 'https://example.com/', depth: 0, status: 'queued', sources: ['start_url'],
+            discoveredAt: 1, updatedAt: 1, attempts: 0,
+          }],
+        },
+        crawlBlockedReason: null,
+      },
+    } as unknown as CrawlPersistenceOutput;
+    const retryDiagnostic = {
+      status: 429 as const, attempt: 1, retryAfter: '30', cooldownMs: 30_000,
+      reason: 'retry_after' as const, exhausted: false,
+    };
+    const cooldowns = { 'https://example.com': Date.now() + 30_000 };
+    const batch = {
+      kind: 'batch', processedPages: [],
+      changedQueueItems: [{
+        url: 'https://example.com/', depth: 0, status: 'queued', sources: ['start_url'],
+        discoveredAt: 1, updatedAt: 2, attempts: 1, retryDiagnostics: [retryDiagnostic],
+      }],
+      newDiscoverySources: [], robots: { status: 'not_found' },
+      userAgent: 'SEO-Site-Inspector',
+      originCooldowns: cooldowns,
+    } as unknown as CrawlPersistenceOutput;
+
+    const restored = restoreCrawlSessionState([initial, batch]);
+    expect(restored.originCooldowns).toEqual(cooldowns);
+    expect(restored.queueSnapshot.items[0]?.retryDiagnostics).toEqual([retryDiagnostic]);
+  });
+
   it('restores the latest session by replaying initialization and idempotent batch deltas', () => {
     const initial = {
       kind: 'initialization',
