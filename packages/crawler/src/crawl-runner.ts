@@ -99,8 +99,6 @@ export interface CrawlRunnerResult {
   auditScope?: ExpressAuditScope;
   /** Final bounded template-discovery plan, including HTML-derived classifications. */
   templateAudit?: TemplateAuditSession;
-  /** Exact-origin HTTP 429/503 cooldown deadlines, persisted across worker batches. */
-  originCooldowns?: Record<string, number>;
 }
 
 type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
@@ -152,6 +150,8 @@ export interface CrawlSessionState {
   auditScope?: ExpressAuditScope;
   /** Durable two-stage template audit state; absent for ordinary and Express audits. */
   templateAudit?: TemplateAuditSession;
+  /** Exact-origin HTTP 429/503 cooldown deadlines, persisted across worker batches. */
+  originCooldowns?: Record<string, number>;
 }
 
 export interface CrawlBatchResult {
@@ -826,7 +826,7 @@ export async function processCrawlBatch(
         redirectChain: response.redirectChain,
         parsed,
         error: null,
-        retryDiagnostics: queue.get(item.url)?.retryDiagnostics,
+        ...(queue.get(item.url)?.retryDiagnostics ? { retryDiagnostics: queue.get(item.url)!.retryDiagnostics } : {}),
         skipReason: isDuplicateFinalUrl
           ? 'Final URL was already processed from another requested URL.'
           : response.status === 206
