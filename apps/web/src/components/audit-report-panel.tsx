@@ -983,6 +983,9 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                         <div key={String(evidence.rootCauseId ?? detail.url) + ':' + detailIndex} className="space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
                           <p className="text-xs font-semibold text-amber-300">URL, що перенаправляється</p>
                           <p className="break-all text-xs text-slate-200">{String(evidence.redirectedUrl ?? detail.url)}</p>
+                          {typeof evidence.requestedUrl === 'string' && evidence.requestedUrl !== evidence.redirectedUrl ? (
+                            <p className="break-all text-xs text-slate-500">Початковий URL обходу: {evidence.requestedUrl}</p>
+                          ) : null}
                           <p className="text-xs font-semibold text-emerald-300">Кінцева URL</p>
                           <p className="break-all text-xs text-slate-200">{String(evidence.finalUrl ?? 'Не визначена')}</p>
                           {chain.length > 0 ? (
