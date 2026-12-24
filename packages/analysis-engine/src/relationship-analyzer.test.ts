@@ -299,4 +299,81 @@ describe('analyzeUrlRelationships', () => {
     });
   });
 
+
+  it('links sitemap noindex findings to the same observed indexability cause as canonical references', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/target', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: 'https://example.com/target',
+      finalUrl: 'https://example.com/target',
+      redirectChain: [],
+      parsed: { sourceUrl: 'https://example.com/target', canonical: null, metaRobots: 'noindex,follow', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [
+        { loc: 'https://example.com/target', sourceSitemap: 'https://example.com/sitemap.xml' },
+        { loc: 'https://example.com/target', sourceSitemap: 'https://example.com/other-sitemap.xml' },
+      ],
+    });
+    const canonical = result.find((item) => item.check === 'seo_relationship_canonical_noindex');
+    const sitemap = result.filter((item) => item.check === 'seo_relationship_sitemap_noindex');
+
+    expect(sitemap).toHaveLength(1);
+    expect(sitemap[0]?.evidence).toMatchObject({
+      issueType: 'sitemap_target_noindex',
+      noindexSources: ['meta robots'],
+      sourceSitemap: 'https://example.com/sitemap.xml',
+      relationshipRole: 'consequence',
+    });
+    expect(sitemap[0]?.evidence.rootCauseId).toBe(canonical?.evidence.rootCauseId);
+    expect(sitemap[0]?.evidence.rootCauseId).toBe('indexability:noindex:https://example.com/target');
+  });
+
+  it('flags sitemap URLs that canonicalize elsewhere or are blocked by robots.txt', () => {
+    const target = crawledPage({
+      requestedUrl: 'https://example.com/private/page',
+      finalUrl: 'https://example.com/private/page',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/private/page',
+        canonical: 'https://example.com/public/page',
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [target],
+      sitemapEntries: [{ loc: 'https://example.com/private/page', sourceSitemap: 'https://example.com/sitemap.xml' }],
+      robotsByOrigin: {
+        'https://example.com': {
+          url: 'https://example.com/robots.txt',
+          finalUrl: 'https://example.com/robots.txt',
+          httpStatus: 200,
+          status: 'available',
+          parsed: { groups: [{ userAgents: ['*'], rules: [{ type: 'disallow', path: '/private/', line: 2 }] }], sitemaps: [] },
+          sitemapUrls: [],
+          failureReason: null,
+        },
+      },
+    });
+    const canonical = result.find((item) => item.check === 'seo_relationship_sitemap_canonical_mismatch');
+    const robots = result.find((item) => item.check === 'seo_relationship_sitemap_robots_blocked');
+
+    expect(canonical?.evidence).toMatchObject({
+      sitemapUrl: 'https://example.com/private/page',
+      canonicalUrl: 'https://example.com/public/page',
+      relationshipRole: 'consequence',
+    });
+    expect(robots?.evidence).toMatchObject({
+      robotsMatchedRule: 'Disallow: /private/',
+      relationshipRole: 'consequence',
+    });
+  });
+
 });
