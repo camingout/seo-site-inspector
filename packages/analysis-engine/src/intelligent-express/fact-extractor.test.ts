@@ -94,6 +94,38 @@ describe('extractIeaFacts', () => {
     expect(facts.some((fact) => fact.value.includes('related'))).toBe(false);
   });
 
+  it('extracts only internal targets from main-content links as multi-valued facts', () => {
+    const parsed = page({
+      links: [
+        { href: '/global', resolvedUrl: 'https://example.com/global', text: 'Global nav', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+      ],
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [],
+        links: [
+          { href: '/products/a', resolvedUrl: 'https://example.com/products/a', text: 'Product A', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+          { href: '/products/a', resolvedUrl: 'https://example.com/products/a', text: 'Product A duplicate', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+          { href: '/products/b', resolvedUrl: 'https://example.com/products/b', text: 'Product B', rel: [], hreflang: null, target: null, type: null, linkKind: 'area', isInternal: true },
+          { href: 'https://external.example/item', resolvedUrl: 'https://external.example/item', text: 'External', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: false },
+          { href: '/unknown', resolvedUrl: null, text: 'Unresolved', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: null },
+        ],
+        extractionComplete: true,
+      },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-main-links', page: parsed });
+    const linkFacts = facts.filter((fact) => fact.predicate === 'main_content_link_target');
+
+    expect(linkFacts.map((fact) => fact.value)).toEqual([
+      'https://example.com/products/a',
+      'https://example.com/products/b',
+    ]);
+    expect(linkFacts.every((fact) => fact.family === 'internal_link_relationships')).toBe(true);
+    expect(linkFacts.every((fact) => fact.provenance.includes('main_content'))).toBe(true);
+    expect(linkFacts.every((fact) => fact.contradictionKey === null)).toBe(true);
+    expect(linkFacts.some((fact) => fact.value.endsWith('/global'))).toBe(false);
+    expect(getIeaFactCardinality('main_content_link_target')).toBe('multiple');
+  });
+
   it('extracts only main-scoped semantic headings and ignores page-wide headings', () => {
     const parsed = page({
       headings: [
