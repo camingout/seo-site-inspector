@@ -146,7 +146,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     purpose: 'Product-like URL text and service-like navigation labels cannot outweigh unrelated main content.',
     expectedSiteType: 'unknown',
     pages: [
-      { id: 'product-service-special', expectedRole: 'other', evidence: ['main_content_unrelated_to_slug'], perturbations: ['misleading_url_slug', 'misleading_global_navigation'], extraction: 'complete' },
+      { id: 'product-service-special', expectedRole: 'other', evidence: ['main_content_unrelated_to_url'], perturbations: ['misleading_url_slug', 'misleading_global_navigation'], extraction: 'complete' },
     ],
     invariants: ['slug_text_alone_is_not_role_evidence', 'global_navigation_is_not_classifier_evidence'],
   },
