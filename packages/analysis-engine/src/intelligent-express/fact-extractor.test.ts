@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from './fact-extractor.js';
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
+import { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership } from './fact-identity.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
 
 function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
@@ -122,6 +123,20 @@ describe('extractIeaFacts', () => {
     expect(productType?.factKey).toContain('https://example.com/products/item');
     expect(productType?.factKey).toContain('schema_type');
     expect(productType?.factKey).not.toContain('structured_semantic_data');
+    expect(productType?.contradictionKey).toBeNull();
+    expect(getIeaFactCardinality('schema_type')).toBe('multiple');
+    expect(getIeaFactOwnership('schema_type')).toBe('structured_semantic_data');
+  });
+
+  it('creates collision-safe fact keys and only contradiction keys for single-valued predicates', () => {
+    const first = createIeaFactIdentity({ scope: 'page', subject: 'https://example.com/a:b', predicate: 'breadcrumb_target', value: 'https://example.com/x' });
+    const second = createIeaFactIdentity({ scope: 'page', subject: 'https://example.com/a', predicate: 'b:breadcrumb_target', value: 'https://example.com/x' });
+    const otherValue = createIeaFactIdentity({ scope: 'page', subject: 'https://example.com/a:b', predicate: 'breadcrumb_target', value: 'https://example.com/y' });
+
+    expect(first.factKey).not.toBe(second.factKey);
+    expect(first.contradictionKey).toBe(otherValue.contradictionKey);
+    expect(first.factKey).not.toBe(otherValue.factKey);
+    expect(createIeaFactIdentity({ scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'product' }).contradictionKey).toBeNull();
   });
 
   it('extracts breadcrumb hierarchy but not ItemList child links', () => {
@@ -138,7 +153,9 @@ describe('extractIeaFacts', () => {
         primaryTypes: ['Product', 'Article'],
       } }),
     });
-    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(true);
+    const conflict = facts.find((fact) => fact.predicate === 'primary_entity_type_conflict');
+    expect(conflict?.polarity).toBe('contradicts');
+    expect(conflict?.contradictionKey).not.toBeNull();
   });
 
   it('merges provenance from JSON-LD, Microdata and RDFa without duplicating facts', () => {
