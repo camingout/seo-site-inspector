@@ -159,6 +159,44 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     .map((finding) => assessTemplateFinding(finding, audit))
     .sort(compareFindings);
 
+  const rootCauseGroups = new Map<string, {
+    confidence: 'confirmed' | 'probable' | 'unknown';
+    findings: Map<string, { check: string; message: string; relationshipRoles: Set<string>; affectedUrls: Set<string> }>;
+  }>();
+  for (const result of checkResults) {
+    if (result.status !== 'failed') continue;
+    const rootCauseId = result.evidence.rootCauseId;
+    if (typeof rootCauseId !== 'string' || rootCauseId.length === 0) continue;
+    const confidence = result.evidence.confidence === 'confirmed' || result.evidence.confidence === 'probable'
+      ? result.evidence.confidence
+      : 'unknown';
+    const group = rootCauseGroups.get(rootCauseId) ?? { confidence, findings: new Map() };
+    if (confidence === 'confirmed' || (confidence === 'probable' && group.confidence === 'unknown')) group.confidence = confidence;
+    const key = JSON.stringify([result.check, result.message]);
+    const finding = group.findings.get(key) ?? {
+      check: result.check, message: result.message, relationshipRoles: new Set<string>(), affectedUrls: new Set<string>(),
+    };
+    const role = result.evidence.relationshipRole;
+    if (typeof role === 'string') finding.relationshipRoles.add(role);
+    finding.affectedUrls.add(result.url);
+    group.findings.set(key, finding);
+    rootCauseGroups.set(rootCauseId, group);
+  }
+  const relationshipRootCauses = [...rootCauseGroups.entries()]
+    .map(([id, group]) => {
+      const findings = [...group.findings.values()]
+        .map((finding) => ({
+          check: finding.check,
+          message: finding.message,
+          relationshipRoles: [...finding.relationshipRoles].sort(),
+          affectedUrls: [...finding.affectedUrls].sort(),
+        }))
+        .sort((a, b) => a.check.localeCompare(b.check) || a.message.localeCompare(b.message));
+      const affectedUrls = [...new Set(findings.flatMap((finding) => finding.affectedUrls))].sort();
+      return { id, confidence: group.confidence, findingCount: findings.length, affectedUrls, findings };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+
   const sitemapCoverageResult = checkResults.find((result) => result.check === 'sitemap_discovered_url_coverage');
   const sitemapCoverage = sitemapCoverageResult ? {
     status: sitemapCoverageResult.status,
@@ -207,6 +245,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     ...(input.sitemapProfile ? { sitemapProfile: input.sitemapProfile } : {}),
     ...(siteDiagnostics ? { siteDiagnostics } : {}),
     findings,
+    relationshipRootCauses,
     recommendations,
   };
 }
