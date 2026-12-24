@@ -9,6 +9,7 @@ export interface CheckContext {
     metaDescription: string | null;
     canonical: string | null;
     metaRobots: string | null;
+    htmlLang?: string | null;
     hreflang?: Array<{ lang: string; href: string; resolvedUrl: string | null }>; 
     headings: Array<{ level: number; text: string }>;
     images: Array<{ alt: string | null; hasAlt: boolean }>;
