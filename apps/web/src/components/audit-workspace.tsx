@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findActiveAuditId, isAuditActive } from '@/lib/audit-history';
 import { type DomainVersionCheck } from '@/lib/domain-version-check';
+import { describePathProbe } from '@/lib/domain-path-probe-label';
 import AuditReportPanel from './audit-report-panel';
 import MainAuditResult from './main-audit-result';
 import AuditUrlInventory from './audit-url-inventory';
@@ -519,11 +520,10 @@ export default function AuditWorkspace() {
                     {probe.diagnostics?.responseHeaders?.location ? <p className="mt-1 min-w-0 break-all text-slate-500">Останній Location: {probe.diagnostics.responseHeaders.location}</p> : null}
                     {probe.status !== null && probe.status >= 400 ? <p className="mt-1 text-amber-300">Сервер повернув HTTP {probe.status}; це відповідь сервера, а не помилка DNS/TLS.</p> : null}
                     {(probe.diagnostics?.redirectChain ?? probe.redirectChain).length ? <p className="mt-1 min-w-0 break-all text-slate-500">Перенаправлення: {(probe.diagnostics?.redirectChain ?? probe.redirectChain).map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
-                    <p className="mt-1 text-slate-500">
-                      Тест шляху/query: {probe.pathPreserved === true ? 'URL збережено' : probe.pathPreserved === false ? 'URL змінено' : 'не підтверджено'}
-                      {probe.pathProbeStatus !== null ? ' · HTTP ' + probe.pathProbeStatus : ''}
-                      {probe.pathProbeFinalUrl ? ' · Фінальна адреса: ' + probe.pathProbeFinalUrl : ''}
+                    <p className={probe.pathPreserved === true ? 'mt-1 break-words text-slate-500' : 'mt-1 break-words text-amber-300'}>
+                      Перевірка збереження шляху/query: {describePathProbe(probe)}
                     </p>
+                    {probe.pathProbeFinalUrl ? <p className="mt-1 min-w-0 break-all text-slate-500">Фінальна адреса тестового URL: {probe.pathProbeFinalUrl}</p> : null}
                     {probe.pathProbeError ? <p className="mt-1 break-words text-amber-200">Помилка тесту шляху {probe.pathProbeErrorCode ?? 'unknown'}: {probe.pathProbeError}</p> : null}
                   </div>
                 ))}
