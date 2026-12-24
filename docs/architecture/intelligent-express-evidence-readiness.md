@@ -29,7 +29,7 @@ This inventory distinguishes:
 | Contact methods / ContactPoint | Structured data and main content | No dedicated IEA fact | Not yet represented with main-content scope and action semantics. |
 | Organization / WebSite identity | Structured data and page content | Schema type only, if present | Type presence is available; identity facts and site-entity scope are not normalized. |
 | In-main internal relationships | `ParsedPage.mainContent.links` plus observed page inventory | Not emitted | Requires joining only already-observed snapshot pages; no new requests or crawl expansion. |
-| URL path structure | `ParsedPage.sourceUrl` | Not emitted | Contract allows it only as supporting context; never sufficient alone. |
+| URL path structure | `ParsedPage.sourceUrl` | `url_directory` in `url_path_structure` | Parent path segments only; final slug, query, and fragment are excluded. Supporting context only; never sufficient alone. |
 | Extraction completeness | `mainContent.extractionComplete`, diagnostics and parser state | Not included on each extracted fact | Must be carried into the classifier input so absence is not inferred from incomplete extraction. |
 | Global navigation / header / footer | `ParsedPage.links` and parsed document | Must not be emitted as classifier evidence | Explicitly excluded from page-role and site-type evidence. |
 | CSS classes, IDs, styling hooks, CSS framework | Raw HTML parser inputs | Must not be emitted or used as fingerprints | Explicitly excluded, including for template classification. |
@@ -60,7 +60,7 @@ This inventory distinguishes:
 
 ## Safe sequencing
 
-1. Continue enriching fixtures with concrete, source-attributed normalized fact examples. The first examples now reference existing `ParsedPage` fields only; role-specific visible/structured facts that are not yet extracted remain scenario labels until the snapshot extraction work adds them. Keep fixtures descriptive; no weights.
+1. Continue enriching fixtures with concrete, source-attributed normalized fact examples. The first examples now reference existing `ParsedPage` fields only; role-specific visible/structured facts that are not yet extracted remain scenario labels until the snapshot extraction work adds them. Parent URL directory segments are now represented as supporting context, while the final slug remains excluded. Keep fixtures descriptive; no weights.
 2. Extend extraction only for fields already present in the stored crawl snapshot. Preserve source provenance and completeness. No network access, extra crawl, persistence, or database changes.
 3. Add tests proving fact identity, provenance retention, contradiction grouping, main-content scoping, and exclusion invariance.
 4. Review and approve the versioned fact-key ownership map and site-type qualification edge cases.
