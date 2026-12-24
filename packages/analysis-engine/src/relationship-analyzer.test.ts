@@ -661,4 +661,66 @@ describe('analyzeUrlRelationships', () => {
     expect(unknown.some((item) => item.check === 'seo_relationship_internal_link_target_robots_blocked')).toBe(false);
   });
 
+  it('correlates internal links to pages whose canonical points elsewhere', () => {
+    const targetUrl = 'https://example.com/legacy-page';
+    const canonicalUrl = 'https://example.com/current-page';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: null,
+        hreflang: [],
+        links: [{
+          href: '/legacy-page',
+          resolvedUrl: targetUrl,
+          text: 'Legacy page',
+          rel: [],
+          hreflang: null,
+          target: null,
+          type: null,
+          linkKind: 'anchor',
+          isInternal: true,
+        }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl: targetUrl,
+        canonical: canonicalUrl,
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [{
+        loc: targetUrl,
+        sourceSitemap: 'https://example.com/sitemap.xml',
+      }],
+    });
+    const internalLink = result.find((item) =>
+      item.check === 'seo_relationship_internal_link_target_canonical_mismatch');
+    const sitemap = result.find((item) =>
+      item.check === 'seo_relationship_sitemap_canonical_mismatch');
+
+    expect(internalLink?.evidence).toMatchObject({
+      issueType: 'internal_link_target_canonical_mismatch',
+      rootCauseId: 'sitemap-canonical:https://example.com/legacy-page',
+      relationshipRole: 'consequence',
+      sourceUrl: 'https://example.com/source',
+      declaredUrl: '/legacy-page',
+      targetFinalUrl: targetUrl,
+      canonicalUrl,
+      canonicalFinalUrl: canonicalUrl,
+      linkText: 'Legacy page',
+    });
+    expect(internalLink?.evidence.rootCauseId).toBe(sitemap?.evidence.rootCauseId);
+  });
+
 });
