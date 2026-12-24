@@ -23,6 +23,41 @@ function crawledPage(overrides: Partial<CrawledPageResult> = {}): CrawledPageRes
 
 describe('analyzeUrlRelationships', () => {
 
+  it('deduplicates repeated hreflang declarations before emitting relationship findings', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/uk/page',
+      finalUrl: 'https://example.com/uk/page',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/uk/page',
+        canonical: null,
+        hreflang: [
+          { lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' },
+          { lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' },
+        ],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: 'https://example.com/en/page',
+      finalUrl: 'https://example.com/en/page',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/en/page',
+        canonical: null,
+        htmlLang: 'uk',
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+
+    expect(result.filter((item) => item.check === 'seo_relationship_language_conflict')).toHaveLength(1);
+  });
+
   it('flags canonical targets that carry meta or X-Robots-Tag noindex', () => {
     const source = crawledPage({ requestedUrl: 'https://example.com/source', finalUrl: 'https://example.com/source', redirectChain: [], parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/target', hreflang: [] } as unknown as CrawledPageResult['parsed'] });
     const target = crawledPage({ requestedUrl: 'https://example.com/target', finalUrl: 'https://example.com/target', redirectChain: [], parsed: { sourceUrl: 'https://example.com/target', canonical: null, metaRobots: 'noindex,follow', htmlLang: 'uk', hreflang: [] } as unknown as CrawledPageResult['parsed'], xRobotsTag: 'noindex' });
