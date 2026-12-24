@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractIeaFacts, getIeaExtractionCompleteness, toIeaRoleEvidence } from './fact-extractor.js';
+import { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './fact-extractor.js';
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership } from './fact-identity.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
@@ -461,6 +461,132 @@ describe('extractIeaFacts', () => {
     });
     const facts = extractIeaFacts({ observationId: 'obs-jsonld-guard', page: parsed });
     expect(facts.filter((fact) => fact.family === 'role_specific_content_facts')).toHaveLength(0);
+  });
+
+
+  it('extracts stable Organization facts and merges repeated observations across pages', () => {
+    const jsonLd = [{
+      raw: '', valid: true, error: null,
+      parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', name: 'Example Ltd', legalName: 'Example Limited' },
+    }];
+    const first = extractIeaFacts({ observationId: 'obs-home', page: page({ sourceUrl: 'https://example.com/', jsonLd }) });
+    const second = extractIeaFacts({ observationId: 'obs-about', page: page({ sourceUrl: 'https://example.com/about', jsonLd }) });
+    const merged = mergeIeaFacts([first, second]);
+    const name = merged.find((fact) => fact.predicate === 'organization_name');
+
+    expect(merged.filter((fact) => fact.predicate === 'organization_name')).toHaveLength(1);
+    expect(name?.scope).toBe('site_entity');
+    expect(name?.subject).toBe('https://example.com/#org');
+    expect(name?.sourceObservations).toEqual([
+      { observationId: 'obs-about', sourceUrl: 'https://example.com/about' },
+      { observationId: 'obs-home', sourceUrl: 'https://example.com/' },
+    ]);
+  });
+
+  it('does not merge same-name Organizations with different identifiers or Organizations without identifiers', () => {
+    const sameNameDifferentIds = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: [
+        { '@type': 'Organization', '@id': 'https://example.com/#one', name: 'Same Name' },
+        { '@type': 'Organization', '@id': 'https://example.com/#two', name: 'Same Name' },
+      ],
+    }] });
+    const facts = extractIeaFacts({ observationId: 'obs-distinct-orgs', page: sameNameDifferentIds });
+    expect(facts.filter((fact) => fact.predicate === 'organization_name').map((fact) => fact.subject).sort())
+      .toEqual(['https://example.com/#one', 'https://example.com/#two']);
+
+    const noId = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: { '@type': 'Organization', name: 'Unidentified Organization' },
+    }] });
+    expect(extractIeaFacts({ observationId: 'obs-no-org-id', page: noId })
+      .some((fact) => fact.scope === 'site_entity')).toBe(false);
+  });
+
+  it('resolves relative Organization identifiers and preserves single-value contradictions', () => {
+    const relative = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: { '@type': 'Organization', '@id': '#org', legalName: 'Example One' },
+    }] });
+    const absolute = page({ sourceUrl: 'https://example.com/about', jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', legalName: 'Example Two' },
+    }] });
+    const first = extractIeaFacts({ observationId: 'obs-relative', page: relative });
+    const second = extractIeaFacts({ observationId: 'obs-absolute', page: absolute });
+    const legalNames = mergeIeaFacts([first, second]).filter((fact) => fact.predicate === 'organization_legal_name');
+
+    expect(legalNames).toHaveLength(2);
+    expect(legalNames.map((fact) => fact.subject)).toEqual(['https://example.com/#org', 'https://example.com/#org']);
+    expect(new Set(legalNames.map((fact) => fact.contradictionKey)).size).toBe(1);
+  });
+
+  it('keeps sameAs and inLanguage values multi-valued without contradiction keys', () => {
+    const parsed = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: [
+        { '@type': 'Organization', '@id': 'https://example.com/#org', sameAs: ['https://social.example/org', 'https://profiles.example/org'] },
+        { '@type': 'WebSite', '@id': 'https://example.com/#website', inLanguage: ['uk', 'en'] },
+      ],
+    }] });
+    const facts = extractIeaFacts({ observationId: 'obs-multi', page: parsed });
+    const multi = facts.filter((fact) => ['organization_same_as', 'website_in_language'].includes(fact.predicate));
+
+    expect(multi).toHaveLength(4);
+    expect(multi.every((fact) => fact.contradictionKey === null)).toBe(true);
+    expect(getIeaFactCardinality('organization_same_as')).toBe('multiple');
+    expect(getIeaFactCardinality('website_in_language')).toBe('multiple');
+  });
+
+  it('uses WebSite url only as identity fallback and prefers explicit @id when present', () => {
+    const parsed = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: [
+        { '@type': 'WebSite', url: 'https://example.com/', name: 'Fallback site' },
+        { '@type': 'WebSite', '@id': 'https://example.com/#site', url: 'https://example.com/', name: 'Explicit site' },
+      ],
+    }] });
+    const facts = extractIeaFacts({ observationId: 'obs-website-id', page: parsed });
+    const names = facts.filter((fact) => fact.predicate === 'website_name');
+
+    expect(names.map((fact) => fact.subject).sort()).toEqual(['https://example.com/#site', 'https://example.com/']);
+  });
+
+  it('extracts publisher as an Organization relationship and ignores unresolved name-only references', () => {
+    const parsed = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: { '@graph': [
+        { '@type': 'WebSite', '@id': '#website', publisher: { '@id': '#publisher' } },
+        { '@type': 'Organization', '@id': '#publisher', name: 'Publisher' },
+        { '@type': 'WebSite', '@id': '#unresolved-site', publisher: { name: 'Guessed Publisher' } },
+      ] },
+    }] });
+    const facts = extractIeaFacts({ observationId: 'obs-publisher', page: parsed });
+    const publisher = facts.filter((fact) => fact.predicate === 'website_publisher');
+
+    expect(publisher).toHaveLength(1);
+    expect(publisher[0]?.subject).toBe('https://example.com/products/item#website');
+    expect(publisher[0]?.value).toBe('https://example.com/products/item#publisher');
+  });
+
+  it('excludes LocalBusiness descendants and non-Organization entity types from site identity', () => {
+    const parsed = page({ jsonLd: [{
+      raw: '', valid: true, error: null,
+      parsed: [
+        { '@type': 'LocalBusiness', '@id': '#local', name: 'Local' },
+        { '@type': 'AutomotiveBusiness', '@id': '#auto', name: 'Auto' },
+        { '@type': 'Restaurant', '@id': '#restaurant', name: 'Restaurant' },
+        { '@type': 'Person', '@id': '#person', name: 'Person' },
+        { '@type': 'Service', '@id': '#service', name: 'Service' },
+        { '@type': 'Product', '@id': '#product', name: 'Product' },
+        { '@type': 'Corporation', '@id': '#corp', name: 'Corporation' },
+      ],
+    }] });
+    const facts = extractIeaFacts({ observationId: 'obs-entity-types', page: parsed });
+    const names = facts.filter((fact) => ['organization_name', 'website_name'].includes(fact.predicate));
+
+    expect(names.map((fact) => fact.value)).toEqual(['Corporation']);
+    expect(names[0]?.subject).toBe('https://example.com/products/item#corp');
   });
 
   it('does not assign classifier weights during extraction', () => {
