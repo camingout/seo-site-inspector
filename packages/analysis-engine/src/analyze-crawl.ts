@@ -28,18 +28,23 @@ const NON_HTML_RESOURCE_EXTENSIONS = new Set([
  * that have not produced a usable Content-Type observation.
  */
 function isPageCandidate(value: string, contentType?: string | null): boolean {
-  const mediaType = (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
-  if (mediaType === 'text/html' || mediaType === 'application/xhtml+xml') return true;
-  if (mediaType !== '') return false;
-
+  let pathname: string;
   try {
-    const pathname = new URL(value).pathname;
-    const filename = pathname.slice(pathname.lastIndexOf('/') + 1);
-    const extension = filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1).toLowerCase() : '';
-    return !NON_HTML_RESOURCE_EXTENSIONS.has(extension);
+    pathname = new URL(value).pathname;
   } catch {
     return false;
   }
+
+  // The origin root and directory-style routes are page endpoints even when
+  // their response is malformed (for example, a homepage returning a PDF).
+  const routeLike = pathname === '/' || pathname.endsWith('/');
+  const mediaType = (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  if (mediaType === 'text/html' || mediaType === 'application/xhtml+xml' || routeLike) return true;
+  if (mediaType !== '') return false;
+
+  const filename = pathname.slice(pathname.lastIndexOf('/') + 1);
+  const extension = filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1).toLowerCase() : '';
+  return !NON_HTML_RESOURCE_EXTENSIONS.has(extension);
 }
 
 function buildTemplateRepresentativeGroups(
