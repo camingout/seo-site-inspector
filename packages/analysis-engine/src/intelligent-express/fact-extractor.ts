@@ -112,8 +112,9 @@ function schemaTypes(entity: JsonLdRecord): string[] {
 
 function isOrganizationEntity(entity: JsonLdRecord): boolean {
   const types = schemaTypes(entity);
-  return !types.some((type) => LOCAL_BUSINESS_TYPES.has(type))
-    && types.some((type) => ORGANIZATION_TYPES.has(type));
+  return types.length > 0
+    && !types.some((type) => LOCAL_BUSINESS_TYPES.has(type))
+    && types.every((type) => ORGANIZATION_TYPES.has(type));
 }
 
 function absoluteIdentifier(value: unknown, sourceUrl: string): string | null {
@@ -502,6 +503,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
     const existing = facts.get(factKey);
     if (existing) {
       existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
+      existing.entityTypes = [...new Set([...(existing.entityTypes ?? []), ...(fact.entityTypes ?? [])])].sort();
       existing.sourceObservations = mergeSourceObservations(existing.sourceObservations ?? [], [sourceObservation]);
       return;
     }
