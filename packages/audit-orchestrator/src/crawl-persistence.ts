@@ -20,6 +20,7 @@ export interface CrawlBatchPersistenceOutput {
   newDiscoverySources: CrawlBatchResult['newDiscoverySources'];
   robots: CrawlSessionState['robots'];
   robotsByOrigin?: Record<string, RobotsFetchResult>;
+  originCooldowns?: Record<string, number>;
   userAgent: string;
   overflowInternalLinkCount?: number;
   overflowInternalLinkSamples?: UrlQueueOverflowSample[];
@@ -46,6 +47,7 @@ export function toCrawlBatchPersistenceOutput(
     newDiscoverySources: batch.newDiscoverySources,
     robots: batch.state.robots,
     ...(batch.state.robotsByOrigin ? { robotsByOrigin: batch.state.robotsByOrigin } : {}),
+    ...(batch.state.originCooldowns ? { originCooldowns: batch.state.originCooldowns } : {}),
     userAgent: batch.state.options.userAgent,
     ...(batch.state.templateAudit ? { templateAudit: batch.state.templateAudit } : {}),
     ...((batch.state.queueSnapshot?.overflowInternalLinkCount ?? 0) > 0 ? {
@@ -302,6 +304,9 @@ export function restoreCrawlSessionState(
       (rawOutput.templateAudit !== undefined && !isTemplateAuditSession(rawOutput.templateAudit)) ||
       !isRecord(rawOutput.robots) ||
       (rawOutput.robotsByOrigin !== undefined && !isRecord(rawOutput.robotsByOrigin)) ||
+      (rawOutput.originCooldowns !== undefined && (!isRecord(rawOutput.originCooldowns) || Object.entries(rawOutput.originCooldowns).length > 100 || Object.entries(rawOutput.originCooldowns).some(([origin, deadline]) => {
+        try { return new URL(origin).origin !== origin || !Number.isFinite(deadline) || Number(deadline) < 0; } catch { return true; }
+      }))) ||
       typeof rawOutput.userAgent !== 'string' || rawOutput.userAgent.trim().length === 0 ||
       (rawOutput.overflowInternalLinkCount !== undefined && (!Number.isInteger(rawOutput.overflowInternalLinkCount) || Number(rawOutput.overflowInternalLinkCount) < 0)) ||
       (rawOutput.overflowInternalLinkSamples !== undefined && (!Array.isArray(rawOutput.overflowInternalLinkSamples) || rawOutput.overflowInternalLinkSamples.length > 100)) ||
