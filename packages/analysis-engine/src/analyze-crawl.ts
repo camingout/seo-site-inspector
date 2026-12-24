@@ -5,6 +5,7 @@ import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleI
 import { analyzeCrawledPages } from './analyze.js';
 import { buildSitemapProfile } from './sitemap-profile.js';
 import { toCheckContext } from './crawler-adapter.js';
+import { analyzeUrlRelationships } from './relationship-analyzer.js';
 import type { AuditAnalysisResult } from './types.js';
 
 function hasNoIndexDirective(value: string | null | undefined): boolean {
@@ -1033,6 +1034,12 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     : [];
 
   const sitemapProfile = input.crawl.sitemap ? buildSitemapProfile(input.crawl.sitemap) : undefined;
+  const relationshipChecks = analyzeUrlRelationships({
+    startUrl: input.crawl.startUrl,
+    pages: input.crawl.pages,
+    sitemapEntries: input.crawl.sitemap?.entries ?? [],
+  });
+  relationshipChecks.forEach(addCrawlCheck);
   if (sitemapChecks.length === 0 && crawlChecks.length === 0) {
     return sitemapProfile
       ? { ...base, report: { ...base.report, sitemapProfile } }
@@ -1064,7 +1071,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       severity: result.severity,
       status: result.status,
       url: result.url,
-      ...(result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
+      ...(result.check === 'seo_relationship_redirected_url' || result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
         result.check === 'crawl_page_errors' || result.check === 'sitemap_url_http_status' ||
         result.check === 'sitemap_url_noindex' || result.check === 'sitemap_url_fetchability' ||
         result.check === 'internal_link_broken' || result.check === 'internal_link_target_status'
