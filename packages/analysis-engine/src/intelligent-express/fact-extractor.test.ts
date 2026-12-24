@@ -506,7 +506,7 @@ describe('extractIeaFacts', () => {
   it('resolves relative Organization identifiers and preserves single-value contradictions', () => {
     const relative = page({ jsonLd: [{
       raw: '', valid: true, error: null,
-      parsed: { '@type': 'Organization', '@id': '#org', legalName: 'Example One' },
+      parsed: { '@type': 'Organization', '@id': '../../#org', legalName: 'Example One' },
     }] });
     const absolute = page({ sourceUrl: 'https://example.com/about', jsonLd: [{
       raw: '', valid: true, error: null,
