@@ -138,6 +138,21 @@ export interface ReportFinding {
   evidence: ReportFindingEvidence[];
 }
 
+export interface RelationshipRootCauseFinding {
+  check: string;
+  message: string;
+  relationshipRoles: string[];
+  affectedUrls: string[];
+}
+
+export interface RelationshipRootCauseGroup {
+  id: string;
+  confidence: 'confirmed' | 'probable' | 'unknown';
+  findingCount: number;
+  affectedUrls: string[];
+  findings: RelationshipRootCauseFinding[];
+}
+
 export interface ReportSummary {
   totalChecks: number;
   passedChecks: number;
@@ -171,6 +186,8 @@ export interface SeoAuditReport {
   /** Cross-source diagnostics, intentionally separate from technical findings and score. */
   siteDiagnostics?: SiteDiagnostics;
   findings: ReportFinding[];
+  /** Findings sharing an explicit analyzer rootCauseId; no URL-only inference is performed. */
+  relationshipRootCauses?: RelationshipRootCauseGroup[];
   recommendations: Array<{
     check: string;
     severity: CheckResult['severity'];
