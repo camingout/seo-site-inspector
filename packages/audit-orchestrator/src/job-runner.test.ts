@@ -68,7 +68,7 @@ describe('AuditJobRunner', () => {
   it('aborts a running batch promptly when the read-only cancellation poll sees a terminal audit', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({ id: 'job-cancel-poll', auditId: 'audit-cancel-poll', payload: 1 });
-    repository.isLeaseActive = async () => false;
+    repository.isWorkActive = async () => false;
     let observedSignal: AbortSignal | undefined;
     const runner = new AuditJobRunner({
       repository,
