@@ -22,6 +22,8 @@ export interface HttpFetcherOptions {
   allowCrossOriginRedirects?: boolean;
   /** Exact additional origins permitted as redirect destinations for a narrowly scoped diagnostic. */
   allowedRedirectOrigins?: readonly string[];
+  /** Cancels DNS waiting and any active HTTP request/redirect hop. */
+  signal?: AbortSignal;
 }
 
 export interface HttpRedirectHop {
@@ -54,6 +56,7 @@ export type HttpFetcherErrorCode =
   | 'too_many_redirects'
   | 'redirect_loop'
   | 'request_timeout'
+  | 'request_aborted'
   | 'response_too_large'
   | 'request_failed';
 
@@ -159,23 +162,38 @@ export function discardRedirectResponseBody(response: { destroy(): unknown }): v
   response.destroy();
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string): Promise<T> {
+function abortError(url: string): HttpFetcherError {
+  return new HttpFetcherError('HTTP fetch was cancelled', 'request_aborted', url);
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new HttpFetcherError('DNS resolution timed out', 'request_timeout', url)), timeoutMs);
+    if (signal?.aborted) {
+      reject(abortError(url));
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(abortError(url));
+    };
+    timer = setTimeout(() => {
+      cleanup();
+      reject(new HttpFetcherError('DNS resolution timed out', 'request_timeout', url));
+    }, timeoutMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
     promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
+      (value) => { cleanup(); resolve(value); },
+      (error: unknown) => { cleanup(); reject(error); },
     );
   });
 }
 
-async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: string): Promise<PinnedAddress> {
+async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: string, signal?: AbortSignal): Promise<PinnedAddress> {
   const ipVersion = isIP(hostname);
   if (ipVersion === 4 || ipVersion === 6) {
     return { address: hostname, family: ipVersion };
@@ -183,7 +201,7 @@ async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: st
 
   let records: LookupAddress[];
   try {
-    records = await withTimeout(lookup(hostname, { all: true, verbatim: true }), timeoutMs, url);
+    records = await withTimeout(lookup(hostname, { all: true, verbatim: true }), timeoutMs, url, signal);
   } catch (error) {
     if (error instanceof HttpFetcherError) throw error;
     throw new HttpFetcherError('DNS resolution failed', 'dns_resolution_failed', url);
@@ -212,6 +230,7 @@ function requestOnce(
   timeoutMs: number,
   maxBytes: number,
   userAgent: string,
+  signal?: AbortSignal,
 ): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
     const secure = url.protocol === 'https:';
@@ -221,6 +240,8 @@ function requestOnce(
     const hostHeader = url.host;
     let settled = false;
     let request: ClientRequest | undefined;
+    let activeResponse: import('node:http').IncomingMessage | undefined;
+    let onAbort: (() => void) | undefined;
     let responseStatus: number | undefined;
     let responseHeaders: IncomingHttpHeaders | undefined;
     let bytesReceived = 0;
@@ -233,6 +254,7 @@ function requestOnce(
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
       const enriched = error instanceof HttpFetcherError ? error : new HttpFetcherError(error.message, 'request_failed', url.toString());
       reject(new HttpFetcherError(enriched.message, enriched.code, enriched.url, {
         ...enriched.diagnostics,
@@ -273,6 +295,7 @@ function requestOnce(
 
     try {
       request = requestFn(requestOptions, (response) => {
+      activeResponse = response;
       const status = response.statusCode ?? 0;
       const headers = response.headers;
       responseStatus = status;
@@ -283,6 +306,7 @@ function requestOnce(
         if (settled) return;
         settled = true;
         clearTimeout(deadline);
+        if (onAbort) signal?.removeEventListener('abort', onAbort);
         resolve({ status, headers, body: Buffer.alloc(0) });
         return;
       }
@@ -328,6 +352,7 @@ function requestOnce(
         settled = true;
         responseComplete = true;
         clearTimeout(deadline);
+        if (onAbort) signal?.removeEventListener('abort', onAbort);
         resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
       });
 
@@ -343,6 +368,17 @@ function requestOnce(
       fail(normalizeRequestError(error));
       return;
     }
+
+    onAbort = () => {
+      activeResponse?.destroy();
+      request?.destroy(abortError(url.toString()));
+      fail(abortError(url.toString()));
+    };
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
       request.setTimeout(timeoutMs, () => {
@@ -370,6 +406,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
   const timeoutMs = boundedInteger(options.timeoutMs, 15_000, 1_000, 60_000);
   const maxBytes = boundedInteger(options.maxBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
   const userAgent = options.userAgent ?? 'SEO-Site-Inspector';
+  if (options.signal?.aborted) throw abortError(input);
 
   const startValidation = validateCrawlTargetUrl(options.startUrl);
   if (!startValidation.ok) {
@@ -402,14 +439,14 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       throw new HttpFetcherError(`Target rejected: ${currentValidation.reason}`, 'invalid_target', currentUrl);
     }
 
-    const pinned = await resolvePinnedAddress(currentValidation.hostname, remainingMs, currentUrl);
+    const pinned = await resolvePinnedAddress(currentValidation.hostname, remainingMs, currentUrl, options.signal);
     const requestBudgetMs = deadlineAt - Date.now();
     if (requestBudgetMs <= 0) {
       throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
     }
     let response: RawResponse;
     try {
-      response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent);
+      response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent, options.signal);
     } catch (error) {
       if (error instanceof HttpFetcherError) {
         throw new HttpFetcherError(error.message, error.code, error.url, {
@@ -419,6 +456,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       }
       throw error;
     }
+    if (options.signal?.aborted) throw abortError(currentUrl);
     const location = response.headers.location;
 
     if (!REDIRECT_STATUSES.has(response.status) || typeof location !== 'string') {
