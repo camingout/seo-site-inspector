@@ -65,6 +65,8 @@ export interface CrawlRunnerOptions {
   templateDeepAudit?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
+  /** Cancels one-time robots/sitemap initialization, including active sitemap requests. */
+  signal?: AbortSignal;
 }
 
 export interface CrawledPageResult {
@@ -273,6 +275,7 @@ export async function initializeCrawl(
     maxDurationMs: 30_000,
     timeoutMs,
     userAgent,
+    signal: input.signal,
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0
       ? { sitemapUrls: robots.sitemapUrls }
       : {}),
