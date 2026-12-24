@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initializeCrawl, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
+import { initializeCrawl, parseRetryAfter, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
 import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
@@ -16,6 +16,27 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
     redirectChain: [],
   };
 }
+
+describe('Retry-After parsing', () => {
+  const now = Date.UTC(2026, 11, 24, 10, 0, 0);
+
+  it('parses delta-seconds and caps the cooldown', () => {
+    expect(parseRetryAfter('30', now)).toBe(30_000);
+    expect(parseRetryAfter('120', now)).toBe(60_000);
+    expect(parseRetryAfter('0', now)).toBe(0);
+  });
+
+  it('parses HTTP-date and clamps past or excessively distant dates', () => {
+    expect(parseRetryAfter(new Date(now + 30_000).toUTCString(), now)).toBe(30_000);
+    expect(parseRetryAfter(new Date(now - 5_000).toUTCString(), now)).toBe(0);
+    expect(parseRetryAfter(new Date(now + 120_000).toUTCString(), now)).toBe(60_000);
+  });
+
+  it('rejects invalid values so the crawler can use bounded fallback backoff', () => {
+    expect(parseRetryAfter('later', now)).toBeNull();
+    expect(parseRetryAfter('', now)).toBeNull();
+  });
+});
 
 describe('sitemap page limit', () => {
   const sitemap = (urls: string[], overrides: Partial<SitemapTreeResult> = {}): SitemapTreeResult => ({
