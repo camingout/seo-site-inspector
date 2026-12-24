@@ -14,6 +14,8 @@ export type {
 export { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
 export { extractIeaPageSnapshot } from './intelligent-express/snapshot-extractor.js';
 export { assessIeaLanguages } from './intelligent-express/language-assessment.js';
+export { resolveIeaObservedLinks } from './intelligent-express/observed-link-relationships.js';
+export type { IeaObservedLinkStatus, IeaObservedLinkRelationship, ResolveIeaObservedLinksInput, IeaObservedLinkResolution } from './intelligent-express/observed-link-relationships.js';
 export type { IeaLanguagePageInput, IeaLanguageAssessment, IeaLanguageAlternateAssessment, IeaLanguageAlternateStatus, IeaMultilingualEvidenceStatus } from './intelligent-express/language-assessment.js';
 export type { ExtractIeaPageSnapshotInput, IeaExtractedPageSnapshot } from './intelligent-express/snapshot-extractor.js';
 export type { ExtractIeaFactsInput, IeaExtractedFact } from './intelligent-express/fact-extractor.js';
