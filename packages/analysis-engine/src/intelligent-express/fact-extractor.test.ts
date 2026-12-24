@@ -266,7 +266,6 @@ describe('extractIeaFacts', () => {
     });
   });
 
-
   it('extracts Product name and a single unambiguous Offer from stored JSON-LD only', () => {
     const parsed = page({
       jsonLd: [{
