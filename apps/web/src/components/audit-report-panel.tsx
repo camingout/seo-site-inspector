@@ -1097,7 +1097,8 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                         : [];
                       const signalLabel = (value: string) => value === 'canonical' ? 'Canonical'
                         : value === 'hreflang' ? 'Hreflang'
-                          : value === 'sitemap' ? 'Sitemap' : value;
+                          : value === 'sitemap' ? 'Sitemap'
+                            : value === 'internal-link' ? 'Внутрішнє посилання' : value;
                       return (
                         <div key={String(evidence.rootCauseId ?? detail.url) + ':' + detailIndex} className="space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
                           <p className="text-xs font-semibold text-amber-300">URL, що перенаправляється</p>
