@@ -28,8 +28,8 @@ function normalizedType(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function stableFactKey(family: IeaEvidenceFamily, value: string): string {
-  return [family, value.trim().toLowerCase().replace(/\s+/g, ' ')].join(':');
+function stableFactKey(subject: string, predicate: string, value: string): string {
+  return [subject.trim(), predicate.trim(), value.trim().toLowerCase().replace(/\s+/g, ' ')].join(':');
 }
 
 /**
