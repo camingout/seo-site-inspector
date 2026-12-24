@@ -149,7 +149,9 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
         severity: 'warning',
         status: 'failed',
         url: group.redirectedUrl,
-        message: `SEO-сигнали використовують URL, що перенаправляється: ${group.redirectedUrl}`,
+        message: group.references.some((reference) => reference.signalType === 'canonical')
+          ? `Canonical веде на URL, що перенаправляється (HTTP ${group.redirect.chain.map((hop) => hop.status).join(' → ')}): ${group.redirectedUrl}`
+          : `SEO-сигнали використовують URL, що перенаправляється: ${group.redirectedUrl}`,
         recommendation: 'Замініть URL у canonical, hreflang, sitemap та внутрішніх посиланнях на кінцеву адресу після редиректу. Переконайтеся, що ці SEO-сигнали ведуть безпосередньо на потрібну сторінку без проміжних перенаправлень.',
         evidence: {
           rootCauseId,

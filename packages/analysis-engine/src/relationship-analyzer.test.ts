@@ -77,6 +77,7 @@ describe('analyzeUrlRelationships', () => {
 
     expect(result).toHaveLength(1);
     expect(result[0]?.check).toBe('seo_relationship_redirected_url');
+    expect(result[0]?.message).toContain('Canonical веде на URL, що перенаправляється (HTTP 308)');
     expect(result[0]?.evidence).toMatchObject({
       redirectedUrl: 'https://example.com/page/',
       finalUrl: 'https://example.com/page',
