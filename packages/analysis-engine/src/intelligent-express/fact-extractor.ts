@@ -163,6 +163,24 @@ function extractPrimaryJsonLdRoleFacts(input: {
       'Опис Service витягнуто зі збереженого JSON-LD.');
     addRoleFact('service_provider', singleDistinct(entities.flatMap((entity) => namedValues(entity.provider))),
       'Постачальника Service витягнуто зі збереженого JSON-LD.');
+    const providers = entities.flatMap((entity) => asRecords(entity.provider));
+    const contactPoints = providers.flatMap((provider) => asRecords(provider.contactPoint));
+    const contactMethods = new Set<string>();
+    const contactValues = new Set<string>();
+    for (const contactPoint of contactPoints) {
+      for (const method of ['email', 'telephone', 'url'] as const) {
+        for (const value of scalarValues(contactPoint[method])) {
+          contactMethods.add(method);
+          contactValues.add(`${method}:${value}`);
+        }
+      }
+    }
+    for (const method of [...contactMethods].sort()) {
+      addRoleFact('contact_method', method, 'Канал зв’язку Service витягнуто з ContactPoint у збереженому JSON-LD.');
+    }
+    for (const value of [...contactValues].sort()) {
+      addRoleFact('contact_point', value, 'Контактні дані Service витягнуто з ContactPoint у збереженому JSON-LD.');
+    }
   }
 }
 
