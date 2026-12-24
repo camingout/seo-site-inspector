@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CrawledPageResult } from '@seo-inspector/crawler';
-import { analyzeUrlRelationships } from './relationship-analyzer.js';
+import { analyzeSeoRelationshipDependencies, analyzeUrlRelationships } from './relationship-analyzer.js';
 
 function crawledPage(overrides: Partial<CrawledPageResult> = {}): CrawledPageResult {
   return {
@@ -22,6 +22,40 @@ function crawledPage(overrides: Partial<CrawledPageResult> = {}): CrawledPageRes
 }
 
 describe('analyzeUrlRelationships', () => {
+
+  it('flags canonical targets that carry meta or X-Robots-Tag noindex', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/source', finalUrl: 'https://example.com/source', redirectChain: [], parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/target', hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/target', finalUrl: 'https://example.com/target', redirectChain: [], parsed: { sourceUrl: 'https://example.com/target', canonical: null, metaRobots: 'noindex,follow', htmlLang: 'uk', hreflang: [] } as unknown as CrawledPageResult['parsed'], xRobotsTag: 'noindex' });
+    const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    expect(result.filter((item) => item.check === 'seo_relationship_canonical_noindex')).toHaveLength(1);
+    expect(result[0]?.evidence).toMatchObject({ noindexSources: ['meta robots', 'X-Robots-Tag'] });
+  });
+
+  it('flags canonical targets blocked by the applicable robots policy', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/source', finalUrl: 'https://example.com/source', redirectChain: [], parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/private/page', hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/', pages: [source], sitemapEntries: [],
+      robotsByOrigin: { 'https://example.com': { url: 'https://example.com/robots.txt', finalUrl: 'https://example.com/robots.txt', httpStatus: 200, status: 'available', parsed: { groups: [{ userAgents: ['*'], rules: [{ type: 'disallow', path: '/private/', line: 2 }] }], sitemaps: [] }, sitemapUrls: [], failureReason: null } },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]?.check).toBe('seo_relationship_canonical_robots_blocked');
+    expect(result[0]?.evidence).toMatchObject({ robotsMatchedRule: '/private/' });
+  });
+
+  it('flags hreflang targets canonicalized to a different language URL', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page', finalUrl: 'https://example.com/uk/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }] } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: 'https://example.com/uk/page', htmlLang: 'en-US', hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+    const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    expect(result.some((item) => item.check === 'seo_relationship_hreflang_canonical_mismatch')).toBe(true);
+  });
+
+  it('detects hreflang and HTML language conflicts but accepts regional language subtags', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page', finalUrl: 'https://example.com/uk/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }] } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'uk-UA', hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+    const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    expect(result.filter((item) => item.check === 'seo_relationship_language_conflict')).toHaveLength(1);
+  });
+
   it('groups canonical, hreflang and sitemap references to the same observed redirect', () => {
     const result = analyzeUrlRelationships({
       startUrl: 'https://example.com/',
