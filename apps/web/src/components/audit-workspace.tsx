@@ -445,8 +445,8 @@ export default function AuditWorkspace() {
   const isActive = audit?.audit.status === 'queued' || audit?.audit.status === 'running';
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section id="new-audit-form" className="scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
+    <div className="grid w-full min-w-0 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section id="new-audit-form" className="min-w-0 max-w-full scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/20">
         <div className="mb-6">
           <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Новий аудит</p>
           <h2 className="mt-2 text-2xl font-semibold">Перевір свій сайт</h2>
@@ -500,15 +500,15 @@ export default function AuditWorkspace() {
           ) : null}
 
           {domainCheck ? (
-            <div className="space-y-4 rounded-xl border border-slate-700 bg-slate-950/70 p-4">
+            <div className="min-w-0 max-w-full space-y-4 overflow-hidden rounded-xl border border-slate-700 bg-slate-950/70 p-4">
               <div>
                 <h3 className="font-semibold text-slate-100">Перевірка основної адреси</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-400">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
+                <p className="mt-2 break-words text-sm leading-6 text-slate-400">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
               </div>
-              <div className="space-y-2">
+              <div className="min-w-0 divide-y divide-slate-800">
                 {domainCheck.probes.map((probe) => (
-                  <div key={probe.url} className="rounded-lg border border-slate-800 px-3 py-2 text-xs">
-                    <p className="break-all font-medium text-slate-200">{probe.url}</p>
+                  <div key={probe.url} className="min-w-0 max-w-full overflow-hidden px-1 py-3 text-xs first:pt-1 last:pb-1">
+                    <p className="min-w-0 break-all font-medium text-slate-200">{probe.url}</p>
                     <p className={probe.error ? 'mt-1 text-amber-300' : 'mt-1 text-slate-400'}>
                       {probe.error ? 'Не вдалося перевірити' : 'HTTP ' + probe.status}
                       {probe.stage ? ' · Етап: ' + ({ dns: 'DNS', connection: 'з’єднання', tls: 'TLS', http: 'HTTP', redirect: 'перенаправлення', validation: 'перевірка адреси', unknown: 'невідомо' }[probe.stage]) : ''}
@@ -516,9 +516,9 @@ export default function AuditWorkspace() {
                     </p>
                     {probe.error ? <p className="mt-1 break-words text-amber-200">Помилка {probe.errorCode ?? 'unknown'}: {probe.error}</p> : null}
                     {probe.diagnostics ? <p className="mt-1 break-words text-slate-400">HTTP-відповідь: {probe.diagnostics.status ?? 'невідомо'} · Отримано байтів: {probe.diagnostics.bytesReceived ?? 'невідомо'} · Тіло повне: {probe.diagnostics.responseComplete === true ? 'так' : probe.diagnostics.responseComplete === false ? 'ні' : 'невідомо'}</p> : null}
-                    {probe.diagnostics?.responseHeaders?.location ? <p className="mt-1 break-all text-slate-500">Останній Location: {probe.diagnostics.responseHeaders.location}</p> : null}
+                    {probe.diagnostics?.responseHeaders?.location ? <p className="mt-1 min-w-0 break-all text-slate-500">Останній Location: {probe.diagnostics.responseHeaders.location}</p> : null}
                     {probe.status !== null && probe.status >= 400 ? <p className="mt-1 text-amber-300">Сервер повернув HTTP {probe.status}; це відповідь сервера, а не помилка DNS/TLS.</p> : null}
-                    {(probe.diagnostics?.redirectChain ?? probe.redirectChain).length ? <p className="mt-1 break-all text-slate-500">Перенаправлення: {(probe.diagnostics?.redirectChain ?? probe.redirectChain).map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
+                    {(probe.diagnostics?.redirectChain ?? probe.redirectChain).length ? <p className="mt-1 min-w-0 break-all text-slate-500">Перенаправлення: {(probe.diagnostics?.redirectChain ?? probe.redirectChain).map((hop) => hop.status + ' → ' + hop.to).join(' · ')}</p> : null}
                     <p className="mt-1 text-slate-500">
                       Тест шляху/query: {probe.pathPreserved === true ? 'URL збережено' : probe.pathPreserved === false ? 'URL змінено' : 'не підтверджено'}
                       {probe.pathProbeStatus !== null ? ' · HTTP ' + probe.pathProbeStatus : ''}
