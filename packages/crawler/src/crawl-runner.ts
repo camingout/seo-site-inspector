@@ -524,8 +524,10 @@ export async function processCrawlBatch(
   state: CrawlSessionState,
   batchSize = 25,
   fetchDocument: FetchDocument = fetchHttpPage,
+  signal?: AbortSignal,
 ): Promise<CrawlBatchResult> {
   if (state.version !== 1) throw new Error('Unsupported crawl session state version.');
+  signal?.throwIfAborted();
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1_000) {
     throw new RangeError('Batch size must be an integer between 1 and 1000.');
   }
@@ -551,7 +553,7 @@ export async function processCrawlBatch(
     if (robotsByOrigin[origin]) return Promise.resolve(robotsByOrigin[origin]!);
     const pending = policyPromises.get(origin);
     if (pending) return pending;
-    const request = fetchRobotsTxt({ startUrl: url, timeoutMs: options.timeoutMs, userAgent }, fetchDocument)
+    const request = fetchRobotsTxt({ startUrl: url, timeoutMs: options.timeoutMs, userAgent, ...(signal ? { signal } : {}) }, fetchDocument)
       .then((policy) => { robotsByOrigin[origin] = policy; return policy; })
       .finally(() => policyPromises.delete(origin));
     policyPromises.set(origin, request);
@@ -571,7 +573,18 @@ export async function processCrawlBatch(
   const waitForOriginCooldown = async (url: string): Promise<void> => {
     const origin = new URL(url).origin;
     const remaining = (originCooldowns[origin] ?? 0) - Date.now();
-    if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+    if (remaining > 0) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, remaining);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal?.reason ?? new Error('Crawl batch cancelled'));
+        };
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    }
+    signal?.throwIfAborted();
     if ((originCooldowns[origin] ?? 0) <= Date.now()) delete originCooldowns[origin];
   };
   // Persisted page results make redirect-target deduplication work across batches.
@@ -603,6 +616,7 @@ export async function processCrawlBatch(
         return;
       }
 
+      signal?.throwIfAborted();
       const itemRobots = await ensureOriginRobots(item.url);
       const itemRejection = robotsRejection(itemRobots, item.url);
       if (itemRejection) { queue.skip(item.url, itemRejection); return; }
@@ -614,11 +628,13 @@ export async function processCrawlBatch(
         timeoutMs: options.timeoutMs,
         maxBytes: options.maxHtmlBytes,
         userAgent,
+        ...(signal ? { signal } : {}),
         validateRedirect: async (targetUrl: string) => {
           const targetRobots = await ensureOriginRobots(targetUrl);
           return robotsRejection(targetRobots, targetUrl);
         },
       });
+      signal?.throwIfAborted();
       if (HTTP_RETRY_STATUSES.has(response.status)) {
         const rawRetryAfterValue = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'retry-after')?.[1];
         const rawRetryAfter = Array.isArray(rawRetryAfterValue) ? rawRetryAfterValue[0] ?? null : typeof rawRetryAfterValue === 'string' ? rawRetryAfterValue : null;
@@ -842,6 +858,7 @@ export async function processCrawlBatch(
       processedPages.push(pageResult);
       queue.complete(item.url);
     } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
       const message = error instanceof Error ? error.message : 'Unknown crawl error';
       const pageResult: CrawledPageResult = {
         requestedUrl: item.url,
@@ -889,6 +906,7 @@ export async function processCrawlBatch(
     await Promise.all(Array.from({ length: Math.min(options.concurrency, claimed.length) }, () => worker()));
   }
 
+  signal?.throwIfAborted();
   if (!state.templateAudit && options.followRelationshipTargets && state.sitemap) {
     const plan = createTemplateAuditPlan(state.sitemap.entries, startUrl);
     for (const template of plan.templates) {
