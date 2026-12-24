@@ -16,6 +16,16 @@ export const ieaFactFamilyOwnership = {
   organization_identity: 'structured_semantic_data',
   website_identity: 'structured_semantic_data',
   structured_entity_property: 'structured_semantic_data',
+  organization_name: 'structured_semantic_data',
+  organization_url: 'structured_semantic_data',
+  organization_legal_name: 'structured_semantic_data',
+  organization_description: 'structured_semantic_data',
+  organization_logo: 'structured_semantic_data',
+  organization_same_as: 'structured_semantic_data',
+  website_name: 'structured_semantic_data',
+  website_url: 'structured_semantic_data',
+  website_in_language: 'structured_semantic_data',
+  website_publisher: 'structured_semantic_data',
 
   main_landmark: 'main_content_semantics',
   main_heading_h1: 'main_content_semantics',
@@ -58,6 +68,8 @@ export function getIeaFactOwnership(predicate: string): IeaFactOwnership | null 
 /** Predicates that may legitimately have several distinct values on one page. */
 export const ieaFactPredicateCardinality = {
   schema_type: 'multiple',
+  organization_same_as: 'multiple',
+  website_in_language: 'multiple',
   main_content_link_target: 'multiple',
   contact_method: 'multiple',
   contact_point: 'multiple',
