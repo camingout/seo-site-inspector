@@ -38,8 +38,8 @@ This inventory distinguishes:
 ## Fact identity and provenance gaps to resolve before scoring
 
 1. **Fact key scope:** the current extractor builds a key from page subject, predicate, and normalized value. It currently emits only page-scoped facts. The architecture contract also describes page/site-entity scope; site-level identity facts need an explicit subject/scope model before they can be scored.
-2. **Representation provenance:** the current map keeps the first fact for a duplicate key. It does not retain all visible/JSON-LD/microdata/Open Graph representations as provenance. The contract requires preserving provenance while preventing duplicate contributions.
-3. **Contradiction representation:** conflicting primary Schema.org types are currently represented as one contradiction fact. There is not yet a general representation for two conflicting observations of the same normalized subject/predicate.
+2. **Representation provenance:** duplicate extracted facts now merge JSON-LD, Microdata and RDFa provenance under one fact key. Visible-text, Open Graph and metadata representations are not yet extracted as typed facts, so their end-to-end deduplication remains unimplemented.
+3. **Contradiction representation:** extracted facts now carry a contradiction key for single-valued predicates; multi-valued `schema_type` deliberately has no contradiction key. Conflicting primary Schema.org types remain an explicit contradiction fact. General cross-representation conflicting observations are not yet extracted.
 4. **Structured-data granularity:** `structuredData.types` is a summary. Role-specific properties (Product name, Offer price/availability, Article author/date, Service provider, ContactPoint) need normalized extraction from the already-parsed structured data without fetching or executing scripts.
 5. **Visible content granularity:** main headings and links are available, but main body text and typed facts such as product/service/contact propositions are not currently emitted. Any new extraction must preserve the main-content boundary and completeness state.
 6. **Relationship joins:** main-content links are already captured by the crawler, but resolving their role/site relationships must use only the existing observed inventory and must not fetch counterparts or unselected URLs.
@@ -60,7 +60,7 @@ This inventory distinguishes:
 
 ## Safe sequencing
 
-1. Enrich fixtures with concrete, source-attributed normalized fact examples and explicit expected deduplication/contradiction relationships. Keep them descriptive; no weights.
+1. Continue enriching fixtures with concrete, source-attributed normalized fact examples. The first examples now reference existing `ParsedPage` fields only; role-specific visible/structured facts that are not yet extracted remain scenario labels until the snapshot extraction work adds them. Keep fixtures descriptive; no weights.
 2. Extend extraction only for fields already present in the stored crawl snapshot. Preserve source provenance and completeness. No network access, extra crawl, persistence, or database changes.
 3. Add tests proving fact identity, provenance retention, contradiction grouping, main-content scoping, and exclusion invariance.
 4. Review and approve the versioned fact-key ownership map and site-type qualification edge cases.
