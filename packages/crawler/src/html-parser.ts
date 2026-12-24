@@ -57,6 +57,13 @@ export interface HtmlParseDiagnostic {
   column: number | null;
 }
 
+export interface ParsedMainContent {
+  hasMainLandmark: boolean;
+  headings: ParsedHeading[];
+  links: ParsedLink[];
+  extractionComplete: boolean;
+}
+
 export interface ParsedPage {
   sourceUrl: string;
   baseUrl: string;
@@ -67,6 +74,8 @@ export interface ParsedPage {
   htmlLang: string | null;
   headings: ParsedHeading[];
   links: ParsedLink[];
+  /** Main-scoped evidence; absent on legacy snapshots created before this field existed. */
+  mainContent?: ParsedMainContent;
   hreflang: Array<{ lang: string; href: string; resolvedUrl: string | null }>;
   jsonLd: ParsedJsonLd[];
   structuredData: import('./page-template-signals.js').StructuredDataSummary;
@@ -390,6 +399,8 @@ export function parseHtmlPage(
   const headings: ParsedHeading[] = [];
   const headingNodes: HtmlNode[] = [];
   const links: ParsedLink[] = [];
+  const mainHeadingIndexes: number[] = [];
+  const mainLinkIndexes: number[] = []
   const hreflang: ParsedPage['hreflang'] = [];
   const jsonLd: ParsedJsonLd[] = [];
   const microdataTypes: string[] = [];
@@ -574,10 +585,16 @@ export function parseHtmlPage(
             linkKind: tag === 'a' ? 'anchor' : 'area',
             isInternal: isInternalUrl(resolvedUrl, source.toString()),
           });
+          if (current.ancestors.includes('main') && !insideSiteChrome) {
+            mainLinkIndexes.push(links.length - 1);
+          }
         }
       } else if (/^h[1-6]$/.test(tag)) {
         headings.push({ level: Number(tag[1]), text: '' });
         headingNodes.push(node);
+        if (current.ancestors.includes('main') && !insideSiteChrome) {
+          mainHeadingIndexes.push(headings.length - 1);
+        }
       } else if (tag === 'img') {
         const srcAttribute = attrs.get('src');
         const src = srcAttribute?.trim() ? srcAttribute : attrs.get('data-src') ?? srcAttribute ?? '';
@@ -754,6 +771,12 @@ export function parseHtmlPage(
     })(),
     headings,
     links,
+    mainContent: {
+      hasMainLandmark: (landmarkCounts.main ?? 0) > 0,
+      headings: mainHeadingIndexes.map((index) => headings[index]!).filter(Boolean),
+      links: mainLinkIndexes.map((index) => links[index]!).filter(Boolean),
+      extractionComplete: !traversalTruncated && !textExtractionTruncated,
+    },
     hreflang,
     jsonLd,
     structuredData,
