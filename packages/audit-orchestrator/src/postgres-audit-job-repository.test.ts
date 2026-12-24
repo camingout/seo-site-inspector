@@ -330,6 +330,38 @@ describe('PostgresAuditJobRepository', () => {
     })).rejects.toThrow('lease is no longer valid');
   });
 
+
+  it.skipIf(!repository)('fences active legacy workers immediately after an audit is cancelled', async () => {
+    const jobId = '30000000-0000-4000-8000-000000000019';
+    await repository!.enqueue({ id: jobId, auditId, payload: {}, createdAt: baseTime });
+    const claimed = await repository!.claimNext({
+      workerId: 'cancelled-audit-worker', now: '2026-12-19T00:00:01.000Z', leaseMs: 10_000,
+    });
+    expect(claimed?.id).toBe(jobId);
+    await sql!.unsafe(
+      "UPDATE audits SET status='cancelled',completed_at=$1::timestamptz WHERE id=$2::uuid",
+      ['2026-12-19T00:00:02.000Z', auditId],
+    );
+
+    await expect(repository!.renewLease({
+      jobId, leaseToken: claimed!.leaseToken!, workerId: 'cancelled-audit-worker',
+      now: '2026-12-19T00:00:03.000Z', leaseMs: 10_000,
+    })).rejects.toThrow('lease is no longer valid');
+    await expect(repository!.completeBatch({
+      jobId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:03.000Z',
+      done: true, output: { cancelledWorkerMustNotCommit: true },
+    })).rejects.toThrow('Audit no longer accepts crawl batch completion');
+    await expect(repository!.fail({
+      jobId, leaseToken: claimed!.leaseToken!, now: '2026-12-19T00:00:03.000Z',
+      error: 'Cancelled by user', retryAt: '2026-12-19T00:00:04.000Z',
+    })).rejects.toThrow('Audit no longer accepts crawl job failure');
+
+    expect(await repository!.get(jobId)).toMatchObject({
+      status: 'processing', leaseToken: claimed!.leaseToken, leaseOwner: 'cancelled-audit-worker',
+    });
+    expect(await repository!.getOutputs(jobId)).toEqual([]);
+  });
+
   it.skipIf(!repository)('fences stale workers after an expired lease is reclaimed', async () => {
     const jobId = '30000000-0000-4000-8000-000000000003';
     await repository!.enqueue({ id: jobId, auditId, payload: { cursor: 0 }, createdAt: baseTime });
