@@ -195,6 +195,54 @@ describe.skipIf(!repository)('PostgresCrawlSessionRepository', () => {
     }
   });
 
+
+  it('fences active session workers after their session is cancelled', async () => {
+    const { projectId, auditId } = await createAudit();
+    try {
+      const session = await repository!.createOrGetSession({ auditId, kind: 'express' });
+      const job = await repository!.enqueueJob({
+        id: randomUUID(), sessionId: session.id, payload: { cursor: 0 },
+        createdAt: '2100-01-01T00:00:00.000Z', availableAt: '2100-01-01T00:00:00.000Z',
+      });
+      const claimed = await repository!.claimNextJob({
+        sessionId: session.id, workerId: 'cancelled-session-worker',
+        now: '2100-01-01T00:00:01.000Z', leaseMs: 10_000, kind: 'express',
+      });
+      expect(claimed).toMatchObject({ id: job.id, status: 'processing' });
+
+      await sql!.unsafe(
+        "UPDATE audit_crawl_sessions SET status='cancelled',completed_at=$1::timestamptz WHERE id=$2::uuid",
+        ['2100-01-01T00:00:02.000Z', session.id],
+      );
+      await sql!.unsafe(
+        "UPDATE audits SET status='cancelled',completed_at=$1::timestamptz WHERE id=$2::uuid",
+        ['2100-01-01T00:00:02.000Z', auditId],
+      );
+
+      await expect(repository!.renewJobLease({
+        jobId: job.id, leaseToken: claimed!.leaseToken!, workerId: 'cancelled-session-worker',
+        now: '2100-01-01T00:00:03.000Z', leaseMs: 10_000,
+      })).rejects.toThrow('Crawl session job lease is no longer valid');
+      await expect(repository!.completeJob({
+        jobId: job.id, leaseToken: claimed!.leaseToken!, now: '2100-01-01T00:00:03.000Z',
+        done: true, output: { cancelledWorkerMustNotCommit: true },
+      })).rejects.toThrow('Crawl session no longer accepts job completion');
+      await expect(repository!.failJob({
+        jobId: job.id, leaseToken: claimed!.leaseToken!, now: '2100-01-01T00:00:03.000Z',
+        error: 'Cancelled by user', retryAt: '2100-01-01T00:00:04.000Z',
+      })).rejects.toThrow('Crawl session no longer accepts job failure');
+
+      expect(await repository!.getJob(job.id)).toMatchObject({
+        status: 'processing', leaseToken: claimed!.leaseToken, leaseOwner: 'cancelled-session-worker',
+      });
+      expect(await repository!.getOutputHistory(session.id)).toEqual([]);
+      expect(await repository!.getSession(session.id)).toMatchObject({ status: 'cancelled' });
+    } finally {
+      await sql!.unsafe('DELETE FROM projects WHERE id=$1::uuid', [projectId]);
+    }
+  });
+
+
   it('reclaims an expired lease and fences the stale worker token', async () => {
     const { projectId, auditId } = await createAudit();
     try {
