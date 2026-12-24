@@ -367,7 +367,7 @@ export async function fetchSitemapTree(
       const deadlineExceeded = errorCode === 'deadline_exceeded';
       const cancelled = errorCode === 'cancelled' || options.signal?.aborted === true;
       const compressedBudgetExceeded = errorCode === 'response_too_large' && remainingCompressedBytes < maxCompressedBytes;
-      if (deadlineExceeded || compressedBudgetExceeded) result.truncated = true;
+      if (cancelled || deadlineExceeded || compressedBudgetExceeded) result.truncated = true;
       recordFailure({
         url: requestedUrl,
         ...(sourceSitemap ? { sourceSitemap } : {}),
