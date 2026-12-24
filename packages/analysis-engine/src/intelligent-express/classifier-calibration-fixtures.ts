@@ -269,11 +269,11 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     purpose: 'Equivalent hreflang counterparts preserve roles; mismatched counterparts remain separately classified.',
     expectedSiteType: 'unknown',
     pages: [
-      { id: 'uk-article', expectedRole: 'article', evidence: ['main_editorial_body', 'hreflang_group'], extraction: 'complete' },
-      { id: 'ru-article', expectedRole: 'article', evidence: ['main_editorial_body', 'hreflang_group'], extraction: 'complete' },
+      { id: 'uk-article', expectedRole: 'article', evidence: ['main_editorial_body', 'hreflang_group'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'main_content_link_target', normalizedValue: 'https://example.test/uk/services/maintenance', sourceFields: ['mainContent.links[].resolvedUrl'], provenance: ['main_content'] }] },
+      { id: 'ru-article', expectedRole: 'article', evidence: ['main_editorial_body', 'hreflang_group'], extraction: 'complete', factExamples: [{ subject: 'page', predicate: 'main_content_link_target', normalizedValue: 'https://example.test/ru/services/maintenance', sourceFields: ['mainContent.links[].resolvedUrl'], provenance: ['main_content'] }] },
       { id: 'uk-service', expectedRole: 'service_detail', evidence: ['main_service_proposition'], extraction: 'complete' },
     ],
-    invariants: ['hreflang_group_selection_is_atomic', 'hreflang_does_not_force_role_equivalence'],
+    invariants: ['hreflang_group_selection_is_atomic', 'hreflang_does_not_force_role_equivalence', 'only_main_content_internal_links_are_relationship_facts', 'unobserved_targets_are_not_claimed_broken'],
   },
   {
     id: 'inventory-budget-and-truncation',
