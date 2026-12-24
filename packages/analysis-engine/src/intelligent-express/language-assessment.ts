@@ -137,15 +137,14 @@ export function assessIeaLanguages(pages: IeaLanguagePageInput[], scopeStartUrl:
         ?? normalizeHttpUrl(alternate.href, item.page.sourceUrl);
       if (language && language !== 'x-default') declaredLanguages.add(language);
 
-      const targetInScope = targetUrl !== null && isWithinCrawlScope(targetUrl, sourceUrl, false, true);
       const target = targetInScope && targetUrl ? observedByUrl.get(targetUrl) : undefined;
       const targetHtmlLang = targetInScope && targetUrl ? pageLanguages.get(targetUrl) ?? null : null;
       let status: IeaLanguageAlternateStatus;
 
-      if (isXDefault) status = targetUrl ? 'x_default' : 'invalid_target';
-      else if (!language) status = 'invalid_language';
-      else if (!targetUrl) status = 'invalid_target';
+      if (!targetUrl) status = 'invalid_target';
       else if (!targetInScope) status = 'out_of_scope';
+      else if (isXDefault) status = 'x_default';
+      else if (!language) status = 'invalid_language';
       else if (!target) status = 'target_not_observed';
       else if (!languageTagsCompatible(language, targetHtmlLang ?? '')) status = targetHtmlLang
         ? 'language_mismatch'
