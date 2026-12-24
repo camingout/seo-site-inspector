@@ -358,7 +358,10 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const observedTarget = observedPageByAlias.get(internalLinkTarget);
       if (!observedTarget) continue;
 
-      const targetFinalUrl = observedTarget.finalUrl ?? internalLinkTarget;
+      const targetPage = pageByAlias.get(internalLinkTarget);
+      const targetFinalUrl = observedTarget.finalUrl ?? targetPage?.finalUrl ?? internalLinkTarget;
+      const targetKey = normalized(targetFinalUrl) ?? targetFinalUrl;
+
       if (observedTarget.status !== null && observedTarget.status >= 400) {
         findings.push(relationshipFinding(
           'seo_relationship_internal_link_target_http_error', sourceUrl,
@@ -391,6 +394,71 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
             targetFinalUrl,
             fetchError: observedTarget.error,
             confidence: 'probable',
+            linkText: link.text ?? null,
+          },
+        ));
+      }
+
+      if (targetPage) {
+        const noindexSources = [
+          ...(hasNoIndex(targetPage.parsed.metaRobots) ? ['meta robots'] : []),
+          ...(hasNoIndex(targetPage.xRobotsTag) ? ['X-Robots-Tag'] : []),
+        ];
+        if (noindexSources.length > 0) {
+          findings.push(relationshipFinding(
+            'seo_relationship_internal_link_target_noindex', sourceUrl,
+            'Внутрішнє посилання веде на сторінку з директивою noindex',
+            'Перевірте, чи має цільова сторінка залишатися доступною для індексації. Якщо так, приберіть noindex; якщо ні, перегляньте потребу у внутрішньому посиланні.',
+            {
+              issueType: 'internal_link_target_noindex',
+              rootCauseId: `indexability:noindex:${targetKey}`,
+              relationshipRole: 'consequence',
+              sourceUrl,
+              declaredUrl: link.href,
+              targetUrl: internalLinkTarget,
+              targetFinalUrl,
+              noindexSources,
+              metaRobots: targetPage.parsed.metaRobots,
+              xRobotsTag: targetPage.xRobotsTag ?? null,
+              linkText: link.text ?? null,
+            },
+          ));
+        }
+      }
+
+      let robotsDecision: ReturnType<typeof evaluateRobotsAccess> | null = null;
+      let robotsStatus = 'unknown';
+      try {
+        const policy = input.robotsByOrigin?.[new URL(internalLinkTarget).origin];
+        robotsStatus = policy?.status ?? 'unknown';
+        if (policy?.status === 'available' && policy.parsed) {
+          robotsDecision = evaluateRobotsAccess(
+            policy.parsed,
+            internalLinkTarget,
+            input.userAgent ?? 'SEO-Site-Inspector',
+          );
+        } else if (policy?.status === 'not_found') {
+          robotsDecision = { allowed: true, matchedRule: null, matchedAgent: null };
+        }
+      } catch {
+        // Missing/invalid policy is unknown, never assumed blocked.
+      }
+      if (robotsDecision && !robotsDecision.allowed) {
+        findings.push(relationshipFinding(
+          'seo_relationship_internal_link_target_robots_blocked', sourceUrl,
+          'Внутрішнє посилання веде на URL, заборонений правилами robots.txt',
+          'Перевірте, чи потрібно дозволити обхід цільової сторінки. Якщо блокування навмисне, перегляньте внутрішнє посилання та доступність сторінки для користувачів.',
+          {
+            issueType: 'internal_link_target_robots_blocked',
+            rootCauseId: `robots:blocked:${targetKey}`,
+            relationshipRole: 'consequence',
+            sourceUrl,
+            declaredUrl: link.href,
+            targetUrl: internalLinkTarget,
+            targetFinalUrl,
+            robotsStatus,
+            robotsMatchedRule: robotsDecision.matchedRule,
+            robotsMatchedAgent: robotsDecision.matchedAgent,
             linkText: link.text ?? null,
           },
         ));
