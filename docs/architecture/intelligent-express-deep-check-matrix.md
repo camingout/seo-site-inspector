@@ -46,6 +46,8 @@ Shared checks provide contextual interpretation, not a second technical audit. E
 
 Classifier neutrality for optional structured data: absence of optional Schema.org types/properties is neutral evidence and must not lower page-role or site-type classification. A check may still emit a `recommendation` (never an automatic `error`) for relevant markup omission only after the page role is confidently selected, the markup is genuinely applicable, and extraction/parser completeness confirms the omission.
 
+Role applicability when classification abstains: generic syntax/parse diagnostics may still run when their own evidence is complete, but role-dependent structured-data omission recommendations must return `insufficient_data` until a primary page role is selected. The `other` role receives shared checks; this matrix defines no role-specific checks for it.
+
 ## 3. Role-specific checks
 
 ### Homepage — `home`
@@ -121,7 +123,7 @@ These checks operate only over selected pages and known relationships. They must
 
 ## 5. Role applicability and coverage states
 
-For every role in the taxonomy, report exactly one coverage state:
+For every concrete page role in the taxonomy (`home`, `category_listing`, `product_detail`, `article`, `service_detail`, `contact`, `about_organization`, and `other`), report exactly one coverage state. `unknown` is an abstention outcome, not a concrete page role; record it per page with its reason and ranked candidates rather than as a role-coverage bucket:
 
 - `not_observed`: no candidate page for this role exists in the available inventory;
 - `not_selected_budget`: candidates exist, but no representative was selected within the strict 25-URL budget or atomic hreflang constraints;
