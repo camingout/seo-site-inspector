@@ -97,6 +97,14 @@ export class InMemoryAuditJobRepository<Payload = unknown, Output = unknown> imp
     return structuredClone(candidate);
   }
 
+  async isLeaseActive(input: { jobId: string; leaseToken: string; workerId: string; now: string }): Promise<boolean> {
+    const job = this.jobs.get(input.jobId);
+    const now = Date.parse(input.now);
+    if (!Number.isFinite(now)) throw new TypeError('now must be a valid timestamp');
+    return Boolean(job && job.status === 'processing' && job.leaseToken === input.leaseToken &&
+      job.leaseOwner === input.workerId && job.leaseExpiresAt !== null && Date.parse(job.leaseExpiresAt) > now);
+  }
+
   async renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>> {
     const job = this.requireLease(input.jobId, input.leaseToken);
     if (job.leaseOwner !== input.workerId) throw new Error('Audit job lease owner mismatch');
