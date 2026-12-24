@@ -67,8 +67,9 @@ The overview should answer, without requiring expansion:
 - Display the selected site type as a descriptive label, or **Not determined** when the classifier abstains.
 - If multiple site types qualify as mixed, state that the observed site has multiple substantial types; do not force one primary type.
 - Show observed languages, not inferred complete language coverage.
-- Keep confidence band (High/Medium/Low/Unknown) visually secondary to the selected label.
-- Provide a concise evidence explanation on expansion. Do not present classifier score as probability.
+- Do not display a numeric score or confidence band for site type: the site-type classifier is rule-based and does not produce numeric confidence.
+- For page-role classifications, keep the High/Medium/Low/Unknown confidence band visually secondary to the selected role.
+- Provide a concise evidence explanation on expansion. Do not present classifier scores as probabilities.
 
 ### Findings summary
 
