@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkDomainVersions } from './domain-version-check.js';
+import { buildAllowedRedirectOrigins, checkDomainVersions } from './domain-version-check.js';
 import { HttpFetcherError, type HttpFetchResult } from '@seo-inspector/crawler';
 
 function response(url: string, finalUrl: string, status = 200, redirects: HttpFetchResult['redirectChain'] = []): HttpFetchResult {
@@ -17,6 +17,28 @@ function redirectResponse(url: string, status = 301): HttpFetchResult {
   target.search = source.search;
   return response(url, target.toString(), 200, [{ from: url, to: target.toString(), status }]);
 }
+
+describe('buildAllowedRedirectOrigins', () => {
+  it('normalizes www hosts to the same apex and www redirect allowlist', () => {
+    const expected = [
+      'http://example.com',
+      'https://example.com',
+      'http://www.example.com',
+      'https://www.example.com',
+    ];
+    expect(buildAllowedRedirectOrigins('example.com')).toEqual(expected);
+    expect(buildAllowedRedirectOrigins('www.example.com')).toEqual(expected);
+  });
+
+  it('does not create a doubled www prefix and normalizes a trailing dot', () => {
+    expect(buildAllowedRedirectOrigins('www.example.com.')).toEqual([
+      'http://example.com',
+      'https://example.com',
+      'http://www.example.com',
+      'https://www.example.com',
+    ]);
+  });
+});
 
 describe('checkDomainVersions', () => {
   it('detects two independently accessible hosts and asks for a primary choice', async () => {
