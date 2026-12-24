@@ -918,4 +918,20 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.platformHints).toContain('WordPress');
   });
 
+  it('preserves structured type observations by source syntax', () => {
+    const parsed = parseHtmlPage(
+      '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product"}</script>' +
+        '<div itemscope itemtype="https://schema.org/Product"></div>' +
+        '<div vocab="https://schema.org" typeof="Article"></div>',
+      'https://example.com/item',
+    );
+
+    expect(parsed.structuredData.jsonLdTypes).toContain('product');
+    expect(parsed.structuredData.microdataTypes).toContain('product');
+    expect(parsed.structuredData.rdfaTypes).toContain('article');
+    expect(parsed.structuredData.microdataTypes).not.toContain('article');
+    expect(parsed.structuredData.rdfaTypes).not.toContain('product');
+  });
+
+
 });
