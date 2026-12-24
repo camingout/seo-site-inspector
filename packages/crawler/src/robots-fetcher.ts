@@ -41,7 +41,7 @@ export async function fetchRobotsTxt(
     // RFC 9309 requires following at least five consecutive redirects, including across authorities.
     maxRedirects: 5,
     allowCrossOriginRedirects: true,
-    signal: options.signal,
+    ...(options.signal ? { signal: options.signal } : {}),
   };
 
   let response: HttpFetchResult;
