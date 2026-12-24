@@ -14,6 +14,34 @@ function hasNoIndexDirective(value: string | null | undefined): boolean {
   });
 }
 
+const NON_HTML_RESOURCE_EXTENSIONS = new Set([
+  'apng', 'avif', 'bmp', 'gif', 'ico', 'jpeg', 'jpg', 'png', 'svg', 'tif', 'tiff', 'webp',
+  'csv', 'doc', 'docx', 'odp', 'ods', 'odt', 'pdf', 'ppt', 'pptx', 'rtf', 'tsv', 'xls', 'xlsx',
+  '7z', 'aac', 'avi', 'bz2', 'flac', 'gz', 'm4a', 'm4v', 'mkv', 'mov', 'mp3', 'mp4', 'mpeg',
+  'mpg', 'ogg', 'rar', 'tar', 'wav', 'webm', 'wma', 'wmv', 'zip',
+  'css', 'eot', 'js', 'map', 'mjs', 'otf', 'ttf', 'wasm', 'woff', 'woff2',
+]);
+
+/**
+ * Determines whether a URL is a page candidate. A real response media type
+ * always wins over its filename; extensions are only a fallback for URLs
+ * that have not produced a usable Content-Type observation.
+ */
+function isPageCandidate(value: string, contentType?: string | null): boolean {
+  const mediaType = (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  if (mediaType === 'text/html' || mediaType === 'application/xhtml+xml') return true;
+  if (mediaType !== '') return false;
+
+  try {
+    const pathname = new URL(value).pathname;
+    const filename = pathname.slice(pathname.lastIndexOf('/') + 1);
+    const extension = filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1).toLowerCase() : '';
+    return !NON_HTML_RESOURCE_EXTENSIONS.has(extension);
+  } catch {
+    return false;
+  }
+}
+
 function buildTemplateRepresentativeGroups(
   selectedUrls: readonly string[],
   candidateGroups: readonly string[][],
@@ -166,6 +194,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   // Redirect statuses without a followed Location and successful non-HTML
   // responses cannot contribute page-level SEO evidence.
   const unusableDocumentResponses = input.crawl.pages.filter((page) => {
+    if (!isPageCandidate(page.requestedUrl, page.contentType)) return false;
     if (page.status === null || [204, 205, 206, 304].includes(page.status)) return false;
     const isUnfollowedRedirect = page.status >= 300 && page.status < 400;
     const mediaType = (page.contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
@@ -882,10 +911,27 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         return null;
       }
     };
+    const observedContentTypes = new Map<string, string>();
+    for (const page of input.crawl.pages) {
+      if (!page.contentType) continue;
+      const requestedUrl = normalizeCoverageUrl(page.requestedUrl);
+      if (requestedUrl) observedContentTypes.set(requestedUrl, page.contentType);
+      const finalUrl = page.finalUrl ? normalizeCoverageUrl(page.finalUrl) : null;
+      if (finalUrl) observedContentTypes.set(finalUrl, page.contentType);
+    }
+    const isPageUrl = (url: string): boolean => {
+      const normalized = normalizeCoverageUrl(url);
+      return normalized !== null && isPageCandidate(url, observedContentTypes.get(normalized));
+    };
+    // Sitemap coverage is a page-level metric: use observed Content-Type
+    // whenever a URL was fetched, and only fall back to extensions for
+    // inventory URLs without a response observation.
     const sitemapUrls = new Set(input.crawl.sitemap.entries
+      .filter((entry) => isPageUrl(entry.loc))
       .map((entry) => normalizeCoverageUrl(entry.loc))
       .filter((url): url is string => url !== null));
     const discoveredUrls = new Set(input.crawl.queue
+      .filter((item) => isPageUrl(item.url))
       .map((item) => normalizeCoverageUrl(item.url))
       .filter((url): url is string => url !== null));
     const missingUrls = [...discoveredUrls].filter((url) => !sitemapUrls.has(url)).sort();
