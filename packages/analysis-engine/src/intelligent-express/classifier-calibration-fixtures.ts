@@ -196,7 +196,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     purpose: 'Title, H1, and URL slug repeating one claim do not create three independent evidence units.',
     expectedSiteType: 'unknown',
     pages: [
-      { id: 'page', expectedRole: 'unknown', evidence: ['title_claim', 'h1_same_claim', 'slug_same_claim'], extraction: 'complete' },
+      { id: 'page', expectedRole: 'unknown', evidence: ['title_claim', 'h1_same_claim', 'repeated_url_claim'], extraction: 'complete' },
     ],
     invariants: ['correlated_repeated_claim_is_not_independent_evidence'],
   },
