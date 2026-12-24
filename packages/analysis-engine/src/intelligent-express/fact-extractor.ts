@@ -72,7 +72,7 @@ function namedValues(value: unknown): string[] {
 const ORGANIZATION_TYPES = new Set([
   'organization', 'airline', 'consortium', 'corporation', 'educationalorganization',
   'fundingscheme', 'governmentorganization', 'librarysystem', 'medicalorganization',
-  'ng o', 'newsmediaorganization', 'onlinebusiness', 'performinggroup', 'project',
+  'ngo', 'newsmediaorganization', 'onlinebusiness', 'performinggroup', 'project',
   'researchorganization', 'sportsorganization', 'workersunion',
 ].map((value) => value.replace(/\\s+/g, '')));
 
@@ -95,8 +95,8 @@ const LOCAL_BUSINESS_TYPES = new Set([
   'sportsactivitylocation', 'bowlingalley', 'exercisegym', 'golfcourse', 'publicswimmingpool',
   'skiresort', 'sportsclub', 'stadiumorarena', 'tenniscomplex', 'store', 'bikestore', 'bookstore',
   'clothingstore', 'computerstore', 'departmentstore', 'electronicsstore', 'florist', 'furniturestore',
-  'gardenstore', 'grocerystore', 'hardwarestore', 'hobbyshop', 'homegoodsstore', 'jewelry store',
-  'liquorstore', 'mensclothingstore', 'mobilephonestore', 'moverentalstore', 'musicstore',
+  'gardenstore', 'grocerystore', 'hardwarestore', 'hobbyshop', 'homegoodsstore', 'jewelrystore',
+  'liquorstore', 'mensclothingstore', 'mobilephonestore', 'movierentalstore', 'musicstore',
   'officeequipmentstore', 'outletstore', 'pawnshop', 'petstore', 'shoestore', 'sportinggoodsstore',
   'tireshop', 'toystore', 'wholesalestore', 'televisionstation', 'touristinformationcenter',
   'travelagency',
@@ -144,6 +144,9 @@ function referenceValue(value: unknown, sourceUrl: string): string | null {
 
 function siteEntityPropertyValues(predicate: string, value: unknown, sourceUrl: string): string[] {
   const values = Array.isArray(value) ? value : [value];
+  if (predicate === 'organization_url' || predicate === 'website_url') {
+    return [...new Set(values.map((item) => absoluteWebUrl(item, sourceUrl)).filter((item): item is string => item !== null))].sort();
+  }
   if (predicate === 'organization_logo') {
     return [...new Set(values.map((item) => referenceValue(item, sourceUrl)).filter((item): item is string => item !== null))];
   }
@@ -179,7 +182,7 @@ function extractSiteEntityJsonLdFacts(input: {
     if (id) byId.set(id, entity);
   }
 
-  const emit = (entityId: string, predicate: string, rawValue: unknown, multi = false) => {
+  const emit = (entityId: string, predicate: string, rawValue: unknown) => {
     const values = siteEntityPropertyValues(predicate, rawValue, page.sourceUrl);
     for (const value of values) {
       add({
