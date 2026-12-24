@@ -59,13 +59,15 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(examples.length).toBeGreaterThan(0);
     for (const fact of examples) {
       expect(getIeaFactOwnership(fact.predicate)).not.toBeNull();
-      expect(fact.subject).toBe('page');
+      expect(['page', 'site_entity']).toContain(fact.subject);
       expect(fact.normalizedValue.trim()).not.toBe('');
       expect(fact.sourceFields.length).toBeGreaterThan(0);
       expect(fact.provenance.length).toBeGreaterThan(0);
     }
     const sourceFields = new Set([
       'mainContent.hasMainLandmark',
+      'jsonLd[].parsed.legalName',
+      'jsonLd[].parsed.url',
       'mainContent.headings[].text',
       'structuredData.jsonLdTypes',
       'structuredData.microdataTypes',
@@ -102,6 +104,23 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(predicatesFor('site-mixed-imbalanced-commerce-service', 'service-b')).toContain('service_proposition');
     expect(predicatesFor('site-ecommerce-isolated-service-page', 'service-one-off')).toContain('schema_type');
     expect(predicatesFor('site-editorial-with-isolated-product', 'product-one-off')).toContain('product_name');
+  });
+
+
+  it('grounds site-entity fixture facts in explicit stored JSON-LD identity properties', () => {
+    const siteEntityFacts = classifierCalibrationFixtures.flatMap((fixture) =>
+      fixture.pages.flatMap((page) => (page.factExamples ?? []).filter((fact) => fact.subject === 'site_entity')),
+    );
+    expect(siteEntityFacts.map((fact) => fact.predicate).sort()).toEqual([
+      'organization_legal_name',
+      'organization_name',
+      'website_name',
+      'website_url',
+    ]);
+    expect(siteEntityFacts.every((fact) => fact.provenance.includes('json_ld'))).toBe(true);
+    expect(siteEntityFacts.every((fact) => fact.sourceFields.every((field) =>
+      ['jsonLd[].parsed.name', 'jsonLd[].parsed.legalName', 'jsonLd[].parsed.url'].includes(field),
+    ))).toBe(true);
   });
 
   it('does not encode unapproved numeric scoring weights', () => {
