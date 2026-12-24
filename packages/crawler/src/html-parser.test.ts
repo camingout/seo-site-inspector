@@ -933,5 +933,4 @@ describe('parseHtmlPage', () => {
     expect(parsed.structuredData.rdfaTypes).not.toContain('product');
   });
 
-
 });
