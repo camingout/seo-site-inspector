@@ -252,10 +252,10 @@ export function summarizeStructuredData(input: {
     hasProductListSchema: jsonLdSummary.hasProductListSchema,
     jsonLdTypes: [...jsonLdSummary.types].sort(),
     microdataTypes: [...new Set((input.microdataTypes ?? []).flatMap((value) =>
-      value.split(/\\s+/).filter(Boolean).map(localTypeName),
+      value.split(/\s+/).filter(Boolean).map(localTypeName),
     ))].sort(),
     rdfaTypes: [...new Set((input.rdfaTypes ?? []).flatMap((value) =>
-      value.split(/\\s+/).filter(Boolean).map(localTypeName),
+      value.split(/\s+/).filter(Boolean).map(localTypeName),
     ))].sort(),
     jsonLdTypeCount: input.jsonLd.filter((item) => item.valid && item.parsed !== null).length,
     microdataTypeCount: input.microdataTypes?.length ?? 0,
