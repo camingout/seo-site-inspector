@@ -10,7 +10,7 @@ This document defines the deterministic evidence and decision contract for site-
 The classifier produces two related but distinct assessments:
 
 1. **Page-role classification** for each eligible page: ranked role candidates, evidence, score, confidence, and either one selected primary role or an explicit abstention.
-2. **Site-type classification** for the sampled site: ranked site-type candidates, evidence aggregated across pages, confidence, and either one selected type, `mixed`, or `unknown`.
+2. **Site-type classification** for the sampled site: candidate types, qualifying page/fact evidence, rules satisfied or not met, sample coverage, and either one selected type, `mixed`, or `unknown`. Site type is rule-based in this version and has no numeric confidence score.
 
 Do not infer a page role solely from the site type, or a site type solely from one page. A store may contain editorial and service pages; an article can exist on a corporate site. Preserve those distinctions.
 
@@ -168,9 +168,9 @@ A **qualifying core page** is a page with a selected High or Medium primary role
 | `ecommerce` | At least two distinct qualifying `product_detail` pages, or one qualifying product page plus a distinct qualifying `category_listing` page; at least one independent commerce fact/relationship (such as price/availability, Offer, or purchase/variant relationship) must be observed. |
 | `blog_media` | At least two distinct qualifying `article` pages, or one qualifying article plus a distinct editorial listing; at least one independent editorial fact/relationship (such as author/date or Article metadata) must corroborate the section. |
 | `service` | At least two distinct qualifying `service_detail` pages, or one qualifying service page plus independent site-level provider evidence and a distinct observed service-section relationship. |
-| `corporate` | A qualifying `home` page plus at least one distinct qualifying `about_organization` or `contact` page, with site-level organization identity evidence. A small brochure site can qualify; a large URL count is not required. |
+| `corporate` | A qualifying `home` page plus at least one distinct qualifying `about_organization` or `contact` page, with site-level organization identity evidence, and only when no ecommerce, blog_media, or service candidate qualifies. A small brochure site can qualify; a large URL count is not required. |
 
-A single isolated product/article/service page never satisfies a site-type candidate by itself. The corroborating fact must be independent under the fact_key deduplication rule and cannot simply repeat the page-role evidence that already established the core page.
+A single isolated product/article/service page never satisfies a site-type candidate by itself. Basic homepage/about/contact structure does not independently create a corporate candidate when a more specific commerce, editorial, or service candidate qualifies; this prevents ordinary company pages from making every specialist site appear mixed. The corroborating fact must be independent under the fact_key deduplication rule and cannot simply repeat the page-role evidence that already established the core page.
 
 Apply the decision in this order:
 
@@ -221,7 +221,8 @@ No classifier output can authorize fetching a page outside the selected sample.
 
 Each result must include:
 - classifier policy version;
-- candidate role/type scores and confidence bands;
+- page-role candidate scores and descriptive confidence bands;
+- site-type candidate rules, qualifying page/fact evidence, coverage, and selected type or abstention reason;
 - selected primary role/type or abstention reason;
 - evidence records with family, signal ID, polarity, contribution/penalty, source observation, and explanation;
 - extraction completeness and inventory completeness relevant to the decision.
