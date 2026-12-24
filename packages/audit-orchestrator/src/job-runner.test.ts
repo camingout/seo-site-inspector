@@ -109,7 +109,7 @@ describe('AuditJobRunner', () => {
     expect(await repository.get('job-cancel-fast')).toMatchObject({ status: 'processing' });
   });
 
-  it('tracks retry attempts per batch rather than across the entire job', async () =>
+  it('tracks retry attempts per batch rather than across the entire job', async () => {
     const repository = new InMemoryAuditJobRepository<number>();
     await repository.enqueue({ id: 'job-many', auditId: 'audit-many', payload: 0, maxAttempts: 1 });
     const runner = new AuditJobRunner({
