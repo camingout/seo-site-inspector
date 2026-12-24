@@ -73,6 +73,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
       'jsonLd[].parsed.name',
       'jsonLd[].parsed.offers[].price',
       'jsonLd[].parsed.offers[].priceCurrency',
+      'jsonLd[].parsed.offers[].availability',
       'jsonLd[].parsed.author',
       'jsonLd[].parsed.datePublished',
       'jsonLd[].parsed.articleBody',
@@ -96,8 +97,8 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(predicatesFor('site-clean-ecommerce', 'product-b')).toContain('offer_price');
     expect(predicatesFor('site-clean-blog-media', 'article-b')).toContain('article_author');
     expect(predicatesFor('site-clean-service', 'service-b')).toContain('service_proposition');
-    expect(predicatesFor('site-mixed-balanced', 'product-a')).toContain('product_name');
-    expect(predicatesFor('site-mixed-balanced', 'article-a')).toContain('article_body_presence');
+    expect(predicatesFor('site-mixed-imbalanced-commerce-service', 'product-b')).toContain('product_name');
+    expect(predicatesFor('site-clean-blog-media', 'article-a')).toContain('article_body_presence');
     expect(predicatesFor('site-mixed-imbalanced-commerce-service', 'service-b')).toContain('service_proposition');
     expect(predicatesFor('site-ecommerce-isolated-service-page', 'service-one-off')).toContain('schema_type');
     expect(predicatesFor('site-editorial-with-isolated-product', 'product-one-off')).toContain('product_name');
