@@ -534,4 +534,131 @@ describe('analyzeUrlRelationships', () => {
     });
   });
 
+
+  it('shares noindex root causes between internal links and canonical/sitemap declarations', () => {
+    const targetUrl = 'https://example.com/noindex';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: targetUrl,
+        hreflang: [],
+        links: [{
+          href: '/noindex',
+          resolvedUrl: targetUrl,
+          text: 'Private page',
+          rel: [],
+          hreflang: null,
+          target: null,
+          type: null,
+          linkKind: 'anchor',
+          isInternal: true,
+        }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl: targetUrl,
+        canonical: null,
+        metaRobots: 'noindex,follow',
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [{ loc: targetUrl, sourceSitemap: 'https://example.com/sitemap.xml' }],
+    });
+    const canonical = result.find((item) => item.check === 'seo_relationship_canonical_noindex');
+    const sitemap = result.find((item) => item.check === 'seo_relationship_sitemap_noindex');
+    const internalLink = result.find((item) => item.check === 'seo_relationship_internal_link_target_noindex');
+
+    expect(internalLink?.evidence).toMatchObject({
+      rootCauseId: 'indexability:noindex:https://example.com/noindex',
+      relationshipRole: 'consequence',
+      sourceUrl: 'https://example.com/source',
+      declaredUrl: '/noindex',
+      noindexSources: ['meta robots'],
+      linkText: 'Private page',
+    });
+    expect(internalLink?.evidence.rootCauseId).toBe(canonical?.evidence.rootCauseId);
+    expect(internalLink?.evidence.rootCauseId).toBe(sitemap?.evidence.rootCauseId);
+  });
+
+  it('flags internal links blocked by robots.txt without assuming unknown policies are blocked', () => {
+    const targetUrl = 'https://example.com/private/section';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: null,
+        hreflang: [],
+        links: [{
+          href: '/private/section',
+          resolvedUrl: targetUrl,
+          text: 'Private section',
+          rel: [],
+          hreflang: null,
+          target: null,
+          type: null,
+          linkKind: 'anchor',
+          isInternal: true,
+        }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl: targetUrl,
+        canonical: null,
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const robotsByOrigin = {
+      'https://example.com': {
+        url: 'https://example.com/robots.txt',
+        finalUrl: 'https://example.com/robots.txt',
+        httpStatus: 200,
+        status: 'available' as const,
+        parsed: {
+          groups: [{ userAgents: ['*'], rules: [{ type: 'disallow' as const, path: '/private/', line: 2 }] }],
+          sitemaps: [],
+        },
+        sitemapUrls: [],
+        failureReason: null,
+      },
+    };
+
+    const blocked = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+      robotsByOrigin,
+    });
+    const finding = blocked.find((item) => item.check === 'seo_relationship_internal_link_target_robots_blocked');
+    expect(finding?.evidence).toMatchObject({
+      rootCauseId: 'robots:blocked:https://example.com/private/section',
+      robotsMatchedRule: 'Disallow: /private/',
+      relationshipRole: 'consequence',
+      linkText: 'Private section',
+    });
+
+    const unknown = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+    expect(unknown.some((item) => item.check === 'seo_relationship_internal_link_target_robots_blocked')).toBe(false);
+  });
+
 });
