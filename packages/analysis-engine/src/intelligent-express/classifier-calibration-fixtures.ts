@@ -13,7 +13,7 @@ export type ClassifierCalibrationFixture = {
     id: string;
     /** Concrete facts grounded in fields already persisted by ParsedPage. */
     factExamples?: Array<{
-      subject: 'page';
+      subject: 'page' | 'site_entity';
       predicate: string;
       normalizedValue: string;
       sourceFields: string[];
@@ -74,7 +74,12 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     purpose: 'A small three-page brochure site; low URL count must not prevent corporate qualification.',
     expectedSiteType: 'corporate',
     pages: [
-      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete' },
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete', factExamples: [
+        { subject: 'site_entity', predicate: 'website_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'website_url', normalizedValue: 'https://example.test/', sourceFields: ['jsonLd[].parsed.url'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_legal_name', normalizedValue: 'Example Corporation Ltd', sourceFields: ['jsonLd[].parsed.legalName'], provenance: ['json_ld'] },
+      ] },
       { id: 'about', expectedRole: 'about_organization', evidence: ['organization_history_or_mission'], extraction: 'complete' },
       { id: 'contact', expectedRole: 'contact', evidence: ['main_contact_methods'], extraction: 'complete' },
     ],
