@@ -183,4 +183,69 @@ describe('analyzeUrlRelationships', () => {
     expect(result).toHaveLength(1);
     expect(result[0]?.evidence.referenceCount).toBe(2);
   });
+  it('detects canonical and hreflang references to an observed HTTP error even without parsed HTML', () => {
+    const targetUrl = 'https://example.com/missing-language';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: targetUrl,
+        hreflang: [{ lang: 'en', href: targetUrl, resolvedUrl: targetUrl }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      status: 404,
+      parsed: null,
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+    const canonical = result.find((item) => item.check === 'seo_relationship_canonical_target_http_error');
+    const hreflang = result.find((item) => item.check === 'seo_relationship_hreflang_target_http_error');
+
+    expect(canonical?.evidence).toMatchObject({ targetHttpStatus: 404, relationshipRole: 'consequence' });
+    expect(hreflang?.evidence).toMatchObject({ targetHttpStatus: 404, relationshipRole: 'consequence' });
+    expect(canonical?.evidence.rootCauseId).toBe(hreflang?.evidence.rootCauseId);
+  });
+
+  it('keeps transient fetch failures uncertain instead of reporting a confirmed broken target', () => {
+    const targetUrl = 'https://example.com/temporarily-unreachable';
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: {
+        sourceUrl: 'https://example.com/source',
+        canonical: targetUrl,
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: null,
+      redirectChain: [],
+      status: null,
+      error: 'connect timeout',
+      parsed: null,
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+    expect(result[0]?.check).toBe('seo_relationship_canonical_target_fetch_failed');
+    expect(result[0]?.evidence).toMatchObject({
+      confidence: 'probable',
+      relationshipRole: 'uncertain',
+      fetchError: 'connect timeout',
+    });
+  });
+
 });
