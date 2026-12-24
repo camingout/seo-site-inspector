@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifierCalibrationFixtures } from './classifier-calibration-fixtures.js';
+import { getIeaFactOwnership } from './fact-identity.js';
 
 describe('Intelligent Express classifier calibration fixtures', () => {
   it('has unique, stable fixture and page identifiers', () => {
@@ -57,6 +58,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     );
     expect(examples.length).toBeGreaterThan(0);
     for (const fact of examples) {
+      expect(getIeaFactOwnership(fact.predicate)).not.toBeNull();
       expect(fact.subject).toBe('page');
       expect(fact.normalizedValue.trim()).not.toBe('');
       expect(fact.sourceFields.length).toBeGreaterThan(0);
@@ -68,6 +70,15 @@ describe('Intelligent Express classifier calibration fixtures', () => {
       'structuredData.jsonLdTypes',
       'structuredData.microdataTypes',
       'structuredDataRelationships[].targetUrl',
+      'jsonLd[].parsed.name',
+      'jsonLd[].parsed.offers[].price',
+      'jsonLd[].parsed.offers[].priceCurrency',
+      'jsonLd[].parsed.author',
+      'jsonLd[].parsed.datePublished',
+      'jsonLd[].parsed.articleBody',
+      'jsonLd[].parsed.description',
+      'jsonLd[].parsed.provider.name',
+      'jsonLd[].parsed.provider.contactPoint[].email',
     ]);
     expect(examples.every((fact) => fact.sourceFields.every((field) => sourceFields.has(field)))).toBe(true);
     const duplicateRepresentations = examples.filter((fact) => fact.identityGroup === 'article-type-same-fact');
