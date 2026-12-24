@@ -8,6 +8,7 @@ export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-24.v1';
 
 export type IeaFactScope = 'page' | 'site_entity';
 export type IeaFactOwnership = IeaEvidenceFamily | 'inactive';
+export type IeaFactCardinality = 'single' | 'multiple';
 
 export const ieaFactFamilyOwnership = {
   schema_type: 'structured_semantic_data',
@@ -54,6 +55,15 @@ export function getIeaFactOwnership(predicate: string): IeaFactOwnership | null 
   return ieaFactFamilyOwnership[predicate as keyof typeof ieaFactFamilyOwnership] ?? null;
 }
 
+/** Predicates that may legitimately have several distinct values on one page. */
+export const ieaFactPredicateCardinality = {
+  schema_type: 'multiple',
+} as const satisfies Record<string, IeaFactCardinality>;
+
+export function getIeaFactCardinality(predicate: string): IeaFactCardinality {
+  return ieaFactPredicateCardinality[predicate as keyof typeof ieaFactPredicateCardinality] ?? 'single';
+}
+
 function normalizeFactValue(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -67,7 +77,7 @@ export function createIeaFactIdentity(input: {
   subject: string;
   predicate: string;
   value: string;
-}): { factKey: string; contradictionKey: string } {
+}): { factKey: string; contradictionKey: string | null } {
   const subject = input.subject.trim();
   const predicate = input.predicate.trim();
   if (!subject || !predicate) {
@@ -76,6 +86,10 @@ export function createIeaFactIdentity(input: {
 
   return {
     factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value)]),
-    contradictionKey: JSON.stringify([input.scope, subject, predicate]),
+    // Multiple schema types can coexist (for example Product and WebPage);
+    // their presence alone must never be interpreted as a contradiction.
+    contradictionKey: getIeaFactCardinality(predicate) === 'single'
+      ? JSON.stringify([input.scope, subject, predicate])
+      : null,
   };
 }
