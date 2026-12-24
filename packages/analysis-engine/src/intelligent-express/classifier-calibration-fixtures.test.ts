@@ -11,12 +11,19 @@ describe('Intelligent Express classifier calibration fixtures', () => {
       expect(new Set(pageIds).size).toBe(pageIds.length);
       expect(fixture.purpose.length).toBeGreaterThan(0);
       expect(fixture.invariants.length).toBeGreaterThan(0);
+      expect(['site', 'page', 'invariance', 'inventory']).toContain(fixture.scope);
     }
   });
 
   it('covers every required site-level calibration outcome', () => {
-    const expected = new Set(classifierCalibrationFixtures.map((fixture) => fixture.expectedSiteType));
+    const siteFixtures = classifierCalibrationFixtures.filter(
+      (fixture) => fixture.scope === 'site' || fixture.scope === 'inventory',
+    );
+    const expected = new Set(siteFixtures.map((fixture) => fixture.expectedSiteType));
     expect(expected).toEqual(new Set(['ecommerce', 'blog_media', 'service', 'corporate', 'mixed', 'unknown']));
+    expect(classifierCalibrationFixtures.filter((fixture) => fixture.scope === 'page' || fixture.scope === 'invariance')
+      .every((fixture) => fixture.expectedSiteType === null)).toBe(true);
+    expect(siteFixtures.every((fixture) => fixture.expectedSiteType !== null)).toBe(true);
   });
 
   it('covers required false-positive, abstention, and invariance cases', () => {

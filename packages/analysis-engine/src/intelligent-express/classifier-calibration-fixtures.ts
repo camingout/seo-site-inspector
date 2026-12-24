@@ -7,7 +7,8 @@
 export type ClassifierCalibrationFixture = {
   id: string;
   purpose: string;
-  expectedSiteType: 'ecommerce' | 'blog_media' | 'service' | 'corporate' | 'mixed' | 'unknown';
+  scope: 'site' | 'page' | 'invariance' | 'inventory';
+  expectedSiteType: 'ecommerce' | 'blog_media' | 'service' | 'corporate' | 'mixed' | 'unknown' | null;
   pages: Array<{
     id: string;
     expectedRole: 'home' | 'category_listing' | 'product_detail' | 'article' | 'service_detail' | 'contact' | 'about_organization' | 'other' | 'unknown';
@@ -21,6 +22,7 @@ export type ClassifierCalibrationFixture = {
 export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   {
     id: 'site-clean-ecommerce',
+    scope: 'site',
     purpose: 'A conventional store with independently supported category and product pages.',
     expectedSiteType: 'ecommerce',
     pages: [
@@ -33,6 +35,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-clean-blog-media',
+    scope: 'site',
     purpose: 'An editorial site with multiple articles and an editorial listing.',
     expectedSiteType: 'blog_media',
     pages: [
@@ -45,6 +48,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-clean-service',
+    scope: 'site',
     purpose: 'A service-led site with multiple distinct service pages and provider context.',
     expectedSiteType: 'service',
     pages: [
@@ -57,6 +61,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-small-corporate-brochure',
+    scope: 'site',
     purpose: 'A small three-page brochure site; low URL count must not prevent corporate qualification.',
     expectedSiteType: 'corporate',
     pages: [
@@ -68,6 +73,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-mixed-balanced',
+    scope: 'site',
     purpose: 'Commerce and editorial sections independently meet their respective qualification rules.',
     expectedSiteType: 'mixed',
     pages: [
@@ -80,6 +86,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-mixed-imbalanced-commerce-service',
+    scope: 'site',
     purpose: 'A large commerce section and a smaller service section both qualify; volume imbalance cannot erase service.',
     expectedSiteType: 'mixed',
     pages: [
@@ -93,6 +100,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-ecommerce-isolated-service-page',
+    scope: 'site',
     purpose: 'One isolated service page cannot make an otherwise qualifying store mixed.',
     expectedSiteType: 'ecommerce',
     pages: [
@@ -104,8 +112,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-duplicate-visible-structured-facts',
+    scope: 'page',
     purpose: 'Visible and structured representations of the same price/title are one fact, not cross-family votes.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'product', expectedRole: 'product_detail', evidence: ['visible_price', 'structured_price_same_value', 'visible_title', 'structured_title_same_value'], extraction: 'complete' },
     ],
@@ -113,8 +122,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-visible-structured-contradiction',
+    scope: 'page',
     purpose: 'A visible price that conflicts with structured price remains an explicit contradiction.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'product', expectedRole: 'unknown', evidence: ['visible_price', 'structured_price_conflicting_value'], extraction: 'complete' },
     ],
@@ -122,8 +132,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-repeated-semantic-template-inactive',
+    scope: 'page',
     purpose: 'Repeated semantic page structure is descriptive only while the template evidence family is inactive.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'page-a', expectedRole: 'unknown', evidence: ['repeated_main_outline'], extraction: 'complete' },
       { id: 'page-b', expectedRole: 'unknown', evidence: ['repeated_main_outline'], extraction: 'complete' },
@@ -132,6 +143,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-editorial-with-isolated-product',
+    scope: 'site',
     purpose: 'A single product page inside a qualifying editorial site does not create a mixed site.',
     expectedSiteType: 'blog_media',
     pages: [
@@ -143,8 +155,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-misleading-slug-and-navigation',
+    scope: 'page',
     purpose: 'Product-like URL text and service-like navigation labels cannot outweigh unrelated main content.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'product-service-special', expectedRole: 'other', evidence: ['main_content_unrelated_to_url'], perturbations: ['misleading_url_slug', 'misleading_global_navigation'], extraction: 'complete' },
     ],
@@ -152,8 +165,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'pages-shared-chrome-different-main-roles',
+    scope: 'page',
     purpose: 'Pages with identical global chrome but distinct main content retain distinct roles.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'article', expectedRole: 'article', evidence: ['main_editorial_body'], extraction: 'complete' },
       { id: 'service', expectedRole: 'service_detail', evidence: ['main_service_proposition'], extraction: 'complete' },
@@ -162,8 +176,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'invariant-css-classes-and-ids-change',
+    scope: 'invariance',
     purpose: 'Changing CSS classes and IDs while preserving semantic content cannot change classification.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'before', expectedRole: 'article', evidence: ['same_semantic_snapshot'], extraction: 'complete' },
       { id: 'after', expectedRole: 'article', evidence: ['same_semantic_snapshot'], perturbations: ['different_css_classes_and_ids'], extraction: 'complete' },
@@ -172,8 +187,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'invariant-css-framework-changes',
+    scope: 'invariance',
     purpose: 'Equivalent semantic content rendered with different CSS frameworks has the same classification.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'framework-a', expectedRole: 'service_detail', evidence: ['same_semantic_snapshot'], extraction: 'complete' },
       { id: 'framework-b', expectedRole: 'service_detail', evidence: ['same_semantic_snapshot'], perturbations: ['different_css_framework'], extraction: 'complete' },
@@ -182,8 +198,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-structured-data-absent-malformed-unrelated',
+    scope: 'page',
     purpose: 'Optional structured data may be absent, malformed, or unrelated without becoming positive role evidence.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'absent', expectedRole: 'unknown', evidence: ['no_structured_data', 'insufficient_main_content'], extraction: 'complete' },
       { id: 'malformed', expectedRole: 'unknown', evidence: ['malformed_structured_data'], extraction: 'complete' },
@@ -193,8 +210,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-title-heading-slug-duplicate',
+    scope: 'page',
     purpose: 'Title, H1, and URL slug repeating one claim do not create three independent evidence units.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'page', expectedRole: 'unknown', evidence: ['title_claim', 'h1_same_claim', 'repeated_url_claim'], extraction: 'complete' },
     ],
@@ -202,8 +220,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-incomplete-main-extraction',
+    scope: 'page',
     purpose: 'Content-dependent classification abstains when main-content extraction is incomplete.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'truncated', expectedRole: 'unknown', evidence: ['partial_main_headings'], extraction: 'incomplete' },
     ],
@@ -211,8 +230,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-failed-and-redirect-only',
+    scope: 'page',
     purpose: 'Failed and redirect-only observations cannot be treated as usable HTML content pages.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'failed', expectedRole: 'unknown', evidence: ['known_http_url_facts_only'], extraction: 'failed' },
       { id: 'redirect', expectedRole: 'unknown', evidence: ['redirect_target_only'], extraction: 'redirect_only' },
@@ -221,8 +241,9 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'page-ambiguous-role-pair',
+    scope: 'page',
     purpose: 'A page with two genuine but similarly supported functions abstains instead of forcing a primary role.',
-    expectedSiteType: 'unknown',
+    expectedSiteType: null,
     pages: [
       { id: 'landing', expectedRole: 'unknown', evidence: ['product_collection_function', 'service_landing_function'], extraction: 'complete' },
     ],
@@ -230,6 +251,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'site-multilingual-counterparts',
+    scope: 'site',
     purpose: 'Equivalent hreflang counterparts preserve roles; mismatched counterparts remain separately classified.',
     expectedSiteType: 'unknown',
     pages: [
@@ -241,6 +263,7 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
   },
   {
     id: 'inventory-budget-and-truncation',
+    scope: 'inventory',
     purpose: 'Selection remains within the strict 25-URL ceiling and incomplete inventory bounds site-level conclusions.',
     expectedSiteType: 'unknown',
     pages: [
