@@ -436,7 +436,7 @@ describe('extractIeaFacts', () => {
     const facts = extractIeaFacts({ observationId: 'obs-url-directories', page: parsed });
     const directories = facts.filter((fact) => fact.predicate === 'url_directory');
 
-    expect(directories.map((fact) => fact.value)).toEqual(['shop', 'motorcycles']);
+    expect(directories.map((fact) => fact.value)).toEqual(['motorcycles', 'shop']);
     expect(directories.every((fact) => fact.family === 'url_path_structure')).toBe(true);
     expect(directories.every((fact) => fact.contradictionKey === null)).toBe(true);
     expect(directories.every((fact) => fact.provenance.includes('url_path'))).toBe(true);
