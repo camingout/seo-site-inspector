@@ -62,6 +62,10 @@ export interface RenewAuditJobLeaseInput {
   leaseMs: number;
 }
 
+export interface CheckAuditJobWorkInput {
+  jobId: string;
+}
+
 /**
  * Implementations must make claimNext and lease-token guarded mutations atomic.
  * A database adapter should claim with a transaction/row lock (e.g. SKIP LOCKED).
@@ -70,6 +74,8 @@ export interface AuditJobRepository<Payload = unknown, Output = unknown> {
   enqueue(input: EnqueueAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>>;
   claimNext(input: ClaimAuditJobInput): Promise<AuditJob<Payload> | null>;
   renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>>;
+  /** Read-only cancellation check; lease validity remains the heartbeat's responsibility. */
+  isWorkActive(input: CheckAuditJobWorkInput): Promise<boolean>;
   completeBatch(input: CompleteAuditJobInput<Payload, Output>): Promise<AuditJob<Payload>>;
   fail(input: FailAuditJobInput): Promise<AuditJob<Payload>>;
   get(jobId: string): Promise<AuditJob<Payload> | null>;
@@ -101,6 +107,8 @@ export interface AuditJobRunnerOptions<Payload = unknown, Output = unknown> {
   leaseMs?: number;
   /** Automatic lease renewal cadence; defaults to one third of leaseMs. */
   heartbeatIntervalMs?: number;
+  /** Read-only cancellation poll cadence; defaults to 5000ms. */
+  cancellationPollIntervalMs?: number;
   /** Initial delay before retrying a failed batch; defaults to 1000ms. */
   retryBaseDelayMs?: number;
   /** Maximum retry delay; defaults to 60000ms. */
@@ -111,4 +119,5 @@ export interface AuditJobRunnerOptions<Payload = unknown, Output = unknown> {
 
 export type AuditJobRunOutcome<Payload = unknown> =
   | { status: 'idle' }
+  | { status: 'cancelled'; job: AuditJob<Payload> }
   | { status: 'completed' | 'queued' | 'failed'; job: AuditJob<Payload> };

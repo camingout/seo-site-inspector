@@ -97,6 +97,10 @@ export class InMemoryAuditJobRepository<Payload = unknown, Output = unknown> imp
     return structuredClone(candidate);
   }
 
+  async isWorkActive(input: { jobId: string }): Promise<boolean> {
+    return this.jobs.get(input.jobId)?.status === 'processing';
+  }
+
   async renewLease(input: RenewAuditJobLeaseInput): Promise<AuditJob<Payload>> {
     const job = this.requireLease(input.jobId, input.leaseToken);
     if (job.leaseOwner !== input.workerId) throw new Error('Audit job lease owner mismatch');
