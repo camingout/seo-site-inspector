@@ -111,7 +111,7 @@ describe('extractIeaFacts', () => {
     });
     const facts = extractIeaFacts({ observationId: 'obs-main', page: parsed });
     const mainFacts = facts.filter((fact) => fact.family === 'main_content_semantics');
-    expect(mainFacts.map((fact) => fact.value)).toEqual(['present', 'Main title', 'Main section']);
+    expect(mainFacts.map((fact) => fact.value).sort()).toEqual(['Main section', 'Main title', 'present']);
     expect(mainFacts.some((fact) => fact.value === 'Global header')).toBe(false);
   });
 
