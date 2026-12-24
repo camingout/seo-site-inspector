@@ -23,6 +23,8 @@ export interface SitemapFetchOptions {
   /** Wall-clock budget for sitemap discovery, including all child documents. */
   maxDurationMs?: number;
   userAgent?: string;
+  /** Cancels sitemap discovery and its currently active document request. */
+  signal?: AbortSignal;
 }
 
 export interface SitemapDocumentResult {
@@ -38,7 +40,7 @@ export interface SitemapFetchFailure {
   url: string;
   sourceSitemap?: string;
   reason: string;
-  code: 'invalid_url' | 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit' | 'byte_budget_exceeded' | 'deadline_exceeded';
+  code: 'invalid_url' | 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit' | 'byte_budget_exceeded' | 'deadline_exceeded' | 'cancelled';
 }
 
 export interface SitemapDuplicateEntry {
@@ -102,6 +104,24 @@ const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(Math.floor(value), max));
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal, abortError: () => Error): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(abortError());
+      return;
+    }
+    const onAbort = () => {
+      signal.removeEventListener('abort', onAbort);
+      reject(abortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
 }
 
 function decodeSitemapUtf8(body: Buffer): string {
@@ -190,12 +210,18 @@ export async function fetchSitemapTree(
   const maxTotalDecompressedBytes = boundedInteger(options.maxTotalDecompressedBytes, 30 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
   const maxDurationMs = boundedInteger(options.maxDurationMs, 30_000, 1_000, 60_000);
   const deadlineAt = Date.now() + maxDurationMs;
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort(options.signal?.reason);
+  if (options.signal?.aborted) controller.abort(options.signal.reason);
+  else options.signal?.addEventListener('abort', onExternalAbort, { once: true });
+  const deadlineTimer = setTimeout(() => controller.abort(new Error('Sitemap discovery deadline exceeded')), maxDurationMs);
   const fetchOptions: HttpFetcherOptions = {
     startUrl: start,
     includeSubdomains: options.includeSubdomains ?? false,
     timeoutMs: options.timeoutMs ?? 15_000,
     maxBytes: maxCompressedBytes,
     userAgent: options.userAgent ?? 'SEO-Site-Inspector',
+    signal: controller.signal,
   };
 
   const result: SitemapTreeResult = {
@@ -279,6 +305,11 @@ export async function fetchSitemapTree(
         recordDocumentLimit(childCandidates.get(remainingParent)?.[0] ?? start, remainingParent);
       }
     }
+    if (options.signal?.aborted) {
+      result.truncated = true;
+      recordFailure({ url: pending[0]?.url ?? start, reason: 'Sitemap discovery was cancelled', code: 'cancelled' });
+      break;
+    }
     if (Date.now() >= deadlineAt) {
       result.truncated = true;
       recordFailure({ url: pending[0]?.url ?? start, reason: 'Sitemap discovery exceeded its total time budget', code: 'deadline_exceeded' });
@@ -323,24 +354,27 @@ export async function fetchSitemapTree(
     let response: HttpFetchResult;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     try {
-      response = await Promise.race([
+      response = await raceWithAbort(
         fetchDocument(requestedUrl, requestOptions),
-        new Promise<never>((_, reject) => {
-          deadlineTimer = setTimeout(() => reject(Object.assign(new Error('Sitemap discovery deadline exceeded'), { code: 'deadline_exceeded' })), Math.max(1, remainingMs));
-        }),
-      ]);
+        controller.signal,
+        () => Object.assign(
+          new Error(options.signal?.aborted ? 'Sitemap discovery was cancelled' : 'Sitemap discovery deadline exceeded'),
+          { code: options.signal?.aborted ? 'cancelled' : 'deadline_exceeded' },
+        ),
+      );
     } catch (error) {
       const errorCode = (error as { code?: string })?.code;
       const deadlineExceeded = errorCode === 'deadline_exceeded';
+      const cancelled = errorCode === 'cancelled' || options.signal?.aborted === true;
       const compressedBudgetExceeded = errorCode === 'response_too_large' && remainingCompressedBytes < maxCompressedBytes;
       if (deadlineExceeded || compressedBudgetExceeded) result.truncated = true;
       recordFailure({
         url: requestedUrl,
         ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unknown fetch error',
-        code: deadlineExceeded ? 'deadline_exceeded' : compressedBudgetExceeded ? 'byte_budget_exceeded' : 'fetch_failed',
+        code: cancelled ? 'cancelled' : deadlineExceeded ? 'deadline_exceeded' : compressedBudgetExceeded ? 'byte_budget_exceeded' : 'fetch_failed',
       });
-      if (deadlineExceeded || compressedBudgetExceeded) break;
+      if (cancelled || deadlineExceeded || compressedBudgetExceeded) break;
       continue;
     } finally {
       if (deadlineTimer) clearTimeout(deadlineTimer);
@@ -591,5 +625,7 @@ export async function fetchSitemapTree(
     }));
 
   result.fetchedAt = new Date().toISOString();
+  clearTimeout(deadlineTimer);
+  options.signal?.removeEventListener('abort', onExternalAbort);
   return result;
 }
