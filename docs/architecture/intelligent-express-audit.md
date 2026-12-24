@@ -118,10 +118,10 @@ Initial roles:
 
 Signals combine URL/path structure, breadcrumbs, relevant structured data, normalized main-content facts, and in-main link relationships. Global navigation is excluded; repeated meaningful template structure is inactive for role scoring. Examples:
 
-- Product requires more than a product-like slug; Product/Offer data, price/availability facts, or consistent product-template evidence should support it.
+- Product requires more than a product-like slug; Product/Offer data and product-specific price/availability or purchase facts in the main content should support it.
 - Category/listing requires evidence of a collection or listing (for example repeated item links/cards and category breadcrumbs), not merely a category-like URL.
-- Article uses Article/BlogPosting data, author/date/headline structure, or a consistent editorial template.
-- Service detail uses service-specific content and/or Service data plus supporting navigation/breadcrumb context.
+- Article uses Article/BlogPosting data, author/date/headline structure, and an article-like main-content outline; repeated-template similarity is not role-scoring evidence.
+- Service detail uses service-specific main content and/or Service data plus relevant in-main link and breadcrumb context; global navigation labels are not evidence.
 - Contact requires contact-oriented content or structured contact details, not just a footer email appearing on every page.
 
 Conflicting signals remain visible as ranked candidates. If no candidate is sufficiently supported, assign `unknown`.
@@ -164,7 +164,7 @@ Template discovery must identify materially different page types, not cosmetic v
 - Ecommerce: homepage, category/listing, product detail, then supporting contact/about pages.
 - Blog/media: homepage, editorial/category listing, article, then author/about pages.
 - Corporate/service: homepage, service detail, contact, about/organization, then supporting pages.
-- Mixed/unknown: maximize distinct observed templates, roles, and language variants without assuming a site type.
+- Mixed/unknown: maximize distinct semantic structure families, preliminary role hints, and language variants without assuming a site type; these are sampling-only signals, not final classifier labels.
 
 A role not found in the candidate inventory is marked `not_observed`. A role observed but not selected due to the 25-URL budget is marked `not_selected_budget`. A selected page that cannot be fetched or lacks required facts is `insufficient_data`, not passed.
 
@@ -215,7 +215,7 @@ When Express is the first iteration of Full Audit, the provisional technical rep
 
 - No usable page observations: `insufficient_data`, with a reason.
 - Partial observations: analyze only supported facts and list missing evidence.
-- Contradictory type/role signals: retain candidates and lower confidence; do not force a single answer.
+- Contradictory page-role signals: retain candidates and lower page-role confidence; do not force a single answer. Site type follows its deterministic qualification rules and returns `mixed` or `unknown` as specified.
 - Truncated sitemap or incomplete crawl inventory: state that the sample is bounded and the total may be unknown.
 - A failed page does not invalidate other selected pages.
 - A classifier exception is isolated to the IEA report and must not fail or downgrade the base technical audit.
