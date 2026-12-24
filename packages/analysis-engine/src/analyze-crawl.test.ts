@@ -1711,7 +1711,10 @@ describe('analyzeCrawlResult', () => {
       async (url) => {
         if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
         if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
-        if (url === 'https://example.com/article-2') return response(url, 503, 'Unavailable', 'text/plain');
+        if (url === 'https://example.com/article-2') {
+          const unavailable = response(url, 503, 'Unavailable', 'text/plain');
+          return { ...unavailable, headers: { ...unavailable.headers, 'retry-after': '0' } };
+        }
         return response(url, 200, '<html><head><title>Article</title></head><body><main><h1>Article</h1></main></body></html>');
       },
     );
