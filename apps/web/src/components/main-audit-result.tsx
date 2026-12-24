@@ -45,6 +45,31 @@ interface LoadedReportState {
   error: string | null;
 }
 
+function ukrainianPlural(
+  count: number,
+  forms: [singular: string, paucal: string, plural: string],
+): string {
+  const absolute = Math.abs(count);
+  const lastTwo = absolute % 100;
+  const lastOne = absolute % 10;
+
+  if (lastOne === 1 && lastTwo !== 11) return forms[0];
+  if (lastOne >= 2 && lastOne <= 4 && (lastTwo < 12 || lastTwo > 14)) return forms[1];
+  return forms[2];
+}
+
+function formatIssueSummary(counts: SeverityCounts): string {
+  if (counts.critical === 0 && counts.error === 0 && counts.warning === 0) {
+    return 'Проблем не виявлено. Чудовий результат!';
+  }
+
+  return [
+    counts.critical + ' ' + ukrainianPlural(counts.critical, ['критична проблема', 'критичні проблеми', 'критичних проблем']),
+    counts.error + ' ' + ukrainianPlural(counts.error, ['помилка', 'помилки', 'помилок']),
+    counts.warning + ' ' + ukrainianPlural(counts.warning, ['попередження', 'попередження', 'попереджень']),
+  ].join(', ').replace(/, ([^,]*)$/, ' та $1').replace(/^/, 'Виявлено: ');
+}
+
 export default function MainAuditResult({
   auditId,
   hasReport,
@@ -243,11 +268,7 @@ export default function MainAuditResult({
             </div>
           </div>
           <p className="text-sm leading-5 text-slate-400">
-            {issueTotal
-              ? 'Потрібно уваги: ' +
-                issueTotal +
-                ' критичних проблем, помилок і попереджень.'
-              : 'Серед основних перевірок критичних проблем, помилок і попереджень не знайдено.'}
+            {formatIssueSummary(report.severityCounts)}
           </p>
 
         </div>
