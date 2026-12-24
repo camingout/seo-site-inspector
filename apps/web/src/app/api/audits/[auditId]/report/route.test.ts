@@ -79,6 +79,41 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(mocks.end).toHaveBeenCalled();
   });
 
+  it('returns explicit relationship root cause groups for the report overview', async () => {
+    const relationshipRootCauses = [{
+      id: 'http-target:https://example.com/missing/',
+      confidence: 'confirmed',
+      findingCount: 2,
+      affectedUrls: ['https://example.com/en/', 'https://example.com/uk/'],
+      findings: [
+        {
+          check: 'seo_relationship_canonical_target_http_error',
+          message: 'Canonical target returns HTTP 404',
+          relationshipRoles: ['consequence'],
+          affectedUrls: ['https://example.com/en/'],
+        },
+        {
+          check: 'seo_relationship_hreflang_target_http_error',
+          message: 'Hreflang target returns HTTP 404',
+          relationshipRoles: ['consequence'],
+          affectedUrls: ['https://example.com/uk/'],
+        },
+      ],
+    }];
+    mocks.unsafe.mockResolvedValue([{
+      site_url: 'https://example.com/',
+      status: 'completed',
+      report: { ...report, relationshipRootCauses },
+      report_kind: 'final_full',
+    }]);
+
+    const response = await GET(request(), { params: Promise.resolve({ auditId }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.relationshipRootCauses).toEqual(relationshipRootCauses);
+  });
+
   it('preserves Template Deep Audit metadata and representative-level finding assessments', async () => {
     const templateAudit = {
       inventoryUrlCount: 120,
