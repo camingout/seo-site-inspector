@@ -19,7 +19,7 @@ const HTTP_RETRY_STATUSES = new Set([429, 503]);
 export function parseRetryAfter(value: string | null | undefined, now = Date.now()): number | null {
   if (!value || !value.trim()) return null;
   const raw = value.trim();
-  if (/^\\d+(?:\\.\\d+)?$/.test(raw)) {
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
     const seconds = Number(raw);
     if (!Number.isFinite(seconds)) return null;
     return Math.max(0, Math.min(MAX_ORIGIN_COOLDOWN_MS, Math.round(seconds * 1_000)));
@@ -826,7 +826,7 @@ export async function processCrawlBatch(
         redirectChain: response.redirectChain,
         parsed,
         error: null,
-        ...(queue.get(item.url)?.retryDiagnostics ? { retryDiagnostics: queue.get(item.url)!.retryDiagnostics } : {}),
+        ...(queue.get(item.url)?.retryDiagnostics ? { retryDiagnostics: queue.get(item.url)!.retryDiagnostics! } : {}),
         skipReason: isDuplicateFinalUrl
           ? 'Final URL was already processed from another requested URL.'
           : response.status === 206
