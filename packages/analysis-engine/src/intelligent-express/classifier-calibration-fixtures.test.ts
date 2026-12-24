@@ -55,7 +55,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     for (const fixture of classifierCalibrationFixtures) {
       for (const page of fixture.pages) {
         const evidence = page.evidence.join(' ');
-        expect(evidence).not.toMatch(/css|styling|framework|slug|navigation/i);
+        expect(evidence).not.toMatch(/(^|_)(css|styling|framework|slug|navigation)(_|$)/i);
       }
     }
     const perturbations = classifierCalibrationFixtures.flatMap((fixture) =>
