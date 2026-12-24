@@ -462,21 +462,15 @@ export class PostgresCrawlSessionRepository {
     });
   }
 
-  async isJobLeaseActive(input: {
-    jobId: string; leaseToken: string; workerId: string; now: string;
-  }): Promise<boolean> {
-    validTime(input.now, 'now');
+  async isJobWorkActive(input: { jobId: string }): Promise<boolean> {
     const rows = await this.client.unsafe<Array<{ active: boolean }>>(
       `SELECT EXISTS (
          SELECT 1 FROM crawl_session_jobs j
          JOIN audit_crawl_sessions s ON s.id=j.session_id
          JOIN audits a ON a.id=s.audit_id
-         WHERE j.id=$1::uuid AND j.status='processing'
-           AND j.lease_token=$2::uuid AND j.lease_owner=$3
-           AND j.lease_expires_at > $4::timestamptz
-           AND s.status='running' AND a.status='running'
+         WHERE j.id=$1::uuid AND s.status='running' AND a.status='running'
        ) AS active`,
-      [input.jobId, input.leaseToken, input.workerId, input.now],
+      [input.jobId],
     );
     return rows[0]?.active === true;
   }
