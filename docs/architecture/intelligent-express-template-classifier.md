@@ -208,9 +208,9 @@ A missing optional Schema.org type, author, date, price, address, or other role-
 
 The selector and classifier have separate responsibilities:
 
-- The selector chooses candidate pages using inventory diversity, known roles/templates, language groups, and the strict 25-URL budget.
+- The selector chooses candidate pages using inventory diversity, preliminary role/template hints derived from already-observed semantic facts, known language groups, and the strict 25-URL budget. It runs before final page-role classification and must not treat preliminary hints as selected roles.
 - The classifier labels pages from extracted evidence; it must not change the crawl scope or request additional pages.
-- Preliminary selector hints are not final classifications. Persist them separately from classifier results.
+- Preliminary selector hints are not final classifications. Persist them separately from classifier results. Semantic template-diversity descriptors are sampling-only: they may help avoid redundant samples, but must exclude CSS/classes/IDs/styling hooks, global navigation/site chrome, raw-markup similarity, and arbitrary DOM counts. They must not contribute to page-role or site-type scores. The repeated meaningful template structure scoring family remains inactive (zero contribution).
 - A low-confidence page may still be useful as an unclassified representative if it adds a distinct observed structure; it must not be mislabeled to justify selection.
 - Known hreflang counterparts remain atomic selection groups. All counterparts count toward the same 25-URL ceiling.
 - Classifier uncertainty must be reflected in role coverage and deep-check applicability.
