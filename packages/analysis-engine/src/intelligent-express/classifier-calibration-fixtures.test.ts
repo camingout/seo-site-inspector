@@ -51,6 +51,32 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     }
   });
 
+  it('grounds concrete fixture facts in persisted snapshot fields with provenance', () => {
+    const examples = classifierCalibrationFixtures.flatMap((fixture) =>
+      fixture.pages.flatMap((page) => page.factExamples ?? []),
+    );
+    expect(examples.length).toBeGreaterThan(0);
+    for (const fact of examples) {
+      expect(fact.subject).toBe('page');
+      expect(fact.normalizedValue.trim()).not.toBe('');
+      expect(fact.sourceFields.length).toBeGreaterThan(0);
+      expect(fact.provenance.length).toBeGreaterThan(0);
+    }
+    const sourceFields = new Set([
+      'mainContent.hasMainLandmark',
+      'mainContent.headings[].text',
+      'structuredData.jsonLdTypes',
+      'structuredData.microdataTypes',
+      'structuredDataRelationships[].targetUrl',
+    ]);
+    expect(examples.every((fact) => fact.sourceFields.every((field) => sourceFields.has(field)))).toBe(true);
+    const duplicateRepresentations = examples.filter((fact) => fact.identityGroup === 'article-type-same-fact');
+    expect(duplicateRepresentations).toHaveLength(1);
+    expect(duplicateRepresentations[0]?.sourceFields).toContain('structuredData.jsonLdTypes');
+    expect(duplicateRepresentations[0]?.sourceFields).toContain('structuredData.microdataTypes');
+    expect(duplicateRepresentations[0]?.provenance).toEqual(['json_ld', 'microdata']);
+  });
+
   it('does not encode unapproved numeric scoring weights', () => {
     const serialized = JSON.stringify(classifierCalibrationFixtures);
     expect(serialized).not.toMatch(/"score"\s*:/);
