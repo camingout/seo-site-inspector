@@ -38,6 +38,135 @@ function normalizedType(value: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
+
+type JsonLdRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): JsonLdRecord | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as JsonLdRecord
+    : null;
+}
+
+function asRecords(value: unknown): JsonLdRecord[] {
+  return (Array.isArray(value) ? value : [value])
+    .map(asRecord)
+    .filter((item): item is JsonLdRecord => item !== null);
+}
+
+function scalarValues(value: unknown): string[] {
+  return (Array.isArray(value) ? value : [value])
+    .filter((item): item is string | number => typeof item === 'string' || typeof item === 'number')
+    .map((item) => String(item).trim())
+    .filter(Boolean);
+}
+
+function namedValues(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return values.flatMap((item) => {
+    if (typeof item === 'string') return item.trim() ? [item.trim()] : [];
+    const record = asRecord(item);
+    return record ? scalarValues(record.name) : [];
+  });
+}
+
+/** Read only independent JSON-LD nodes, never arbitrary nested properties. */
+function jsonLdEntityRecords(value: unknown): JsonLdRecord[] {
+  const records: JsonLdRecord[] = [];
+  const visit = (item: unknown) => {
+    if (Array.isArray(item)) {
+      for (const entry of item) visit(entry);
+      return;
+    }
+    const record = asRecord(item);
+    if (!record) return;
+    if (record['@type']) records.push(record);
+    if (record['@graph']) visit(record['@graph']);
+  };
+  visit(value);
+  return records;
+}
+
+function singleDistinct(values: readonly string[]): string | null {
+  const unique = [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+  return unique.length === 1 ? unique[0]! : null;
+}
+
+function extractPrimaryJsonLdRoleFacts(input: {
+  page: ParsedPage;
+  observationId: string;
+  add: (fact: Omit<IeaExtractedFact, 'factKey' | 'contradictionKey'>) => void;
+}): void {
+  const { page, observationId, add } = input;
+  const primaryTypes = new Set((page.structuredData.primaryTypes ?? []).map(normalizedType).filter(Boolean));
+  if (primaryTypes.size !== 1) return;
+
+  const entities = page.jsonLd
+    .filter((block) => block.valid && block.parsed !== null)
+    .flatMap((block) => jsonLdEntityRecords(block.parsed))
+    .filter((entity) => {
+      const types = (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
+        .filter((type): type is string => typeof type === 'string')
+        .map(normalizedType);
+      return types.some((type) => primaryTypes.has(type));
+    });
+  if (entities.length === 0) return;
+
+  const addRoleFact = (predicate: string, value: string | null, explanation: string) => {
+    if (!value) return;
+    add({
+      family: 'role_specific_content_facts',
+      subject: page.sourceUrl,
+      predicate,
+      scope: 'page',
+      signalId: `jsonld_${predicate}`,
+      polarity: 'supports',
+      sourceObservationId: observationId,
+      sourceUrl: page.sourceUrl,
+      explanation,
+      value,
+      provenance: ['json_ld'],
+    });
+  };
+  const entityTypes = (entity: JsonLdRecord) =>
+    (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
+      .filter((type): type is string => typeof type === 'string')
+      .map(normalizedType);
+
+  if (primaryTypes.has('product')) {
+    addRoleFact('product_name', singleDistinct(entities.flatMap((entity) => scalarValues(entity.name))),
+      'Назву Product витягнуто зі збереженого JSON-LD.');
+    const offers = entities.flatMap((entity) => asRecords(entity.offers));
+    const eligibleOffers = offers.filter((offer) => {
+      if (!offer['@type']) return true;
+      const types = entityTypes(offer);
+      return types.includes('offer') || types.includes('aggregateoffer');
+    });
+    addRoleFact('offer_price', singleDistinct(eligibleOffers.flatMap((offer) => scalarValues(offer.price))),
+      'Ціну Offer витягнуто зі збереженого JSON-LD.');
+    addRoleFact('offer_currency', singleDistinct(eligibleOffers.flatMap((offer) => scalarValues(offer.priceCurrency))),
+      'Валюту Offer витягнуто зі збереженого JSON-LD.');
+    addRoleFact('offer_availability', singleDistinct(eligibleOffers.flatMap((offer) => scalarValues(offer.availability))),
+      'Наявність Offer витягнуто зі збереженого JSON-LD.');
+  }
+
+  if ([...primaryTypes].some((type) => ['article', 'newsarticle', 'blogposting'].includes(type))) {
+    addRoleFact('article_author', singleDistinct(entities.flatMap((entity) => namedValues(entity.author))),
+      'Автор Article витягнутий зі збереженого JSON-LD.');
+    addRoleFact('article_date', singleDistinct(entities.flatMap((entity) => scalarValues(entity.datePublished))),
+      'Дату публікації Article витягнуто зі збереженого JSON-LD.');
+    const hasArticleBody = entities.some((entity) => scalarValues(entity.articleBody).length > 0);
+    addRoleFact('article_body_presence', hasArticleBody ? 'present' : null,
+      'Наявність articleBody визначена зі збереженого JSON-LD.');
+  }
+
+  if (primaryTypes.has('service')) {
+    addRoleFact('service_proposition', singleDistinct(entities.flatMap((entity) => scalarValues(entity.description))),
+      'Опис Service витягнуто зі збереженого JSON-LD.');
+    addRoleFact('service_provider', singleDistinct(entities.flatMap((entity) => namedValues(entity.provider))),
+      'Постачальника Service витягнуто зі збереженого JSON-LD.');
+  }
+}
+
 /**
  * Describes which parts of the stored page snapshot were fully available to
  * extraction. Missing completeness metadata in older snapshots stays unknown.
