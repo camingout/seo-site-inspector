@@ -10,3 +10,6 @@ export type {
   AnalyzeCrawledPagesInput,
   AuditAnalysisResult,
 } from './types.js';
+
+export { extractIeaFacts, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
+export type { ExtractIeaFactsInput, IeaExtractedFact } from './intelligent-express/fact-extractor.js';
