@@ -549,12 +549,13 @@ export async function processCrawlBatch(
   };
   const policyPromises = new Map<string, Promise<RobotsFetchResult>>();
   const ensureOriginRobots = (url: string): Promise<RobotsFetchResult> => {
+    signal?.throwIfAborted();
     const origin = new URL(url).origin;
     if (robotsByOrigin[origin]) return Promise.resolve(robotsByOrigin[origin]!);
     const pending = policyPromises.get(origin);
     if (pending) return pending;
     const request = fetchRobotsTxt({ startUrl: url, timeoutMs: options.timeoutMs, userAgent, ...(signal ? { signal } : {}) }, fetchDocument)
-      .then((policy) => { robotsByOrigin[origin] = policy; return policy; })
+      .then((policy) => { signal?.throwIfAborted(); robotsByOrigin[origin] = policy; return policy; })
       .finally(() => policyPromises.delete(origin));
     policyPromises.set(origin, request);
     return request;
