@@ -143,7 +143,7 @@ implements AuditJobRepository<Payload, Output> {
       `SELECT EXISTS (
          SELECT 1 FROM crawl_jobs j
          JOIN audits a ON a.id=j.audit_id
-         WHERE j.id=$1::uuid AND a.status='running'
+         WHERE j.id=$1::uuid AND j.status='processing' AND a.status='running'
        ) AS active`,
       [input.jobId],
     );
