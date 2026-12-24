@@ -16,6 +16,26 @@ function response(url: string, body: Buffer, headers: HttpFetchResult['headers']
 }
 
 describe('fetchSitemapTree', () => {
+  it('propagates cancellation to the active document fetch and records a cancelled result', async () => {
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | undefined;
+    const pending = fetchSitemapTree(
+      { startUrl: 'https://example.com/', signal: controller.signal },
+      async (_url, fetchOptions) => {
+        receivedSignal = fetchOptions.signal;
+        return new Promise<HttpFetchResult>(() => undefined);
+      },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+
+    const result = await pending;
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(result.truncated).toBe(true);
+    expect(result.failures).toContainEqual(expect.objectContaining({ code: 'cancelled' }));
+  });
+
   it('reports invalid initial sitemap declarations without suppressing valid ones', async () => {
     const fetched: string[] = [];
     const result = await fetchSitemapTree(
@@ -219,12 +239,17 @@ describe('fetchSitemapTree', () => {
     expect(result.entries).toHaveLength(1);
   });
 
-  it('stops sitemap discovery at the shared wall-clock deadline', async () => {
+  it('stops sitemap discovery at the shared wall-clock deadline and aborts the active fetch', async () => {
+    let requestSignal: AbortSignal | undefined;
     const result = await fetchSitemapTree(
       { startUrl: 'https://example.com/', maxDurationMs: 1_000 },
-      async () => new Promise<HttpFetchResult>(() => undefined),
+      async (_url, fetchOptions) => {
+        requestSignal = fetchOptions.signal;
+        return new Promise<HttpFetchResult>(() => undefined);
+      },
     );
 
+    expect(requestSignal?.aborted).toBe(true);
     expect(result.truncated).toBe(true);
     expect(result.failures[0]?.code).toBe('deadline_exceeded');
     expect(result.documents).toHaveLength(0);

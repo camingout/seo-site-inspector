@@ -31,6 +31,23 @@ describe('validateCrawlTargetUrl', () => {
     expect(validateCrawlTargetUrl(url)).toMatchObject({ ok: false, reason: 'non_public_ip' });
   });
 
+  it.each([
+    'http://127.1/',
+    'http://2130706433/',
+    'http://0177.0.0.1/',
+    'http://0x7f000001/',
+  ])('rejects alternate IPv4 URL notation after WHATWG URL normalization: %s', (url) => {
+    expect(validateCrawlTargetUrl(url)).toMatchObject({ ok: false, reason: 'non_public_ip' });
+  });
+
+  it('applies IPv4 policy to IPv4-mapped IPv6 addresses', () => {
+    expect(validateCrawlTargetUrl('https://[::ffff:8.8.8.8]/').ok).toBe(true);
+    expect(validateCrawlTargetUrl('https://[::ffff:127.0.0.1]/')).toMatchObject({
+      ok: false,
+      reason: 'non_public_ip',
+    });
+  });
+
   it('allows a public IPv4 address', () => {
     expect(validateCrawlTargetUrl('https://1.1.1.1/').ok).toBe(true);
   });

@@ -65,6 +65,8 @@ export interface CrawlRunnerOptions {
   templateDeepAudit?: boolean;
   /** Follow canonical, hreflang, ItemList and BreadcrumbList relationships; enabled by default. */
   followRelationshipTargets?: boolean;
+  /** Cancels one-time robots/sitemap initialization, including active sitemap requests. */
+  signal?: AbortSignal;
 }
 
 export interface CrawledPageResult {
@@ -256,7 +258,7 @@ export async function initializeCrawl(
 ): Promise<CrawlSessionState> {
   let options = resolveOptions(input);
   const { startUrl, mode, includeSubdomains, timeoutMs, userAgent } = options;
-  const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent }, fetchDocument);
+  const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent, ...(input.signal ? { signal: input.signal } : {}) }, fetchDocument);
   const robotsByOrigin: Record<string, RobotsFetchResult> = { [new URL(startUrl).origin]: robots };
   const sitemap = await fetchSitemapTree({
     startUrl,
@@ -273,6 +275,7 @@ export async function initializeCrawl(
     maxDurationMs: 30_000,
     timeoutMs,
     userAgent,
+    ...(input.signal ? { signal: input.signal } : {}),
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0
       ? { sitemapUrls: robots.sitemapUrls }
       : {}),

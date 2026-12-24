@@ -343,6 +343,36 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).toHaveBeenCalledOnce();
   });
 
+  it('aborts an active HTTP request and destroys its response stream', async () => {
+    const controller = new AbortController();
+    let requestDestroy: ReturnType<typeof vi.fn> | undefined;
+    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      requestDestroy = created.request.destroy;
+      responseDestroy = created.response.destroy;
+      return created.request as never;
+    }) as never);
+
+    const pending = fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/', signal: controller.signal });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ code: 'request_aborted' });
+    expect(requestDestroy).toHaveBeenCalledWith(expect.objectContaining({ code: 'request_aborted' }));
+    expect(responseDestroy).toHaveBeenCalledOnce();
+  });
+
+  it('stops waiting when DNS lookup is aborted (the platform lookup itself is not cancellable)', async () => {
+    const controller = new AbortController();
+    vi.mocked(lookup).mockImplementationOnce(() => new Promise(() => {}) as never);
+    const pending = fetchHttpPage('http://example.com/', { startUrl: 'http://example.com/', signal: controller.signal });
+    await Promise.resolve();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'request_aborted' });
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
   it('reports DNS resolution failures without opening a connection', async () => {
     vi.mocked(lookup).mockRejectedValueOnce(new Error('DNS unavailable'));
 
@@ -826,6 +856,25 @@ describe('fetchHttpPage', () => {
     expect(options).toHaveLength(0);
     expect(httpsRequest).toHaveBeenCalledTimes(2);
     expect(httpRequest).not.toHaveBeenCalled();
+  });
+
+  it('revalidates every redirect DNS answer and rejects a public-to-private DNS change', async () => {
+    vi.mocked(lookup).mockClear();
+    vi.mocked(lookup)
+      .mockResolvedValueOnce([{ address: '93.184.216.34', family: 4 }] as never)
+      .mockResolvedValueOnce([{ address: '127.0.0.1', family: 4 }] as never);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      return createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+        status: 302,
+        headers: { location: '/private-hop' },
+      }).request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/start', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'dns_resolved_non_public_ip' });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(httpRequest).toHaveBeenCalledOnce();
   });
 
   it('follows a redirect chain and returns the final response', async () => {

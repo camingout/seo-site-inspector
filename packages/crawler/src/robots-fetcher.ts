@@ -8,6 +8,7 @@ export interface RobotsFetchOptions {
   timeoutMs?: number;
   maxBytes?: number;
   userAgent?: string;
+  signal?: AbortSignal;
 }
 
 export interface RobotsFetchResult {
@@ -40,6 +41,7 @@ export async function fetchRobotsTxt(
     // RFC 9309 requires following at least five consecutive redirects, including across authorities.
     maxRedirects: 5,
     allowCrossOriginRedirects: true,
+    ...(options.signal ? { signal: options.signal } : {}),
   };
 
   let response: HttpFetchResult;
