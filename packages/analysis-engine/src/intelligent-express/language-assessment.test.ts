@@ -144,6 +144,26 @@ describe('assessIeaLanguages', () => {
     expect(result.alternates.filter((item) => item.language === 'en').every((item) => item.status === 'reciprocal')).toBe(true);
   });
 
+  it('does not use alternate targets outside the root and www crawl scope', () => {
+    const source = page({
+      hreflang: [
+        { lang: 'uk', href: 'https://shop.example.com/uk/about', resolvedUrl: 'https://shop.example.com/uk/about' },
+      ],
+    });
+    const outOfScope = page({
+      sourceUrl: 'https://shop.example.com/uk/about',
+      htmlLang: 'uk',
+    });
+
+    const result = assessIeaLanguages([
+      { observationId: 'source', page: source },
+      { observationId: 'out-of-scope', page: outOfScope },
+    ]);
+
+    expect(result.alternates[0]?.status).toBe('out_of_scope');
+    expect(result.alternates[0]?.targetObserved).toBe(false);
+  });
+
   it('reports mismatched target language and non-reciprocal observed alternates', () => {
     const source = page({
       htmlLang: 'en',
