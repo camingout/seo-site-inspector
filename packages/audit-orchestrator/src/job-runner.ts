@@ -97,12 +97,10 @@ export class AuditJobRunner<Payload = unknown, Output = unknown> {
     // Cancellation is a read-only poll, separate from lease renewal. This keeps
     // cancellation responsive without multiplying PostgreSQL lease-update writes.
     const pollCancellation = async (): Promise<void> => {
-      if (leaseRevoked || cancellationPollInFlight) return cancellationPollInFlight;
-      cancellationPollInFlight = this.repository.isLeaseActive({
+      if (leaseRevoked) return;
+      if (cancellationPollInFlight) return cancellationPollInFlight;
+      cancellationPollInFlight = this.repository.isWorkActive({
         jobId: claimed.id,
-        leaseToken,
-        workerId: this.workerId,
-        now: this.now().toISOString(),
       }).then((active) => {
         if (!active && !leaseRevoked) {
           leaseRevoked = true;
