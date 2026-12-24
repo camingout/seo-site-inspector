@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildAllowedRedirectOrigins, checkDomainVersions, describePathProbe } from './domain-version-check.js';
+import { buildAllowedRedirectOrigins, checkDomainVersions } from './domain-version-check.js';
+import { describePathProbe } from './domain-path-probe-label.js';
 import { HttpFetcherError, type HttpFetchResult } from '@seo-inspector/crawler';
 
 function response(url: string, finalUrl: string, status = 200, redirects: HttpFetchResult['redirectChain'] = []): HttpFetchResult {
