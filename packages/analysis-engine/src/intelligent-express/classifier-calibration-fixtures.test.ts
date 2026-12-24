@@ -66,6 +66,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     }
     const sourceFields = new Set([
       'mainContent.hasMainLandmark',
+      'mainContent.links[].resolvedUrl',
       'jsonLd[].parsed.legalName',
       'jsonLd[].parsed.url',
       'mainContent.headings[].text',
@@ -121,6 +122,22 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(siteEntityFacts.every((fact) => fact.sourceFields.every((field) =>
       ['jsonLd[].parsed.name', 'jsonLd[].parsed.legalName', 'jsonLd[].parsed.url'].includes(field),
     ))).toBe(true);
+  });
+
+  it('grounds internal-link relationship examples only in observed main-content link targets', () => {
+    const fixture = classifierCalibrationFixtures.find((item) => item.id === 'site-multilingual-counterparts');
+    const linkFacts = fixture?.pages.flatMap((page) => (page.factExamples ?? []).filter(
+      (fact) => fact.predicate === 'main_content_link_target',
+    )) ?? [];
+
+    expect(linkFacts).toHaveLength(2);
+    expect(linkFacts.every((fact) => fact.subject === 'page')).toBe(true);
+    expect(linkFacts.every((fact) => getIeaFactOwnership(fact.predicate) === 'internal_link_relationships')).toBe(true);
+    expect(linkFacts.every((fact) => fact.sourceFields.length === 1
+      && fact.sourceFields[0] === 'mainContent.links[].resolvedUrl')).toBe(true);
+    expect(linkFacts.every((fact) => fact.provenance.length === 1
+      && fact.provenance[0] === 'main_content')).toBe(true);
+    expect(fixture?.invariants).toContain('unobserved_targets_are_not_claimed_broken');
   });
 
   it('does not encode unapproved numeric scoring weights', () => {
