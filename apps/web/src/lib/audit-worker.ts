@@ -102,8 +102,13 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
         ...(parsed.value.auditType === 'template_deep' ? { templateDeepAudit: true, followRelationshipTargets: true } : {}),
       };
     } catch (error) {
-      await client.unsafe("UPDATE audits SET status='failed',completed_at=now(),error_message=$1 WHERE id=$2::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)
-          AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions WHERE audit_id=$2::uuid)", [errorMessage(error), row.id]);
+      await client.unsafe(
+        `UPDATE audits SET status='failed',completed_at=now(),error_message=$1
+         WHERE id=$2::uuid AND status='queued'
+           AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)
+           AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions WHERE audit_id=$2::uuid)`,
+        [errorMessage(error), row.id],
+      );
       continue;
     }
 
