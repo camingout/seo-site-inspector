@@ -111,7 +111,7 @@ async function readJsonResponse<T>(response: Response, fallbackMessage: string):
   try {
     return JSON.parse(body) as T;
   } catch {
-    const detail = body.trim().replace(/\\s+/g, ' ').slice(0, 240);
+    const detail = body.trim().replace(/\s+/g, ' ').slice(0, 240);
     throw new Error(
       `${fallbackMessage}: сервер повернув не JSON (HTTP ${response.status}).${detail ? ' ' + detail : ''}`,
     );

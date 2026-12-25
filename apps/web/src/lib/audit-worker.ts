@@ -40,9 +40,10 @@ function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : 'Unknown audit initialization error').slice(0, 1_000);
 }
 
-/** Recovers audits committed before their first durable crawl job was enqueued. */
-/** Recover at most one uninitialized legacy audit per invocation: initialization
- * performs bounded but potentially slow robots/sitemap network discovery.
+/**
+ * Recovers audits committed before their first durable crawl job was enqueued.
+ * At most one is recovered per invocation because initialization performs
+ * bounded but potentially slow robots/sitemap network discovery.
  */
 export async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 1): Promise<number> {
   const rows = await client.unsafe<UninitializedAuditRow[]>(`SELECT a.id,a.start_url,a.mode::text AS mode,a.configuration,a.created_at
