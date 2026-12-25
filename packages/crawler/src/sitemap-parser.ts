@@ -2,9 +2,15 @@ import { SaxesParser } from 'saxes';
 
 export type SitemapDocumentType = 'urlset' | 'sitemapindex';
 
+export interface SitemapAlternateLink {
+  lang: string;
+  href: string;
+}
+
 export interface SitemapLocation {
   loc: string;
   lastmod?: string;
+  alternates?: SitemapAlternateLink[];
 }
 
 export interface SitemapInvalidEntry {
@@ -67,6 +73,7 @@ interface MutableSitemapEntry {
   lastmod: string;
   locCount: number;
   lastmodCount: number;
+  alternates: SitemapAlternateLink[];
 }
 
 function localName(qualifiedName: string): string {
@@ -150,7 +157,7 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
       }
     } else if (parent === (documentType ?? '')) {
       if (name === entryTag) {
-        currentEntry = { loc: '', lastmod: '', locCount: 0, lastmodCount: 0 };
+        currentEntry = { loc: '', lastmod: '', locCount: 0, lastmodCount: 0, alternates: [] };
       } else {
         parseState.error ??= new Error('Unexpected element inside sitemap root.');
       }
@@ -167,6 +174,24 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
           parseState.error ??= new Error(`Duplicate sitemap ${name} element.`);
         }
         activeField = name;
+      } else if (documentType === 'urlset' && local === 'link' && tag.uri === 'http://www.w3.org/1999/xhtml') {
+        const attributes = tag.attributes as Record<string, unknown>;
+        const rawLang = attributes.hreflang;
+        const rawHref = attributes.href;
+        const lang = typeof rawLang === 'string' ? rawLang.trim() : '';
+        const href = typeof rawHref === 'string' ? rawHref.trim() : '';
+        if (lang && href && currentEntry.alternates.length < 50) {
+          try {
+            const alternateUrl = new URL(href);
+            if (alternateUrl.protocol === 'http:' || alternateUrl.protocol === 'https:') {
+              currentEntry.alternates.push({ lang: lang.toLowerCase(), href: alternateUrl.toString() });
+            }
+          } catch {
+            // Ignore invalid extension URLs without invalidating the sitemap document.
+          }
+        } else if (currentEntry.alternates.length >= 50) {
+          retentionTruncated = true;
+        }
       } else if (!allowedFields.includes(name) && (tag.uri === SITEMAP_NAMESPACE || tag.uri === '')) {
         parseState.error ??= new Error('Unexpected unqualified element inside sitemap entry.');
       }
@@ -228,6 +253,7 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
             entries.push({
               loc: parsedUrl.toString(),
               ...(lastmod && isValidW3cDateTime(lastmod) ? { lastmod } : {}),
+              ...(currentEntry.alternates.length ? { alternates: currentEntry.alternates } : {}),
             });
           } else {
             retentionTruncated = true;
