@@ -246,7 +246,7 @@ describe('projectCrawlOutput', () => {
       statements.push({ query, parameters });
       if (query.includes('INSERT INTO urls')) {
         return JSON.parse(String(parameters[1])).map((item: { url: string }) => ({
-          id: `00000000-0000-0000-0000-${String(JSON.parse(item.url.slice(-1) || '0')).padStart(12, '0')}`,
+          id: `00000000-0000-0000-0000-${String(Number(item.url.slice(item.url.lastIndexOf('-') + 1))).padStart(12, '0')}`,
           normalized_url: item.url,
         }));
       }
