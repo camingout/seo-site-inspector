@@ -32,6 +32,12 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     for (const id of [
       'site-small-corporate-brochure',
       'site-mixed-imbalanced-commerce-service',
+      'site-mixed-blog-media-service',
+      'site-mixed-all-specialist-types',
+      'site-corporate-with-ecommerce',
+      'site-corporate-with-blog-media',
+      'site-corporate-with-service',
+      'site-corporate-with-multiple-specialist-types',
       'site-ecommerce-isolated-service-page',
       'page-duplicate-visible-structured-facts',
       'page-visible-structured-contradiction',
@@ -105,6 +111,28 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(predicatesFor('site-mixed-imbalanced-commerce-service', 'service-b')).toContain('service_proposition');
     expect(predicatesFor('site-ecommerce-isolated-service-page', 'service-one-off')).toContain('schema_type');
     expect(predicatesFor('site-editorial-with-isolated-product', 'product-one-off')).toContain('product_name');
+
+    expect(predicatesFor('site-mixed-blog-media-service', 'article-a')).toContain('article_body_presence');
+    expect(predicatesFor('site-mixed-blog-media-service', 'service-b')).toContain('service_provider');
+    expect(predicatesFor('site-mixed-all-specialist-types', 'product-a')).toContain('offer_price');
+    expect(predicatesFor('site-mixed-all-specialist-types', 'article-b')).toContain('article_date');
+    expect(predicatesFor('site-mixed-all-specialist-types', 'service-a')).toContain('service_proposition');
+
+    for (const fixtureId of [
+      'site-corporate-with-ecommerce',
+      'site-corporate-with-blog-media',
+      'site-corporate-with-service',
+    ]) {
+      const fixture = byId.get(fixtureId);
+      expect(fixture?.pages.flatMap((page) => page.factExamples ?? [])
+        .filter((fact) => fact.subject === 'site_entity').map((fact) => fact.predicate).sort())
+        .toEqual(['organization_legal_name', 'organization_name', 'website_name', 'website_url']);
+    }
+    expect(predicatesFor('site-corporate-with-ecommerce', 'product-a')).toContain('offer_price');
+    expect(predicatesFor('site-corporate-with-blog-media', 'article-a')).toContain('article_body_presence');
+    expect(predicatesFor('site-corporate-with-service', 'service-a')).toContain('service_proposition');
+    expect(predicatesFor('site-corporate-with-multiple-specialist-types', 'product-a')).toContain('offer_price');
+    expect(predicatesFor('site-corporate-with-multiple-specialist-types', 'article-a')).toContain('article_body_presence');
   });
 
 
@@ -112,7 +140,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     const siteEntityFacts = classifierCalibrationFixtures.flatMap((fixture) =>
       fixture.pages.flatMap((page) => (page.factExamples ?? []).filter((fact) => fact.subject === 'site_entity')),
     );
-    expect(siteEntityFacts.map((fact) => fact.predicate).sort()).toEqual([
+    expect([...new Set(siteEntityFacts.map((fact) => fact.predicate))].sort()).toEqual([
       'organization_legal_name',
       'organization_name',
       'website_name',
