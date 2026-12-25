@@ -14,6 +14,7 @@ function crawledPage(overrides: Partial<CrawledPageResult> = {}): CrawledPageRes
       sourceUrl: 'https://example.com/page',
       canonical: null,
       hreflang: [],
+      semanticStructure: { metadataTraversalTruncated: false },
     } as unknown as CrawledPageResult['parsed'],
     error: null,
     skipReason: null,

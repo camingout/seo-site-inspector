@@ -300,7 +300,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       // asserted when both counterpart HTML documents are present in this snapshot.
       if (sourceIdentity !== targetUrlIdentity) {
         const reciprocityRootCauseId = `hreflang-reciprocity:${[sourceIdentity, targetUrlIdentity].sort().join('<->')}`;
-        if (target.parsed.semanticStructure?.metadataTraversalTruncated) {
+        if (target.parsed.semanticStructure?.metadataTraversalTruncated !== false) {
           findings.push(relationshipFinding(
             'seo_relationship_hreflang_reciprocity', sourceUrl,
             'Недостатньо даних для перевірки зворотного hreflang-зв’язку',
