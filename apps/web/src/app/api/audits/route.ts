@@ -145,7 +145,7 @@ export async function POST(request: Request): Promise<Response> {
       await tx.unsafe(
         'INSERT INTO audits (id,project_id,start_url,mode,status,configuration,created_at) ' +
         'VALUES ($1::uuid,$2::uuid,$3,$4::audit_mode,\'queued\',$5::jsonb,$6::timestamptz)',
-        [auditId, projectId, siteUrl, databaseMode(mode), JSON.stringify({ ...crawlOptions, auditType: parsed.value.auditType, ...(templateAuditPlan ? { templateAudit: templateAuditPlan } : {}) }), createdAt],
+        [auditId, projectId, siteUrl, databaseMode(mode), { ...crawlOptions, auditType: parsed.value.auditType, ...(templateAuditPlan ? { templateAudit: templateAuditPlan } : {}) }, createdAt],
       );
     });
 
