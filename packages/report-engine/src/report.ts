@@ -224,7 +224,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
           ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
           : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     return {
-      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.message, finding.recommendation]),
+      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.status, finding.message, finding.recommendation]),
       checks: [finding.check],
       title: finding.message,
       explanation: finding.message,
