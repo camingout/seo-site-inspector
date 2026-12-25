@@ -1,5 +1,5 @@
 import { evaluateRobotsAccess, type CrawledPageResult, type RobotsFetchResult } from '@seo-inspector/crawler';
-import { createUrlIdentityIndex, normalizeUrlIdentity, resolveUrlIdentity } from './url-identity.js';
+import { createUrlIdentityIndex, normalizeUrlIdentity } from './url-identity.js';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 
 export interface AnalyzeUrlRelationshipsInput {
@@ -30,7 +30,6 @@ interface RedirectGroup {
 }
 
 function normalized(value: string): string | null { return normalizeUrlIdentity(value); }
-function resolveUrl(value: string, base: string): string | null { return resolveUrlIdentity(value, base); }
 
 /**
  * Correlates SEO URL declarations with redirect observations already collected
