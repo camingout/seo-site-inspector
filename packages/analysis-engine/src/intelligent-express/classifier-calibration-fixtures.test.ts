@@ -52,6 +52,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
       'page-failed-and-redirect-only',
       'page-ambiguous-role-pair',
       'site-multilingual-counterparts',
+      'site-no-qualifying-type',
       'inventory-budget-and-truncation',
     ]) {
       expect(ids.has(id), `Missing calibration fixture: ${id}`).toBe(true);
