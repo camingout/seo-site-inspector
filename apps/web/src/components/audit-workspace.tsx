@@ -621,17 +621,17 @@ export default function AuditWorkspace() {
         </div>
 
         {!audit && startingAudit ? (
-          <div className="mt-6 space-y-4 rounded-xl border border-sky-900/70 bg-sky-950/20 p-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-medium text-sky-300">Запускається</span>
+          <div className="mt-6 space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-xs font-semibold text-sky-300">Запускається</span>
               <span className="text-xs text-slate-500">Очікуємо перші дані від сервера</span>
             </div>
             <div className="min-w-0">
               <p className="break-all text-sm font-medium text-slate-200">{startingAudit.siteUrl}</p>
-              <span className="mt-2 inline-flex rounded-full border border-sky-800 bg-sky-950/50 px-3 py-1 text-xs font-semibold text-sky-200">
+              <p className="mt-1 text-xs font-medium text-sky-200">
                 {startingAudit.auditType === 'template_deep' ? 'Глибокий аудит шаблонів' : 'Повний аудит сайту'}
-              </span>
-              <p className="mt-2 text-xs text-slate-400">
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
                 {startingAudit.auditType === 'template_deep' ? 'Джерело URL: sitemap' : startingAudit.mode === 'combined' ? 'Джерело URL: sitemap + внутрішні посилання' : startingAudit.mode === 'sitemap' ? 'Джерело URL: лише sitemap' : 'Джерело URL: лише внутрішні посилання'}
               </p>
             </div>
