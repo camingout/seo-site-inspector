@@ -58,3 +58,15 @@ All evidence must already exist in the selected IEA snapshot. Relationship resol
 ## Non-goals
 
 This clarification adds no page role such as `service_listing`, no new numeric score, no evidence weights or penalties, and no automatic classifier behavior. It does not alter the approved site-type thresholds, page-role hard gates, Technical Health Score, crawler, persistence, database, or report UI. Implementation of site-type qualification remains gated on fixture review and explicit approval of any remaining calibration decisions.
+
+## Current snapshot evidence gap
+
+The current stored page model does not yet expose enough information to verify item 3 above. `ParsedMainContent` currently stores the main landmark flag, headings, links, and extraction completeness. It does not preserve collection-item boundaries, associate a particular link with a particular listing entry, or identify a main-content entry as a Service independently of its target page.
+
+The existing `main_content_link_target` fact proves only that a link target was extracted from the source page's main content. It does not prove that the link belongs to a coherent service-entry collection. Likewise, a generic `category_listing` role does not distinguish service listings from product or editorial listings.
+
+Therefore, the positive calibration case is a target contract, not something the current snapshot can yet establish. Do not implement the second service qualification path by treating any main-content link, link text, a count of links, or a generic listing role as proof of a service collection.
+
+A separate extraction contract and fixture-backed evidence representation are required before this relationship can be evaluated. That work must use semantic/content evidence already captured during the existing crawl, preserve source observation provenance, and remain read-only during IEA. The exact representation and admissible evidence source remain open design decisions; this document does not choose between structured collection data and visible main-content collection evidence.
+
+Until that contract is approved and implemented, the second service qualification path must remain unavailable rather than inferred. The first path based on two distinct qualifying `service_detail` pages is unaffected.
