@@ -744,4 +744,75 @@ describe('analyzeUrlRelationships', () => {
     expect(finding?.evidence).toMatchObject({ confidence: 'unknown', issueType: 'hreflang_reciprocity_unverified' });
   });
 
+
+  it('links hreflang targets to shared noindex and robots-blocking causes', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const targetUrl = 'https://example.com/en/page';
+    const source = crawledPage({
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl,
+        canonical: null,
+        hreflang: [{ lang: 'en', href: targetUrl, resolvedUrl: targetUrl }],
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl: targetUrl,
+        canonical: null,
+        metaRobots: 'noindex,follow',
+        hreflang: [],
+      } as unknown as CrawledPageResult['parsed'],
+      xRobotsTag: null,
+    });
+    const robotsByOrigin = {
+      'https://example.com': {
+        url: 'https://example.com/robots.txt',
+        finalUrl: 'https://example.com/robots.txt',
+        httpStatus: 200,
+        status: 'available' as const,
+        parsed: {
+          groups: [{ userAgents: ['*'], rules: [{ type: 'disallow' as const, path: '/en/', line: 2 }] }],
+          sitemaps: [],
+        },
+        sitemapUrls: [],
+        failureReason: null,
+      },
+    };
+
+    const blocked = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+      robotsByOrigin,
+    });
+    const noindex = blocked.find((item) => item.check === 'seo_relationship_hreflang_target_noindex');
+    const robots = blocked.find((item) => item.check === 'seo_relationship_hreflang_target_robots_blocked');
+
+    expect(noindex?.evidence).toMatchObject({
+      issueType: 'hreflang_target_noindex',
+      rootCauseId: 'indexability:noindex:https://example.com/en/page',
+      relationshipRole: 'consequence',
+      noindexSources: ['meta robots'],
+    });
+    expect(robots?.evidence).toMatchObject({
+      issueType: 'hreflang_target_robots_blocked',
+      rootCauseId: 'robots:blocked:https://example.com/en/page',
+      relationshipRole: 'consequence',
+      robotsMatchedRule: 'Disallow: /en/',
+    });
+
+    const unknownRobots = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [],
+    });
+    expect(unknownRobots.some((item) => item.check === 'seo_relationship_hreflang_target_robots_blocked')).toBe(false);
+  });
+
 });
