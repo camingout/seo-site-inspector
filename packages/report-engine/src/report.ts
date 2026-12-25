@@ -32,18 +32,23 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   if (audit.auditType !== 'template_deep' || !audit.templateAudit || finding.scope !== 'page') return finding;
 
   const affected = new Set(finding.affectedUrls);
-  const representativeGroups = audit.templateAudit.templates.flatMap((template) => {
+  const representativeGroupMap = new Map<string, {
+    template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number];
+    urls: string[];
+  }>();
+  for (const template of audit.templateAudit.templates) {
     const checked = new Set(template.checkedUrls);
     const groups = template.representativeGroups?.length
       ? template.representativeGroups
       : template.checkedUrls.map((url) => [url]);
-    return groups
-      .map((urls) => ({
-        template,
-        urls: urls.filter((url) => checked.has(url)),
-      }))
-      .filter((group) => group.urls.length > 0);
-  });
+    for (const urls of groups) {
+      const checkedUrls = urls.filter((url) => checked.has(url)).sort();
+      if (checkedUrls.length === 0) continue;
+      const key = JSON.stringify(checkedUrls);
+      if (!representativeGroupMap.has(key)) representativeGroupMap.set(key, { template, urls: checkedUrls });
+    }
+  }
+  const representativeGroups = [...representativeGroupMap.values()];
   const matchedGroups = representativeGroups.filter((group) =>
     group.urls.some((url) => affected.has(url)),
   );
