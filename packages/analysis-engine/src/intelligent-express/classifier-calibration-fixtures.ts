@@ -259,6 +259,42 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     invariants: ['corporate_is_fallback_only', 'qualifying_service_takes_precedence_over_corporate_evidence'],
   },
   {
+    id: 'site-corporate-with-multiple-specialist-types',
+    scope: 'site',
+    purpose: 'Corporate identity coexists with independently qualifying commerce and editorial sections; multiple specialist types produce mixed.',
+    expectedSiteType: 'mixed',
+    pages: [
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete', factExamples: [
+        { subject: 'site_entity', predicate: 'website_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'website_url', normalizedValue: 'https://example.test/', sourceFields: ['jsonLd[].parsed.url'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_legal_name', normalizedValue: 'Example Corporation Ltd', sourceFields: ['jsonLd[].parsed.legalName'], provenance: ['json_ld'] },
+      ] },
+      { id: 'about', expectedRole: 'about_organization', evidence: ['organization_history_or_mission'], extraction: 'complete' },
+      { id: 'product-a', expectedRole: 'product_detail', evidence: ['main_product_identity', 'price_or_availability'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'product_name', normalizedValue: 'Trail helmet', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'offer_price', normalizedValue: '129.99', sourceFields: ['jsonLd[].parsed.offers[].price'], provenance: ['json_ld'] },
+      ] },
+      { id: 'product-b', expectedRole: 'product_detail', evidence: ['main_product_identity', 'offer_relationship'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'product_name', normalizedValue: 'Adventure gloves', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'offer_price', normalizedValue: '49.00', sourceFields: ['jsonLd[].parsed.offers[].price'], provenance: ['json_ld'] },
+      ] },
+      { id: 'article-a', expectedRole: 'article', evidence: ['editorial_body', 'author_or_date'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_author', normalizedValue: 'Alex Smith', sourceFields: ['jsonLd[].parsed.author'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+      { id: 'article-b', expectedRole: 'article', evidence: ['editorial_body', 'article_metadata'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_date', normalizedValue: '2026-11-03', sourceFields: ['jsonLd[].parsed.datePublished'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+    ],
+    invariants: ['corporate_is_fallback_only_when_no_specialist_type_qualifies', 'two_specialist_types_remain_mixed_with_corporate_identity'],
+  },
+  {
     id: 'site-ecommerce-isolated-service-page',
     scope: 'site',
     purpose: 'One isolated service page cannot make an otherwise qualifying store mixed.',
