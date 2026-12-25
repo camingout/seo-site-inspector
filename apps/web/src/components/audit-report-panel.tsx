@@ -421,9 +421,14 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   </p>
                 </div>
               </div>
-              <div className="mt-4 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+              <div
+                role="region"
+                aria-label="Таблиця покриття шаблонів"
+                tabIndex={0}
+                className="mt-4 max-h-[32rem] w-full min-w-0 max-w-full overflow-auto overscroll-contain rounded-lg focus-visible:outline focus-visible:outline-1 focus-visible:outline-sky-500"
+              >
                 <table className="w-full min-w-[48rem] text-left text-sm">
-                  <thead className="text-xs text-slate-500">
+                  <thead className="sticky top-0 z-10 bg-slate-950 text-xs text-slate-500">
                     <tr><th className="pb-2 pr-4 font-medium">URL-група</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
                   </thead>
                   <tbody>
