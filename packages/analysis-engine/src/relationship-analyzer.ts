@@ -635,6 +635,32 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
     const identity = targetIdentity(entry.loc);
     if (identity && !sitemapEntriesByIdentity.has(identity)) sitemapEntriesByIdentity.set(identity, entry);
   }
+  const parsedPageIdentities = new Set(parsedPages.map((page) =>
+    targetIdentity(page.finalUrl ?? page.requestedUrl),
+  ).filter((identity): identity is string => identity !== null));
+  for (const entry of input.sitemapEntries) {
+    if (!entry.alternates?.length) continue;
+    const identity = targetIdentity(entry.loc);
+    if (!identity || parsedPageIdentities.has(identity)) continue;
+    findings.push(relationshipFinding(
+      'seo_relationship_sitemap_hreflang_mismatch',
+      entry.loc,
+      'Немає HTML-сторінки для перевірки мовних альтернатив із sitemap',
+      'Переконайтеся, що URL зі sitemap доступний для обходу та що його HTML містить відповідний набір hreflang-посилань. Не змінюйте sitemap лише на підставі відсутності сторінки у вибірці аудиту.',
+      {
+        issueType: 'sitemap_hreflang_html_unverified',
+        rootCauseId: `hreflang-sitemap-html:${identity}`,
+        relationshipRole: 'uncertain',
+        sourceUrl: entry.loc,
+        sitemapUrl: entry.loc,
+        sourceSitemap: entry.sourceSitemap,
+        sitemapAlternates: entry.alternates,
+        missingFromHtml: [],
+        reason: 'source_page_not_parsed',
+      },
+      'insufficient_data',
+    ));
+  }
   for (const source of parsedPages) {
     const sourceUrl = source.finalUrl ?? source.requestedUrl;
     const sourceIdentity = targetIdentity(sourceUrl);
