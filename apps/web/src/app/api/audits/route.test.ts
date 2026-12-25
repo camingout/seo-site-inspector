@@ -190,9 +190,9 @@ describe('POST /api/audits independent crawl sessions', () => {
     expect(payload.auditScope.kind).toBe('express');
     expect(begin).toHaveBeenCalledTimes(1);
     const insertAuditCall = txUnsafe.mock.calls[2];
-    expect(insertAuditCall?.[0]).toContain("VALUES ($1::uuid,$2::uuid,$3,$4::audit_mode,'queued',$5::jsonb,$6::timestamptz)");
-    expect(insertAuditCall?.[1]?.[4]).toMatchObject({ auditType: 'full', startUrl: 'https://example.com/' });
-    expect(typeof insertAuditCall?.[1]?.[4]).toBe('object');
+    expect(insertAuditCall?.[0]).toContain("VALUES ($1::uuid,$2::uuid,$3,$4::audit_mode,'queued',$5::text::jsonb,$6::timestamptz)");
+    expect(JSON.parse(String(insertAuditCall?.[1]?.[4]))).toMatchObject({ auditType: 'full', startUrl: 'https://example.com/' });
+    expect(typeof insertAuditCall?.[1]?.[4]).toBe('string');
     expect(mocks.enqueueCrawlSession).toHaveBeenCalledTimes(2);
     expect(mocks.enqueueCrawlSession).toHaveBeenNthCalledWith(1, fullQueue, expect.objectContaining({
       auditId: payload.auditId,
