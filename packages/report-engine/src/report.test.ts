@@ -314,7 +314,7 @@ describe('generateSeoAuditReport', () => {
       healthScore,
     });
     expect(confirmed.findings[0]?.templateAssessment).toEqual({
-      classification: 'confirmed_template_problem',
+      classification: 'likely_systemic_problem',
       templateKeys: ['/product/:slug'],
       matchedRepresentativeCount: 3,
       checkedRepresentativeCount: 3,
@@ -482,7 +482,7 @@ describe('generateSeoAuditReport', () => {
     });
 
     expect(report.findings[0]?.templateAssessment).toMatchObject({
-      classification: 'confirmed_template_problem',
+      classification: 'likely_systemic_problem',
       matchedRepresentativeCount: 3,
       checkedRepresentativeCount: 3,
     });
@@ -560,4 +560,128 @@ describe('generateSeoAuditReport', () => {
       healthScore,
     })).toThrow(RangeError);
   });
+
+  it('creates one actionable issue with a representative URL and similar pages', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ url: 'https://example.com/a/', evidence: { mainCount: 2 } }),
+        check({ url: 'https://example.com/b/', evidence: { mainCount: 2 } }),
+        check({ url: 'https://example.com/c/', evidence: { mainCount: 2 } }),
+      ],
+      healthScore,
+    });
+
+    expect(report.actionableIssues).toHaveLength(1);
+    expect(report.actionableIssues[0]).toMatchObject({
+      title: 'Відсутній Title',
+      representativeUrl: 'https://example.com/a/',
+      similarUrls: ['https://example.com/b/', 'https://example.com/c/'],
+      affectedUrlCount: 3,
+      disposition: 'problem',
+      observationConfidence: 'confirmed',
+      causeConfidence: 'unknown',
+      causeNote: 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.',
+    });
+    expect(report.actionableIssues[0]?.evidence).toHaveLength(3);
+  });
+
+  it('labels repeated unclassified symptoms as a CMS/template hypothesis, not a confirmed cause', () => {
+    const urls = ['https://example.com/one/', 'https://example.com/two/'];
+    const templateAudit = {
+      inventoryUrlCount: 20,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/:page',
+        label: 'Unclassified pages',
+        urlCount: 20,
+        selectedUrls: urls,
+        checkedUrls: urls,
+        checkedUrlCount: 2,
+        selectionReason: 'Representative sample',
+      }],
+    };
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: urls.map((url) => check({ url })),
+      healthScore,
+    });
+
+    expect(report.findings[0]?.templateAssessment?.classification).toBe('likely_systemic_problem');
+    expect(report.actionableIssues[0]).toMatchObject({
+      disposition: 'problem',
+      observationConfidence: 'confirmed',
+      causeConfidence: 'hypothesis',
+      affectedUrlCount: 2,
+      causeNote: 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.',
+    });
+  });
+
+  it('keeps insufficient-data link observations as coverage notes, not problems', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({
+        check: 'internal_link_not_crawled',
+        category: 'internal links',
+        scope: 'link',
+        severity: 'notice',
+        status: 'insufficient_data',
+        message: 'Ціль посилання не перевірена',
+        recommendation: 'Перевірте ціль окремо.',
+      })],
+      healthScore,
+    });
+
+    expect(report.actionableIssues[0]).toMatchObject({
+      disposition: 'coverage_note',
+      observationConfidence: 'insufficient_data',
+      causeConfidence: 'unknown',
+    });
+  });
+
+  it('confirms a template cause only when multiple affected representatives share an explicit fingerprint', () => {
+    const urls = ['https://example.com/item-a/', 'https://example.com/item-b/'];
+    const templateAudit = {
+      inventoryUrlCount: 10,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/item/:slug',
+        label: 'Item pages',
+        urlCount: 10,
+        selectedUrls: urls,
+        checkedUrls: urls,
+        checkedUrlCount: 2,
+        selectionReason: 'Representative sample',
+        detectedSignals: [{
+          key: 'same-item-template-v1',
+          type: 'product',
+          confidence: 0.94,
+          evidence: ['Product schema', 'product price block'],
+          representativeUrls: urls,
+        }],
+      }],
+    };
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: urls.map((url) => check({ url })),
+      healthScore,
+    });
+
+    expect(report.actionableIssues[0]).toMatchObject({
+      causeConfidence: 'confirmed',
+      affectedUrlCount: 2,
+      pageGroup: {
+        key: '/item/:slug',
+        label: 'Item pages',
+        classification: 'confirmed_template_problem',
+      },
+    });
+  });
+
 });

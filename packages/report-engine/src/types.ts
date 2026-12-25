@@ -121,6 +121,7 @@ export interface ReportFindingEvidence {
 }
 
 export interface ReportFinding {
+  status: 'failed' | 'insufficient_data';
   templateAssessment?: {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
@@ -151,6 +152,35 @@ export interface RelationshipRootCauseGroup {
   findingCount: number;
   affectedUrls: string[];
   findings: RelationshipRootCauseFinding[];
+}
+
+export type ActionableIssueCauseConfidence = 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
+
+export interface ActionableIssue {
+  /** Stable within the generated report; not a database identifier. */
+  id: string;
+  /** Underlying check identifiers retained for traceability. */
+  checks: string[];
+  title: string;
+  explanation: string;
+  recommendedAction: string | null;
+  severity: CheckResult['severity'];
+  scope: CheckResult['scope'];
+  disposition: 'problem' | 'coverage_note';
+  observationConfidence: 'confirmed' | 'insufficient_data';
+  causeConfidence: ActionableIssueCauseConfidence;
+  /** One URL used to explain the complete evidence chain. */
+  representativeUrl: string;
+  /** Other observed URLs with the same finding signature. */
+  similarUrls: string[];
+  affectedUrlCount: number;
+  evidence: ReportFindingEvidence[];
+  pageGroup?: {
+    key: string;
+    label: string;
+    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+  };
+  causeNote: string;
 }
 
 export interface ReportSummary {
@@ -186,6 +216,8 @@ export interface SeoAuditReport {
   /** Cross-source diagnostics, intentionally separate from technical findings and score. */
   siteDiagnostics?: SiteDiagnostics;
   findings: ReportFinding[];
+  /** User-facing issue model derived from findings; never changes checks or score. */
+  actionableIssues: ActionableIssue[];
   /** Findings sharing an explicit analyzer rootCauseId; no URL-only inference is performed. */
   relationshipRootCauses?: RelationshipRootCauseGroup[];
   recommendations: Array<{

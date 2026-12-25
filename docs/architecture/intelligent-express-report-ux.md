@@ -1,6 +1,6 @@
 # Intelligent Express Audit — results and report UX contract
 
-Status: design proposal; implementation is intentionally not started  
+Status: architecture contract; actionable issue model is implemented in report-engine  
 Related: GitHub issue #1 and the Intelligent Express architecture, classifier, and deep-check matrix documents.
 
 This document defines how the Intelligent Express Audit (IEA) result should be presented and interpreted. It is a UX and information-architecture contract, not a visual mockup or implementation specification. It does not authorize UI changes, new persistence, new checks, crawling, or scoring.
@@ -124,13 +124,16 @@ Where useful, explain why a representative was skipped (budget, atomic hreflang 
 
 Findings should be organized to help the user understand the problem and its scope, not merely reproduce a flat list of checks.
 
-- Group findings only when they share a demonstrable root cause or a single cross-page relationship.
-- Show a concise group title, severity/disposition, confidence where relevant, affected URL count, and a short impact explanation.
-- Expand a group to show each finding, its page/relationship role, and evidence.
-- Keep separate findings separate when they describe distinct defects, even if they occur on the same page.
-- Do not group findings solely because their text or check identifiers match.
+- Preserve the raw technical findings and derive a separate user-facing actionable issue model; the model must never alter checks, evidence, or Health Score.
+- Exact repeated finding signatures (check, category, scope, severity, message, recommendation) form one actionable issue with one representative URL, similar URLs, and all evidence retained.
+- Do not merge distinct findings merely because their recommendation text or check family is similar. Cross-check/root-cause consolidation requires an explicit analyzer rootCauseId or a separately validated relationship rule.
+- In Template Deep Audit, a repeated symptom across multiple representative groups with no confident page-type/structural signal may be presented as a **hypothesis** about a shared CMS/template/component. It must not be called a confirmed template root cause.
+- A confirmed template classification requires matching explicit structural fingerprints across multiple affected representative groups. Missing legacy signals must never be treated as a shared fingerprint.
+- When explicit signals conflict, retain separate/individual assessments rather than inventing a shared template cause.
+- If a page role is confidently known, findings should ultimately be segmented by that role; where role metadata is not available to the report model, do not infer it from URL shape alone.
+- Show a concise issue title, severity/disposition, confidence, affected URL count, representative URL, and action. Expand to show similar URLs and evidence.
 - If the IEA finding contextualizes an existing base technical finding, link to the base finding and avoid duplicate issue cards.
-- Cross-page consistency findings must identify the compared pages and the facts that were compared. Never label them as proof that pages share one template.
+- Cross-page consistency findings must identify the compared pages and facts. Never label them as proof that pages share one template.
 
 Sorting should be deterministic. Recommended default order: errors, warnings, recommendations, then insufficient-data notes; within a disposition, sort by affected scope and stable identifier. Do not imply that this ordering is a numeric ranking.
 
