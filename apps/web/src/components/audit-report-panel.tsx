@@ -5,6 +5,23 @@ import { findingModuleId } from '@/lib/audit-report';
 
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
 
+interface ActionableIssueView {
+  id: string;
+  checks: string[];
+  title: string;
+  explanation: string;
+  recommendedAction: string | null;
+  severity: Severity;
+  disposition: 'problem' | 'coverage_note';
+  observationConfidence: 'confirmed' | 'insufficient_data';
+  causeConfidence: 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
+  representativeUrl: string;
+  similarUrls: string[];
+  affectedUrlCount: number;
+  evidence: Array<{ url: string; evidence: Record<string, unknown> }>;
+  causeNote: string;
+}
+
 interface AuditReportResponse {
   reportKind: 'provisional_express' | 'final_full';
   generatedAt: string;
@@ -146,7 +163,7 @@ interface AuditReportResponse {
     confidence: 'confirmed' | 'probable' | 'unknown';
     findingCount: number;
     affectedUrls: string[];
-    findings: Array<{
+    actionableIssues?: ActionableIssueView[];\n  findings: Array<{
       check: string;
       message: string;
       relationshipRoles: string[];
@@ -931,6 +948,64 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   </article>
                 ))}
               </div>
+            </section>
+          ) : null}
+
+          {report.actionableIssues && report.actionableIssues.length > 0 ? (
+            <section aria-labelledby="actionable-overview-title" className="mt-7 rounded-2xl border border-sky-900/60 bg-slate-950/60 p-4 sm:p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Короткий підсумок</p>
+                  <h4 id="actionable-overview-title" className="mt-1 text-xl font-semibold text-slate-100">З чого почати</h4>
+                  <p className="mt-1 text-sm text-slate-400">Рекомендації згруповані за однаковими результатами перевірок. Вони не змінюють технічну оцінку.</p>
+                </div>
+                <div className="flex gap-4 text-sm">
+                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issue.disposition === 'problem').length}</strong> проблем</span>
+                  <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').length}</strong> приміток про покриття</span>
+                </div>
+              </div>
+              {report.actionableIssues.some((issue) => issue.disposition === 'problem') ? (
+                <div className="mt-4 space-y-3">
+                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
+                    <article key={issue.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
+                        <span className="text-xs text-slate-500">{issue.affectedUrlCount} сторінок</span>
+                        <span className="text-xs text-slate-500">{issue.observationConfidence === 'confirmed' ? 'Проблему підтверджено' : 'Потребує перевірки'}</span>
+                      </div>
+                      <h5 className="mt-2 font-semibold text-slate-100">{issue.title}</h5>
+                      <p className="mt-1 text-sm leading-6 text-slate-300">{issue.explanation}</p>
+                      {issue.recommendedAction ? <p className="mt-2 text-sm text-sky-200"><strong>Що зробити:</strong> {issue.recommendedAction}</p> : null}
+                      {issue.causeNote ? <p className="mt-1 text-xs text-slate-500">Причина: {issue.causeNote}</p> : null}
+                      <details className="mt-3 border-t border-slate-800 pt-2">
+                        <summary className="cursor-pointer text-sm font-medium text-slate-400">Докази та сторінки ({issue.affectedUrlCount})</summary>
+                        <div className="mt-2 space-y-2">
+                          {issue.representativeUrl ? <p className="break-all text-xs text-sky-300"><span className="text-slate-500">Приклад: </span><a href={issue.representativeUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{issue.representativeUrl}</a></p> : null}
+                          {issue.similarUrls.length > 0 ? <ul className="max-h-40 space-y-1 overflow-y-auto">{issue.similarUrls.map((url) => <li key={url} className="break-all text-xs text-sky-300"><a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{url}</a></li>)}</ul> : null}
+                          {issue.evidence.length > 0 ? <ul className="max-h-40 space-y-1 overflow-y-auto border-t border-slate-800 pt-2">{issue.evidence.slice(0, 20).map((item, index) => <li key={item.url + ':' + index} className="break-all text-xs text-slate-400"><span className="text-slate-500">{item.url}</span><pre className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-500">{JSON.stringify(item.evidence, null, 2)}</pre></li>)}</ul> : null}
+                          <p className="text-xs text-slate-500">Перевірки: {issue.checks.join(', ')}</p>
+                        </div>
+                      </details>
+                    </article>
+                  ))}
+                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
+                </div>
+              ) : <p className="mt-4 text-sm text-slate-400">Підтверджених проблем у сформованих групах немає.</p>}
+              {report.actionableIssues.some((issue) => issue.disposition === 'coverage_note') ? (
+                <div className="mt-4 border-t border-slate-800 pt-3">
+                  <h5 className="font-semibold text-slate-200">Що не вдалося повністю перевірити</h5>
+                  <div className="mt-2 space-y-2">
+                    {report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').map((issue) => (
+                      <details key={issue.id} className="rounded-lg border border-slate-800 p-3">
+                        <summary className="cursor-pointer text-sm text-slate-300">{issue.title} <span className="text-xs text-slate-500">· {issue.affectedUrlCount} URL</span></summary>
+                        <p className="mt-2 text-sm text-slate-400">{issue.explanation}</p>
+                        {issue.recommendedAction ? <p className="mt-1 text-sm text-slate-300">{issue.recommendedAction}</p> : null}
+                        {issue.representativeUrl ? <a href={issue.representativeUrl} target="_blank" rel="noreferrer" className="mt-2 block break-all text-xs text-sky-300 underline">{issue.representativeUrl}</a> : null}
+                      </details>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
