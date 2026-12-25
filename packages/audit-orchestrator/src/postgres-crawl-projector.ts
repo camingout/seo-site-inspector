@@ -310,7 +310,7 @@ export async function projectCrawlOutput(
         (audit_id,original_url,normalized_url,depth,crawl_status,skip_reason,failure_reason,created_at)
        SELECT $1::uuid,item.url,item.url,item.depth,item.status::crawl_status,
          item.skip_reason,item.failure_reason,$3::timestamptz
-       FROM jsonb_to_recordset($2::jsonb) AS item(
+       FROM jsonb_to_recordset($2::text::jsonb) AS item(
          url text,depth integer,status text,skip_reason text,failure_reason text
        )
        ON CONFLICT (audit_id,normalized_url) DO UPDATE SET
@@ -342,7 +342,7 @@ export async function projectCrawlOutput(
          robots_allowed=source.allowed,
          robots_checked_at=$3::timestamptz,
          robots_matched_rule=source.matched_rule
-       FROM jsonb_to_recordset($2::jsonb) AS source(
+       FROM jsonb_to_recordset($2::text::jsonb) AS source(
          id uuid,allowed boolean,matched_rule text
        )
        WHERE target.audit_id=$1::uuid AND target.id=source.id`,
@@ -370,7 +370,7 @@ export async function projectCrawlOutput(
          SELECT $1::uuid,$2::uuid,source.normalized_url,source.requested_url,source.depth,
            source.queue_status::crawl_status,source.discovery_sources,source.robots_allowed,$4::timestamptz,
            source.robots_matched_rule,source.skip_reason,source.failure_reason
-         FROM jsonb_to_recordset($3::jsonb) AS source(
+         FROM jsonb_to_recordset($3::text::jsonb) AS source(
            normalized_url text,requested_url text,depth integer,queue_status text,
            discovery_sources jsonb,robots_allowed boolean,robots_matched_rule text,
            skip_reason text,failure_reason text
@@ -400,7 +400,7 @@ export async function projectCrawlOutput(
       await tx.unsafe(
         `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
          SELECT $1::uuid,source.url_id,source.source::url_source,NULL,$3::timestamptz
-         FROM jsonb_to_recordset($2::jsonb) AS source(url_id uuid,source text)
+         FROM jsonb_to_recordset($2::text::jsonb) AS source(url_id uuid,source text)
          ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
         [auditId,JSON.stringify(discoveryRows),now],
       );
@@ -421,7 +421,7 @@ export async function projectCrawlOutput(
           (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,created_at)
          SELECT $1::uuid,source.sitemap_url,source.raw_url,source.normalized_url,
            'valid'::sitemap_entry_status,source.url_id,$3::timestamptz
-         FROM jsonb_to_recordset($2::jsonb) AS source(
+         FROM jsonb_to_recordset($2::text::jsonb) AS source(
            sitemap_url text,raw_url text,normalized_url text,url_id uuid
          )
          ON CONFLICT (audit_id,sitemap_url,raw_url) DO UPDATE SET
