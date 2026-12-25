@@ -168,7 +168,7 @@ function primaryLanguage(value: string | null | undefined): string | null {
 }
 
 function hasNoIndex(value: string | null | undefined): boolean {
-  return (value ?? '').split(/[;,\\s]+/u).some((part) => {
+  return (value ?? '').split(/[;,\s]+/u).some((part) => {
     const token = part.split(':').at(-1)?.trim().toLowerCase();
     return token === 'noindex' || token === 'none';
   });
