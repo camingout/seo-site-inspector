@@ -24,3 +24,6 @@ export type { IeaFactCardinality, IeaFactOwnership, IeaFactScope } from './intel
 
 export { assessIeaStructuralPage } from './intelligent-express/structural-classifier.js';
 export type { IeaStructuralRoleHint, IeaStructuralAssessmentStatus, IeaStructuralPageAssessment } from './intelligent-express/structural-classifier.js';
+
+export { IEA_REPRESENTATIVE_URL_BUDGET, selectIeaRoleRepresentatives } from './intelligent-express/representative-selector.js';
+export type { IeaRepresentativePageInput, IeaRepresentativeRole, IeaRoleRepresentativeSelection, IeaRepresentativeSelection } from './intelligent-express/representative-selector.js';
