@@ -123,7 +123,11 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
         // This is a deterministic product-limit violation, not a transient
         // discovery failure. Retrying the same sitemap cannot make this audit valid.
         await client.unsafe(
-          "UPDATE audits SET status='failed',completed_at=now(),error_message=$1 WHERE id=$2::uuid AND status='queued' AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)",
+          `UPDATE audits SET status='failed',completed_at=now(),error_message=$1
+           WHERE id=$2::uuid AND status='queued'
+             AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)
+             AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions WHERE audit_id=$2::uuid)
+             AND NOT (configuration ? 'auditType')`,
           [errorMessage(error), row.id],
         );
         continue;
