@@ -16,6 +16,7 @@ function findingKey(result: CheckResult): string {
     result.category,
     result.scope,
     result.severity,
+    result.status,
     result.message,
     result.recommendation,
   ]);
@@ -221,7 +222,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         ? 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.'
         : assessment?.classification === 'individual_url_issue'
           ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
-          : 'Факт перевірки підтверджений, але спільну причину між сторінками не встановлено.';
+          : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     return {
       id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.message, finding.recommendation]),
       checks: [finding.check],
