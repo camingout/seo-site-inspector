@@ -941,6 +941,35 @@ describe('analyzeUrlRelationships', () => {
   });
 
 
+  it('does not flag HTML hreflang when the sitemap has no alternate entries', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const source = crawledPage({
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl,
+        canonical: sourceUrl,
+        hreflang: [
+          { lang: 'uk', href: sourceUrl, resolvedUrl: sourceUrl },
+          { lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' },
+        ],
+        semanticStructure: { metadataTraversalTruncated: false },
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [{
+        loc: sourceUrl,
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        alternates: [],
+      }],
+      sitemapInventoryComplete: true,
+    });
+    expect(result.some((item) => item.check === 'seo_relationship_sitemap_hreflang_mismatch')).toBe(false);
+  });
+
   it('requires same-site sitemap hreflang alternates to have their own sitemap loc', () => {
     const sourceUrl = 'https://example.com/uk/page';
     const targetUrl = 'https://example.com/en/page';
