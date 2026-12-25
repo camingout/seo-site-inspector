@@ -515,7 +515,7 @@ export function getIeaExtractionCompleteness(page: ParsedPage): IeaExtractionCom
         ? 'complete'
         : 'unknown',
     mainContent: page.mainContent
-      ? page.mainContent.extractionComplete ? 'complete' : 'partial'
+      ? page.mainContent.extractionComplete && page.mainContent.textTruncated !== true ? 'complete' : 'partial'
       : 'unknown',
   };
 }
