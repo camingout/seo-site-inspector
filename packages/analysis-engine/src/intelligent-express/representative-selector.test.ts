@@ -79,17 +79,17 @@ describe('selectIeaRoleRepresentatives', () => {
   });
 
   it('keeps selection within the strict 25-URL budget and skips an oversized language group', () => {
-    const pages = Array.from({ length: 26 }, (_, index) => page({
+    const pages = Array.from({ length: 27 }, (_, index) => page({
       pageUrl: `https://example.com/service-${index + 1}`,
       roleAssessment: { selectedRole: 'service_detail', confidence: 'high', normalizedScore: 90, hardGatesPassed: true },
-      hreflangGroupId: index === 0 ? 'oversized' : null,
+      hreflangGroupId: index < 26 ? 'oversized' : null,
     }));
     const result = selectIeaRoleRepresentatives(pages);
 
     expect(result.selectedUrls.length).toBeLessThanOrEqual(25);
     expect(result.roleSelections.find((item) => item.role === 'service_detail')?.status).toBe('selected');
     expect(result.roleSelections.find((item) => item.role === 'service_detail')?.representativeUrl)
-      .toBe('https://example.com/service-2');
+      .toBe('https://example.com/service-27');
     expect(result.skippedHreflangGroupCount).toBe(1);
   });
 
