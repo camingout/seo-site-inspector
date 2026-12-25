@@ -223,13 +223,13 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
   const findings: CheckResult[] = [];
   // Sitemap membership is checked against the same crawl-scoped URL identities
   // used by the other relationship rules, including observed redirect aliases.
-  const sitemapEntriesByIdentity = new Map<string, string[]>();
+  const canonicalSitemapEntriesByIdentity = new Map<string, string[]>();
   for (const entry of input.sitemapEntries) {
     const identity = targetIdentity(entry.loc);
     if (!identity) continue;
-    const matches = sitemapEntriesByIdentity.get(identity) ?? [];
+    const matches = canonicalSitemapEntriesByIdentity.get(identity) ?? [];
     matches.push(entry.loc);
-    sitemapEntriesByIdentity.set(identity, matches);
+    canonicalSitemapEntriesByIdentity.set(identity, matches);
   }
 
   for (const source of parsedPages) {
@@ -241,7 +241,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const targetUrl = observedTarget?.finalUrl ?? targetPage?.finalUrl ?? canonicalUrl;
       if (input.sitemapInventoryComplete !== undefined && isSameCanonicalSite(canonicalUrl, input.startUrl)) {
         const canonicalIdentity = targetIdentity(canonicalUrl, observedTarget);
-        const sitemapMatches = canonicalIdentity ? sitemapEntriesByIdentity.get(canonicalIdentity) ?? [] : [];
+        const sitemapMatches = canonicalIdentity ? canonicalSitemapEntriesByIdentity.get(canonicalIdentity) ?? [] : [];
         if (sitemapMatches.length === 0) {
           const inventoryComplete = input.sitemapInventoryComplete;
           findings.push(relationshipFinding(
