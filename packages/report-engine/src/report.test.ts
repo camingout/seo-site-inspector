@@ -643,4 +643,45 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
+  it('confirms a template cause only when multiple affected representatives share an explicit fingerprint', () => {
+    const urls = ['https://example.com/item-a/', 'https://example.com/item-b/'];
+    const templateAudit = {
+      inventoryUrlCount: 10,
+      selectedUrlCount: 2,
+      checkedUrlCount: 2,
+      templates: [{
+        key: '/item/:slug',
+        label: 'Item pages',
+        urlCount: 10,
+        selectedUrls: urls,
+        checkedUrls: urls,
+        checkedUrlCount: 2,
+        selectionReason: 'Representative sample',
+        detectedSignals: [{
+          key: 'same-item-template-v1',
+          type: 'product',
+          confidence: 0.94,
+          evidence: ['Product schema', 'product price block'],
+          representativeUrls: urls,
+        }],
+      }],
+    };
+    const report = generateSeoAuditReport({
+      audit: { ...audit, auditType: 'template_deep', templateAudit },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: urls.map((url) => check({ url })),
+      healthScore,
+    });
+
+    expect(report.actionableIssues[0]).toMatchObject({
+      causeConfidence: 'confirmed',
+      affectedUrlCount: 2,
+      pageGroup: {
+        key: '/item/:slug',
+        label: 'Item pages',
+        classification: 'confirmed_template_problem',
+      },
+    });
+  });
+
 });
