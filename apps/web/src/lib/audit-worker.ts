@@ -51,6 +51,7 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
       AND (a.initialization_attempted_at IS NULL OR a.initialization_attempted_at < now() - interval '15 minutes')
       AND NOT EXISTS (SELECT 1 FROM crawl_jobs j WHERE j.audit_id=a.id)
       AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions s WHERE s.audit_id=a.id)
+      AND NOT (a.configuration ? 'auditType')
     ORDER BY a.initialization_attempted_at NULLS FIRST,a.created_at,a.id LIMIT $1`, [limit]);
   let recovered = 0;
   const repository = new PostgresAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>(client);
@@ -61,6 +62,7 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
          AND (initialization_attempted_at IS NULL OR initialization_attempted_at < now() - interval '15 minutes')
          AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$1::uuid)
          AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions WHERE audit_id=$1::uuid)
+         AND NOT (configuration ? 'auditType')
        RETURNING id`,
       [row.id],
     );
@@ -106,7 +108,8 @@ export async function recoverUninitializedAudits(client: ReturnType<typeof creat
         `UPDATE audits SET status='failed',completed_at=now(),error_message=$1
          WHERE id=$2::uuid AND status='queued'
            AND NOT EXISTS (SELECT 1 FROM crawl_jobs WHERE audit_id=$2::uuid)
-           AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions WHERE audit_id=$2::uuid)`,
+           AND NOT EXISTS (SELECT 1 FROM audit_crawl_sessions WHERE audit_id=$2::uuid)
+           AND NOT (configuration ? 'auditType')`,
         [errorMessage(error), row.id],
       );
       continue;
