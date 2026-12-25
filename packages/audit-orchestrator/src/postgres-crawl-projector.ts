@@ -368,7 +368,7 @@ export async function projectCrawlOutput(
           (audit_id,session_id,normalized_url,requested_url,depth,queue_status,discovery_sources,
            robots_allowed,robots_checked_at,robots_matched_rule,skip_reason,failure_reason)
          SELECT $1::uuid,$2::uuid,source.normalized_url,source.requested_url,source.depth,
-           source.queue_status,source.discovery_sources,source.robots_allowed,$4::timestamptz,
+           source.queue_status::crawl_status,source.discovery_sources,source.robots_allowed,$4::timestamptz,
            source.robots_matched_rule,source.skip_reason,source.failure_reason
          FROM jsonb_to_recordset($3::jsonb) AS source(
            normalized_url text,requested_url text,depth integer,queue_status text,
