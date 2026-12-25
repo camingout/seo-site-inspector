@@ -89,7 +89,7 @@ export async function executeCrawlSessionWorkersOnce(
 
   const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client, collectSiteDiagnostics);
   const fullFinalizer = new PostgresAuditFinalizer(client, collectSiteDiagnostics);
-  const finalizationLimit = positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 10, 100);
+  const finalizationLimit = positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 2, 2);
   let provisionalReports = 0;
   try {
     const readyExpress = await client.unsafe<Array<{ id: string; audit_id: string }>>(

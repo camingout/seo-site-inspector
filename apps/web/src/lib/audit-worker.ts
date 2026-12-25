@@ -41,7 +41,10 @@ function errorMessage(error: unknown): string {
 }
 
 /** Recovers audits committed before their first durable crawl job was enqueued. */
-export async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 5): Promise<number> {
+/** Recover at most one uninitialized legacy audit per invocation: initialization
+ * performs bounded but potentially slow robots/sitemap network discovery.
+ */
+export async function recoverUninitializedAudits(client: ReturnType<typeof createPostgresClient>, limit = 1): Promise<number> {
   const rows = await client.unsafe<UninitializedAuditRow[]>(`SELECT a.id,a.start_url,a.mode::text AS mode,a.configuration,a.created_at
     FROM audits a WHERE a.status='queued'
       AND (a.initialization_attempted_at IS NULL OR a.initialization_attempted_at < now() - interval '15 minutes')
@@ -160,7 +163,7 @@ export async function executeAuditWorkerOnce(
   const outcome = await runPostgresAuditWorkerOnce({
     runner,
     finalizer,
-    finalizationLimit: positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 10, 100),
+    finalizationLimit: positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 2, 2),
   });
   return { status: outcome.status };
 }

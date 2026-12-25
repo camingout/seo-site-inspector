@@ -29,6 +29,7 @@ describe('recoverUninitializedAudits', () => {
     await expect(recoverUninitializedAudits(client)).resolves.toBe(0);
 
     expect(unsafe).toHaveBeenCalledTimes(2);
+    expect(unsafe.mock.calls[0]?.[1]).toEqual([1]);
     expect(unsafe.mock.calls[1]?.[0]).toContain('RETURNING id');
     expect(unsafe.mock.calls[1]?.[0]).toContain("initialization_attempted_at < now() - interval '15 minutes'");
   });
@@ -85,13 +86,13 @@ describe('initializeRecoveredCrawl', () => {
 });
 
 describe('resolveSafeCrawlBatchSize', () => {
-  it('preserves the configured default batch when the timeout budget allows it', () => {
-    expect(resolveSafeCrawlBatchSize(25, 3, 15_000)).toBe(25);
+  it('caps each queue batch to roughly 45 seconds of concurrent page fetches', () => {
+    expect(resolveSafeCrawlBatchSize(25, 3, 15_000)).toBe(9);
   });
 
-  it('reduces batches for slow pages and low concurrency', () => {
-    expect(resolveSafeCrawlBatchSize(25, 1, 60_000)).toBe(3);
-    expect(resolveSafeCrawlBatchSize(25, 2, 30_000)).toBe(12);
+  it('keeps a slow-page batch to one concurrency wave', () => {
+    expect(resolveSafeCrawlBatchSize(25, 1, 60_000)).toBe(1);
+    expect(resolveSafeCrawlBatchSize(25, 2, 30_000)).toBe(2);
   });
 
   it('never exceeds the configured batch size', () => {
@@ -99,7 +100,7 @@ describe('resolveSafeCrawlBatchSize', () => {
   });
 
   it('clamps invalid persisted concurrency and timeout values safely', () => {
-    expect(resolveSafeCrawlBatchSize(25, Number.NaN, Number.NaN)).toBe(12);
+    expect(resolveSafeCrawlBatchSize(25, Number.NaN, Number.NaN)).toBe(3);
     expect(resolveSafeCrawlBatchSize(25, 100, 1)).toBe(25);
   });
 });
