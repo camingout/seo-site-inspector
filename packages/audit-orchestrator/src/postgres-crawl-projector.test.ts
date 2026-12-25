@@ -231,4 +231,56 @@ describe('projectCrawlOutput', () => {
     expect(statements.some(query => query.includes('crawl_session_pages'))).toBe(false);
   });
 
+
+  it('projects a large initialization inventory with a bounded number of SQL statements', async () => {
+    const statements: Array<{ query: string; parameters: unknown[] }> = [];
+    const auditId = '00000000-0000-0000-0000-000000000002';
+    const sessionId = '00000000-0000-0000-0000-000000000003';
+    const items = Array.from({ length: 394 }, (_, index) => ({
+      url: `https://example.com/page-${index}`,
+      depth: index === 0 ? 0 : 1,
+      status: 'queued' as const,
+      sources: index === 0 ? ['start_url', 'sitemap'] : ['sitemap'],
+    }));
+    const unsafe = vi.fn(async (query: string, parameters: unknown[] = []) => {
+      statements.push({ query, parameters });
+      if (query.includes('INSERT INTO urls')) {
+        return JSON.parse(String(parameters[1])).map((item: { url: string }) => ({
+          id: `00000000-0000-0000-0000-${String(JSON.parse(item.url.slice(-1) || '0')).padStart(12, '0')}`,
+          normalized_url: item.url,
+        }));
+      }
+      return [];
+    });
+    const tx = { unsafe } as unknown as TransactionSql;
+    const sitemapEntries = items.map(item => ({
+      loc: item.url,
+      sourceSitemap: 'https://example.com/sitemap.xml',
+    }));
+    const output = {
+      kind: 'initialization',
+      state: {
+        options: { userAgent: 'SEO-Site-Inspector/1.0' },
+        robots: { status: 'not_found', parsed: null, content: null, error: null },
+        robotsByOrigin: {},
+        queueSnapshot: { items },
+        sitemap: {
+          entries: sitemapEntries,
+          failures: [],
+          warnings: [],
+        },
+      },
+    } as unknown as CrawlPersistenceOutput;
+
+    await projectCrawlOutput(tx, auditId, output, '2026-12-25T10:00:00.000Z', sessionId);
+
+    expect(statements.filter(({ query }) => query.includes('INSERT INTO urls'))).toHaveLength(1);
+    expect(statements.filter(({ query }) => query.includes('UPDATE urls AS target'))).toHaveLength(1);
+    expect(statements.filter(({ query }) => query.includes('INSERT INTO crawl_session_pages'))).toHaveLength(1);
+    expect(statements.filter(({ query }) => query.includes('INSERT INTO url_discoveries'))).toHaveLength(1);
+    expect(statements.filter(({ query }) => query.includes('INSERT INTO sitemap_entries'))).toHaveLength(1);
+    expect(JSON.parse(String(statements.find(({ query }) => query.includes('INSERT INTO urls'))?.parameters[1]))).toHaveLength(394);
+    expect(JSON.parse(String(statements.find(({ query }) => query.includes('INSERT INTO sitemap_entries'))?.parameters[1]))).toHaveLength(394);
+  });
+
 });
