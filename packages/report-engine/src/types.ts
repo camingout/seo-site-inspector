@@ -153,6 +153,33 @@ export interface RelationshipRootCauseGroup {
   findings: RelationshipRootCauseFinding[];
 }
 
+export type ActionableIssueConfidence = 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
+
+export interface ActionableIssue {
+  /** Stable within the generated report; not a database identifier. */
+  id: string;
+  /** Underlying check identifiers retained for traceability. */
+  checks: string[];
+  title: string;
+  explanation: string;
+  recommendedAction: string | null;
+  severity: CheckResult['severity'];
+  scope: CheckResult['scope'];
+  confidence: ActionableIssueConfidence;
+  /** One URL used to explain the complete evidence chain. */
+  representativeUrl: string;
+  /** Other observed URLs with the same finding signature. */
+  similarUrls: string[];
+  affectedUrlCount: number;
+  evidence: ReportFindingEvidence[];
+  pageGroup?: {
+    key: string;
+    label: string;
+    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+  };
+  causeNote: string;
+}
+
 export interface ReportSummary {
   totalChecks: number;
   passedChecks: number;
@@ -185,7 +212,7 @@ export interface SeoAuditReport {
   sitemapProfile?: SitemapProfile;
   /** Cross-source diagnostics, intentionally separate from technical findings and score. */
   siteDiagnostics?: SiteDiagnostics;
-  findings: ReportFinding[];
+  findings: ReportFinding[];\n  /** User-facing issue model derived from findings; never changes checks or score. */\n  actionableIssues: ActionableIssue[];
   /** Findings sharing an explicit analyzer rootCauseId; no URL-only inference is performed. */
   relationshipRootCauses?: RelationshipRootCauseGroup[];
   recommendations: Array<{
