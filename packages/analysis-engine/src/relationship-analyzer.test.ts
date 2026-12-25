@@ -815,4 +815,70 @@ describe('analyzeUrlRelationships', () => {
     expect(unknownRobots.some((item) => item.check === 'seo_relationship_hreflang_target_robots_blocked')).toBe(false);
   });
 
+
+  it('compares sitemap hreflang alternates with the matching HTML declarations', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const source = crawledPage({
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl,
+        canonical: null,
+        hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }],
+        semanticStructure: { metadataTraversalTruncated: false },
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const sitemapEntry = {
+      loc: sourceUrl,
+      sourceSitemap: 'https://example.com/sitemap.xml',
+      alternates: [
+        { lang: 'uk', href: sourceUrl },
+        { lang: 'en', href: 'https://example.com/en/old-page' },
+      ],
+    };
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [sitemapEntry],
+      sitemapInventoryComplete: true,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_sitemap_hreflang_mismatch');
+    expect(finding?.status).toBe('failed');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'sitemap_hreflang_html_mismatch',
+      relationshipRole: 'cause',
+      missingFromSitemap: [{ lang: 'en', href: 'https://example.com/en/page' }],
+      missingFromHtml: [{ lang: 'en', href: 'https://example.com/en/old-page' }],
+    });
+  });
+
+  it('does not confirm sitemap and HTML hreflang differences from incomplete inventory', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const source = crawledPage({
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl,
+        canonical: null,
+        hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }],
+        semanticStructure: { metadataTraversalTruncated: false },
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [{ loc: sourceUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [] }],
+      sitemapInventoryComplete: false,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_sitemap_hreflang_mismatch');
+    expect(finding?.status).toBe('insufficient_data');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'sitemap_hreflang_html_unverified',
+      relationshipRole: 'uncertain',
+      sitemapInventoryComplete: false,
+    });
+  });
+
 });
