@@ -689,6 +689,86 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
   const parsedPageIdentities = new Set(parsedPages.map((page) =>
     targetIdentity(page.finalUrl ?? page.requestedUrl),
   ).filter((identity): identity is string => identity !== null));
+
+  // Sitemap hreflang alternates are cross-document relationships: each
+  // same-site alternate should also have its own sitemap <loc>. Cross-domain
+  // language sites are valid and are deliberately outside this site's scope.
+  // When the inventory is partial, absence is uncertainty rather than failure.
+  const seenSitemapAlternateTargets = new Set<string>();
+  for (const entry of input.sitemapEntries) {
+    const sourceIdentity = targetIdentity(entry.loc);
+    for (const alternate of entry.alternates ?? []) {
+      const alternateUrl = resolve(alternate.href, entry.loc);
+      if (!alternateUrl || !isSameCanonicalSite(alternateUrl, input.startUrl)) continue;
+      const alternateIdentity = targetIdentity(alternateUrl);
+      const declarationKey = `${sourceIdentity ?? entry.loc}|${alternate.lang.trim().toLowerCase()}|${alternateIdentity}`;
+      if (seenSitemapAlternateTargets.has(declarationKey)) continue;
+      seenSitemapAlternateTargets.add(declarationKey);
+
+      const alternateEntry = sitemapEntriesByIdentity.get(alternateIdentity);
+      if (!alternateEntry && input.sitemapInventoryComplete !== undefined) {
+        const inventoryComplete = input.sitemapInventoryComplete;
+        findings.push(relationshipFinding(
+          'seo_relationship_sitemap_hreflang_target_missing',
+          entry.loc,
+          inventoryComplete
+            ? 'Мовна альтернатива із sitemap відсутня серед URL sitemap'
+            : 'Не вдалося підтвердити наявність мовної альтернативи в повному sitemap',
+          inventoryComplete
+            ? 'Додайте URL цієї мовної версії до sitemap як окремий <loc> та збережіть узгоджений набір xhtml:link для всіх версій. Не застосовуйте цю вимогу до альтернатив на інших доменах.'
+            : 'Перевірте наявність URL мовної альтернативи після повного завантаження sitemap. Частковий інвентар не дозволяє підтвердити її відсутність.',
+          {
+            issueType: inventoryComplete
+              ? 'sitemap_hreflang_target_missing'
+              : 'sitemap_hreflang_target_unverified',
+            rootCauseId: `hreflang-sitemap-target:${alternateIdentity}`,
+            relationshipRole: inventoryComplete ? 'cause' : 'uncertain',
+            sourceUrl: entry.loc,
+            sourceSitemap: entry.sourceSitemap,
+            hreflangLanguage: alternate.lang,
+            hreflangUrl: alternateUrl,
+            sitemapInventoryComplete: inventoryComplete,
+            targetSitemapUrl: null,
+          },
+          inventoryComplete ? 'failed' : 'insufficient_data',
+        ));
+      }
+
+      // If the alternate page is in this crawl snapshot, its canonical must
+      // resolve to that same page identity. Missing parsed metadata is not a
+      // reason to infer a mismatch or to issue another request.
+      const alternatePage = urlIdentity.getParsed(alternateUrl);
+      const sourcePage = urlIdentity.getParsed(entry.loc);
+      const sourceHtmlDeclaresSameAlternate = sourcePage?.parsed.hreflang?.some((htmlAlternate) => {
+        const htmlAlternateUrl = resolve(htmlAlternate.href, sourcePage.finalUrl ?? sourcePage.requestedUrl);
+        return htmlAlternateUrl !== null
+          && htmlAlternate.lang.trim().toLowerCase() === alternate.lang.trim().toLowerCase()
+          && targetIdentity(htmlAlternateUrl) === alternateIdentity;
+      }) ?? false;
+      if (alternatePage && !sourceHtmlDeclaresSameAlternate) {
+        const alternateCanonical = canonicalFor(alternatePage);
+        if (alternateCanonical && targetIdentity(alternateCanonical) !== alternateIdentity) {
+          findings.push(relationshipFinding(
+            'seo_relationship_sitemap_hreflang_canonical_mismatch',
+            entry.loc,
+            'Sitemap hreflang веде на мовну сторінку, canonical якої вказує на інший URL',
+            'Узгодьте xhtml:link із canonical цільової мовної сторінки. Якщо ця мовна версія має індексуватися окремо, її canonical має вести на її власну основну URL, а не на іншу сторінку чи мову.',
+            {
+              issueType: 'sitemap_hreflang_target_canonical_mismatch',
+              rootCauseId: `hreflang-canonical:${alternateIdentity}->${targetIdentity(alternateCanonical)}`,
+              relationshipRole: 'cause',
+              sourceUrl: entry.loc,
+              sourceSitemap: entry.sourceSitemap,
+              hreflangLanguage: alternate.lang,
+              hreflangUrl: alternateUrl,
+              targetCanonical: alternateCanonical,
+              targetSitemapUrl: alternateEntry?.loc ?? null,
+            },
+          ));
+        }
+      }
+    }
+  }
   for (const entry of input.sitemapEntries) {
     if (!entry.alternates?.length) continue;
     const identity = targetIdentity(entry.loc);
