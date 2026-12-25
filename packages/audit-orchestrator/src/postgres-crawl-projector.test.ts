@@ -178,11 +178,18 @@ describe('projectCrawlOutput', () => {
     const initialPage = statements.find(({ query }) =>
       query.includes('INSERT INTO crawl_session_pages'));
     expect(initialPage).toBeDefined();
-    expect(initialPage?.parameters).toContain(sessionId);
-    expect(initialPage?.parameters).toContain('https://example.com/');
-    expect(initialPage?.parameters).toContain('queued');
-    expect(JSON.parse(String(initialPage?.parameters[6]))).toEqual(['start_url', 'sitemap', 'structured_data_relationship']);
-    expect(statements.filter(({ query }) => query.includes('INSERT INTO url_discoveries')).map(({ parameters }) => parameters[2]))
+    expect(initialPage?.parameters[1]).toBe(sessionId);
+    const initialSessionPages = JSON.parse(String(initialPage?.parameters[2]));
+    expect(initialSessionPages).toHaveLength(1);
+    expect(initialSessionPages[0]).toMatchObject({
+      normalized_url: 'https://example.com/',
+      queue_status: 'queued',
+      discovery_sources: ['start_url', 'sitemap', 'structured_data_relationship'],
+    });
+    const initialDiscoveries = JSON.parse(String(
+      statements.find(({ query }) => query.includes('INSERT INTO url_discoveries'))?.parameters[1],
+    ));
+    expect(initialDiscoveries.map((row: { source: string }) => row.source))
       .toContain('structured_data_relationship');
 
     statements.length = 0;
