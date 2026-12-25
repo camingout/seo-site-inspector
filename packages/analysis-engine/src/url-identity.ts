@@ -6,13 +6,13 @@ export interface UrlIdentityPage {
   redirectChain: readonly { from: string; to: string; status: number }[];
 }
 
-export interface UrlIdentityIndex<TPage extends UrlIdentityPage> {
+export interface UrlIdentityIndex<TObservedPage extends UrlIdentityPage, TParsedPage extends TObservedPage> {
   normalize(value: string): string | null;
   resolve(value: string, base: string): string | null;
-  getObserved(value: string, base?: string): TPage | undefined;
-  getParsed(value: string, base?: string): TPage | undefined;
+  getObserved(value: string, base?: string): TObservedPage | undefined;
+  getParsed(value: string, base?: string): TParsedPage | undefined;
   getFinal(value: string, base?: string): string | undefined;
-  identity(value: string, observedPage?: TPage): string;
+  identity(value: string, observedPage?: TObservedPage): string;
 }
 
 export function normalizeUrlIdentity(value: string): string | null {
@@ -27,14 +27,17 @@ export function resolveUrlIdentity(value: string, base: string): string | null {
  * A crawl-scoped identity index. Requested URLs, final URLs and observed
  * redirect hops are aliases; canonical declarations never establish identity.
  */
-export function createUrlIdentityIndex<TPage extends UrlIdentityPage>(
-  observedPages: readonly TPage[],
-  parsedPages: readonly TPage[] = observedPages,
-): UrlIdentityIndex<TPage> {
-  const observedByAlias = new Map<string, TPage>();
-  const parsedByAlias = new Map<string, TPage>();
+export function createUrlIdentityIndex<
+  TObservedPage extends UrlIdentityPage,
+  TParsedPage extends TObservedPage = TObservedPage,
+>(
+  observedPages: readonly TObservedPage[],
+  parsedPages: readonly TParsedPage[] = observedPages as readonly TParsedPage[],
+): UrlIdentityIndex<TObservedPage, TParsedPage> {
+  const observedByAlias = new Map<string, TObservedPage>();
+  const parsedByAlias = new Map<string, TParsedPage>();
   const finalByAlias = new Map<string, string>();
-  const aliasesFor = (page: TPage): Set<string> => new Set([
+  const aliasesFor = (page: UrlIdentityPage): Set<string> => new Set([
     page.requestedUrl, page.finalUrl ?? page.requestedUrl,
     ...page.redirectChain.flatMap((hop) => [hop.from, hop.to]),
   ]);
