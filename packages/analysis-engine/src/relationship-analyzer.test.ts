@@ -1018,6 +1018,7 @@ describe('analyzeUrlRelationships', () => {
       hreflangLanguage: 'en',
       hreflangUrl: targetUrl,
       targetCanonical: sourceUrl,
+      targetSitemapUrl: targetUrl,
     });
   });
 
