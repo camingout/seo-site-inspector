@@ -940,6 +940,101 @@ describe('analyzeUrlRelationships', () => {
     });
   });
 
+
+  it('requires same-site sitemap hreflang alternates to have their own sitemap loc', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const targetUrl = 'https://example.com/en/page';
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [],
+      sitemapEntries: [{
+        loc: sourceUrl,
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        alternates: [{ lang: 'en', href: targetUrl }],
+      }],
+      sitemapInventoryComplete: true,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_sitemap_hreflang_target_missing');
+    expect(finding?.status).toBe('failed');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'sitemap_hreflang_target_missing',
+      relationshipRole: 'cause',
+      hreflangLanguage: 'en',
+      hreflangUrl: targetUrl,
+      targetSitemapUrl: null,
+      sitemapInventoryComplete: true,
+    });
+  });
+
+  it('keeps missing sitemap hreflang targets uncertain for incomplete inventories', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [],
+      sitemapEntries: [{
+        loc: sourceUrl,
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        alternates: [{ lang: 'en', href: 'https://example.com/en/page' }],
+      }],
+      sitemapInventoryComplete: false,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_sitemap_hreflang_target_missing');
+    expect(finding?.status).toBe('insufficient_data');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'sitemap_hreflang_target_unverified',
+      relationshipRole: 'uncertain',
+      sitemapInventoryComplete: false,
+    });
+  });
+
+  it('checks sitemap hreflang targets against their observed canonical identity', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const targetUrl = 'https://example.com/en/page';
+    const source = crawledPage({
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      redirectChain: [],
+      parsed: { sourceUrl, canonical: sourceUrl, hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: targetUrl,
+      finalUrl: targetUrl,
+      redirectChain: [],
+      parsed: { sourceUrl: targetUrl, canonical: 'https://example.com/uk/page', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [
+        { loc: sourceUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [{ lang: 'en', href: targetUrl }] },
+        { loc: targetUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [{ lang: 'uk', href: sourceUrl }] },
+      ],
+      sitemapInventoryComplete: true,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_sitemap_hreflang_canonical_mismatch');
+    expect(finding?.status).toBe('failed');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'sitemap_hreflang_target_canonical_mismatch',
+      hreflangLanguage: 'en',
+      hreflangUrl: targetUrl,
+      targetCanonical: sourceUrl,
+    });
+  });
+
+  it('does not require cross-domain hreflang alternates in the local sitemap', () => {
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [],
+      sitemapEntries: [{
+        loc: 'https://example.com/page',
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        alternates: [{ lang: 'fr', href: 'https://example.fr/page' }],
+      }],
+      sitemapInventoryComplete: true,
+    });
+    expect(result.some((item) => item.check === 'seo_relationship_sitemap_hreflang_target_missing')).toBe(false);
+  });
+
   it('does not confirm sitemap and HTML hreflang differences from incomplete inventory', () => {
     const sourceUrl = 'https://example.com/uk/page';
     const source = crawledPage({
