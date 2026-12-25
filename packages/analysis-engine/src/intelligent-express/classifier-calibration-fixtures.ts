@@ -470,6 +470,34 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     invariants: ['no_qualifying_candidate_produces_unknown', 'complete_inventory_does_not_force_a_site_type'],
   },
   {
+    id: 'site-corporate-structure-without-organization-identity',
+    scope: 'site',
+    purpose: 'Corporate-looking homepage/about/contact pages without site-level organization identity cannot qualify as corporate.',
+    expectedSiteType: 'unknown',
+    pages: [
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity'], extraction: 'complete' },
+      { id: 'about', expectedRole: 'about_organization', evidence: ['organization_history_or_mission'], extraction: 'complete' },
+      { id: 'contact', expectedRole: 'contact', evidence: ['main_contact_methods'], extraction: 'complete' },
+    ],
+    invariants: ['corporate_candidate_requires_site_level_organization_identity'],
+  },
+  {
+    id: 'site-corporate-identity-without-qualifying-structure',
+    scope: 'site',
+    purpose: 'Site-level organization identity without a qualifying homepage plus distinct about/contact page cannot qualify as corporate.',
+    expectedSiteType: 'unknown',
+    pages: [
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete', factExamples: [
+        { subject: 'site_entity', predicate: 'website_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'website_url', normalizedValue: 'https://example.test/', sourceFields: ['jsonLd[].parsed.url'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_legal_name', normalizedValue: 'Example Corporation Ltd', sourceFields: ['jsonLd[].parsed.legalName'], provenance: ['json_ld'] },
+      ] },
+      { id: 'generic', expectedRole: 'other', evidence: ['general_information_content'], extraction: 'complete' },
+    ],
+    invariants: ['corporate_candidate_requires_distinct_about_or_contact_page'],
+  },
+  {
     id: 'inventory-budget-and-truncation',
     scope: 'inventory',
     purpose: 'Selection remains within the strict 25-URL ceiling and incomplete inventory bounds site-level conclusions.',
