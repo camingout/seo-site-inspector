@@ -341,6 +341,67 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
         }
       }
 
+      const noindexSources = [
+        ...(hasNoIndex(target.parsed.metaRobots) ? ['meta robots'] : []),
+        ...(hasNoIndex(target.xRobotsTag) ? ['X-Robots-Tag'] : []),
+      ];
+      if (noindexSources.length > 0) {
+        findings.push(relationshipFinding(
+          'seo_relationship_hreflang_target_noindex', sourceUrl,
+          `Hreflang ${alternate.lang} веде на сторінку з директивою noindex`,
+          'Якщо мовна версія має бути доступною для пошукової індексації, приберіть noindex з meta robots та X-Robots-Tag. Якщо виключення навмисне, перегляньте hreflang-зв’язок.',
+          {
+            issueType: 'hreflang_target_noindex',
+            rootCauseId: `indexability:noindex:${normalized(targetFinalUrl) ?? targetFinalUrl}`,
+            relationshipRole: 'consequence',
+            sourceUrl,
+            hreflangLanguage: alternate.lang,
+            hreflangUrl: hreflangTarget,
+            targetFinalUrl,
+            noindexSources,
+            metaRobots: target.parsed.metaRobots,
+            xRobotsTag: target.xRobotsTag ?? null,
+          },
+        ));
+      }
+
+      let hreflangRobotsDecision: ReturnType<typeof evaluateRobotsAccess> | null = null;
+      let hreflangRobotsStatus = 'unknown';
+      try {
+        const policy = input.robotsByOrigin?.[new URL(hreflangTarget).origin];
+        hreflangRobotsStatus = policy?.status ?? 'unknown';
+        if (policy?.status === 'available' && policy.parsed) {
+          hreflangRobotsDecision = evaluateRobotsAccess(
+            policy.parsed,
+            hreflangTarget,
+            input.userAgent ?? 'SEO-Site-Inspector',
+          );
+        } else if (policy?.status === 'not_found') {
+          hreflangRobotsDecision = { allowed: true, matchedRule: null, matchedAgent: null };
+        }
+      } catch {
+        // Missing/invalid policy is unknown, never assumed blocked.
+      }
+      if (hreflangRobotsDecision && !hreflangRobotsDecision.allowed) {
+        findings.push(relationshipFinding(
+          'seo_relationship_hreflang_target_robots_blocked', sourceUrl,
+          `Hreflang ${alternate.lang} веде на URL, заборонений правилами robots.txt`,
+          'Дозвольте обхід мовної альтернативи у robots.txt, якщо пошукові системи мають знаходити та перевіряти цю версію. Якщо блокування навмисне, перегляньте hreflang-зв’язок.',
+          {
+            issueType: 'hreflang_target_robots_blocked',
+            rootCauseId: `robots:blocked:${normalized(targetFinalUrl) ?? targetFinalUrl}`,
+            relationshipRole: 'consequence',
+            sourceUrl,
+            hreflangLanguage: alternate.lang,
+            hreflangUrl: hreflangTarget,
+            targetFinalUrl,
+            robotsStatus: hreflangRobotsStatus,
+            robotsMatchedRule: hreflangRobotsDecision.matchedRule,
+            robotsMatchedAgent: hreflangRobotsDecision.matchedAgent,
+          },
+        ));
+      }
+
       const targetCanonical = canonicalFor(target);
 
       if (targetCanonical) {
