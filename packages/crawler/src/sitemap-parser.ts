@@ -178,11 +178,13 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
         const attributes = tag.attributes as Record<string, unknown>;
         const rawLang = attributes.hreflang;
         const rawHref = attributes.href;
+        const rawRel = attributes.rel;
+        const relValue = typeof rawRel === 'string' ? rawRel : rawRel && typeof rawRel === 'object' && 'value' in rawRel ? String((rawRel as { value: unknown }).value) : '';
         const langValue = typeof rawLang === 'string' ? rawLang : rawLang && typeof rawLang === 'object' && 'value' in rawLang ? String((rawLang as { value: unknown }).value) : '';
         const hrefValue = typeof rawHref === 'string' ? rawHref : rawHref && typeof rawHref === 'object' && 'value' in rawHref ? String((rawHref as { value: unknown }).value) : '';
         const lang = langValue.trim();
         const href = hrefValue.trim();
-        if (lang && href && currentEntry.alternates.length < 50) {
+        if (relValue.trim().toLowerCase().split(/\\s+/u).includes('alternate') && lang && href && currentEntry.alternates.length < 50) {
           try {
             const alternateUrl = new URL(href);
             if (alternateUrl.protocol === 'http:' || alternateUrl.protocol === 'https:') {
