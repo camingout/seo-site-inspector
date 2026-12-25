@@ -26,6 +26,7 @@ export const ieaFactFamilyOwnership = {
   website_url: 'structured_semantic_data',
   website_in_language: 'structured_semantic_data',
   website_publisher: 'structured_semantic_data',
+  service_provider_entity: 'structured_semantic_data',
 
   main_landmark: 'main_content_semantics',
   main_heading_h1: 'main_content_semantics',
@@ -70,6 +71,7 @@ export const ieaFactPredicateCardinality = {
   schema_type: 'multiple',
   organization_same_as: 'multiple',
   website_in_language: 'multiple',
+  service_provider_entity: 'multiple',
   main_content_link_target: 'multiple',
   contact_method: 'multiple',
   contact_point: 'multiple',
