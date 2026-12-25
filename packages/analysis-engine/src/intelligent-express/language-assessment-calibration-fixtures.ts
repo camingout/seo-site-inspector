@@ -201,4 +201,95 @@ export const languageAssessmentCalibrationFixtures: LanguageAssessmentCalibratio
       outOfScopePageUrls: [],
     },
   },
+
+  {
+    id: 'language-invalid-alternate-target-url',
+    purpose: 'A non-HTTP alternate target is rejected as an invalid target without being treated as an observed page.',
+    scopeStartUrl: 'https://example.test/',
+    pages: [{
+      id: 'en',
+      sourceUrl: 'https://example.test/en/',
+      htmlLang: 'en',
+      hreflang: [{ lang: 'uk', href: 'javascript:alert(1)', resolvedUrl: 'javascript:alert(1)' }],
+    }],
+    expected: {
+      observedLanguages: ['en'],
+      declaredAlternateLanguages: [],
+      multilingualEvidence: 'single_language_observed',
+      alternateStatuses: ['invalid_target'],
+      invalidHtmlLangUrls: [],
+      outOfScopePageUrls: [],
+    },
+  },
+  {
+    id: 'language-observed-target-with-unknown-html-lang',
+    purpose: 'An observed target without html lang cannot confirm or contradict the declared alternate language.',
+    scopeStartUrl: 'https://example.test/',
+    pages: [
+      {
+        id: 'en',
+        sourceUrl: 'https://example.test/en/',
+        htmlLang: 'en',
+        hreflang: [{ lang: 'uk', href: '/uk/', resolvedUrl: 'https://example.test/uk/' }],
+      },
+      {
+        id: 'uk',
+        sourceUrl: 'https://example.test/uk/',
+        htmlLang: null,
+        hreflang: [],
+      },
+    ],
+    expected: {
+      observedLanguages: ['en'],
+      declaredAlternateLanguages: ['uk'],
+      multilingualEvidence: 'single_language_observed',
+      alternateStatuses: ['target_language_unknown'],
+      invalidHtmlLangUrls: [],
+      outOfScopePageUrls: [],
+    },
+  },
+  {
+    id: 'language-source-html-lang-unknown',
+    purpose: 'A valid observed target does not establish reciprocity when the source page language is unknown.',
+    scopeStartUrl: 'https://example.test/',
+    pages: [
+      {
+        id: 'source',
+        sourceUrl: 'https://example.test/source/',
+        htmlLang: null,
+        hreflang: [{ lang: 'uk', href: '/uk/', resolvedUrl: 'https://example.test/uk/' }],
+      },
+      {
+        id: 'uk',
+        sourceUrl: 'https://example.test/uk/',
+        htmlLang: 'uk',
+        hreflang: [],
+      },
+    ],
+    expected: {
+      observedLanguages: ['uk'],
+      declaredAlternateLanguages: ['uk'],
+      multilingualEvidence: 'single_language_observed',
+      alternateStatuses: ['source_language_unknown'],
+      invalidHtmlLangUrls: [],
+      outOfScopePageUrls: [],
+    },
+  },
+  {
+    id: 'language-observed-page-outside-crawl-scope',
+    purpose: 'An observed page on an arbitrary subdomain is excluded from language inventory and reported out of scope.',
+    scopeStartUrl: 'https://example.test/',
+    pages: [
+      { id: 'en', sourceUrl: 'https://example.test/en/', htmlLang: 'en', hreflang: [] },
+      { id: 'shop', sourceUrl: 'https://shop.example.test/uk/', htmlLang: 'uk', hreflang: [] },
+    ],
+    expected: {
+      observedLanguages: ['en'],
+      declaredAlternateLanguages: [],
+      multilingualEvidence: 'single_language_observed',
+      alternateStatuses: [],
+      invalidHtmlLangUrls: [],
+      outOfScopePageUrls: ['https://shop.example.test/uk/'],
+    },
+  },
 ];

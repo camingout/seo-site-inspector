@@ -48,6 +48,10 @@ describe('IEA language assessment calibration fixtures', () => {
       'language-invalid-html-lang-and-hreflang',
       'language-out-of-scope-alternate',
       'language-regional-variants-single-family',
+      'language-invalid-alternate-target-url',
+      'language-observed-target-with-unknown-html-lang',
+      'language-source-html-lang-unknown',
+      'language-observed-page-outside-crawl-scope',
     ]) {
       expect(ids.has(id), `Missing language assessment fixture: ${id}`).toBe(true);
     }
