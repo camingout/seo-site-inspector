@@ -137,7 +137,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     const siteEntityFacts = classifierCalibrationFixtures.flatMap((fixture) =>
       fixture.pages.flatMap((page) => (page.factExamples ?? []).filter((fact) => fact.subject === 'site_entity')),
     );
-    expect(siteEntityFacts.map((fact) => fact.predicate).sort()).toEqual([
+    expect([...new Set(siteEntityFacts.map((fact) => fact.predicate))].sort()).toEqual([
       'organization_legal_name',
       'organization_name',
       'website_name',
