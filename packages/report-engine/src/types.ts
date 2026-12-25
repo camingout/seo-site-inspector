@@ -212,7 +212,9 @@ export interface SeoAuditReport {
   sitemapProfile?: SitemapProfile;
   /** Cross-source diagnostics, intentionally separate from technical findings and score. */
   siteDiagnostics?: SiteDiagnostics;
-  findings: ReportFinding[];\n  /** User-facing issue model derived from findings; never changes checks or score. */\n  actionableIssues: ActionableIssue[];
+  findings: ReportFinding[];
+  /** User-facing issue model derived from findings; never changes checks or score. */
+  actionableIssues: ActionableIssue[];
   /** Findings sharing an explicit analyzer rootCauseId; no URL-only inference is performed. */
   relationshipRootCauses?: RelationshipRootCauseGroup[];
   recommendations: Array<{
