@@ -933,4 +933,33 @@ describe('parseHtmlPage', () => {
     expect(parsed.structuredData.rdfaTypes).not.toContain('product');
   });
 
+
+  it('extracts normalized main text without global chrome or non-content text', () => {
+    const result = parseHtmlPage(
+      '<header>Global header</header><nav>Navigation text</nav>' +
+      '<main><h1>Motorcycle service</h1><p>We repair and maintain motorcycles.</p>' +
+      '<script>ignoredScriptText()</script><style>.hidden { display:none }</style>' +
+      '<footer>Local footer</footer></main><footer>Global footer</footer>',
+      'https://example.com/service',
+    );
+
+    expect(result.mainContent?.text).toBe('Motorcycle service We repair and maintain motorcycles.');
+    expect(result.mainContent?.textTruncated).toBe(false);
+    expect(result.mainContent?.text).not.toContain('Global header');
+    expect(result.mainContent?.text).not.toContain('Navigation text');
+    expect(result.mainContent?.text).not.toContain('ignoredScriptText');
+    expect(result.mainContent?.text).not.toContain('Global footer');
+  });
+
+  it('bounds main text and reports truncation explicitly', () => {
+    const longText = 'service offering '.repeat(1_000);
+    const result = parseHtmlPage(
+      '<main><h1>Services</h1><p>' + longText + '</p></main>',
+      'https://example.com/services',
+    );
+
+    expect(result.mainContent?.text).toHaveLength(12_000);
+    expect(result.mainContent?.textTruncated).toBe(true);
+  });
+
 });
