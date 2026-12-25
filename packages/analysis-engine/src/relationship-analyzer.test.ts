@@ -1007,6 +1007,7 @@ describe('analyzeUrlRelationships', () => {
       pages: [source, target],
       sitemapEntries: [
         { loc: sourceUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [{ lang: 'en', href: targetUrl }] },
+        { loc: targetUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [] },
       ],
       sitemapInventoryComplete: true,
     });
