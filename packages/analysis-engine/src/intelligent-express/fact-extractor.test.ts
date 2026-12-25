@@ -666,4 +666,41 @@ describe('extractIeaFacts', () => {
     const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
     expect(evidence.every((item) => item.contribution === 0)).toBe(true);
   });
+
+  it('marks main-content evidence partial when its bounded text was truncated', () => {
+    const parsed = page({
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [{ level: 1, text: 'Services' }],
+        links: [],
+        text: 'Bounded service description',
+        textTruncated: true,
+        extractionComplete: true,
+      },
+    });
+
+    const snapshot = extractIeaPageSnapshot({ observationId: 'obs-main-truncated', page: parsed });
+
+    expect(snapshot.mainContentText).toBe('Bounded service description');
+    expect(snapshot.mainContentTextTruncated).toBe(true);
+    expect(snapshot.completeness.mainContent).toBe('partial');
+  });
+
+  it('keeps legacy main-content snapshots readable without inventing text completeness', () => {
+    const parsed = page({
+      mainContent: {
+        hasMainLandmark: true,
+        headings: [{ level: 1, text: 'Services' }],
+        links: [],
+        extractionComplete: true,
+      },
+    });
+
+    const snapshot = extractIeaPageSnapshot({ observationId: 'obs-main-legacy', page: parsed });
+
+    expect(snapshot.mainContentText).toBeNull();
+    expect(snapshot.mainContentTextTruncated).toBeNull();
+    expect(snapshot.completeness.mainContent).toBe('complete');
+  });
+
 });
