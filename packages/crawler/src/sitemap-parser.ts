@@ -179,22 +179,30 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
         const rawLang = attributes.hreflang;
         const rawHref = attributes.href;
         const rawRel = attributes.rel;
-        const relValue = typeof rawRel === 'string' ? rawRel : rawRel && typeof rawRel === 'object' && 'value' in rawRel ? String((rawRel as { value: unknown }).value) : '';
-        const langValue = typeof rawLang === 'string' ? rawLang : rawLang && typeof rawLang === 'object' && 'value' in rawLang ? String((rawLang as { value: unknown }).value) : '';
-        const hrefValue = typeof rawHref === 'string' ? rawHref : rawHref && typeof rawHref === 'object' && 'value' in rawHref ? String((rawHref as { value: unknown }).value) : '';
-        const lang = langValue.trim();
-        const href = hrefValue.trim();
-        if (relValue.trim().toLowerCase().split(/\\s+/u).includes('alternate') && lang && href && currentEntry.alternates.length < 50) {
-          try {
-            const alternateUrl = new URL(href);
-            if (alternateUrl.protocol === 'http:' || alternateUrl.protocol === 'https:') {
-              currentEntry.alternates.push({ lang: lang.toLowerCase(), href: alternateUrl.toString() });
-            }
-          } catch {
-            // Ignore invalid extension URLs without invalidating the sitemap document.
+        const attributeValue = (value: unknown): string => {
+          if (typeof value === 'string') return value;
+          if (value && typeof value === 'object' && 'value' in value) {
+            return String((value as { value: unknown }).value);
           }
-        } else if (currentEntry.alternates.length >= 50) {
-          retentionTruncated = true;
+          return '';
+        };
+        const relValue = attributeValue(rawRel);
+        const lang = attributeValue(rawLang).trim();
+        const href = attributeValue(rawHref).trim();
+        const isAlternate = relValue.trim().toLowerCase().split(/\s+/u).includes('alternate');
+        if (isAlternate && lang && href) {
+          if (currentEntry.alternates.length >= 50) {
+            retentionTruncated = true;
+          } else {
+            try {
+              const alternateUrl = new URL(href);
+              if (alternateUrl.protocol === 'http:' || alternateUrl.protocol === 'https:') {
+                currentEntry.alternates.push({ lang: lang.toLowerCase(), href: alternateUrl.toString() });
+              }
+            } catch {
+              // Ignore invalid extension URLs without invalidating the sitemap document.
+            }
+          }
         }
       } else if (!allowedFields.includes(name) && (tag.uri === SITEMAP_NAMESPACE || tag.uri === '')) {
         parseState.error ??= new Error('Unexpected unqualified element inside sitemap entry.');
