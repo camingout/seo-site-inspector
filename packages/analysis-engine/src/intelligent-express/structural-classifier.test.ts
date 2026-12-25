@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assessIeaStructuralPage } from './structural-classifier.js';
-import type { IeaExtractedFact, IeaExtractedPageSnapshot } from './types-internal.js';
+import type { IeaExtractedFact } from './fact-extractor.js';
+import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 
 function fact(overrides: Partial<IeaExtractedFact> = {}): IeaExtractedFact {
   return {
