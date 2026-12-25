@@ -954,4 +954,17 @@ describe('fetchSitemapTree', () => {
     expect(result.truncated).toBe(true);
   });
 
+
+  it('preserves XHTML hreflang alternates in the sitemap tree inventory', async () => {
+    const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://example.com/uk/page</loc><xhtml:link rel="alternate" hreflang="uk" href="https://example.com/uk/page"/><xhtml:link rel="alternate" hreflang="en" href="https://example.com/en/page"/></url></urlset>';
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/' },
+      async (url) => response(url, Buffer.from(xml)),
+    );
+    expect(result.entries[0]?.alternates).toEqual([
+      { lang: 'uk', href: 'https://example.com/uk/page' },
+      { lang: 'en', href: 'https://example.com/en/page' },
+    ]);
+  });
+
 });

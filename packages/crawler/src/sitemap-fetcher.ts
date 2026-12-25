@@ -90,7 +90,7 @@ export interface SitemapTreeResult {
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
   warnings: SitemapFetchWarning[];
-  entries: Array<{ loc: string; lastmod?: string; sourceSitemap: string }>;
+  entries: Array<{ loc: string; lastmod?: string; alternates?: Array<{ lang: string; href: string }>; sourceSitemap: string }>;
   duplicateEntries: SitemapDuplicateEntry[];
   duplicateSitemaps: SitemapDuplicateDocument[];
   references: SitemapReference[];
@@ -506,7 +506,7 @@ export async function fetchSitemapTree(
           recordFailure({ url: entry.loc, sourceSitemap: requestedUrl, reason: 'Sitemap page URL is outside the configured crawl scope', code: 'outside_scope' });
           continue;
         }
-        result.entries.push({ loc: entry.loc, ...(entry.lastmod ? { lastmod: entry.lastmod } : {}), sourceSitemap: requestedUrl });
+        result.entries.push({ loc: entry.loc, ...(entry.lastmod ? { lastmod: entry.lastmod } : {}), ...(entry.alternates?.length ? { alternates: entry.alternates } : {}), sourceSitemap: requestedUrl });
       }
       continue;
     }

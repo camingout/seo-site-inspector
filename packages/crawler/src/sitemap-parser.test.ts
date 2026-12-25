@@ -187,6 +187,26 @@ describe('parseSitemap', () => {
     ]);
   });
 
+
+  it('extracts XHTML hreflang alternate links from URL entries', () => {
+    const result = parseSitemap(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://example.com/uk/page</loc><xhtml:link rel="alternate" hreflang="uk" href="https://example.com/uk/page"/><xhtml:link rel="alternate" hreflang="en" href="https://example.com/en/page"/><xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/"/></url></urlset>',
+    );
+    expect(result.entries[0]?.alternates).toEqual([
+      { lang: 'uk', href: 'https://example.com/uk/page' },
+      { lang: 'en', href: 'https://example.com/en/page' },
+      { lang: 'x-default', href: 'https://example.com/' },
+    ]);
+  });
+
+  it('ignores malformed XHTML alternate URLs without rejecting the sitemap', () => {
+    const result = parseSitemap(
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://example.com/page</loc><xhtml:link rel="alternate" hreflang="en" href="javascript:alert(1)"/><xhtml:link rel="alternate" hreflang="uk" href="https://example.com/uk"/></url></urlset>',
+    );
+    expect(result.entries[0]?.alternates).toEqual([{ lang: 'uk', href: 'https://example.com/uk' }]);
+    expect(result.invalidEntries).toEqual([]);
+  });
+
   it('accepts namespaced sitemap extensions whose local names overlap protocol elements', () => {
     const result = parseSitemap(
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>https://example.com/product</loc><image:image><image:loc>https://example.com/product.jpg</image:loc></image:image></url></urlset>',

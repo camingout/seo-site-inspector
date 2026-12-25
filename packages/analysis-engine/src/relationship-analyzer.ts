@@ -5,7 +5,8 @@ import type { CheckResult } from '@seo-inspector/checks-engine';
 export interface AnalyzeUrlRelationshipsInput {
   startUrl: string;
   pages: readonly CrawledPageResult[];
-  sitemapEntries: readonly { loc: string; sourceSitemap: string }[];
+  sitemapEntries: readonly { loc: string; sourceSitemap: string; alternates?: readonly { lang: string; href: string }[] }[];
+  sitemapInventoryComplete?: boolean;
   robotsByOrigin?: Readonly<Record<string, RobotsFetchResult>>;
   userAgent?: string;
 }
@@ -623,6 +624,100 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
         { issueType: 'sitemap_target_robots_blocked', rootCauseId: `robots:blocked:${targetKey}`, relationshipRole: 'consequence', sitemapUrl, sourceSitemap: entry.sourceSitemap, targetFinalUrl: targetUrl, robotsStatus, robotsMatchedRule: robotsDecision.matchedRule, robotsMatchedAgent: robotsDecision.matchedAgent },
       ));
     }
+  }
+
+
+  // Compare sitemap xhtml:link declarations with each corresponding HTML page.
+  // Missing counterpart pages or incomplete source metadata remain uncertain;
+  // this rule never fetches a page or treats a partial sitemap as authoritative.
+  const sitemapEntriesByIdentity = new Map<string, typeof input.sitemapEntries[number]>();
+  for (const entry of input.sitemapEntries) {
+    const identity = targetIdentity(entry.loc);
+    if (identity && !sitemapEntriesByIdentity.has(identity)) sitemapEntriesByIdentity.set(identity, entry);
+  }
+  const parsedPageIdentities = new Set(parsedPages.map((page) =>
+    targetIdentity(page.finalUrl ?? page.requestedUrl),
+  ).filter((identity): identity is string => identity !== null));
+  for (const entry of input.sitemapEntries) {
+    if (!entry.alternates?.length) continue;
+    const identity = targetIdentity(entry.loc);
+    if (!identity || parsedPageIdentities.has(identity)) continue;
+    findings.push(relationshipFinding(
+      'seo_relationship_sitemap_hreflang_mismatch',
+      entry.loc,
+      'Немає HTML-сторінки для перевірки мовних альтернатив із sitemap',
+      'Переконайтеся, що URL зі sitemap доступний для обходу та що його HTML містить відповідний набір hreflang-посилань. Не змінюйте sitemap лише на підставі відсутності сторінки у вибірці аудиту.',
+      {
+        issueType: 'sitemap_hreflang_html_unverified',
+        rootCauseId: `hreflang-sitemap-html:${identity}`,
+        relationshipRole: 'uncertain',
+        sourceUrl: entry.loc,
+        sitemapUrl: entry.loc,
+        sourceSitemap: entry.sourceSitemap,
+        sitemapAlternates: entry.alternates,
+        missingFromHtml: [],
+        reason: 'source_page_not_parsed',
+      },
+      'insufficient_data',
+    ));
+  }
+  for (const source of parsedPages) {
+    const sourceUrl = source.finalUrl ?? source.requestedUrl;
+    const sourceIdentity = targetIdentity(sourceUrl);
+    const entry = sourceIdentity ? sitemapEntriesByIdentity.get(sourceIdentity) : undefined;
+    if (!entry) continue;
+    const sitemapAlternates = entry.alternates ?? [];
+    const htmlAlternates = source.parsed.hreflang ?? [];
+    if (sitemapAlternates.length === 0 && htmlAlternates.length === 0) continue;
+
+    const toPairs = (items: readonly { lang: string; href: string }[], baseUrl: string) => {
+      const pairs = new Map<string, { lang: string; href: string }>();
+      for (const item of items) {
+        const href = resolve(item.href, baseUrl);
+        if (!href) continue;
+        const lang = item.lang.trim().toLowerCase();
+        if (!lang) continue;
+        const identity = targetIdentity(href);
+        if (identity) pairs.set(`${lang}|${identity}`, { lang, href });
+      }
+      return pairs;
+    };
+    const sitemapPairs = toPairs(sitemapAlternates, entry.loc);
+    const htmlPairs = toPairs(htmlAlternates, sourceUrl);
+    const missingFromSitemap = [...htmlPairs.entries()]
+      .filter(([key]) => !sitemapPairs.has(key)).map(([, value]) => value);
+    const missingFromHtml = [...sitemapPairs.entries()]
+      .filter(([key]) => !htmlPairs.has(key)).map(([, value]) => value);
+    if (missingFromSitemap.length === 0 && missingFromHtml.length === 0) continue;
+
+    const metadataComplete = source.parsed.semanticStructure?.metadataTraversalTruncated === false;
+    const inventoryComplete = input.sitemapInventoryComplete === true;
+    const confirmed = metadataComplete && inventoryComplete;
+    findings.push(relationshipFinding(
+      'seo_relationship_sitemap_hreflang_mismatch',
+      sourceUrl,
+      confirmed
+        ? 'Мовні альтернативи в sitemap не збігаються з hreflang у HTML сторінки'
+        : 'Не вдалося повністю підтвердити узгодженість hreflang між sitemap і HTML',
+      confirmed
+        ? 'Синхронізуйте xhtml:link у sitemap з hreflang-посиланнями в HTML: використовуйте однакові мовні коди та URL для кожної альтернативи.'
+        : 'Перевірте sitemap та HTML після отримання повного sitemap-інвентарю й метаданих сторінки. Поточна різниця є попередньою, а не підтвердженою помилкою.',
+      {
+        issueType: confirmed ? 'sitemap_hreflang_html_mismatch' : 'sitemap_hreflang_html_unverified',
+        rootCauseId: `hreflang-sitemap-html:${sourceIdentity}`,
+        relationshipRole: confirmed ? 'cause' : 'uncertain',
+        sourceUrl,
+        sitemapUrl: entry.loc,
+        sourceSitemap: entry.sourceSitemap,
+        missingFromSitemap,
+        missingFromHtml,
+        sitemapAlternateCount: sitemapPairs.size,
+        htmlAlternateCount: htmlPairs.size,
+        sitemapInventoryComplete: inventoryComplete,
+        metadataTraversalComplete: metadataComplete,
+      },
+      confirmed ? 'failed' : 'insufficient_data',
+    ));
   }
 
   return findings;
