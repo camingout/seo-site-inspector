@@ -10,6 +10,10 @@ export interface ExtractIeaPageSnapshotInput {
 export interface IeaExtractedPageSnapshot {
   pageUrl: string;
   facts: IeaExtractedFact[];
+  /** Bounded main-landmark text for later role assessment; null for legacy snapshots. */
+  mainContentText: string | null;
+  /** Explicit text truncation state; null when the source snapshot predates this field. */
+  mainContentTextTruncated: boolean | null;
   completeness: IeaExtractionCompleteness;
 }
 
@@ -21,6 +25,8 @@ export function extractIeaPageSnapshot(input: ExtractIeaPageSnapshotInput): IeaE
   return {
     pageUrl: input.page.sourceUrl,
     facts: extractIeaFacts(input),
+    mainContentText: input.page.mainContent?.text ?? null,
+    mainContentTextTruncated: input.page.mainContent?.textTruncated ?? null,
     completeness: getIeaExtractionCompleteness(input.page),
   };
 }
