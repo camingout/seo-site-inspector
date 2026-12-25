@@ -113,6 +113,152 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     invariants: ['page_count_dominance_does_not_suppress_qualifying_type'],
   },
   {
+    id: 'site-mixed-blog-media-service',
+    scope: 'site',
+    purpose: 'Editorial and service sections independently qualify; neither specialist type suppresses the other.',
+    expectedSiteType: 'mixed',
+    pages: [
+      { id: 'article-a', expectedRole: 'article', evidence: ['editorial_body', 'author_or_date'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_author', normalizedValue: 'Alex Smith', sourceFields: ['jsonLd[].parsed.author'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+      { id: 'article-b', expectedRole: 'article', evidence: ['editorial_body', 'article_metadata'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_date', normalizedValue: '2026-11-03', sourceFields: ['jsonLd[].parsed.datePublished'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+      { id: 'service-a', expectedRole: 'service_detail', evidence: ['service_proposition', 'provider_context'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_proposition', normalizedValue: 'Motorcycle maintenance and repair', sourceFields: ['jsonLd[].parsed.description'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_provider', normalizedValue: 'Moto Workshop', sourceFields: ['jsonLd[].parsed.provider.name'], provenance: ['json_ld'] },
+      ] },
+      { id: 'service-b', expectedRole: 'service_detail', evidence: ['service_proposition', 'booking_action'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_proposition', normalizedValue: 'Motorcycle inspection and setup', sourceFields: ['jsonLd[].parsed.description'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_provider', normalizedValue: 'Moto Workshop', sourceFields: ['jsonLd[].parsed.provider.name'], provenance: ['json_ld'] },
+      ] },
+    ],
+    invariants: ['each_mixed_candidate_qualifies_independently', 'blog_media_and_service_can_coexist'],
+  },
+  {
+    id: 'site-mixed-all-specialist-types',
+    scope: 'site',
+    purpose: 'Commerce, editorial, and service sections all independently qualify and therefore produce a mixed site.',
+    expectedSiteType: 'mixed',
+    pages: [
+      { id: 'product-a', expectedRole: 'product_detail', evidence: ['main_product_identity', 'price_or_availability'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'product_name', normalizedValue: 'Trail helmet', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'offer_price', normalizedValue: '129.99', sourceFields: ['jsonLd[].parsed.offers[].price'], provenance: ['json_ld'] },
+      ] },
+      { id: 'product-b', expectedRole: 'product_detail', evidence: ['main_product_identity', 'offer_relationship'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'product_name', normalizedValue: 'Adventure gloves', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'offer_price', normalizedValue: '49.00', sourceFields: ['jsonLd[].parsed.offers[].price'], provenance: ['json_ld'] },
+      ] },
+      { id: 'article-a', expectedRole: 'article', evidence: ['editorial_body', 'author_or_date'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_author', normalizedValue: 'Alex Smith', sourceFields: ['jsonLd[].parsed.author'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+      { id: 'article-b', expectedRole: 'article', evidence: ['editorial_body', 'article_metadata'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_date', normalizedValue: '2026-11-03', sourceFields: ['jsonLd[].parsed.datePublished'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+      { id: 'service-a', expectedRole: 'service_detail', evidence: ['service_proposition', 'provider_context'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_proposition', normalizedValue: 'Motorcycle maintenance and repair', sourceFields: ['jsonLd[].parsed.description'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_provider', normalizedValue: 'Moto Workshop', sourceFields: ['jsonLd[].parsed.provider.name'], provenance: ['json_ld'] },
+      ] },
+      { id: 'service-b', expectedRole: 'service_detail', evidence: ['service_proposition', 'booking_action'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_proposition', normalizedValue: 'Motorcycle inspection and setup', sourceFields: ['jsonLd[].parsed.description'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_provider', normalizedValue: 'Moto Workshop', sourceFields: ['jsonLd[].parsed.provider.name'], provenance: ['json_ld'] },
+      ] },
+    ],
+    invariants: ['each_mixed_candidate_qualifies_independently', 'all_qualifying_specialist_types_produce_mixed'],
+  },
+  {
+    id: 'site-corporate-with-ecommerce',
+    scope: 'site',
+    purpose: 'Organization identity and brochure evidence coexist with independently qualifying commerce; the specialist type wins.',
+    expectedSiteType: 'ecommerce',
+    pages: [
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete', factExamples: [
+        { subject: 'site_entity', predicate: 'website_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'website_url', normalizedValue: 'https://example.test/', sourceFields: ['jsonLd[].parsed.url'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_legal_name', normalizedValue: 'Example Corporation Ltd', sourceFields: ['jsonLd[].parsed.legalName'], provenance: ['json_ld'] },
+      ] },
+      { id: 'about', expectedRole: 'about_organization', evidence: ['organization_history_or_mission'], extraction: 'complete' },
+      { id: 'product-a', expectedRole: 'product_detail', evidence: ['main_product_identity', 'price_or_availability'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'product_name', normalizedValue: 'Trail helmet', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'offer_price', normalizedValue: '129.99', sourceFields: ['jsonLd[].parsed.offers[].price'], provenance: ['json_ld'] },
+      ] },
+      { id: 'product-b', expectedRole: 'product_detail', evidence: ['main_product_identity', 'offer_relationship'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'product', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'product_name', normalizedValue: 'Adventure gloves', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'offer_price', normalizedValue: '49.00', sourceFields: ['jsonLd[].parsed.offers[].price'], provenance: ['json_ld'] },
+      ] },
+    ],
+    invariants: ['corporate_is_fallback_only', 'qualifying_ecommerce_takes_precedence_over_corporate_evidence'],
+  },
+  {
+    id: 'site-corporate-with-blog-media',
+    scope: 'site',
+    purpose: 'Organization identity and brochure evidence coexist with independently qualifying editorial content; the specialist type wins.',
+    expectedSiteType: 'blog_media',
+    pages: [
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete', factExamples: [
+        { subject: 'site_entity', predicate: 'website_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'website_url', normalizedValue: 'https://example.test/', sourceFields: ['jsonLd[].parsed.url'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_legal_name', normalizedValue: 'Example Corporation Ltd', sourceFields: ['jsonLd[].parsed.legalName'], provenance: ['json_ld'] },
+      ] },
+      { id: 'about', expectedRole: 'about_organization', evidence: ['organization_history_or_mission'], extraction: 'complete' },
+      { id: 'article-a', expectedRole: 'article', evidence: ['editorial_body', 'author_or_date'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_author', normalizedValue: 'Alex Smith', sourceFields: ['jsonLd[].parsed.author'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+      { id: 'article-b', expectedRole: 'article', evidence: ['editorial_body', 'article_metadata'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'article', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_date', normalizedValue: '2026-11-03', sourceFields: ['jsonLd[].parsed.datePublished'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'article_body_presence', normalizedValue: 'present', sourceFields: ['jsonLd[].parsed.articleBody'], provenance: ['json_ld'] },
+      ] },
+    ],
+    invariants: ['corporate_is_fallback_only', 'qualifying_blog_media_takes_precedence_over_corporate_evidence'],
+  },
+  {
+    id: 'site-corporate-with-service',
+    scope: 'site',
+    purpose: 'Organization identity and brochure evidence coexist with independently qualifying service content; the specialist type wins.',
+    expectedSiteType: 'service',
+    pages: [
+      { id: 'home', expectedRole: 'home', evidence: ['site_identity', 'organization_identity'], extraction: 'complete', factExamples: [
+        { subject: 'site_entity', predicate: 'website_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'website_url', normalizedValue: 'https://example.test/', sourceFields: ['jsonLd[].parsed.url'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_name', normalizedValue: 'Example Corporation', sourceFields: ['jsonLd[].parsed.name'], provenance: ['json_ld'] },
+        { subject: 'site_entity', predicate: 'organization_legal_name', normalizedValue: 'Example Corporation Ltd', sourceFields: ['jsonLd[].parsed.legalName'], provenance: ['json_ld'] },
+      ] },
+      { id: 'about', expectedRole: 'about_organization', evidence: ['organization_history_or_mission'], extraction: 'complete' },
+      { id: 'service-a', expectedRole: 'service_detail', evidence: ['service_proposition', 'provider_context'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_proposition', normalizedValue: 'Motorcycle maintenance and repair', sourceFields: ['jsonLd[].parsed.description'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_provider', normalizedValue: 'Moto Workshop', sourceFields: ['jsonLd[].parsed.provider.name'], provenance: ['json_ld'] },
+      ] },
+      { id: 'service-b', expectedRole: 'service_detail', evidence: ['service_proposition', 'booking_action'], extraction: 'complete', factExamples: [
+        { subject: 'page', predicate: 'schema_type', normalizedValue: 'service', sourceFields: ['structuredData.jsonLdTypes'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_proposition', normalizedValue: 'Motorcycle inspection and setup', sourceFields: ['jsonLd[].parsed.description'], provenance: ['json_ld'] },
+        { subject: 'page', predicate: 'service_provider', normalizedValue: 'Moto Workshop', sourceFields: ['jsonLd[].parsed.provider.name'], provenance: ['json_ld'] },
+      ] },
+    ],
+    invariants: ['corporate_is_fallback_only', 'qualifying_service_takes_precedence_over_corporate_evidence'],
+  },
+  {
     id: 'site-ecommerce-isolated-service-page',
     scope: 'site',
     purpose: 'One isolated service page cannot make an otherwise qualifying store mixed.',
