@@ -799,7 +799,9 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
     if (!entry) continue;
     const sitemapAlternates = entry.alternates ?? [];
     const htmlAlternates = source.parsed.hreflang ?? [];
-    // HTML hreflang is an independent valid implementation. Only compare the\n    // two sources when the sitemap explicitly publishes alternate entries.\n    if (sitemapAlternates.length === 0) continue;
+    // HTML hreflang is an independent valid implementation. Only compare the
+    // two sources when the sitemap explicitly publishes alternate entries.
+    if (sitemapAlternates.length === 0) continue;
 
     const toPairs = (items: readonly { lang: string; href: string }[], baseUrl: string) => {
       const pairs = new Map<string, { lang: string; href: string }>();
