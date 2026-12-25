@@ -290,4 +290,46 @@ describe('projectCrawlOutput', () => {
     expect(JSON.parse(String(statements.find(({ query }) => query.includes('INSERT INTO sitemap_entries'))?.parameters[1]))).toHaveLength(394);
   });
 
+  it('deduplicates repeated raw sitemap locations before the ON CONFLICT upsert', async () => {
+    const statements: Array<{ query: string; parameters: unknown[] }> = [];
+    const auditId = '00000000-0000-0000-0000-000000000002';
+    const unsafe = vi.fn(async (query: string, parameters: unknown[] = []) => {
+      statements.push({ query, parameters });
+      if (query.includes('INSERT INTO urls')) {
+        return [{ id: '00000000-0000-0000-0000-000000000001', normalized_url: 'https://example.com/' }];
+      }
+      return [];
+    });
+    const tx = { unsafe } as unknown as TransactionSql;
+    const output = {
+      kind: 'initialization',
+      state: {
+        options: { userAgent: 'SEO-Site-Inspector/1.0' },
+        robots: { status: 'not_found', parsed: null, content: null, error: null },
+        robotsByOrigin: {},
+        queueSnapshot: { items: [{
+          url: 'https://example.com/', depth: 0, status: 'queued', sources: ['start_url', 'sitemap'],
+        }] },
+        sitemap: {
+          entries: [
+            { loc: 'https://example.com/', sourceSitemap: 'https://example.com/sitemap.xml' },
+            { loc: 'https://example.com/', sourceSitemap: 'https://example.com/sitemap.xml' },
+          ],
+          failures: [], warnings: [],
+        },
+      },
+    } as unknown as CrawlPersistenceOutput;
+
+    await projectCrawlOutput(tx, auditId, output, '2026-12-25T10:00:00.000Z');
+
+    const sitemapInsert = statements.find(({ query }) => query.includes('INSERT INTO sitemap_entries'));
+    expect(sitemapInsert).toBeDefined();
+    expect(JSON.parse(String(sitemapInsert?.parameters[1]))).toEqual([{
+      sitemap_url: 'https://example.com/sitemap.xml',
+      raw_url: 'https://example.com/',
+      normalized_url: 'https://example.com/',
+      url_id: '00000000-0000-0000-0000-000000000001',
+    }]);
+  });
+
 });
