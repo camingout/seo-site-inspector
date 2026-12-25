@@ -405,7 +405,10 @@ export function parseHtmlPage(
   const headingNodes: HtmlNode[] = [];
   const links: ParsedLink[] = [];
   const mainHeadingIndexes: number[] = [];
-  const mainLinkIndexes: number[] = []
+  const mainLinkIndexes: number[] = [];
+  const mainTextParts: string[] = [];
+  let mainTextLength = 0;
+  let mainTextTruncated = false;
   const hreflang: ParsedPage['hreflang'] = [];
   const jsonLd: ParsedJsonLd[] = [];
   const microdataTypes: string[] = [];
