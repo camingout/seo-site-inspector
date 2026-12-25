@@ -728,7 +728,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
             hreflangLanguage: alternate.lang,
             hreflangUrl: alternateUrl,
             sitemapInventoryComplete: inventoryComplete,
-            targetSitemapUrl: alternateEntry?.loc ?? null,
+            targetSitemapUrl: null,
           },
           inventoryComplete ? 'failed' : 'insufficient_data',
         ));
