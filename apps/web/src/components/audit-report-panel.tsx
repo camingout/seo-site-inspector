@@ -288,6 +288,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const pendingModuleNavigation = useRef<string | null>(null);
+  const templateTableRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -421,9 +422,36 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   </p>
                 </div>
               </div>
-              <div className="mt-4 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-400">Таблиця ширша за блок — гортайте горизонтально</p>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Прокрутити таблицю вліво"
+                    onClick={() => templateTableRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
+                    className="rounded-md border border-slate-700 px-2 py-1 text-sm text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-sky-500"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Прокрутити таблицю вправо"
+                    onClick={() => templateTableRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
+                    className="rounded-md border border-slate-700 px-2 py-1 text-sm text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-sky-500"
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
+              <div
+                ref={templateTableRef}
+                role="region"
+                aria-label="Таблиця покриття шаблонів"
+                tabIndex={0}
+                className="mt-4 max-h-[32rem] w-full min-w-0 max-w-full overflow-auto overscroll-contain rounded-lg focus-visible:outline focus-visible:outline-1 focus-visible:outline-sky-500"
+              >
                 <table className="w-full min-w-[48rem] text-left text-sm">
-                  <thead className="text-xs text-slate-500">
+                  <thead className="sticky top-0 z-10 bg-slate-950 text-xs text-slate-500">
                     <tr><th className="pb-2 pr-4 font-medium">URL-група</th><th className="pb-2 pr-4 font-medium">URL у групі</th><th className="pb-2 pr-4 font-medium">HTML перевірено</th><th className="pb-2 pr-4 font-medium">Виявлені типи</th><th className="pb-2 font-medium">Вибірка</th></tr>
                   </thead>
                   <tbody>
