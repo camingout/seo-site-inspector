@@ -458,6 +458,18 @@ export const classifierCalibrationFixtures: ClassifierCalibrationFixture[] = [
     invariants: ['hreflang_group_selection_is_atomic', 'hreflang_does_not_force_role_equivalence', 'only_main_content_internal_links_are_relationship_facts', 'unobserved_targets_are_not_claimed_broken'],
   },
   {
+    id: 'site-no-qualifying-type',
+    scope: 'site',
+    purpose: 'A completely observed site with only neutral, non-specialist pages has no qualifying site type.',
+    expectedSiteType: 'unknown',
+    pages: [
+      { id: 'home', expectedRole: 'other', evidence: ['general_information_content'], extraction: 'complete' },
+      { id: 'team', expectedRole: 'other', evidence: ['team_information_content'], extraction: 'complete' },
+      { id: 'faq', expectedRole: 'other', evidence: ['general_faq_content'], extraction: 'complete' },
+    ],
+    invariants: ['no_qualifying_candidate_produces_unknown', 'complete_inventory_does_not_force_a_site_type'],
+  },
+  {
     id: 'inventory-budget-and-truncation',
     scope: 'inventory',
     purpose: 'Selection remains within the strict 25-URL ceiling and incomplete inventory bounds site-level conclusions.',
