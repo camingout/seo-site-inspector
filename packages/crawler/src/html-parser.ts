@@ -61,6 +61,10 @@ export interface ParsedMainContent {
   hasMainLandmark: boolean;
   headings: ParsedHeading[];
   links: ParsedLink[];
+  /** Normalized, bounded visible text from the main landmark; absent on legacy snapshots. */
+  text?: string;
+  /** True when the main-content text limit was reached; absent on legacy snapshots. */
+  textTruncated?: boolean;
   extractionComplete: boolean;
 }
 
@@ -134,6 +138,7 @@ const SEMANTIC_ELEMENTS = [
 ] as const;
 
 const LANDMARK_ELEMENTS = ['main', 'nav', 'header', 'footer', 'aside'] as const;
+const MAX_MAIN_CONTENT_TEXT_LENGTH = 12_000;
 
 const NESTING_RULES = [
   { element: 'main', ancestor: 'main', code: 'nested-main' },
@@ -390,7 +395,7 @@ export function parseHtmlPage(
   }
 
   const baseUrl = baseHref ?? source.toString();
-  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[]; articleAncestors: number[] }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [], articleAncestors: [] }];
+  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[]; articleAncestors: number[]; mainTextExcluded: boolean }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [], articleAncestors: [], mainTextExcluded: false }];
   const metaValues: Array<{ key: string; value: string }> = [];
   const titleValues: string[] = [];
   const canonicalValues: string[] = [];
@@ -400,7 +405,10 @@ export function parseHtmlPage(
   const headingNodes: HtmlNode[] = [];
   const links: ParsedLink[] = [];
   const mainHeadingIndexes: number[] = [];
-  const mainLinkIndexes: number[] = []
+  const mainLinkIndexes: number[] = [];
+  const mainTextParts: string[] = [];
+  let mainTextLength = 0;
+  let mainTextTruncated = false;
   const hreflang: ParsedPage['hreflang'] = [];
   const jsonLd: ParsedJsonLd[] = [];
   const microdataTypes: string[] = [];
@@ -623,6 +631,30 @@ export function parseHtmlPage(
       }
     }
 
+    // Capture bounded text from the semantic main landmark only. Exclude
+    // global chrome and non-content elements; never inspect CSS hooks or IDs.
+    if (
+      node.nodeName === '#text'
+      && typeof node.value === 'string'
+      && current.ancestors.includes('main')
+      && !current.mainTextExcluded
+      && !current.ancestors.some((ancestor) =>
+        ['nav', 'header', 'footer', 'script', 'style', 'noscript', 'template'].includes(ancestor),
+      )
+    ) {
+      const remaining = MAX_MAIN_CONTENT_TEXT_LENGTH - mainTextLength;
+      if (node.value.length > remaining) {
+        if (remaining > 0) mainTextParts.push(node.value.slice(0, remaining));
+        mainTextLength = MAX_MAIN_CONTENT_TEXT_LENGTH;
+        mainTextTruncated = true;
+      } else if (remaining > 0) {
+        mainTextParts.push(node.value);
+        mainTextLength += node.value.length;
+      } else if (node.value.length > 0) {
+        mainTextTruncated = true;
+      }
+    }
+
     if (children.length > 0 && current.depth >= maxDepth) {
       traversalTruncated = true;
       if (tag === 'head' || current.ancestors.includes('head')) metadataTraversalTruncated = true;
@@ -643,6 +675,8 @@ export function parseHtmlPage(
         ancestors: tag ? [...current.ancestors, tag] : current.ancestors,
         sectionAncestors: sectionIndex === null ? current.sectionAncestors : [...current.sectionAncestors, sectionIndex],
         articleAncestors: articleIndex === null ? current.articleAncestors : [...current.articleAncestors, articleIndex],
+        mainTextExcluded: current.mainTextExcluded || attrs.has('hidden') ||
+          attrs.get('aria-hidden')?.trim().toLowerCase() === 'true',
       });
     }
   }
@@ -758,6 +792,10 @@ export function parseHtmlPage(
   });
   const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
 
+  const normalizedMainContentText = mainTextParts.join(' ').replace(/\s+/g, ' ').trim();
+  const mainContentText = normalizedMainContentText.slice(0, MAX_MAIN_CONTENT_TEXT_LENGTH);
+  const mainContentTextTruncated = mainTextTruncated || normalizedMainContentText.length > MAX_MAIN_CONTENT_TEXT_LENGTH;
+
   return {
     sourceUrl: source.toString(),
     baseUrl,
@@ -775,6 +813,8 @@ export function parseHtmlPage(
       hasMainLandmark: (landmarkCounts.main ?? 0) > 0,
       headings: mainHeadingIndexes.map((index) => headings[index]!).filter(Boolean),
       links: mainLinkIndexes.map((index) => links[index]!).filter(Boolean),
+      text: mainContentText,
+      textTruncated: mainContentTextTruncated,
       extractionComplete: !traversalTruncated && !textExtractionTruncated,
     },
     hreflang,
