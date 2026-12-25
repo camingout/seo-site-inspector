@@ -152,6 +152,7 @@ export function restoreLegacyHttpAvailability(
       check: 'crawl_http_status_availability',
       category: 'http & status codes',
       scope: 'page',
+      status: 'failed',
       severity: first.severity,
       message: first.message,
       recommendation: first.recommendation,
@@ -163,6 +164,30 @@ export function restoreLegacyHttpAvailability(
   }
 
   const findings = [...report.findings, ...newFindings];
+  const actionableIssues = [
+    ...report.actionableIssues,
+    ...newFindings.map((finding) => {
+      const urls = [...new Set(finding.affectedUrls)].sort();
+      const representativeUrl = urls[0] ?? report.audit.siteUrl;
+      return {
+        id: `legacy-http:${finding.check}:${finding.severity}:${representativeUrl}`,
+        checks: [finding.check],
+        title: finding.message,
+        explanation: finding.message,
+        recommendedAction: finding.recommendation,
+        severity: finding.severity,
+        scope: finding.scope,
+        disposition: 'problem' as const,
+        observationConfidence: 'confirmed' as const,
+        causeConfidence: 'unknown' as const,
+        representativeUrl,
+        similarUrls: urls.slice(1),
+        affectedUrlCount: urls.length,
+        evidence: finding.evidence,
+        causeNote: 'Причину потрібно перевірити окремо; відновлений HTTP-результат підтверджує лише спостережуваний симптом.',
+      };
+    }),
+  ];
   const httpPassed = outcomes.filter((item) => item.status === 'passed').length;
   const httpFailed = failures.length;
   const httpInsufficient = insufficient;
@@ -203,6 +228,7 @@ export function restoreLegacyHttpAvailability(
         : `Оцінка ${overallScore}/100 розрахована за ${coverage}% покриття перевірок. Критичні проблеми: ${report.healthScore.criticalIssues}.`,
     },
     findings,
+    actionableIssues,
     recommendations: [...report.recommendations, ...newRecommendations],
   };
 }
