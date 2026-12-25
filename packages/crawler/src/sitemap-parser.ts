@@ -178,8 +178,10 @@ export function parseSitemap(xml: string, options: SitemapParseOptions = {}): Pa
         const attributes = tag.attributes as Record<string, unknown>;
         const rawLang = attributes.hreflang;
         const rawHref = attributes.href;
-        const lang = typeof rawLang === 'string' ? rawLang.trim() : '';
-        const href = typeof rawHref === 'string' ? rawHref.trim() : '';
+        const langValue = typeof rawLang === 'string' ? rawLang : rawLang && typeof rawLang === 'object' && 'value' in rawLang ? String((rawLang as { value: unknown }).value) : '';
+        const hrefValue = typeof rawHref === 'string' ? rawHref : rawHref && typeof rawHref === 'object' && 'value' in rawHref ? String((rawHref as { value: unknown }).value) : '';
+        const lang = langValue.trim();
+        const href = hrefValue.trim();
         if (lang && href && currentEntry.alternates.length < 50) {
           try {
             const alternateUrl = new URL(href);
