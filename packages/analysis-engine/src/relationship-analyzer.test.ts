@@ -720,8 +720,8 @@ describe('analyzeUrlRelationships', () => {
   });
 
   it('detects missing hreflang reciprocity only when the counterpart page is observed', () => {
-    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page', finalUrl: 'https://example.com/uk/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, htmlLang: 'uk', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }] } as unknown as CrawledPageResult['parsed'] });
-    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'en', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }] } as unknown as CrawledPageResult['parsed'] });
+    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page', finalUrl: 'https://example.com/uk/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, htmlLang: 'uk', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'en', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
     const observed = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
     expect(observed.some((item) => item.check === 'seo_relationship_hreflang_reciprocity')).toBe(true);
     const unobserved = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source], sitemapEntries: [] });
@@ -730,7 +730,7 @@ describe('analyzeUrlRelationships', () => {
 
   it('accepts hreflang reciprocity through an observed redirect alias', () => {
     const source = crawledPage({ requestedUrl: 'https://example.com/uk/page/', finalUrl: 'https://example.com/uk/page', redirectChain: [{ from: 'https://example.com/uk/page/', to: 'https://example.com/uk/page', status: 308 }], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, htmlLang: 'uk', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }] } as unknown as CrawledPageResult['parsed'] });
-    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'en', hreflang: [{ lang: 'uk', href: 'https://example.com/uk/page/', resolvedUrl: 'https://example.com/uk/page/' }] } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'en', hreflang: [{ lang: 'uk', href: 'https://example.com/uk/page/', resolvedUrl: 'https://example.com/uk/page/' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
     const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
     expect(result.some((item) => item.check === 'seo_relationship_hreflang_reciprocity')).toBe(false);
   });
