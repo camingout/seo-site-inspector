@@ -579,8 +579,10 @@ describe('generateSeoAuditReport', () => {
       representativeUrl: 'https://example.com/a/',
       similarUrls: ['https://example.com/b/', 'https://example.com/c/'],
       affectedUrlCount: 3,
-      confidence: 'confirmed',
-      causeNote: 'Факт перевірки підтверджений, але спільну причину між сторінками не встановлено.',
+      disposition: 'problem',
+      observationConfidence: 'confirmed',
+      causeConfidence: 'unknown',
+      causeNote: 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.',
     });
     expect(report.actionableIssues[0]?.evidence).toHaveLength(3);
   });
@@ -610,9 +612,34 @@ describe('generateSeoAuditReport', () => {
 
     expect(report.findings[0]?.templateAssessment?.classification).toBe('likely_systemic_problem');
     expect(report.actionableIssues[0]).toMatchObject({
-      confidence: 'hypothesis',
+      disposition: 'problem',
+      observationConfidence: 'confirmed',
+      causeConfidence: 'hypothesis',
       affectedUrlCount: 2,
       causeNote: 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.',
+    });
+  });
+
+  it('keeps insufficient-data link observations as coverage notes, not problems', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [check({
+        check: 'internal_link_not_crawled',
+        category: 'internal links',
+        scope: 'link',
+        severity: 'notice',
+        status: 'insufficient_data',
+        message: 'Ціль посилання не перевірена',
+        recommendation: 'Перевірте ціль окремо.',
+      })],
+      healthScore,
+    });
+
+    expect(report.actionableIssues[0]).toMatchObject({
+      disposition: 'coverage_note',
+      observationConfidence: 'insufficient_data',
+      causeConfidence: 'unknown',
     });
   });
 
