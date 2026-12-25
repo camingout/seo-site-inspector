@@ -154,7 +154,7 @@ describe('projectCrawlOutput', () => {
     const statements: Array<{ query: string; parameters: unknown[] }> = [];
     const unsafe = vi.fn(async (query: string, parameters: unknown[] = []) => {
       statements.push({ query, parameters });
-      return query.includes('INSERT INTO urls') ? [{ id: '00000000-0000-0000-0000-000000000001' }] : [];
+      return query.includes('INSERT INTO urls') ? [{ id: '00000000-0000-0000-0000-000000000001', normalized_url: 'https://example.com/' }] : [];
     });
     const tx = { unsafe } as unknown as TransactionSql;
     const auditId = '00000000-0000-0000-0000-000000000002';
