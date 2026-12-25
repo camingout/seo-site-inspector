@@ -728,7 +728,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
             hreflangLanguage: alternate.lang,
             hreflangUrl: alternateUrl,
             sitemapInventoryComplete: inventoryComplete,
-            targetSitemapUrl: null,
+            targetSitemapUrl: alternateEntry?.loc ?? null,
           },
           inventoryComplete ? 'failed' : 'insufficient_data',
         ));
@@ -738,7 +738,14 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       // resolve to that same page identity. Missing parsed metadata is not a
       // reason to infer a mismatch or to issue another request.
       const alternatePage = urlIdentity.getParsed(alternateUrl);
-      if (alternatePage && !alternateEntry) {
+      const sourcePage = urlIdentity.getParsed(entry.loc);
+      const sourceHtmlDeclaresSameAlternate = sourcePage?.parsed.hreflang?.some((htmlAlternate) => {
+        const htmlAlternateUrl = resolve(htmlAlternate.href, sourcePage.finalUrl ?? sourcePage.requestedUrl);
+        return htmlAlternateUrl !== null
+          && htmlAlternate.lang.trim().toLowerCase() === alternate.lang.trim().toLowerCase()
+          && targetIdentity(htmlAlternateUrl) === alternateIdentity;
+      }) ?? false;
+      if (alternatePage && !sourceHtmlDeclaresSameAlternate) {
         const alternateCanonical = canonicalFor(alternatePage);
         if (alternateCanonical && targetIdentity(alternateCanonical) !== alternateIdentity) {
           findings.push(relationshipFinding(
