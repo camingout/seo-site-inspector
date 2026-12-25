@@ -37,6 +37,7 @@ describe('Intelligent Express classifier calibration fixtures', () => {
       'site-corporate-with-ecommerce',
       'site-corporate-with-blog-media',
       'site-corporate-with-service',
+      'site-corporate-with-multiple-specialist-types',
       'site-ecommerce-isolated-service-page',
       'page-duplicate-visible-structured-facts',
       'page-visible-structured-contradiction',
@@ -130,6 +131,8 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(predicatesFor('site-corporate-with-ecommerce', 'product-a')).toContain('offer_price');
     expect(predicatesFor('site-corporate-with-blog-media', 'article-a')).toContain('article_body_presence');
     expect(predicatesFor('site-corporate-with-service', 'service-a')).toContain('service_proposition');
+    expect(predicatesFor('site-corporate-with-multiple-specialist-types', 'product-a')).toContain('offer_price');
+    expect(predicatesFor('site-corporate-with-multiple-specialist-types', 'article-a')).toContain('article_body_presence');
   });
 
 
