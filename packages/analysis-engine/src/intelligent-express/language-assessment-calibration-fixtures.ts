@@ -242,7 +242,7 @@ export const languageAssessmentCalibrationFixtures: LanguageAssessmentCalibratio
     expected: {
       observedLanguages: ['en'],
       declaredAlternateLanguages: ['uk'],
-      multilingualEvidence: 'declared_only',
+      multilingualEvidence: 'single_language_observed',
       alternateStatuses: ['target_language_unknown'],
       invalidHtmlLangUrls: [],
       outOfScopePageUrls: [],
