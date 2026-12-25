@@ -48,16 +48,16 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
           type: signal.type,
           evidence: [...signal.evidence].sort(),
         }));
-      return keys.length > 0 ? [...new Set(keys)].sort() : ['unclassified'];
+      return [...new Set(keys)].sort();
     };
 
     const buckets = new Map<string, Array<{ urls: string[]; matchedUrls: string[] }>>();
-    for (const representativeGroup of representativeGroups) {
+    for (const [groupIndex, representativeGroup] of representativeGroups.entries()) {
       const urls = representativeGroup.filter((url) => checked.has(url));
       if (urls.length === 0) continue;
       // All checked locale variants stay in one logical sample, even if their
       // HTML classifiers produced different signal fingerprints.
-      const signature = JSON.stringify(signalKeysForGroup(urls));
+      const signalKeys = signalKeysForGroup(urls);\n      // Without a reliable HTML signal, keep representatives separate. Repeated\n      // symptoms may still support a systemic hypothesis, never a confirmed template claim.\n      const signature = signalKeys.length > 0 ? JSON.stringify(signalKeys) : `unclassified:${groupIndex}`;
       const bucket = buckets.get(signature) ?? [];
       bucket.push({ urls, matchedUrls: urls.filter((url) => affected.has(url)) });
       buckets.set(signature, bucket);
