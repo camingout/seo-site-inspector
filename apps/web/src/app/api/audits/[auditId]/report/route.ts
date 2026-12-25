@@ -111,6 +111,7 @@ export async function GET(request: Request, context: {
       sitemapProfile: report.sitemapProfile ?? null,
       siteDiagnostics: report.siteDiagnostics ?? null,
       relationshipRootCauses: report.relationshipRootCauses ?? [],
+      actionableIssues: report.actionableIssues ?? [],
       modulePages: getFindingModulePages(report.findings, pageSize, severityValue),
       moduleSeverities: getFindingModuleSeverities(report.findings, severityValue),
       severityCounts,
