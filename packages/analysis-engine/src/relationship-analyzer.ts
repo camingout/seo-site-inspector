@@ -762,7 +762,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
               hreflangLanguage: alternate.lang,
               hreflangUrl: alternateUrl,
               targetCanonical: alternateCanonical,
-              targetSitemapUrl: null,
+              targetSitemapUrl: alternateEntry?.loc ?? null,
             },
           ));
         }
