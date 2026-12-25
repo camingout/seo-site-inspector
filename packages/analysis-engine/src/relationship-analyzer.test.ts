@@ -67,6 +67,90 @@ describe('analyzeUrlRelationships', () => {
     expect(result[0]?.evidence).toMatchObject({ noindexSources: ['meta robots', 'X-Robots-Tag'] });
   });
 
+  it('flags same-site canonical targets missing from a complete sitemap inventory', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://www.example.com/canonical-target', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [{ loc: 'https://example.com/source', sourceSitemap: 'https://example.com/sitemap.xml' }],
+      sitemapInventoryComplete: true,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_canonical_target_missing_from_sitemap');
+    expect(finding?.status).toBe('failed');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'canonical_target_missing_from_sitemap',
+      relationshipRole: 'cause',
+      canonicalUrl: 'https://www.example.com/canonical-target',
+      sitemapInventoryComplete: true,
+      matchingSitemapUrls: [],
+    });
+  });
+
+  it('keeps canonical sitemap absence uncertain when the inventory is incomplete', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/canonical-target', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [],
+      sitemapInventoryComplete: false,
+    });
+    const finding = result.find((item) => item.check === 'seo_relationship_canonical_target_missing_from_sitemap');
+    expect(finding?.status).toBe('insufficient_data');
+    expect(finding?.evidence).toMatchObject({
+      issueType: 'canonical_target_sitemap_unverified',
+      relationshipRole: 'uncertain',
+      sitemapInventoryComplete: false,
+    });
+  });
+
+  it('matches canonical sitemap targets through observed redirect aliases', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/target/', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const target = crawledPage({
+      requestedUrl: 'https://example.com/target/',
+      finalUrl: 'https://example.com/target',
+      redirectChain: [{ from: 'https://example.com/target/', to: 'https://example.com/target', status: 308 }],
+      parsed: { sourceUrl: 'https://example.com/target', canonical: null, hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source, target],
+      sitemapEntries: [{ loc: 'https://example.com/target', sourceSitemap: 'https://example.com/sitemap.xml' }],
+      sitemapInventoryComplete: true,
+    });
+    expect(result.some((item) => item.check === 'seo_relationship_canonical_target_missing_from_sitemap')).toBe(false);
+  });
+
+  it('does not require external canonical targets in the local sitemap', () => {
+    const source = crawledPage({
+      requestedUrl: 'https://example.com/source',
+      finalUrl: 'https://example.com/source',
+      redirectChain: [],
+      parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://publisher.example.net/original', hreflang: [] } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [{ loc: 'https://example.com/source', sourceSitemap: 'https://example.com/sitemap.xml' }],
+      sitemapInventoryComplete: true,
+    });
+    expect(result.some((item) => item.check === 'seo_relationship_canonical_target_missing_from_sitemap')).toBe(false);
+  });
+
   it('flags canonical targets blocked by the applicable robots policy', () => {
     const source = crawledPage({ requestedUrl: 'https://example.com/source', finalUrl: 'https://example.com/source', redirectChain: [], parsed: { sourceUrl: 'https://example.com/source', canonical: 'https://example.com/private/page', hreflang: [] } as unknown as CrawledPageResult['parsed'] });
     const result = analyzeSeoRelationshipDependencies({
