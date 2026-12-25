@@ -300,40 +300,133 @@ export async function projectCrawlOutput(
     const queueItems = state.queueSnapshot.items as QueueItem[];
     const robotsByOrigin = state.robotsByOrigin;
     const userAgent = state.options.userAgent;
-    const ids = new Map<string,string>();
-    for (const item of queueItems) {
-      const id = await upsertUrl(tx,auditId,item,now);
-      ids.set(item.url,id);
-      await persistRobotsDecision(tx,auditId,id,item.url,policyForUrl(state.robots,robotsByOrigin,userAgent,item.url),now);
+
+    // Project the initial inventory with a small, fixed number of set-based
+    // statements. The initial job and this projection share one transaction,
+    // so per-URL SQL round trips can otherwise keep that transaction open long
+    // enough for the platform/database timeout to roll the whole enqueue back.
+    const urlRows = await tx.unsafe<Array<{ id: string; normalized_url: string }>>(
+      `INSERT INTO urls
+        (audit_id,original_url,normalized_url,depth,crawl_status,skip_reason,failure_reason,created_at)
+       SELECT $1::uuid,item.url,item.url,item.depth,item.status::crawl_status,
+         item.skip_reason,item.failure_reason,$3::timestamptz
+       FROM jsonb_to_recordset($2::text::jsonb) AS item(
+         url text,depth integer,status text,skip_reason text,failure_reason text
+       )
+       ON CONFLICT (audit_id,normalized_url) DO UPDATE SET
+         depth=LEAST(urls.depth,EXCLUDED.depth),
+         crawl_status=EXCLUDED.crawl_status,
+         skip_reason=EXCLUDED.skip_reason,
+         failure_reason=EXCLUDED.failure_reason
+       RETURNING id,normalized_url`,
+      [auditId, JSON.stringify(queueItems.map(item => ({
+        url:item.url,depth:item.depth,status:item.status,
+        skip_reason:item.skipReason ?? null,failure_reason:item.failureReason ?? null,
+      }))), now],
+    );
+    const ids = new Map(urlRows.map(row => [row.normalized_url,row.id]));
+    if (ids.size !== queueItems.length) {
+      throw new Error('Initial crawl inventory did not persist every normalized URL');
     }
+
+    const robotRows = queueItems.map(item => {
+      const id = ids.get(item.url);
+      if (!id) throw new Error('Initial crawl URL is missing after bulk persistence');
+      const decision = robotsDecision(
+        policyForUrl(state.robots,robotsByOrigin,userAgent,item.url),item.url,
+      );
+      return { id,allowed:decision.allowed,matched_rule:decision.matchedRule };
+    });
+    await tx.unsafe(
+      `UPDATE urls AS target SET
+         robots_allowed=source.allowed,
+         robots_checked_at=$3::timestamptz,
+         robots_matched_rule=source.matched_rule
+       FROM jsonb_to_recordset($2::text::jsonb) AS source(
+         id uuid,allowed boolean,matched_rule text
+       )
+       WHERE target.audit_id=$1::uuid AND target.id=source.id`,
+      [auditId,JSON.stringify(robotRows),now],
+    );
+
     if (state.sitemap) await projectSitemapDiagnostics(tx,auditId,state.sitemap,now);
-    if (sessionId) await projectSessionPages(tx,auditId,sessionId,output,now);
-    for (const item of queueItems) {
-      const urlId=ids.get(item.url)!;
-      for (const source of item.sources) {
-        if (source !== 'start_url' && source !== 'sitemap' && source !== 'internal_link' && source !== 'structured_data_relationship') continue;
-        await tx.unsafe(
-          `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
-           VALUES ($1::uuid,$2::uuid,$3::url_source,NULL,$4::timestamptz)
-           ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
-          [auditId,urlId,source,now],
+
+    if (sessionId) {
+      const sessionRows = queueItems.map(item => {
+        const decision = robotsDecision(
+          policyForUrl(state.robots,robotsByOrigin,userAgent,item.url),item.url,
         );
-      }
+        return {
+          normalized_url:item.url,requested_url:item.url,depth:item.depth,queue_status:item.status,
+          discovery_sources:item.sources,robots_allowed:decision.allowed,
+          robots_matched_rule:decision.matchedRule,skip_reason:item.skipReason ?? null,
+          failure_reason:item.failureReason ?? null,
+        };
+      });
+      await tx.unsafe(
+        `INSERT INTO crawl_session_pages
+          (audit_id,session_id,normalized_url,requested_url,depth,queue_status,discovery_sources,
+           robots_allowed,robots_checked_at,robots_matched_rule,skip_reason,failure_reason)
+         SELECT $1::uuid,$2::uuid,source.normalized_url,source.requested_url,source.depth,
+           source.queue_status::crawl_status,source.discovery_sources,source.robots_allowed,$4::timestamptz,
+           source.robots_matched_rule,source.skip_reason,source.failure_reason
+         FROM jsonb_to_recordset($3::text::jsonb) AS source(
+           normalized_url text,requested_url text,depth integer,queue_status text,
+           discovery_sources jsonb,robots_allowed boolean,robots_matched_rule text,
+           skip_reason text,failure_reason text
+         )
+         ON CONFLICT (session_id,normalized_url) DO UPDATE SET
+           requested_url=EXCLUDED.requested_url,
+           depth=LEAST(crawl_session_pages.depth,EXCLUDED.depth),
+           queue_status=EXCLUDED.queue_status,
+           discovery_sources=(SELECT COALESCE(jsonb_agg(DISTINCT value),'[]'::jsonb)
+             FROM jsonb_array_elements(crawl_session_pages.discovery_sources || EXCLUDED.discovery_sources) AS source(value)),
+           robots_allowed=COALESCE(EXCLUDED.robots_allowed,crawl_session_pages.robots_allowed),
+           robots_checked_at=COALESCE(EXCLUDED.robots_checked_at,crawl_session_pages.robots_checked_at),
+           robots_matched_rule=COALESCE(EXCLUDED.robots_matched_rule,crawl_session_pages.robots_matched_rule),
+           skip_reason=EXCLUDED.skip_reason,failure_reason=EXCLUDED.failure_reason`,
+        [auditId,sessionId,JSON.stringify(sessionRows),now],
+      );
     }
-    for (const entry of state.sitemap?.entries ?? []) {
-      const rawUrl=entry.loc;
+
+    const discoveryRows = queueItems.flatMap(item => {
+      const urlId = ids.get(item.url)!;
+      return item.sources
+        .filter(source => source === 'start_url' || source === 'sitemap' ||
+          source === 'internal_link' || source === 'structured_data_relationship')
+        .map(source => ({url_id:urlId,source}));
+    });
+    if (discoveryRows.length) {
+      await tx.unsafe(
+        `INSERT INTO url_discoveries (audit_id,url_id,source,discovered_from,created_at)
+         SELECT $1::uuid,source.url_id,source.source::url_source,NULL,$3::timestamptz
+         FROM jsonb_to_recordset($2::text::jsonb) AS source(url_id uuid,source text)
+         ON CONFLICT (audit_id,url_id,source) DO NOTHING`,
+        [auditId,JSON.stringify(discoveryRows),now],
+      );
+    }
+
+    const sitemapRows = (state.sitemap?.entries ?? []).map(entry => {
       let normalizedUrl: string | null = null;
       let urlId: string | null = null;
       try {
-        normalizedUrl=normalizeUrl(rawUrl);
+        normalizedUrl=normalizeUrl(entry.loc);
         urlId=ids.get(normalizedUrl) ?? null;
       } catch { /* Invalid locations are represented by sitemap failures, not URL rows. */ }
+      return {sitemap_url:entry.sourceSitemap,raw_url:entry.loc,normalized_url:normalizedUrl,url_id:urlId};
+    });
+    if (sitemapRows.length) {
       await tx.unsafe(
-        `INSERT INTO sitemap_entries (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,created_at)
-         VALUES ($1::uuid,$2,$3,$4,'valid'::sitemap_entry_status,$5::uuid,$6::timestamptz)
+        `INSERT INTO sitemap_entries
+          (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,created_at)
+         SELECT $1::uuid,source.sitemap_url,source.raw_url,source.normalized_url,
+           'valid'::sitemap_entry_status,source.url_id,$3::timestamptz
+         FROM jsonb_to_recordset($2::text::jsonb) AS source(
+           sitemap_url text,raw_url text,normalized_url text,url_id uuid
+         )
          ON CONFLICT (audit_id,sitemap_url,raw_url) DO UPDATE SET
            normalized_url=EXCLUDED.normalized_url,status=EXCLUDED.status,url_id=EXCLUDED.url_id`,
-        [auditId,entry.sourceSitemap,rawUrl,normalizedUrl,urlId,now],
+        [auditId,JSON.stringify(sitemapRows),now],
       );
     }
     return;

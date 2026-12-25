@@ -30,8 +30,11 @@ describe('recoverUninitializedAudits', () => {
 
     expect(unsafe).toHaveBeenCalledTimes(2);
     expect(unsafe.mock.calls[0]?.[1]).toEqual([1]);
+    expect(unsafe.mock.calls[0]?.[0]).toContain("NOT (a.configuration ? 'auditType')");
+    expect(unsafe.mock.calls[0]?.[0]).toContain('audit_crawl_sessions');
     expect(unsafe.mock.calls[1]?.[0]).toContain('RETURNING id');
     expect(unsafe.mock.calls[1]?.[0]).toContain("initialization_attempted_at < now() - interval '15 minutes'");
+    expect(unsafe.mock.calls[1]?.[0]).toContain("NOT (configuration ? 'auditType')");
   });
 });
 
