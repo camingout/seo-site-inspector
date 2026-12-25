@@ -106,6 +106,18 @@ function isDocumentVisible(): boolean {
   return document.visibilityState === 'visible';
 }
 
+async function readJsonResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
+  const body = await response.text();
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    const detail = body.trim().replace(/\s+/g, ' ').slice(0, 240);
+    throw new Error(
+      `${fallbackMessage}: сервер повернув не JSON (HTTP ${response.status}).${detail ? ' ' + detail : ''}`,
+    );
+  }
+}
+
 function formatDate(value: string | null): string {
   if (!value) return '—';
   return new Intl.DateTimeFormat('uk-UA', {
@@ -378,7 +390,7 @@ export default function AuditWorkspace() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ siteUrl: selectedPrimary, primaryUrl: selectedPrimary, mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode, auditType: selectedAuditType }),
       });
-      const payload = await response.json() as { auditId?: string; error?: string; status?: string };
+      const payload = await readJsonResponse<{ auditId?: string; error?: string; status?: string }>(response, 'Не вдалося створити аудит');
       if (!response.ok || !payload.auditId) throw new Error(payload.error ?? 'Не вдалося створити аудит');
       if (requestId !== auditRequestId.current) {
         void refreshHistory(1);

@@ -1,7 +1,8 @@
 /**
- * Keep the worst-case page-fetch portion of one invocation below three minutes.
- * This reserves at least two minutes of the Vercel 300-second function budget for
- * parsing, persistence, finalization, and connection cleanup.
+ * Bound each queue's page-fetch work to about 45 seconds. The worker endpoint
+ * processes legacy, Express, and Full queues sequentially in one Vercel
+ * invocation, so a multi-minute allowance per queue can exceed the 300-second
+ * function limit before persistence and report finalization have completed.
  */
 export function resolveSafeCrawlBatchSize(
   configuredBatchSize: number,
@@ -14,6 +15,6 @@ export function resolveSafeCrawlBatchSize(
   const safeTimeoutMs = Number.isSafeInteger(timeoutMs)
     ? Math.max(1_000, Math.min(timeoutMs, 60_000))
     : 15_000;
-  const maximumPagesPerWorker = Math.max(1, Math.floor(180_000 / safeTimeoutMs));
+  const maximumPagesPerWorker = Math.max(1, Math.floor(45_000 / safeTimeoutMs));
   return Math.max(1, Math.min(configuredBatchSize, safeConcurrency * maximumPagesPerWorker));
 }
