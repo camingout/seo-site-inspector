@@ -121,6 +121,7 @@ export interface ReportFindingEvidence {
 }
 
 export interface ReportFinding {
+  status: 'failed' | 'insufficient_data';
   templateAssessment?: {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
@@ -153,7 +154,7 @@ export interface RelationshipRootCauseGroup {
   findings: RelationshipRootCauseFinding[];
 }
 
-export type ActionableIssueConfidence = 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
+export type ActionableIssueCauseConfidence = 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
 
 export interface ActionableIssue {
   /** Stable within the generated report; not a database identifier. */
@@ -165,7 +166,9 @@ export interface ActionableIssue {
   recommendedAction: string | null;
   severity: CheckResult['severity'];
   scope: CheckResult['scope'];
-  confidence: ActionableIssueConfidence;
+  disposition: 'problem' | 'coverage_note';
+  observationConfidence: 'confirmed' | 'insufficient_data';
+  causeConfidence: ActionableIssueCauseConfidence;
   /** One URL used to explain the complete evidence chain. */
   representativeUrl: string;
   /** Other observed URLs with the same finding signature. */
