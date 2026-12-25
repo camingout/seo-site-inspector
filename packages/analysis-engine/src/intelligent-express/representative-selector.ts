@@ -82,7 +82,7 @@ export function selectIeaRoleRepresentatives(
   const selectedUrls = new Set<string>();
   const selectedGroupKeys = new Set<string>();
   const roleSelections: IeaRoleRepresentativeSelection[] = [];
-  let skippedHreflangGroupCount = 0;
+  const skippedHreflangGroupKeys = new Set<string>();
 
   for (const role of roleOrder) {
     const candidates = inventory
@@ -123,7 +123,7 @@ export function selectIeaRoleRepresentatives(
 
       if (selectedUrls.size + additionalUrls.length > IEA_REPRESENTATIVE_URL_BUDGET) {
         budgetBlocked = true;
-        skippedHreflangGroupCount += groupUrls.length > 1 ? 1 : 0;
+        if (groupUrls.length > 1) skippedHreflangGroupKeys.add(groupKey);
         continue;
       }
 
@@ -159,6 +159,6 @@ export function selectIeaRoleRepresentatives(
     maxUrlBudget: IEA_REPRESENTATIVE_URL_BUDGET,
     selectedUrls: [...selectedUrls].sort((a, b) => a.localeCompare(b)),
     roleSelections,
-    skippedHreflangGroupCount,
+    skippedHreflangGroupCount: skippedHreflangGroupKeys.size,
   };
 }
