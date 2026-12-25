@@ -163,13 +163,14 @@ interface AuditReportResponse {
     confidence: 'confirmed' | 'probable' | 'unknown';
     findingCount: number;
     affectedUrls: string[];
-    actionableIssues?: ActionableIssueView[];\n  findings: Array<{
+    findings: Array<{
       check: string;
       message: string;
       relationshipRoles: string[];
       affectedUrls: string[];
     }>;
   }>;
+  actionableIssues?: ActionableIssueView[];
   findings: Array<{
     templateAssessment?: {
       classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
