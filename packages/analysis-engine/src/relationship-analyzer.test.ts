@@ -14,6 +14,7 @@ function crawledPage(overrides: Partial<CrawledPageResult> = {}): CrawledPageRes
       sourceUrl: 'https://example.com/page',
       canonical: null,
       hreflang: [],
+      semanticStructure: { metadataTraversalTruncated: false },
     } as unknown as CrawledPageResult['parsed'],
     error: null,
     skipReason: null,
@@ -695,6 +696,52 @@ describe('analyzeUrlRelationships', () => {
       sitemapEntries: [],
     });
     expect(unknown.some((item) => item.check === 'seo_relationship_internal_link_target_robots_blocked')).toBe(false);
+  });
+
+  it('recognizes noindex directives separated by whitespace and bot prefixes', () => {
+    const targetUrl = 'https://example.com/target';
+    const source = crawledPage({ requestedUrl: 'https://example.com/source', finalUrl: 'https://example.com/source', redirectChain: [], parsed: { sourceUrl: 'https://example.com/source', canonical: targetUrl, hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+    for (const directive of ['index, noindex', 'index; noindex', 'googlebot: noindex', 'googlebot:noindex', 'none']) {
+      const target = crawledPage({ requestedUrl: targetUrl, finalUrl: targetUrl, redirectChain: [], parsed: { sourceUrl: targetUrl, canonical: null, metaRobots: directive, hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+      const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+      expect(result.some((item) => item.check === 'seo_relationship_canonical_noindex'), directive).toBe(true);
+    }
+    const headerTarget = crawledPage({ requestedUrl: targetUrl, finalUrl: targetUrl, redirectChain: [], parsed: { sourceUrl: targetUrl, canonical: null, metaRobots: null, hreflang: [] } as unknown as CrawledPageResult['parsed'], xRobotsTag: 'googlebot: noindex, otherbot: index' });
+    const headerResult = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, headerTarget], sitemapEntries: [] });
+    expect(headerResult.some((item) => item.check === 'seo_relationship_canonical_noindex')).toBe(true);
+  });
+
+  it('does not report noindex when directives only allow indexing', () => {
+    const targetUrl = 'https://example.com/target';
+    const source = crawledPage({ requestedUrl: 'https://example.com/source', finalUrl: 'https://example.com/source', redirectChain: [], parsed: { sourceUrl: 'https://example.com/source', canonical: targetUrl, hreflang: [] } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: targetUrl, finalUrl: targetUrl, redirectChain: [], parsed: { sourceUrl: targetUrl, canonical: null, metaRobots: 'index, follow', hreflang: [] } as unknown as CrawledPageResult['parsed'], xRobotsTag: 'googlebot: index, follow' });
+    const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    expect(result.some((item) => item.check === 'seo_relationship_canonical_noindex')).toBe(false);
+  });
+
+  it('detects missing hreflang reciprocity only when the counterpart page is observed', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page', finalUrl: 'https://example.com/uk/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, htmlLang: 'uk', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'en', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
+    const observed = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    expect(observed.some((item) => item.check === 'seo_relationship_hreflang_reciprocity')).toBe(true);
+    const unobserved = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source], sitemapEntries: [] });
+    expect(unobserved.some((item) => item.check === 'seo_relationship_hreflang_reciprocity')).toBe(false);
+  });
+
+  it('accepts hreflang reciprocity through an observed redirect alias', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page/', finalUrl: 'https://example.com/uk/page', redirectChain: [{ from: 'https://example.com/uk/page/', to: 'https://example.com/uk/page', status: 308 }], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, htmlLang: 'uk', hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, htmlLang: 'en', hreflang: [{ lang: 'uk', href: 'https://example.com/uk/page/', resolvedUrl: 'https://example.com/uk/page/' }], semanticStructure: { metadataTraversalTruncated: false } } as unknown as CrawledPageResult['parsed'] });
+    const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    expect(result.some((item) => item.check === 'seo_relationship_hreflang_reciprocity')).toBe(false);
+  });
+
+  it('marks hreflang reciprocity as insufficient data when target metadata traversal was truncated', () => {
+    const source = crawledPage({ requestedUrl: 'https://example.com/uk/page', finalUrl: 'https://example.com/uk/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/uk/page', canonical: null, hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }] } as unknown as CrawledPageResult['parsed'] });
+    const target = crawledPage({ requestedUrl: 'https://example.com/en/page', finalUrl: 'https://example.com/en/page', redirectChain: [], parsed: { sourceUrl: 'https://example.com/en/page', canonical: null, hreflang: [], semanticStructure: { metadataTraversalTruncated: true } } as unknown as CrawledPageResult['parsed'] });
+    const result = analyzeSeoRelationshipDependencies({ startUrl: 'https://example.com/', pages: [source, target], sitemapEntries: [] });
+    const finding = result.find((item) => item.check === 'seo_relationship_hreflang_reciprocity');
+    expect(finding?.status).toBe('insufficient_data');
+    expect(finding?.evidence).toMatchObject({ confidence: 'unknown', issueType: 'hreflang_reciprocity_unverified' });
   });
 
 });

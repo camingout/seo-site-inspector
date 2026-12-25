@@ -1,4 +1,5 @@
-import { evaluateRobotsAccess, normalizeUrl, type CrawledPageResult, type RobotsFetchResult } from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, type CrawledPageResult, type RobotsFetchResult } from '@seo-inspector/crawler';
+import { createUrlIdentityIndex, normalizeUrlIdentity } from './url-identity.js';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 
 export interface AnalyzeUrlRelationshipsInput {
@@ -28,21 +29,7 @@ interface RedirectGroup {
   references: RelationshipReference[];
 }
 
-function normalized(value: string): string | null {
-  try {
-    return normalizeUrl(value);
-  } catch {
-    return null;
-  }
-}
-
-function resolveUrl(value: string, base: string): string | null {
-  try {
-    return normalizeUrl(new URL(value, base).toString());
-  } catch {
-    return null;
-  }
-}
+function normalized(value: string): string | null { return normalizeUrlIdentity(value); }
 
 /**
  * Correlates SEO URL declarations with redirect observations already collected
@@ -51,6 +38,7 @@ function resolveUrl(value: string, base: string): string | null {
  * observed for that exact normalized URL.
  */
 export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): CheckResult[] {
+  const urlIdentity = createUrlIdentityIndex(input.pages, []);
   const redirectsByAlias = new Map<string, RedirectObservation>();
 
   for (const page of input.pages) {
@@ -65,7 +53,7 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
       ...page.redirectChain.flatMap((hop) => [hop.from, hop.to]),
     ]);
     for (const alias of aliases) {
-      const key = normalized(alias);
+      const key = urlIdentity.normalize(alias);
       if (key) redirectsByAlias.set(key, observation);
     }
   }
@@ -76,7 +64,7 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
     reference: RelationshipReference,
     baseUrl: string,
   ) => {
-    const target = resolveUrl(rawTarget, baseUrl);
+    const target = urlIdentity.resolve(rawTarget, baseUrl);
     if (!target) return;
     const redirect = redirectsByAlias.get(target);
     if (!redirect) return;
@@ -179,8 +167,8 @@ function primaryLanguage(value: string | null | undefined): string | null {
 }
 
 function hasNoIndex(value: string | null | undefined): boolean {
-  return (value ?? '').split(/[;,\\s]+/).some((part) => {
-    const token = part.split(':').at(-1)?.toLowerCase();
+  return (value ?? '').split(/[;,\s]+/u).some((part) => {
+    const token = part.split(':').at(-1)?.trim().toLowerCase();
     return token === 'noindex' || token === 'none';
   });
 }
@@ -191,17 +179,18 @@ function relationshipFinding(
   message: string,
   recommendation: string,
   evidence: Record<string, unknown>,
+  status: CheckResult['status'] = 'failed',
 ): CheckResult {
   return {
     check,
     category: 'url relationships',
     scope: 'site',
     severity: 'warning',
-    status: 'failed',
+    status,
     url,
     message,
     recommendation,
-    evidence: { confidence: 'confirmed', ...evidence },
+    evidence: { confidence: status === 'insufficient_data' ? 'unknown' : 'confirmed', ...evidence },
     ruleVersion: '1.0',
   };
 }
@@ -209,36 +198,10 @@ function relationshipFinding(
 /** Adds cross-page indexability, canonical and language consistency edges to the redirect graph. */
 export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationshipsInput): CheckResult[] {
   const parsedPages = input.pages.filter((page): page is RelationshipPage => page.parsed !== null);
-  const pageByAlias = new Map<string, RelationshipPage>();
-  const observedPageByAlias = new Map<string, CrawledPageResult>();
-  const finalByAlias = new Map<string, string>();
-
-  // Keep transport observations even when a response cannot be parsed as HTML.
-  // A canonical or hreflang target returning 404/5xx is still actionable evidence.
-  for (const page of input.pages) {
-    const finalUrl = page.finalUrl ?? page.requestedUrl;
-    const aliases = new Set([page.requestedUrl, finalUrl, ...page.redirectChain.flatMap((hop) => [hop.from, hop.to])]);
-    for (const alias of aliases) {
-      const key = normalized(alias);
-      if (key) observedPageByAlias.set(key, page);
-    }
-  }
-
-  for (const page of parsedPages) {
-    const finalUrl = page.finalUrl ?? page.requestedUrl;
-    const aliases = new Set([page.requestedUrl, finalUrl, ...page.redirectChain.flatMap((hop) => [hop.from, hop.to])]);
-    for (const alias of aliases) {
-      const key = normalized(alias);
-      if (key) {
-        pageByAlias.set(key, page);
-        finalByAlias.set(key, normalized(finalUrl) ?? finalUrl);
-      }
-    }
-  }
-
-  const resolve = (value: string, base: string) => resolveUrl(value, base);
-  const targetIdentity = (url: string, observed: CrawledPageResult | undefined) =>
-    normalized(observed?.finalUrl ?? url) ?? url;
+  // One crawl-scoped alias index is shared by all cross-page relationship rules.
+  const urlIdentity = createUrlIdentityIndex(input.pages, parsedPages);
+  const resolve = urlIdentity.resolve;
+  const targetIdentity = urlIdentity.identity;
   const canonicalFor = (page: RelationshipPage) => page.parsed.canonical
     ? resolve(page.parsed.canonical, page.finalUrl ?? page.requestedUrl)
     : null;
@@ -248,8 +211,8 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
     const sourceUrl = source.finalUrl ?? source.requestedUrl;
     const canonicalUrl = canonicalFor(source);
     if (canonicalUrl) {
-      const targetPage = pageByAlias.get(canonicalUrl);
-      const observedTarget = observedPageByAlias.get(canonicalUrl);
+      const targetPage = urlIdentity.getParsed(canonicalUrl);
+      const observedTarget = urlIdentity.getObserved(canonicalUrl);
       const targetUrl = observedTarget?.finalUrl ?? targetPage?.finalUrl ?? canonicalUrl;
       if (observedTarget && (observedTarget.status !== null && observedTarget.status >= 400)) {
         findings.push(relationshipFinding(
@@ -311,8 +274,8 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const declarationKey = `${alternate.lang.trim().toLowerCase()}|${hreflangTarget}`;
       if (seenHreflangDeclarations.has(declarationKey)) continue;
       seenHreflangDeclarations.add(declarationKey);
-      const target = pageByAlias.get(hreflangTarget);
-      const observedTarget = observedPageByAlias.get(hreflangTarget);
+      const target = urlIdentity.getParsed(hreflangTarget);
+      const observedTarget = urlIdentity.getObserved(hreflangTarget);
       if (observedTarget && (observedTarget.status !== null && observedTarget.status >= 400)) {
         findings.push(relationshipFinding(
           'seo_relationship_hreflang_target_http_error', sourceUrl,
@@ -330,10 +293,58 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       }
       if (!target) continue;
       const targetFinalUrl = target.finalUrl ?? target.requestedUrl;
+      const sourceIdentity = urlIdentity.identity(sourceUrl);
+      const targetUrlIdentity = urlIdentity.identity(hreflangTarget, observedTarget);
+
+      // Self-reference is handled by the page-level rule. Reciprocity is only
+      // asserted when both counterpart HTML documents are present in this snapshot.
+      if (sourceIdentity !== targetUrlIdentity) {
+        const reciprocityRootCauseId = `hreflang-reciprocity:${[sourceIdentity, targetUrlIdentity].sort().join('<->')}`;
+        if (target.parsed.semanticStructure?.metadataTraversalTruncated !== false) {
+          findings.push(relationshipFinding(
+            'seo_relationship_hreflang_reciprocity', sourceUrl,
+            'Недостатньо даних для перевірки зворотного hreflang-зв’язку',
+            'Повторіть перевірку після усунення обмежень витягування метаданих цільової сторінки.',
+            {
+              issueType: 'hreflang_reciprocity_unverified',
+              rootCauseId: reciprocityRootCauseId,
+              relationshipRole: 'uncertain',
+              confidence: 'unknown',
+              sourceUrl,
+              targetUrl: targetFinalUrl,
+              hreflangLanguage: alternate.lang,
+              metadataTraversalTruncated: true,
+            },
+            'insufficient_data',
+          ));
+        } else {
+          const hasReciprocalDeclaration = target.parsed.hreflang.some((reverse) => {
+            const reverseTarget = resolve(reverse.href, targetFinalUrl);
+            return reverseTarget !== null && urlIdentity.identity(reverseTarget) === sourceIdentity;
+          });
+          if (!hasReciprocalDeclaration) {
+            findings.push(relationshipFinding(
+              'seo_relationship_hreflang_reciprocity', sourceUrl,
+              `Hreflang ${alternate.lang} не має зворотної декларації з цільової сторінки`,
+              'Додайте на цільову мовну сторінку hreflang-посилання назад на цю сторінку. Переконайтеся, що обидві мовні версії посилаються одна на одну.',
+              {
+                issueType: 'hreflang_reciprocity_missing',
+                rootCauseId: reciprocityRootCauseId,
+                relationshipRole: 'cause',
+                sourceUrl,
+                targetUrl: targetFinalUrl,
+                hreflangLanguage: alternate.lang,
+                targetHreflangDeclarations: target.parsed.hreflang.map(({ lang, href }) => ({ lang, href })),
+              },
+            ));
+          }
+        }
+      }
+
       const targetCanonical = canonicalFor(target);
 
       if (targetCanonical) {
-        const canonicalFinal = finalByAlias.get(targetCanonical) ?? targetCanonical;
+        const canonicalFinal = urlIdentity.getFinal(targetCanonical) ?? targetCanonical;
         const targetFinal = normalized(targetFinalUrl) ?? targetFinalUrl;
         if (canonicalFinal !== targetFinal) {
           findings.push(relationshipFinding(
@@ -361,10 +372,10 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       if (link.isInternal !== true || !link.resolvedUrl) continue;
       const internalLinkTarget = resolve(link.resolvedUrl, sourceUrl);
       if (!internalLinkTarget) continue;
-      const observedTarget = observedPageByAlias.get(internalLinkTarget);
+      const observedTarget = urlIdentity.getObserved(internalLinkTarget);
       if (!observedTarget) continue;
 
-      const targetPage = pageByAlias.get(internalLinkTarget);
+      const targetPage = urlIdentity.getParsed(internalLinkTarget);
       const targetFinalUrl = observedTarget.finalUrl ?? targetPage?.finalUrl ?? internalLinkTarget;
       const targetKey = normalized(targetFinalUrl) ?? targetFinalUrl;
 
@@ -473,7 +484,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
 
     const selfLanguage = source.parsed.hreflang.find((alternate) => {
       const target = resolve(alternate.href, sourceUrl);
-      return target !== null && (finalByAlias.get(target) ?? target) === (normalized(sourceUrl) ?? sourceUrl);
+      return target !== null && (urlIdentity.getFinal(target) ?? target) === (normalized(sourceUrl) ?? sourceUrl);
     });
     const declaredSelfLanguage = primaryLanguage(selfLanguage?.lang);
     const htmlLanguage = primaryLanguage(source.parsed.htmlLang);
@@ -495,8 +506,8 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
     if (!sitemapUrl || seenSitemapTargets.has(sitemapUrl)) continue;
     seenSitemapTargets.add(sitemapUrl);
 
-    const targetPage = pageByAlias.get(sitemapUrl);
-    const observedTarget = observedPageByAlias.get(sitemapUrl);
+    const targetPage = urlIdentity.getParsed(sitemapUrl);
+    const observedTarget = urlIdentity.getObserved(sitemapUrl);
     const targetUrl = observedTarget?.finalUrl ?? targetPage?.finalUrl ?? sitemapUrl;
     const targetKey = normalized(targetUrl) ?? targetUrl;
 
@@ -516,8 +527,8 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
 
       const targetCanonical = canonicalFor(targetPage);
       if (targetCanonical) {
-        const canonicalFinal = finalByAlias.get(targetCanonical)
-          ?? normalized(observedPageByAlias.get(targetCanonical)?.finalUrl ?? targetCanonical)
+        const canonicalFinal = urlIdentity.getFinal(targetCanonical)
+          ?? normalized(urlIdentity.getObserved(targetCanonical)?.finalUrl ?? targetCanonical)
           ?? targetCanonical;
         if (canonicalFinal !== targetKey) {
           findings.push(relationshipFinding(
