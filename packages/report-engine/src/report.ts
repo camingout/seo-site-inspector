@@ -120,6 +120,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       existing.evidence.push({ url: result.url, evidence: result.evidence });
     } else {
       grouped.set(key, {
+        status: result.status as 'failed' | 'insufficient_data',
         check: result.check,
         category: result.category,
         scope: result.scope,
@@ -199,13 +200,13 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     const representativeUrl = finding.affectedUrls[0] ?? finding.evidence[0]?.url ?? audit.siteUrl;
     const similarUrls = finding.affectedUrls.filter((url) => url !== representativeUrl);
     const assessment = finding.templateAssessment;
-    const confidence = assessment?.classification === 'confirmed_template_problem'
+    const causeConfidence = assessment?.classification === 'confirmed_template_problem'
       ? 'confirmed' as const
       : assessment?.classification === 'likely_systemic_problem'
         ? 'hypothesis' as const
         : assessment?.classification === 'individual_url_issue'
-          ? 'probable' as const
-          : 'confirmed' as const;
+          ? 'unknown' as const
+          : 'unknown' as const;
     const pageGroup = assessment && assessment.templateKeys.length === 1
       ? {
         key: assessment.templateKeys[0]!,
@@ -229,7 +230,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       recommendedAction: finding.recommendation,
       severity: finding.severity,
       scope: finding.scope,
-      confidence,
+      disposition: finding.status === 'failed' ? 'problem' as const : 'coverage_note' as const,
+      observationConfidence: finding.status === 'failed' ? 'confirmed' as const : 'insufficient_data' as const,
+      causeConfidence,
       representativeUrl,
       similarUrls,
       affectedUrlCount: finding.affectedUrls.length,
