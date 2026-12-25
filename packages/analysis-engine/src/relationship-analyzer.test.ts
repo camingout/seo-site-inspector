@@ -825,7 +825,10 @@ describe('analyzeUrlRelationships', () => {
       parsed: {
         sourceUrl,
         canonical: null,
-        hreflang: [{ lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' }],
+        hreflang: [
+          { lang: 'uk', href: sourceUrl, resolvedUrl: sourceUrl },
+          { lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' },
+        ],
         semanticStructure: { metadataTraversalTruncated: false },
       } as unknown as CrawledPageResult['parsed'],
     });
