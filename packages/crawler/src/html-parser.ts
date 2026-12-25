@@ -395,7 +395,7 @@ export function parseHtmlPage(
   }
 
   const baseUrl = baseHref ?? source.toString();
-  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[]; articleAncestors: number[] }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [], articleAncestors: [] }];
+  const stack: Array<{ node: HtmlNode; depth: number; ancestors: string[]; sectionAncestors: number[]; articleAncestors: number[]; mainTextExcluded: boolean }> = [{ node: document, depth: 0, ancestors: [], sectionAncestors: [], articleAncestors: [], mainTextExcluded: false }];
   const metaValues: Array<{ key: string; value: string }> = [];
   const titleValues: string[] = [];
   const canonicalValues: string[] = [];
@@ -634,6 +634,7 @@ export function parseHtmlPage(
       node.nodeName === '#text'
       && typeof node.value === 'string'
       && current.ancestors.includes('main')
+      && !current.mainTextExcluded
       && !current.ancestors.some((ancestor) =>
         ['nav', 'header', 'footer', 'script', 'style', 'noscript', 'template'].includes(ancestor),
       )
@@ -671,6 +672,8 @@ export function parseHtmlPage(
         ancestors: tag ? [...current.ancestors, tag] : current.ancestors,
         sectionAncestors: sectionIndex === null ? current.sectionAncestors : [...current.sectionAncestors, sectionIndex],
         articleAncestors: articleIndex === null ? current.articleAncestors : [...current.articleAncestors, articleIndex],
+        mainTextExcluded: current.mainTextExcluded || attrs.has('hidden') ||
+          attrs.get('aria-hidden')?.trim().toLowerCase() === 'true',
       });
     }
   }
