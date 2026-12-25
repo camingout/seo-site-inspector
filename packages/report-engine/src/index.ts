@@ -3,7 +3,7 @@ export const PACKAGE_NAME = '@seo-inspector/report-engine';
 export { generateSeoAuditReport } from './report.js';
 export type {
   ActionableIssue,
-  ActionableIssueConfidence,
+  ActionableIssueCauseConfidence,
   GenerateReportInput,
   ReportAuditMetadata,
   ReportFinding,
