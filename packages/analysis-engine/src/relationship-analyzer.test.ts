@@ -1081,7 +1081,7 @@ describe('analyzeUrlRelationships', () => {
     const result = analyzeSeoRelationshipDependencies({
       startUrl: 'https://example.com/',
       pages: [source],
-      sitemapEntries: [{ loc: sourceUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [] }],
+      sitemapEntries: [{ loc: sourceUrl, sourceSitemap: 'https://example.com/sitemap.xml', alternates: [{ lang: 'uk', href: sourceUrl }] }],
       sitemapInventoryComplete: false,
     });
     const finding = result.find((item) => item.check === 'seo_relationship_sitemap_hreflang_mismatch');
