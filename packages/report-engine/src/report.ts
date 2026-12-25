@@ -38,9 +38,8 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
       ? template.representativeGroups
       : template.checkedUrls.map((url) => [url]);
     return groups
-      .map((urls, index) => ({
+      .map((urls) => ({
         template,
-        index,
         urls: urls.filter((url) => checked.has(url)),
       }))
       .filter((group) => group.urls.length > 0);
@@ -50,7 +49,7 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   );
   if (matchedGroups.length === 0) return finding;
 
-  const signalSignature = (template: typeof audit.templateAudit.templates[number], urls: string[]) => {
+  const signalSignature = (template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number], urls: string[]) => {
     if (!template.detectedSignals) return null;
     const urlSet = new Set(urls);
     const keys = template.detectedSignals
