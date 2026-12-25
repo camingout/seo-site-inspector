@@ -1,5 +1,6 @@
 import type { IeaPageRole } from '@seo-inspector/shared';
-import type { IeaExtractedFact, IeaExtractedPageSnapshot } from './types-internal.js';
+import type { IeaExtractedFact } from './fact-extractor.js';
+import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 
 export interface IeaStructuralRoleHint {
   role: Exclude<IeaPageRole, 'unknown' | 'other'>;
