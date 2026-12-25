@@ -174,6 +174,20 @@ function hasNoIndex(value: string | null | undefined): boolean {
   });
 }
 
+
+function isSameCanonicalSite(targetUrl: string, startUrl: string): boolean {
+  try {
+    const target = new URL(targetUrl);
+    const start = new URL(startUrl);
+    const siteHost = (hostname: string) => hostname.toLowerCase().replace(/^www\./u, '');
+    return (target.protocol === 'http:' || target.protocol === 'https:') &&
+      siteHost(target.hostname) === siteHost(start.hostname) &&
+      target.port === start.port;
+  } catch {
+    return false;
+  }
+}
+
 function relationshipFinding(
   check: string,
   url: string,
@@ -207,6 +221,16 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
     ? resolve(page.parsed.canonical, page.finalUrl ?? page.requestedUrl)
     : null;
   const findings: CheckResult[] = [];
+  // Sitemap membership is checked against the same crawl-scoped URL identities
+  // used by the other relationship rules, including observed redirect aliases.
+  const canonicalSitemapEntriesByIdentity = new Map<string, string[]>();
+  for (const entry of input.sitemapEntries) {
+    const identity = targetIdentity(entry.loc);
+    if (!identity) continue;
+    const matches = canonicalSitemapEntriesByIdentity.get(identity) ?? [];
+    matches.push(entry.loc);
+    canonicalSitemapEntriesByIdentity.set(identity, matches);
+  }
 
   for (const source of parsedPages) {
     const sourceUrl = source.finalUrl ?? source.requestedUrl;
@@ -215,6 +239,33 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const targetPage = urlIdentity.getParsed(canonicalUrl);
       const observedTarget = urlIdentity.getObserved(canonicalUrl);
       const targetUrl = observedTarget?.finalUrl ?? targetPage?.finalUrl ?? canonicalUrl;
+      if (input.sitemapInventoryComplete !== undefined && isSameCanonicalSite(canonicalUrl, input.startUrl)) {
+        const canonicalIdentity = targetIdentity(canonicalUrl, observedTarget);
+        const sitemapMatches = canonicalIdentity ? canonicalSitemapEntriesByIdentity.get(canonicalIdentity) ?? [] : [];
+        if (sitemapMatches.length === 0) {
+          const inventoryComplete = input.sitemapInventoryComplete;
+          findings.push(relationshipFinding(
+            'seo_relationship_canonical_target_missing_from_sitemap', sourceUrl,
+            inventoryComplete
+              ? 'Canonical-ціль відсутня в sitemap'
+              : 'Не вдалося підтвердити наявність canonical-цілі в sitemap',
+            inventoryComplete
+              ? 'Додайте canonical URL до sitemap, якщо цільова сторінка має індексуватися. Не додавайте URL із noindex, редиректами або забороною обходу.'
+              : 'Перевірте наявність canonical URL у повному sitemap після завершення його завантаження. Відсутність у частковому інвентарі не є підтвердженою помилкою.',
+            {
+              issueType: inventoryComplete ? 'canonical_target_missing_from_sitemap' : 'canonical_target_sitemap_unverified',
+              rootCauseId: `canonical-sitemap:${canonicalIdentity ?? canonicalUrl}`,
+              relationshipRole: inventoryComplete ? 'cause' : 'uncertain',
+              sourceUrl,
+              canonicalUrl,
+              targetFinalUrl: targetUrl,
+              sitemapInventoryComplete: inventoryComplete,
+              matchingSitemapUrls: sitemapMatches,
+            },
+            inventoryComplete ? 'failed' : 'insufficient_data',
+          ));
+        }
+      }
       if (observedTarget && (observedTarget.status !== null && observedTarget.status >= 400)) {
         findings.push(relationshipFinding(
           'seo_relationship_canonical_target_http_error', sourceUrl,
