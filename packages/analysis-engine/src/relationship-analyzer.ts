@@ -738,7 +738,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       // resolve to that same page identity. Missing parsed metadata is not a
       // reason to infer a mismatch or to issue another request.
       const alternatePage = urlIdentity.getParsed(alternateUrl);
-      if (alternatePage) {
+      if (alternatePage && !alternateEntry) {
         const alternateCanonical = canonicalFor(alternatePage);
         if (alternateCanonical && targetIdentity(alternateCanonical) !== alternateIdentity) {
           findings.push(relationshipFinding(
