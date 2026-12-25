@@ -359,6 +359,68 @@ describe('extractIeaFacts', () => {
     ]);
   });
 
+  it('preserves an explicit Service.provider Organization @id relationship from the stored JSON-LD graph', () => {
+    const parsed = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@graph': [
+          { '@type': 'Service', description: 'Motorcycle maintenance', provider: { '@id': '#organization' } },
+          { '@type': 'Organization', '@id': '#organization', name: 'Example Garage' },
+        ] },
+      }],
+      structuredData: { ...page().structuredData, primaryTypes: ['Service'], jsonLdTypes: ['Service', 'Organization'] },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-service-provider-id', page: parsed });
+    const relationship = facts.filter((fact) => fact.predicate === 'service_provider_entity');
+
+    expect(relationship).toHaveLength(1);
+    expect(relationship[0]).toMatchObject({
+      family: 'structured_semantic_data',
+      scope: 'page',
+      subject: 'https://example.com/products/item',
+      value: 'https://example.com/products/item#organization',
+      signalId: 'jsonld_service_provider_entity',
+      provenance: ['json_ld'],
+    });
+    expect(relationship[0]?.entityTypes).toEqual(['service']);
+    expect(relationship[0]?.contradictionKey).toBeNull();
+  });
+
+  it('does not infer Service.provider identity from names, unresolved ids, or LocalBusiness entities', () => {
+    const cases = [
+      {
+        provider: { '@type': 'Organization', name: 'Example Garage' },
+        declared: [],
+      },
+      {
+        provider: { '@id': '#missing' },
+        declared: [],
+      },
+      {
+        provider: { '@id': '#local' },
+        declared: [{ '@type': 'LocalBusiness', '@id': '#local', name: 'Example Garage' }],
+      },
+      {
+        provider: { '@type': 'LocalBusiness', '@id': '#local' },
+        declared: [{ '@type': 'Organization', '@id': '#local', name: 'Example Garage' }],
+      },
+    ];
+    for (const [index, scenario] of cases.entries()) {
+      const parsed = page({
+        jsonLd: [{
+          raw: '', valid: true, error: null,
+          parsed: { '@graph': [
+            { '@type': 'Service', provider: scenario.provider },
+            ...scenario.declared,
+          ] },
+        }],
+        structuredData: { ...page().structuredData, primaryTypes: ['Service'], jsonLdTypes: ['Service', 'Organization', 'LocalBusiness'] },
+      });
+      const facts = extractIeaFacts({ observationId: `obs-service-provider-negative-${index}`, page: parsed });
+      expect(facts.some((fact) => fact.predicate === 'service_provider_entity')).toBe(false);
+    }
+  });
+
   it('extracts explicit Service provider ContactPoint methods and values as multi-valued facts', () => {
     const parsed = page({
       jsonLd: [{

@@ -335,6 +335,45 @@ function extractPrimaryJsonLdRoleFacts(input: {
       'Опис Service витягнуто зі збереженого JSON-LD.');
     addRoleFact('service_provider', singleDistinct(entities.flatMap((entity) => namedValues(entity.provider))),
       'Постачальника Service витягнуто зі збереженого JSON-LD.');
+
+    // Resolve Service.provider only through an independently declared eligible
+    // Organization node in the same stored JSON-LD graph. Names are never used
+    // to establish identity, and LocalBusiness entities remain excluded.
+    const declaredOrganizations = new Map<string, JsonLdRecord>();
+    const declaredEntities = page.jsonLd
+      .filter((block) => block.valid && block.parsed !== null)
+      .flatMap((block) => jsonLdEntityRecords(block.parsed));
+    for (const declared of declaredEntities) {
+      if (!isOrganizationEntity(declared)) continue;
+      const id = absoluteIdentifier(declared['@id'], page.sourceUrl);
+      if (id) declaredOrganizations.set(id, declared);
+    }
+    const providerIds = new Set<string>();
+    for (const service of entities) {
+      for (const provider of Array.isArray(service.provider) ? service.provider : [service.provider]) {
+        const providerRecord = asRecord(provider);
+        if (providerRecord && providerRecord['@type'] && !isOrganizationEntity(providerRecord)) continue;
+        const providerId = referenceValue(provider, page.sourceUrl);
+        if (providerId && declaredOrganizations.has(providerId)) providerIds.add(providerId);
+      }
+    }
+    for (const providerId of [...providerIds].sort()) {
+      add({
+        family: 'structured_semantic_data',
+        subject: page.sourceUrl,
+        predicate: 'service_provider_entity',
+        scope: 'page',
+        signalId: 'jsonld_service_provider_entity',
+        polarity: 'supports',
+        sourceObservationId: observationId,
+        sourceUrl: page.sourceUrl,
+        explanation: 'Зв’язок Service.provider з окремо оголошеною Organization встановлено за явним @id у збереженому JSON-LD.',
+        value: providerId,
+        provenance: ['json_ld'],
+        entityTypes: ['service'],
+      });
+    }
+
     const providers = entities.flatMap((entity) => asRecords(entity.provider));
     const contactPoints = providers.flatMap((provider) => asRecords(provider.contactPoint));
     const contactMethods = new Set<string>();
