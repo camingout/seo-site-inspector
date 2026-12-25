@@ -415,7 +415,14 @@ export async function projectCrawlOutput(
       } catch { /* Invalid locations are represented by sitemap failures, not URL rows. */ }
       return {sitemap_url:entry.sourceSitemap,raw_url:entry.loc,normalized_url:normalizedUrl,url_id:urlId};
     });
-    if (sitemapRows.length) {
+    // A sitemap may repeat the same <loc> in one document. Keep the first
+    // occurrence for persistence: PostgreSQL cannot apply ON CONFLICT DO UPDATE
+    // twice to the same target row within one INSERT statement. Duplicate URL
+    // occurrences remain available in the crawler's sitemap diagnostics.
+    const uniqueSitemapRows = [...new Map(
+      sitemapRows.map(row => [JSON.stringify([row.sitemap_url,row.raw_url]),row]),
+    ).values()];
+    if (uniqueSitemapRows.length) {
       await tx.unsafe(
         `INSERT INTO sitemap_entries
           (audit_id,sitemap_url,raw_url,normalized_url,status,url_id,created_at)
@@ -426,7 +433,7 @@ export async function projectCrawlOutput(
          )
          ON CONFLICT (audit_id,sitemap_url,raw_url) DO UPDATE SET
            normalized_url=EXCLUDED.normalized_url,status=EXCLUDED.status,url_id=EXCLUDED.url_id`,
-        [auditId,JSON.stringify(sitemapRows),now],
+        [auditId,JSON.stringify(uniqueSitemapRows),now],
       );
     }
     return;
