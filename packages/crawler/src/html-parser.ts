@@ -789,7 +789,7 @@ export function parseHtmlPage(
   });
   const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
 
-  const normalizedMainContentText = mainTextParts.join(' ').replace(/\\s+/g, ' ').trim();
+  const normalizedMainContentText = mainTextParts.join(' ').replace(/\s+/g, ' ').trim();
   const mainContentText = normalizedMainContentText.slice(0, MAX_MAIN_CONTENT_TEXT_LENGTH);
   const mainContentTextTruncated = mainTextTruncated || normalizedMainContentText.length > MAX_MAIN_CONTENT_TEXT_LENGTH;
 
