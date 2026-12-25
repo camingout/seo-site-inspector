@@ -179,7 +179,7 @@ function isSameCanonicalSite(targetUrl: string, startUrl: string): boolean {
   try {
     const target = new URL(targetUrl);
     const start = new URL(startUrl);
-    const siteHost = (hostname: string) => hostname.toLowerCase().replace(/^www\\./u, '');
+    const siteHost = (hostname: string) => hostname.toLowerCase().replace(/^www\./u, '');
     return (target.protocol === 'http:' || target.protocol === 'https:') &&
       siteHost(target.hostname) === siteHost(start.hostname) &&
       target.port === start.port;
