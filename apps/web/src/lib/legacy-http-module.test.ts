@@ -41,15 +41,16 @@ function legacyReport(): SeoAuditReport {
     sitemapCoverage: null,
     relationshipRootCauses: [],
     findings: [{
-      check: 'missing_title', category: 'metadata', scope: 'page', severity: 'warning',
+      check: 'missing_title', category: 'metadata', scope: 'page', status: 'failed', severity: 'warning',
       message: 'Title missing', recommendation: 'Add a title', occurrences: 1,
       affectedUrls: ['https://example.com/old'], evidence: [],
     }],
+    actionableIssues: [],
     recommendations: [{
       check: 'missing_title', severity: 'warning', text: 'Add a title',
       affectedUrls: ['https://example.com/old'],
     }],
-  } as SeoAuditReport;
+  };
 }
 
 const url = (normalized_url: string, http_status: number | null, extra: Partial<LegacyHttpUrlRow> = {}): LegacyHttpUrlRow => ({
@@ -104,6 +105,8 @@ describe('restoreLegacyHttpAvailability', () => {
       'https://example.com/server-error',
       'https://example.com/missing',
     ].sort());
+    expect(httpFindings.every((finding) => finding.status === 'failed')).toBe(true);
+    expect(report.actionableIssues).toHaveLength(3);
     expect(report.summary.failedChecks).toBe(4);
     expect(report.summary.findingGroups).toBe(4);
   });
