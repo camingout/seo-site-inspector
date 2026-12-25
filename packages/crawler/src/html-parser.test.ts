@@ -542,6 +542,8 @@ describe('parseHtmlPage', () => {
         { level: 2, text: 'Article section' },
       ],
       links: [expect.objectContaining({ resolvedUrl: 'https://example.com/item', text: 'Item link' })],
+      text: 'Page purpose Article section Item link',
+      textTruncated: false,
       extractionComplete: true,
     });
   });
