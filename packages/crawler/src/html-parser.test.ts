@@ -938,6 +938,7 @@ describe('parseHtmlPage', () => {
     const result = parseHtmlPage(
       '<header>Global header</header><nav>Navigation text</nav>' +
       '<main><h1>Motorcycle service</h1><p>We repair and maintain motorcycles.</p>' +
+      '<span hidden>Hidden content</span><span aria-hidden="true">Decorative content</span>' +
       '<script>ignoredScriptText()</script><style>.hidden { display:none }</style>' +
       '<footer>Local footer</footer></main><footer>Global footer</footer>',
       'https://example.com/service',
@@ -948,6 +949,8 @@ describe('parseHtmlPage', () => {
     expect(result.mainContent?.text).not.toContain('Global header');
     expect(result.mainContent?.text).not.toContain('Navigation text');
     expect(result.mainContent?.text).not.toContain('ignoredScriptText');
+    expect(result.mainContent?.text).not.toContain('Hidden content');
+    expect(result.mainContent?.text).not.toContain('Decorative content');
     expect(result.mainContent?.text).not.toContain('Global footer');
   });
 
