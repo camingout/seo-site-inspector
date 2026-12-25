@@ -29,79 +29,59 @@ function compareFindings(a: ReportFinding, b: ReportFinding): number {
 
 
 function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInput['audit']): ReportFinding {
-  if (audit.auditType !== 'template_deep' || !audit.templateAudit) return finding;
-  if (finding.scope !== 'page') return finding;
+  if (audit.auditType !== 'template_deep' || !audit.templateAudit || finding.scope !== 'page') return finding;
 
   const affected = new Set(finding.affectedUrls);
-  const clusters = audit.templateAudit.templates.flatMap((template) => {
+  const representativeGroups = audit.templateAudit.templates.flatMap((template) => {
     const checked = new Set(template.checkedUrls);
-    const representativeGroups = template.representativeGroups?.length
+    const groups = template.representativeGroups?.length
       ? template.representativeGroups
       : template.checkedUrls.map((url) => [url]);
-    const signals = template.detectedSignals;
-    const signalKeysForGroup = (urls: string[]) => {
-      if (signals === undefined) return ['legacy'];
-      const urlSet = new Set(urls);
-      const keys = signals
-        .filter((signal) => signal.representativeUrls.some((url) => urlSet.has(url)))
-        .map((signal) => signal.key ?? JSON.stringify({
-          type: signal.type,
-          evidence: [...signal.evidence].sort(),
-        }));
-      return [...new Set(keys)].sort();
-    };
-
-    const buckets = new Map<string, Array<{ urls: string[]; matchedUrls: string[] }>>();
-    for (const [groupIndex, representativeGroup] of representativeGroups.entries()) {
-      const urls = representativeGroup.filter((url) => checked.has(url));
-      if (urls.length === 0) continue;
-      // All checked locale variants stay in one logical sample, even if their
-      // HTML classifiers produced different signal fingerprints.
-      const signalKeys = signalKeysForGroup(urls);\n      // Without a reliable HTML signal, keep representatives separate. Repeated\n      // symptoms may still support a systemic hypothesis, never a confirmed template claim.\n      const signature = signalKeys.length > 0 ? JSON.stringify(signalKeys) : `unclassified:${groupIndex}`;
-      const bucket = buckets.get(signature) ?? [];
-      bucket.push({ urls, matchedUrls: urls.filter((url) => affected.has(url)) });
-      buckets.set(signature, bucket);
-    }
-
-    return [...buckets.values()]
-      .filter((groups) => groups.some((group) => group.matchedUrls.length > 0))
-      .map((groups) => ({ template, groups }));
+    return groups
+      .map((urls, index) => ({
+        template,
+        index,
+        urls: urls.filter((url) => checked.has(url)),
+      }))
+      .filter((group) => group.urls.length > 0);
   });
-  if (clusters.length === 0) return finding;
+  const matchedGroups = representativeGroups.filter((group) =>
+    group.urls.some((url) => affected.has(url)),
+  );
+  if (matchedGroups.length === 0) return finding;
 
-  const confirmedTemplate = clusters.some((cluster) =>
-    cluster.groups.length >= 2 && cluster.groups.every((group) => group.matchedUrls.length > 0),
-  );
-  const likelySystemic = clusters.some((cluster) =>
-    cluster.groups.filter((group) => group.matchedUrls.length > 0).length >= 2,
-  );
-  const groupKey = (urls: string[]) => JSON.stringify([...urls].sort());
-  const checkedGroupKeys = new Set(clusters.flatMap((cluster) =>
-    cluster.groups.map((group) => groupKey(group.urls)),
-  ));
-  const matchedGroupKeys = new Set(clusters.flatMap((cluster) =>
-    cluster.groups.filter((group) => group.matchedUrls.length > 0).map((group) => groupKey(group.urls)),
-  ));
-  const matchedTemplates = [...new Map(clusters.map((cluster) => [
-    cluster.template.key,
-    cluster.template,
-  ])).values()];
+  const signalSignature = (template: typeof audit.templateAudit.templates[number], urls: string[]) => {
+    if (!template.detectedSignals) return null;
+    const urlSet = new Set(urls);
+    const keys = template.detectedSignals
+      .filter((signal) => signal.representativeUrls.some((url) => urlSet.has(url)))
+      .map((signal) => signal.key ?? JSON.stringify({
+        type: signal.type,
+        evidence: [...signal.evidence].sort(),
+      }));
+    return keys.length > 0 ? JSON.stringify([...new Set(keys)].sort()) : null;
+  };
+
+  const signatures = matchedGroups.map((group) => signalSignature(group.template, group.urls));
+  const allMatchedHaveSameExplicitSignature = signatures.length >= 2
+    && signatures.every((signature) => signature !== null && signature === signatures[0]);
+  const hasConflictingExplicitSignals = new Set(signatures.filter((value): value is string => value !== null)).size > 1;
+  const classification = allMatchedHaveSameExplicitSignature
+    ? 'confirmed_template_problem'
+    : matchedGroups.length >= 2 && !hasConflictingExplicitSignals
+      ? 'likely_systemic_problem'
+      : 'individual_url_issue';
 
   return {
     ...finding,
     templateAssessment: {
-      classification: confirmedTemplate
-        ? 'confirmed_template_problem'
-        : likelySystemic
-          ? 'likely_systemic_problem'
-          : 'individual_url_issue',
-      templateKeys: matchedTemplates.map((template) => template.key),
-      matchedRepresentativeCount: matchedGroupKeys.size,
-      checkedRepresentativeCount: checkedGroupKeys.size,
+      classification,
+      templateKeys: [...new Set(matchedGroups.map((group) => group.template.key))].sort(),
+      matchedRepresentativeCount: matchedGroups.length,
+      checkedRepresentativeCount: representativeGroups.length,
     },
   };
 }
-
 /**
  * Builds a deterministic, JSON-serializable report from completed check and
  * scoring results. It performs no network requests and does not mutate input.
@@ -211,6 +191,50 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     coverageComplete: sitemapCoverageResult.evidence.coverageComplete === true,
   } : null;
 
+  const actionableIssues = findings.map((finding) => {
+    const representativeUrl = finding.affectedUrls[0] ?? finding.evidence[0]?.url ?? audit.siteUrl;
+    const similarUrls = finding.affectedUrls.filter((url) => url !== representativeUrl);
+    const assessment = finding.templateAssessment;
+    const confidence = assessment?.classification === 'confirmed_template_problem'
+      ? 'confirmed' as const
+      : assessment?.classification === 'likely_systemic_problem'
+        ? 'hypothesis' as const
+        : assessment?.classification === 'individual_url_issue'
+          ? 'probable' as const
+          : 'confirmed' as const;
+    const pageGroup = assessment && assessment.templateKeys.length === 1
+      ? {
+        key: assessment.templateKeys[0]!,
+        label: audit.templateAudit?.templates.find((template) => template.key === assessment.templateKeys[0])?.label
+          ?? assessment.templateKeys[0]!,
+        classification: assessment.classification,
+      }
+      : undefined;
+    const causeNote = assessment?.classification === 'confirmed_template_problem'
+      ? 'Однакова структурна сигнатура підтверджена на кількох репрезентативних сторінках.'
+      : assessment?.classification === 'likely_systemic_problem'
+        ? 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.'
+        : assessment?.classification === 'individual_url_issue'
+          ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
+          : 'Факт перевірки підтверджений, але спільну причину між сторінками не встановлено.';
+    return {
+      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.message, finding.recommendation]),
+      checks: [finding.check],
+      title: finding.message,
+      explanation: finding.message,
+      recommendedAction: finding.recommendation,
+      severity: finding.severity,
+      scope: finding.scope,
+      confidence,
+      representativeUrl,
+      similarUrls,
+      affectedUrlCount: finding.affectedUrls.length,
+      evidence: finding.evidence,
+      ...(pageGroup ? { pageGroup } : {}),
+      causeNote,
+    };
+  });
+
   const recommendations = findings
     .filter((finding) => finding.recommendation !== null)
     .map((finding) => ({
@@ -245,6 +269,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     ...(input.sitemapProfile ? { sitemapProfile: input.sitemapProfile } : {}),
     ...(siteDiagnostics ? { siteDiagnostics } : {}),
     findings,
+    actionableIssues,
     relationshipRootCauses,
     recommendations,
   };
