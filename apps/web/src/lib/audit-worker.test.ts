@@ -14,6 +14,18 @@ vi.mock('@seo-inspector/crawler', async (importOriginal) => {
 });
 
 describe('recoverUninitializedAudits', () => {
+  it('filters legacy stringified session-audit configurations before recovery', async () => {
+    const unsafe = vi.fn().mockResolvedValueOnce([]);
+    const client = { unsafe } as unknown as ReturnType<typeof createPostgresClient>;
+
+    await expect(recoverUninitializedAudits(client)).resolves.toBe(0);
+
+    expect(unsafe).toHaveBeenCalledTimes(1);
+    expect(unsafe.mock.calls[0]?.[0]).toContain("jsonb_typeof(a.configuration) = 'string'");
+    expect(unsafe.mock.calls[0]?.[0]).toContain('"auditType"[[:space:]]*:');
+    expect(unsafe.mock.calls[0]?.[0]).toContain("a.configuration ? 'auditType'");
+  });
+
   it('skips an audit when another worker wins the atomic recovery claim', async () => {
     const unsafe = vi.fn()
       .mockResolvedValueOnce([{
