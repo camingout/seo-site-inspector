@@ -165,7 +165,7 @@ export function restoreLegacyHttpAvailability(
 
   const findings = [...report.findings, ...newFindings];
   const actionableIssues = [
-    ...report.actionableIssues,
+    ...(report.actionableIssues ?? []),
     ...newFindings.map((finding) => {
       const urls = [...new Set(finding.affectedUrls)].sort();
       const representativeUrl = urls[0] ?? report.audit.siteUrl;
