@@ -104,6 +104,9 @@ export const ieaFactFamilyOwnership = {
   main_heading_h6: 'main_content_semantics',
 
   product_identity: 'role_specific_content_facts',
+  listing_item_count: 'role_specific_content_facts',
+  listing_item_name: 'role_specific_content_facts',
+  listing_item_url: 'role_specific_content_facts',
   product_name: 'role_specific_content_facts',
   offer_price: 'role_specific_content_facts',
   offer_currency: 'role_specific_content_facts',
@@ -139,6 +142,8 @@ export const ieaFactPredicateCardinality = {
   organization_same_as: 'multiple',
   website_in_language: 'multiple',
   service_provider_entity: 'multiple',
+  listing_item_name: 'multiple',
+  listing_item_url: 'multiple',
   main_content_link_target: 'multiple',
   contact_method: 'multiple',
   contact_point: 'multiple',
