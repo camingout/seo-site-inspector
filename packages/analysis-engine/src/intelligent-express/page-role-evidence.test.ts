@@ -147,7 +147,6 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(result.requiresCalibratedSharedAssessment).toBe(true);
   });
 
-
   it('counts JSON-LD and Microdata declarations as one structured fact while retaining both sources', () => {
     const snapshot = extractIeaPageSnapshot({
       observationId: 'obs-dual-markup',
