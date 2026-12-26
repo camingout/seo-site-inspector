@@ -347,26 +347,55 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
       const emptyIndexes = headings.flatMap((heading, index) => heading.text.trim() ? [] : [index]);
       const levelJumps = meaningful.slice(1).flatMap((heading, index) => {
         const previous = meaningful[index];
-        return previous && heading.level > previous.level + 1
-          ? [{ from: previous.level, to: heading.level, previous: previous.text, current: heading.text }]
-          : [];
+        if (!previous || heading.level <= previous.level + 1) return [];
+        return [{
+          from: previous.level,
+          to: heading.level,
+          previous: previous.text,
+          current: heading.text,
+          previousIndex: headings.indexOf(previous),
+          currentIndex: headings.indexOf(heading),
+          missingLevels: Array.from(
+            { length: heading.level - previous.level - 1 },
+            (_, missingIndex) => previous.level + missingIndex + 1,
+          ),
+        }];
       });
       const hasH1 = meaningful.some((heading) => heading.level === 1);
       const startsBelowH1 = hasH1 && meaningful.length > 0 && meaningful[0]!.level > 1;
       const issueDetected = emptyIndexes.length > 0 || levelJumps.length > 0 || startsBelowH1;
       const status = statusForDetectedIssue(context, issueDetected, true);
+      const jumpLabels = levelJumps.map(({ from, to }) => `H${from} → H${to}`);
+      const issueMessages = [
+        levelJumps.length > 0 ? `Пропущено рівні заголовків: ${jumpLabels.join(', ')}` : null,
+        startsBelowH1 ? 'Перший змістовний заголовок починається нижче H1' : null,
+        emptyIndexes.length > 0 ? `Знайдено порожні заголовки: ${emptyIndexes.length}` : null,
+      ].filter((message): message is string => message !== null);
+      const recommendations = [
+        levelJumps.length > 0
+          ? 'Для кожного зазначеного переходу додайте пропущений рівень або змініть рівень наступного заголовка, якщо він має бути безпосереднім підрозділом попереднього.'
+          : null,
+        startsBelowH1 ? 'Почніть основну ієрархію змістовним H1.' : null,
+        emptyIndexes.length > 0 ? 'Заповніть порожні заголовки змістовним текстом або замініть їх відповідним не-заголовковим елементом.' : null,
+      ].filter((recommendation): recommendation is string => recommendation !== null);
       return result(context, 'heading_hierarchy', 'headings', 'warning', status,
         issueDetected
-          ? 'Порушено послідовність або структуру заголовків'
+          ? issueMessages.join('; ')
           : status === 'insufficient_data'
             ? 'Недостатньо даних для перевірки ієрархії заголовків'
             : 'Ієрархія заголовків послідовна',
         issueDetected
-          ? 'Починайте структуру з H1, не пропускайте рівні (наприклад, не переходьте з H1 одразу до H3) та не залишайте порожні заголовки.'
+          ? recommendations.join(' ')
           : status === 'insufficient_data'
             ? 'Повторіть аналіз після усунення обмежень витягування HTML.'
             : null,
-        { headingCount: headings.length, meaningfulHeadingCount: meaningful.length, startsBelowH1, emptyHeadingIndexes: emptyIndexes, levelJumps },
+        {
+          headingCount: headings.length,
+          meaningfulHeadingCount: meaningful.length,
+          startsBelowH1,
+          emptyHeadingIndexes: emptyIndexes,
+          levelJumps,
+        },
       );
     },
   },
