@@ -1,0 +1,48 @@
+name: HTTP transport experiment
+
+on:
+  push:
+    branches:
+      - fix/harden-curl-transport-experiment
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  transport-safety-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test redirect and DNS safeguards
+        run: node --experimental-strip-types --test scripts/compare-http-transports.test.mjs
+
+  compare-transports:
+    needs: transport-safety-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare fetch (Undici) and cURL
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types scripts/compare-http-transports.mjs | tee transport-experiment.log
+      - name: Upload diagnostic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: http-transport-experiment
+          path: transport-experiment.log
+          if-no-files-found: ignore
