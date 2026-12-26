@@ -195,7 +195,8 @@ describe('Intelligent Express classifier calibration fixtures', () => {
       expect(families).toContain('structured_semantic_data');
       expect(families).toContain('role_specific_content_facts');
       // Several facts in one family remain one independent family.
-      expect(families.size).toBe(2);
+      expect(families).toContain('main_content_semantics');
+      expect(families.size).toBe(3);
     }
   });
 
