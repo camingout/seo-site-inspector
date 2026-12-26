@@ -43,17 +43,18 @@ function normalizedType(value: string): string {
 // Only semantic types that map to mutually exclusive page roles participate
 // in primary-role conflict detection. Supporting graph nodes such as WebPage,
 // WebSite, BreadcrumbList, ImageObject, Person, and FAQPage may coexist.
-const PRIMARY_PAGE_ROLE_TYPES = new Set([
-  'product',
-  'article',
-  'newsarticle',
-  'blogposting',
-  'service',
-  'collectionpage',
-  'itemlist',
-  'contactpage',
-  'aboutpage',
-]);
+const PRIMARY_PAGE_ROLE_MAP: Readonly<Record<string, string>> = {
+  product: 'product_detail',
+  article: 'article',
+  newsarticle: 'article',
+  blogposting: 'article',
+  service: 'service_detail',
+  collectionpage: 'category_listing',
+  itemlist: 'category_listing',
+  contactpage: 'contact',
+  aboutpage: 'about_organization',
+};
+const PRIMARY_PAGE_ROLE_TYPES = new Set(Object.keys(PRIMARY_PAGE_ROLE_MAP));
 
 type JsonLdRecord = Record<string, unknown>;
 
@@ -285,7 +286,9 @@ function extractPrimaryJsonLdRoleFacts(input: {
   const { page, observationId, add } = input;
   const primaryTypes = new Set((page.structuredData.primaryTypes ?? []).map(normalizedType).filter(Boolean));
   const rolePrimaryTypes = new Set([...primaryTypes].filter((type) => PRIMARY_PAGE_ROLE_TYPES.has(type)));
-  if (rolePrimaryTypes.size !== 1) return;
+  const primaryRoles = new Set([...rolePrimaryTypes].map((type) => PRIMARY_PAGE_ROLE_MAP[type]));
+  if (primaryRoles.size !== 1) return;
+  const primaryRole = [...primaryRoles][0];
 
   const entities = page.jsonLd
     .filter((block) => block.valid && block.parsed !== null)
@@ -319,7 +322,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       .filter((type): type is string => typeof type === 'string')
       .map(normalizedType);
 
-  if (rolePrimaryTypes.has('product')) {
+  if (primaryRole === 'product_detail') {
     addRoleFact('product_name', singleDistinct(entities.flatMap((entity) => scalarValues(entity.name))),
       'Назву Product витягнуто зі збереженого JSON-LD.');
     const offers = entities.flatMap((entity) => asRecords(entity.offers));
@@ -336,7 +339,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       'Наявність Offer витягнуто зі збереженого JSON-LD.');
   }
 
-  if ([...rolePrimaryTypes].some((type) => ['article', 'newsarticle', 'blogposting'].includes(type))) {
+  if (primaryRole === 'article') {
     addRoleFact('article_author', singleDistinct(entities.flatMap((entity) => namedValues(entity.author))),
       'Автор Article витягнутий зі збереженого JSON-LD.');
     addRoleFact('article_date', singleDistinct(entities.flatMap((entity) => scalarValues(entity.datePublished))),
@@ -346,7 +349,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       'Наявність articleBody визначена зі збереженого JSON-LD.');
   }
 
-  if (rolePrimaryTypes.has('service')) {
+  if (primaryRole === 'service_detail') {
     addRoleFact('service_proposition', singleDistinct(entities.flatMap((entity) => scalarValues(entity.description))),
       'Опис Service витягнуто зі збереженого JSON-LD.');
     addRoleFact('service_provider', singleDistinct(entities.flatMap((entity) => namedValues(entity.provider))),
@@ -642,9 +645,10 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
 
   const mainEntityTypes = [...new Set((page.structuredData.primaryTypes ?? [])
     .map(normalizedType)
-    .filter((type) => PRIMARY_PAGE_ROLE_TYPES.has(type)))];
+    .filter((type) => PRIMARY_PAGE_ROLE_TYPES.has(type)))].sort();
+  const mainEntityRoles = new Set(mainEntityTypes.map((type) => PRIMARY_PAGE_ROLE_MAP[type]));
   const [primaryEntityType] = mainEntityTypes;
-  if (mainEntityTypes.length === 1 && primaryEntityType) {
+  if (mainEntityRoles.size === 1 && primaryEntityType) {
     add({
       family: 'structured_semantic_data',
       subject: page.sourceUrl,
@@ -658,7 +662,7 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       value: primaryEntityType,
       provenance: [...(structuredTypeSources.get(primaryEntityType) ?? new Set<IeaFactSource>(['legacy_aggregate']))],
     });
-  } else if (mainEntityTypes.length > 1) {
+  } else if (mainEntityRoles.size > 1) {
     const conflictProvenance = new Set<IeaFactSource>();
     for (const type of mainEntityTypes) {
       for (const source of structuredTypeSources.get(type) ?? (['legacy_aggregate'] as IeaFactSource[])) conflictProvenance.add(source);
