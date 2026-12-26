@@ -86,6 +86,7 @@ describe('assessIeaPageRoleCandidates', () => {
     const { evidence, candidate: product } = independentlySupportedProduct();
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([product]),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'schema-product', contribution: 20 },
         { deduplicationKey: 'product-name', contribution: 20 },
@@ -108,6 +109,7 @@ describe('assessIeaPageRoleCandidates', () => {
     ];
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([candidate('product_detail', evidence)]),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'schema-product', contribution: 20 },
         { deduplicationKey: 'product-name', contribution: 20 },
@@ -130,6 +132,7 @@ describe('assessIeaPageRoleCandidates', () => {
         product.candidate,
         candidate('article', articleEvidence),
       ]),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: [
         {
           role: 'product_detail',
@@ -165,6 +168,7 @@ describe('assessIeaPageRoleCandidates', () => {
           explanation: 'Conflicting primary types.',
         }],
       }),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'schema-product', contribution: 20 },
         { deduplicationKey: 'product-name', contribution: 20 },
@@ -182,6 +186,7 @@ describe('assessIeaPageRoleCandidates', () => {
       bundle: bundle([product], {
         completeness: { document: 'complete', structuredData: 'complete', mainContent: 'partial' },
       }),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'schema-product', contribution: 20 },
         { deduplicationKey: 'product-name', contribution: 20 },
@@ -197,6 +202,7 @@ describe('assessIeaPageRoleCandidates', () => {
     const { candidate: product } = independentlySupportedProduct();
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([product]),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'schema-product', contribution: 20, penalty: 5 },
         { deduplicationKey: 'product-name', contribution: 20 },
@@ -217,6 +223,7 @@ describe('assessIeaPageRoleCandidates', () => {
 
     expect(() => assessIeaPageRoleCandidates({
       bundle: page,
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'main-1', contribution: 20 },
         { deduplicationKey: 'main-2', contribution: 10 },
@@ -225,6 +232,7 @@ describe('assessIeaPageRoleCandidates', () => {
 
     expect(() => assessIeaPageRoleCandidates({
       bundle: page,
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'main-1', contribution: 10 },
         { deduplicationKey: 'main-2', contribution: 10 },
@@ -233,6 +241,7 @@ describe('assessIeaPageRoleCandidates', () => {
 
     expect(() => assessIeaPageRoleCandidates({
       bundle: page,
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'main-1', contribution: 10 },
       ]),
@@ -242,6 +251,7 @@ describe('assessIeaPageRoleCandidates', () => {
   it('keeps an empty or unsupported assessment as explicit unknown', () => {
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([]),
+      scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: [],
     });
 
