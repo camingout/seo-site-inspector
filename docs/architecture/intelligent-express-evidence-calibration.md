@@ -7,6 +7,14 @@ Status: implemented as a conservative, versioned family-budget policy; empirical
 - Scoring policy: `2026-12-26.family-budget.v1`.
 - Eligibility and source-independence policy remains `2026-12-26.v3`.
 
+## Evidence eligibility and independence
+
+Only `structured_semantic_data`, `main_content_semantics`, and `role_specific_content_facts` are qualifying families. Breadcrumb hierarchy, internal links, and URL path are supporting-only. Repeated meaningful template structure remains inactive.
+
+Independence is source-aware. JSON-LD, Microdata, RDFa, and legacy aggregate structured markup collapse into one `structured_markup` group. Visible main-content evidence is a separate group. Multiple facts, headings, or schema properties from one source do not create multiple independent groups. Duplicate representations of one normalized fact retain provenance but do not multiply evidence.
+
+Missing facts are neutral. Incomplete or unknown extraction cannot be treated as evidence of absence. Multi-valued predicates such as `schema_type`, `organization_same_as`, `website_in_language`, and `main_content_link_target` do not become contradictions merely because multiple values exist. Different values for a single-valued predicate share one contradiction identity.
+
 ## Scoring model
 
 The shared assessor's existing family caps are used as the maximum contribution budget for each evidence family. A family receives its budget once per candidate when at least one positive observation exists. Additional observations in that same family receive zero, so repeated headings, repeated schema properties, and multiple pattern matches cannot manufacture extra votes.
