@@ -44,10 +44,17 @@ export async function fetchRobotsTxt(
     ...(options.signal ? { signal: options.signal } : {}),
   };
 
+  options.signal?.throwIfAborted();
+
   let response: HttpFetchResult;
   try {
     response = await fetchDocument(url, fetchOptions);
+    options.signal?.throwIfAborted();
   } catch (error) {
+    // Cancellation is control flow, not a robots availability result. Preserve it
+    // so initialization cannot continue with an incomplete discovery snapshot.
+    if (options.signal?.aborted) throw options.signal.reason ?? error;
+    if (error instanceof HttpFetcherError && error.code === 'request_aborted') throw error;
     return {
       url, finalUrl: null, httpStatus: null, status: 'unreachable',
       parsed: null, sitemapUrls: [],
