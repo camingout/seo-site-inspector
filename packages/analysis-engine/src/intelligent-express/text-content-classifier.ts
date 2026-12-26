@@ -209,7 +209,8 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
         const headings = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, editorialHeadings[language]));
         const body = spanIds(spans, (span, text) => span.kind === 'paragraph' && hasAny(text, editorialBody[language]));
         const paragraphs = spans.filter((span) => span.kind === 'paragraph' && normalizedText(span.text).length >= 35);
-        return headings.length && body.length && paragraphs.length >= 2 ? [...headings, ...body, ...paragraphs.map((span) => span.id)] : [];
+        const sustainedBody = paragraphs.length >= 2 || paragraphs.some((span) => normalizedText(span.text).length >= 120);
+        return headings.length && body.length && sustainedBody ? [...headings, ...body, ...paragraphs.map((span) => span.id)] : [];
       },
     },
     {
