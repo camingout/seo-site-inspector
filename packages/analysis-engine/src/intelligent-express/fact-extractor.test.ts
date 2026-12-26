@@ -675,7 +675,6 @@ describe('extractIeaFacts', () => {
         types: ['Product'],
         primaryTypes: ['Product'],
         jsonLdTypes: ['Product'],
-        metadataTraversalTruncated: true,
       },
       jsonLd: [{
         raw: '',
