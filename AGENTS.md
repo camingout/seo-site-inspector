@@ -41,3 +41,18 @@ All generated code must pass local checks before pushing to Git:
 - `pnpm lint`
 - `pnpm test`
 - `pnpm format:check`
+
+
+## Mandatory UI Design and Visual QA Gate
+
+Before creating, modifying, refactoring, or debugging the visual layout of any page, route, layout, or user-facing component:
+
+1. Read the repository-root `DESIGN.md` in full.
+2. Read the repository-root `SKILL.md` in full.
+3. Consult the relevant official Apple HIG, Material 3, Fluent 2, or Carbon guidance linked by those documents.
+4. Inspect the current implementation and preserve its behavior and data contracts.
+5. After implementation, render the real page and visually inspect desktop, tablet, and mobile screenshots. Follow the exact workflow in `DESIGN.md`; fix defects and repeat until the target viewports pass.
+
+A successful build or code-only review is not visual verification. Never claim that a page was visually checked unless it was actually rendered and the screenshots were opened and inspected.
+
+Do not change audit semantics, Health Score, persisted data, database schema, or production audits as a side effect of visual work. Use local or isolated test data for screenshots.
