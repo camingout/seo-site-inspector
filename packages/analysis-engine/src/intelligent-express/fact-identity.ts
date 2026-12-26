@@ -4,7 +4,7 @@ import type { IeaEvidenceFamily, IeaFactSource } from '@seo-inspector/shared';
  * Versioned, source-independent ownership for normalized IEA fact predicates.
  * This map assigns facts to families only; it contains no scoring weights.
  */
-export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v3';
+export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v4';
 
 /**
  * Calibration eligibility is intentionally separate from numeric scoring.
@@ -104,6 +104,9 @@ export const ieaFactFamilyOwnership = {
   main_heading_h6: 'main_content_semantics',
 
   product_identity: 'role_specific_content_facts',
+  listing_item_count: 'role_specific_content_facts',
+  listing_item_name: 'role_specific_content_facts',
+  listing_item_url: 'role_specific_content_facts',
   product_name: 'role_specific_content_facts',
   offer_price: 'role_specific_content_facts',
   offer_currency: 'role_specific_content_facts',
@@ -139,6 +142,8 @@ export const ieaFactPredicateCardinality = {
   organization_same_as: 'multiple',
   website_in_language: 'multiple',
   service_provider_entity: 'multiple',
+  listing_item_name: 'multiple',
+  listing_item_url: 'multiple',
   main_content_link_target: 'multiple',
   contact_method: 'multiple',
   contact_point: 'multiple',
