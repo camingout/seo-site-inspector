@@ -19,7 +19,7 @@ Status: implemented calibration policy for evidence eligibility and independence
 | `url_path_structure` | Supporting only | Parent path segments are weak context and must never qualify a role by themselves. |
 | Repeated meaningful template structure | Inactive | Selection diversity only; never page-role evidence. |
 
-The three qualifying families are separate independence groups. Multiple facts, headings, schema types, or observations inside one family still represent **one independent family**, not multiple votes. Duplicate representations of the same normalized fact continue to share one `factKey`; provenance is retained but does not multiply evidence.
+The three qualifying families are eligibility classes, not an unconditional guarantee of source independence. Independence is source-aware: structured semantic facts and role-specific facts extracted from the same structured markup channel (`json_ld`, `microdata`, `rdfa`, or legacy aggregate) share the `structured_markup` independence group. Thus a Product type plus a Product name from the same JSON-LD source cannot count as two independent sources. Visible main-content semantics and visible role-specific facts share `visible_main_content`; evidence from that visible source can be independent of structured markup. Multiple facts, headings, schema types, or observations inside one independence group still represent **one independent source**, not multiple votes. Duplicate representations of the same normalized fact continue to share one `factKey`; provenance is retained but does not multiply evidence.
 
 ## Contradictions and cardinality
 
@@ -38,6 +38,8 @@ The current stored snapshot does not yet provide typed visible-content equivalen
 
 - Versioned family eligibility is executable and tested.
 - Context-only families cannot satisfy the qualifying-family gate.
+- Structured type and role properties from the same markup source collapse to one independence group.
+- Visible main-content evidence remains independent from structured markup evidence.
 - Same normalized fact identity remains source-independent.
 - URL identity normalization preserves case-sensitive path, query, and fragment components while normalizing URL host syntax.
 - Parent URL directory values retain case so distinct routes cannot collapse into one contextual fact.
