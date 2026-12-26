@@ -381,12 +381,12 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
   }
 
   return (
-    <section className="mt-6 w-full min-w-0 max-w-full rounded-2xl border border-slate-800 bg-slate-900/70 p-3 sm:p-6">
+    <section className="mt-5 w-full min-w-0 max-w-full scroll-mt-24 rounded-xl border border-border bg-surface-1 p-3 sm:p-5 lg:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Результати</p>
-          <h3 className="mt-2 text-2xl font-semibold">SEO-звіт</h3>
-          <p className="mt-2 max-w-full break-all rounded-lg border border-sky-900/70 bg-sky-950/30 px-3 py-2 text-sm font-semibold text-sky-200">Сайт: {siteUrl}</p>
+          <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Результати</p>
+          <h3 className="mt-2 text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">SEO-звіт</h3>
+          <p className="mt-3 max-w-full break-all rounded-lg border border-accent/25 bg-surface-2 px-3 py-2 text-sm font-semibold text-text-primary">Сайт: {siteUrl}</p>
         </div>
         {report ? (
           <div className="flex flex-wrap items-center gap-3">
@@ -430,7 +430,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
             </div>
           ) : null}
           {report.actionableIssues && report.actionableIssues.length > 0 ? (
-            <section aria-labelledby="actionable-overview-title" className="mt-7 rounded-2xl border border-sky-900/60 bg-slate-950/60 p-4 sm:p-5">
+            <section aria-labelledby="actionable-overview-title" className="mt-6 scroll-mt-24 rounded-xl border border-accent/25 bg-canvas p-4 sm:p-5 lg:p-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Короткий підсумок</p>
@@ -445,7 +445,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
               {report.actionableIssues.some((issue) => issue.disposition === 'problem') ? (
                 <div className="mt-4 space-y-3">
                   {report.actionableIssues.filter((issue) => issue.disposition === 'problem').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
-                    <article key={issue.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4">
+                    <article key={issue.id} className="rounded-lg border border-border bg-surface-1 p-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
                         <span className="text-xs text-slate-500">{issue.affectedUrlCount} сторінок</span>
@@ -455,7 +455,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       <p className="mt-1 text-sm leading-6 text-slate-300">{issue.explanation}</p>
                       {issue.recommendedAction ? <p className="mt-2 text-sm text-sky-200"><strong>Що зробити:</strong> {issue.recommendedAction}</p> : null}
                       {issue.causeNote ? <p className="mt-1 text-xs text-slate-500">Причина: {issue.causeNote}</p> : null}
-                      <details className="mt-3 border-t border-slate-800 pt-2">
+                      <details className="mt-3 border-t border-border pt-3">
                         <summary className="cursor-pointer text-sm font-medium text-slate-400">Докази та сторінки ({issue.affectedUrlCount})</summary>
                         <div className="mt-2 space-y-2">
                           {issue.representativeUrl ? <p className="break-all text-xs text-sky-300"><span className="text-slate-500">Приклад: </span><a href={issue.representativeUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{issue.representativeUrl}</a></p> : null}
@@ -474,7 +474,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   <h5 className="font-semibold text-slate-200">Що не вдалося повністю перевірити</h5>
                   <div className="mt-2 space-y-2">
                     {report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').map((issue) => (
-                      <details key={issue.id} className="rounded-lg border border-slate-800 p-3">
+                      <details key={issue.id} className="rounded-lg border border-border bg-surface-1 p-3">
                         <summary className="cursor-pointer text-sm text-slate-300">{issue.title} <span className="text-xs text-slate-500">· {issue.affectedUrlCount} URL</span></summary>
                         <p className="mt-2 text-sm text-slate-400">{issue.explanation}</p>
                         {issue.recommendedAction ? <p className="mt-1 text-sm text-slate-300">{issue.recommendedAction}</p> : null}
@@ -488,7 +488,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
           ) : null}
 
           {report.audit.auditType === 'template_deep' && report.audit.templateAudit ? (
-            <section aria-label="Покриття шаблонів" className="mt-6 w-full min-w-0 max-w-full rounded-2xl border border-sky-900/60 bg-sky-950/20 p-5">
+            <section aria-label="Покриття шаблонів" className="mt-6 w-full min-w-0 max-w-full rounded-xl border border-accent/25 bg-surface-2 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Глибокий аудит шаблонів</p>

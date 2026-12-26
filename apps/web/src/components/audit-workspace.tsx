@@ -458,12 +458,12 @@ export default function AuditWorkspace() {
   const isActive = audit?.audit.status === 'queued' || audit?.audit.status === 'running';
 
   return (
-    <div className="grid w-full min-w-0 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section id="new-audit-form" className="min-w-0 max-w-full scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+    <div className="grid w-full min-w-0 gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-6">
+      <section id="new-audit-form" className="min-w-0 max-w-full scroll-mt-24 rounded-xl border border-border bg-surface-1 p-4 sm:p-5 lg:p-6">
         <div className="mb-6">
-          <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Новий аудит</p>
+          <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Новий аудит</p>
           <h2 className="mt-2 text-2xl font-semibold">Перевір свій сайт</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">
+          <p className="mt-2 text-sm leading-6 text-text-secondary">
             Запусти технічний SEO-обхід. Прогрес зберігатиметься в базі, навіть якщо закрити цю вкладку.
           </p>
         </div>
@@ -480,7 +480,7 @@ export default function AuditWorkspace() {
               value={siteUrl}
               onChange={(event) => { domainCheckRequestId.current += 1; setCheckingDomain(false); setSiteUrl(event.target.value); requestedAuditType.current = 'full'; setDomainCheck(null); setPrimaryUrl(''); }}
               placeholder="https://example.com"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+              className="w-full rounded-xl border border-border bg-canvas px-4 py-3 text-base outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
             />
           </div>
 
@@ -493,7 +493,7 @@ export default function AuditWorkspace() {
                 id="audit-mode"
                 value={mode}
                 onChange={(event) => setMode(event.target.value as typeof mode)}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 outline-none focus:border-sky-500"
+                className="w-full rounded-xl border border-border bg-canvas px-4 py-3 outline-none focus:border-accent"
               >
                 <option value="combined">Sitemap + внутрішні посилання</option>
                 <option value="sitemap">Лише sitemap</option>
@@ -516,7 +516,7 @@ export default function AuditWorkspace() {
             <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
               <div>
                 <h3 className="font-semibold text-slate-100">Перевірка основної адреси</h3>
-                <p className="mt-2 break-words text-sm leading-6 text-slate-400">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
+                <p className="mt-2 break-words text-sm leading-6 text-text-secondary">Сайт має відкриватися за однією HTTPS-адресою. Два незалежно доступні хости можуть створювати дублікати сторінок і розділяти пошукові сигнали.</p>
                 <p className="mt-2 break-words text-xs leading-5 text-slate-500">Додатковий тестовий URL перевіряє лише те, чи зберігають перенаправлення шлях і query-параметри. Його HTTP-код не є перевіркою коректності 404: тестовий шлях навмисно не має відповідної сторінки. Перевірка 404 для неіснуючих URL належить до окремого блоку SEO-аудиту.</p>
               </div>
               <div className="min-w-0 divide-y divide-slate-800">
@@ -571,7 +571,7 @@ export default function AuditWorkspace() {
             </div>
           ) : null}
           {!domainCheck ? (
-            <button type="submit" name="action" value="primary_check" onClick={() => { requestedAuditType.current = 'full'; }} disabled={checkingDomain || submitting || retrying || !siteUrl.trim()} className="flex min-h-14 w-full items-center justify-center rounded-xl bg-sky-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="submit" name="action" value="primary_check" onClick={() => { requestedAuditType.current = 'full'; }} disabled={checkingDomain || submitting || retrying || !siteUrl.trim()} className="flex min-h-14 w-full items-center justify-center rounded-xl bg-accent px-4 py-3 text-center font-semibold text-accent-contrast transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50">
               {checkingDomain ? 'Перевіряємо основну адресу…' : 'Первинна перевірка сайту'}
             </button>
           ) : null}
@@ -581,7 +581,7 @@ export default function AuditWorkspace() {
                 <button type="submit" name="auditType" value="full" onClick={() => { requestedAuditType.current = 'full'; }} disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
                   {submitting ? 'Створюємо аудит…' : 'Повний аудит сайту'}
                 </button>
-                <button type="submit" name="auditType" value="template_deep" onClick={() => { requestedAuditType.current = 'template_deep'; }} disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-sky-500/70 bg-sky-950/50 px-4 py-3 text-center font-semibold text-sky-100 transition hover:bg-sky-900/70 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" name="auditType" value="template_deep" onClick={() => { requestedAuditType.current = 'template_deep'; }} disabled={checkingDomain || submitting || retrying} className="flex min-h-14 items-center justify-center rounded-xl border border-accent/70 bg-surface-2 px-4 py-3 text-center font-semibold text-text-primary transition hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50">
                   {submitting ? 'Створюємо аудит…' : 'Глибокий аудит шаблонів'}
                 </button>
               </div>
@@ -601,10 +601,10 @@ export default function AuditWorkspace() {
         </div>
       ) : null}
 
-      <section className="lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+      <section className="lg:col-span-2 min-w-0 rounded-xl border border-border bg-surface-1 p-4 sm:p-5 lg:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Моніторинг</p>
+            <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Моніторинг</p>
             <h2 className="mt-2 text-2xl font-semibold">Стан аудиту</h2>
           </div>
           {audit ? (
@@ -805,10 +805,10 @@ export default function AuditWorkspace() {
         )}
       </section>
 
-      <section className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+      <section className="lg:col-span-2 rounded-xl border border-border bg-surface-1 p-4 sm:p-5 lg:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">Збережені дані</p>
+            <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Збережені дані</p>
             <h2 className="mt-2 text-2xl font-semibold">Історія аудитів</h2>
             <p className="mt-1 text-sm text-slate-500">Відкривай попередні запуски та повертайся до їхніх звітів.</p>
           </div>

@@ -180,13 +180,13 @@ export default function MainAuditResult({
     <section
       id="main-audit-result"
       aria-live="polite"
-      className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6"
+      className="scroll-mt-24 min-w-0 rounded-xl border border-border bg-surface-1 p-4 sm:p-5 lg:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-xs font-semibold tracking-[0.18em] text-sky-400 uppercase">
+        <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
           Результат аудиту
         </p>
-        {siteUrl ? <p className="max-w-full break-all rounded-lg border border-sky-900/70 bg-sky-950/30 px-3 py-2 text-sm font-semibold text-sky-200">Сайт: {siteUrl}</p> : null}
+        {siteUrl ? <p className="max-w-full break-all rounded-lg border border-accent/25 bg-surface-2 px-3 py-2 text-sm font-semibold text-text-primary">Сайт: {siteUrl}</p> : null}
       </div>
       {!auditId ? (
         <div className="mt-5 flex min-h-44 flex-col justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/40 p-5">
@@ -223,7 +223,7 @@ export default function MainAuditResult({
               змінитися.
             </p>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 bg-slate-950/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-canvas p-4">
             <div className="min-w-0">
               <p className="text-sm text-slate-400">Health Score</p>
               <p className="mt-1 text-sm text-slate-300">
@@ -249,7 +249,7 @@ export default function MainAuditResult({
               <span className="text-lg text-slate-500">/100</span>
             </p>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
             <div className="rounded-lg border border-rose-900/60 bg-rose-950/20 p-3">
               <p className="text-xs text-rose-200/80">Критичні</p>
               <p className="mt-1 text-2xl font-semibold text-rose-200">
@@ -277,7 +277,7 @@ export default function MainAuditResult({
       ) : null}
     </section>
     {(comparisonLoading || comparisonError || comparison?.comparison || comparison?.message) ? (
-    <details className="group lg:col-span-2 min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6">
+    <details className="group lg:col-span-2 min-w-0 rounded-xl border border-border bg-surface-1 p-4 sm:p-5 lg:p-6">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold text-slate-100 marker:hidden">
         <span>
           Порівняння з попереднім аудитом
