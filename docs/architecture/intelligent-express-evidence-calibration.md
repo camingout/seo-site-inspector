@@ -123,3 +123,34 @@ corepack pnpm --filter @seo-inspector/analysis-engine exec vitest run src/intell
 ```
 
 This provides a no-database-write path to capture current product and article pages with the same parser used by the audit. The resulting JSON can be reviewed and then promoted into deterministic fixtures. Do not add volatile page content to fixtures without reviewing the evidence and removing unnecessary personal/contact data.
+## Listing-specific completeness and evidence (2026-12-26)
+
+Category-listing prose completeness is not interchangeable with listing-inventory completeness.
+A bounded category description may be truncated while a structured ItemList inventory is
+complete and corroborated by visible main-content links. The IEA snapshot therefore carries
+a separate listingEvidenceCompleteness dimension; the ordinary document and structured-data
+completeness gates remain mandatory.
+
+A structured listing inventory is complete only when:
+- an explicit ItemList is present (including a typed mainEntity nested under CollectionPage);
+- at least two entries have both a name and an absolute HTTP(S) target URL;
+- numberOfItems, when declared, matches the parsed entry count;
+- extraction is complete and at least two inventory URLs are also present among internal links
+  extracted from visible main content.
+
+The same listing_item_url fact identity is used for JSON-LD and visible-link observations.
+This allows the evidence to retain both provenances without counting multiple list entries as
+independent votes. JSON-LD-backed role facts remain in the structured-markup independence group;
+visible-link corroboration contributes visible-main-content provenance.
+
+For category_listing only, the shared assessor may tolerate partial category prose when
+the separate listing-inventory completeness gate passes. Other page roles continue to require
+all existing document, structured-data, and main-content completeness dimensions to be complete.
+A mismatched declared ItemList count or insufficient visible-link corroboration preserves
+abstention with incomplete_evidence.
+
+Real fixture: https://sapfira.org.ua/uplotnitel-dlja-dverej/ has 13 named ItemList entries,
+including a mixed composition, and 13 corresponding visible internal targets. Its main-content
+text is truncated, but the item inventory is complete. The existing P-LAVA fixture remains an
+abstention case because its captured IEA projection has no usable main-content inventory and no
+structured ItemList.
