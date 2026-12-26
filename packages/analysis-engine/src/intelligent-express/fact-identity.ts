@@ -4,7 +4,31 @@ import type { IeaEvidenceFamily } from '@seo-inspector/shared';
  * Versioned, source-independent ownership for normalized IEA fact predicates.
  * This map assigns facts to families only; it contains no scoring weights.
  */
-export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-24.v1';
+export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v2';
+
+/**
+ * Calibration eligibility is intentionally separate from numeric scoring.
+ * Only the first three families can satisfy the classifier's qualifying-family
+ * gate. Context families may corroborate a candidate but cannot qualify it alone.
+ */
+export const ieaEvidenceFamilyCalibration = {
+  structured_semantic_data: { use: 'qualifying', independenceGroup: 'structured_semantic_data' },
+  main_content_semantics: { use: 'qualifying', independenceGroup: 'main_content_semantics' },
+  role_specific_content_facts: { use: 'qualifying', independenceGroup: 'role_specific_content_facts' },
+  breadcrumb_hierarchy_context: { use: 'supporting_only', independenceGroup: 'breadcrumb_hierarchy_context' },
+  internal_link_relationships: { use: 'supporting_only', independenceGroup: 'internal_link_relationships' },
+  url_path_structure: { use: 'supporting_only', independenceGroup: 'url_path_structure' },
+} as const satisfies Record<IeaEvidenceFamily, { use: 'qualifying' | 'supporting_only'; independenceGroup: IeaEvidenceFamily }>;
+
+export type IeaEvidenceUse = 'qualifying' | 'supporting_only' | 'inactive';
+
+export function getIeaEvidenceFamilyCalibration(family: IeaEvidenceFamily) {
+  return ieaEvidenceFamilyCalibration[family];
+}
+
+export function isIeaQualifyingEvidenceFamily(family: IeaEvidenceFamily): boolean {
+  return ieaEvidenceFamilyCalibration[family].use === 'qualifying';
+}
 
 export type IeaFactScope = 'page' | 'site_entity';
 export type IeaFactOwnership = IeaEvidenceFamily | 'inactive';
