@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { runCrawl } from '@seo-inspector/crawler';
+import { parseHtmlPage, runCrawl } from '@seo-inspector/crawler';
 import type { HttpFetchResult } from '@seo-inspector/crawler';
 import { analyzeCrawlResult } from './analyze-crawl.js';
+import { uberemServicePageSource } from './intelligent-express/real-page-replay-fixtures.js';
 
 function response(url: string, status: number, text = '', contentType = 'text/html'): HttpFetchResult {
   const body = Buffer.from(text);
@@ -9,6 +10,94 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
 }
 
 describe('analyzeCrawlResult', () => {
+  it('runs bounded page-role scoring in memory without adding it to the report or Health Score', async () => {
+    const crawl = await runCrawl(
+      { startUrl: uberemServicePageSource.url, mode: 'crawl', maxPages: 1 },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, uberemServicePageSource.html),
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-iea-shadow-uberem',
+        siteUrl: uberemServicePageSource.url,
+        startedAt: '2026-12-26T00:00:00.000Z',
+        completedAt: '2026-12-26T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-26T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.ieaShadow).toMatchObject({
+      mode: 'shadow',
+      status: 'completed',
+      maxUrlBudget: 25,
+      evaluatedPageCount: 1,
+    });
+    expect(result.ieaShadow?.evaluations[0]).toMatchObject({
+      selectedRole: 'service_detail',
+      hardGatesPassed: true,
+      abstentionReason: null,
+    });
+    expect(result.report).not.toHaveProperty('ieaShadow');
+    expect(result.report.healthScore).toBeDefined();
+    expect(result.checkResults.length).toBeGreaterThan(0);
+  });
+
+
+  it('skips an oversized ordinary inventory instead of choosing an arbitrary first-25 sample', async () => {
+    const seed = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'crawl', maxPages: 1 },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, '<html lang="uk"><body><main><h1>Головна</h1><p>Загальний вміст сторінки.</p></main></body></html>'),
+    );
+    const pages = Array.from({ length: 26 }, (_, index) => {
+      const url = `https://example.com/page-${String(index + 1).padStart(2, '0')}/`;
+      const parsed = parseHtmlPage(
+        '<html lang="uk"><body><main><h1>Сторінка</h1><p>Загальний вміст сторінки.</p></main></body></html>',
+        url,
+      );
+      return {
+        requestedUrl: url,
+        finalUrl: url,
+        depth: 0,
+        status: 200,
+        contentType: 'text/html',
+        redirectChain: [],
+        parsed,
+        error: null,
+        skipReason: null,
+      };
+    });
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-iea-shadow-over-budget',
+        siteUrl: 'https://example.com/',
+        startedAt: '2026-12-26T00:00:00.000Z',
+        completedAt: '2026-12-26T00:01:00.000Z',
+        totalPages: 26,
+        discoveredUrls: 26,
+        crawledPages: 26,
+      },
+      generatedAt: '2026-12-26T00:02:00.000Z',
+      crawl: { ...seed, pages },
+    });
+
+    expect(result.ieaShadow).toMatchObject({
+      mode: 'shadow',
+      status: 'skipped',
+      maxUrlBudget: 25,
+      evaluatedPageCount: 0,
+      skippedReason: 'inventory_exceeds_budget',
+    });
+    expect(result.ieaShadow?.evaluations).toEqual([]);
+  });
+
   it('reports hreflang-only representatives admitted during Template Deep Audit discovery', async () => {
     const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
     const alternates = [

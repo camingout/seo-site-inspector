@@ -6,7 +6,10 @@ import { analyzeCrawledPages } from './analyze.js';
 import { buildSitemapProfile } from './sitemap-profile.js';
 import { toCheckContext } from './crawler-adapter.js';
 import { analyzeSeoRelationshipDependencies, analyzeUrlRelationships } from './relationship-analyzer.js';
-import type { AuditAnalysisResult } from './types.js';
+import type { AuditAnalysisResult, IeaShadowCrawlEvaluation } from './types.js';
+import { extractIeaPageSnapshot } from './intelligent-express/snapshot-extractor.js';
+import { assessIeaPageRoleSnapshot } from './intelligent-express/page-role-runtime.js';
+import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './intelligent-express/page-role-scoring-policy.js';
 
 function hasNoIndexDirective(value: string | null | undefined): boolean {
   return (value ?? '').split(/[,\s:;]+/).some((directive) => {
@@ -77,6 +80,112 @@ export interface AnalyzeCrawlResultInput {
   checkOptions?: CheckRunOptions;
   notApplicableModules?: ScoreModuleId[];
   scoringConfig?: CalculateHealthScoreInput['config'];
+}
+
+/**
+ * Runs page-role scoring against the already-crawled snapshot only.
+ * The IEA hard ceiling is enforced before evaluation: never take an arbitrary
+ * first-N sample from a larger crawl. Template Deep Audit may use its explicit
+ * bounded representative plan; ordinary crawls are evaluated only when the
+ * complete parsed inventory fits the 25-URL budget.
+ *
+ * The result stays in memory on AuditAnalysisResult and is never copied into
+ * the SEO report, check results, persistence rows, or Health Score.
+ */
+function evaluateIeaShadow(crawl: CrawlRunnerResult): IeaShadowCrawlEvaluation {
+  const templateUrls = crawl.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls) ?? null;
+  if (templateUrls && templateUrls.length > 25) {
+    return {
+      mode: 'shadow',
+      policyVersion: IEA_PAGE_ROLE_SCORING_POLICY_VERSION,
+      maxUrlBudget: 25,
+      status: 'skipped',
+      evaluatedPageCount: 0,
+      evaluations: [],
+      skippedReason: 'template_selection_exceeds_budget',
+    };
+  }
+
+  const selected = templateUrls ? new Set(templateUrls.map((url) => {
+    try { return normalizeUrl(url); } catch { return url; }
+  })) : null;
+  const byUrl = new Map<string, CrawlRunnerResult['pages'][number]['parsed']>();
+  for (const result of crawl.pages) {
+    if (!result.parsed) continue;
+    const url = result.parsed.sourceUrl;
+    let normalized: string;
+    try { normalized = normalizeUrl(url); } catch { continue; }
+    if (selected && !selected.has(normalized)) {
+      const requested = (() => { try { return normalizeUrl(result.requestedUrl); } catch { return result.requestedUrl; } })();
+      if (!selected.has(requested)) continue;
+    }
+    if (!byUrl.has(normalized)) byUrl.set(normalized, result.parsed);
+  }
+
+  const pages = [...byUrl.entries()].sort(([left], [right]) => left.localeCompare(right));
+  if (!templateUrls && pages.length > 25) {
+    return {
+      mode: 'shadow',
+      policyVersion: IEA_PAGE_ROLE_SCORING_POLICY_VERSION,
+      maxUrlBudget: 25,
+      status: 'skipped',
+      evaluatedPageCount: 0,
+      evaluations: [],
+      skippedReason: 'inventory_exceeds_budget',
+    };
+  }
+  if (pages.length === 0) {
+    return {
+      mode: 'shadow',
+      policyVersion: IEA_PAGE_ROLE_SCORING_POLICY_VERSION,
+      maxUrlBudget: 25,
+      status: 'skipped',
+      evaluatedPageCount: 0,
+      evaluations: [],
+      skippedReason: 'no_parsed_pages',
+    };
+  }
+
+  const evaluations: IeaShadowCrawlEvaluation['evaluations'] = pages.map(([url, page]) => {
+    const observationId = `iea-shadow:${url}`;
+    try {
+      const snapshot = extractIeaPageSnapshot({ observationId, page: page! });
+      const result = assessIeaPageRoleSnapshot({
+        observationId,
+        htmlLang: page!.htmlLang,
+        snapshot,
+      });
+      return {
+        url,
+        observationId,
+        selectedRole: result.assessment.selectedRole,
+        confidence: result.assessment.confidence,
+        normalizedScore: result.assessment.normalizedScore,
+        abstentionReason: result.assessment.abstentionReason,
+        hardGatesPassed: result.assessment.hardGatesPassed,
+      };
+    } catch (error) {
+      return {
+        url,
+        observationId,
+        selectedRole: 'unknown',
+        confidence: 'unsupported',
+        normalizedScore: 0,
+        abstentionReason: 'runtime_evaluation_failed',
+        hardGatesPassed: false,
+        error: (error instanceof Error ? error.message : 'Unknown IEA shadow evaluation error').slice(0, 500),
+      };
+    }
+  });
+
+  return {
+    mode: 'shadow',
+    policyVersion: IEA_PAGE_ROLE_SCORING_POLICY_VERSION,
+    maxUrlBudget: 25,
+    status: evaluations.some((item) => item.error) ? 'partial' : 'completed',
+    evaluatedPageCount: evaluations.length,
+    evaluations,
+  };
 }
 
 /** Connects crawler facts to page/site checks, scoring and reporting without network requests. */
@@ -188,6 +297,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       },
     } : {}),
   };
+  const ieaShadow = evaluateIeaShadow(input.crawl);
   const base = analyzeCrawledPages({
     audit,
     generatedAt: input.generatedAt,
@@ -1050,8 +1160,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
   }).forEach(addCrawlCheck);
   if (sitemapChecks.length === 0 && crawlChecks.length === 0) {
     return sitemapProfile
-      ? { ...base, report: { ...base.report, sitemapProfile } }
-      : base;
+      ? { ...base, report: { ...base.report, sitemapProfile }, ieaShadow }
+      : { ...base, ieaShadow };
   }
   const checkResults = [...base.checkResults, ...crawlChecks, ...sitemapChecks];
   const queuedUrlsForScoring = new Set(input.crawl.queue.flatMap((item) => {
@@ -1111,5 +1221,5 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     })),
   });
   const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore, ...(sitemapProfile ? { sitemapProfile } : {}) });
-  return { report, checkResults };
+  return { report, checkResults, ieaShadow };
 }

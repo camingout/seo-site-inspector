@@ -11,7 +11,28 @@ export interface AnalyzeCrawledPagesInput {
   scoringConfig?: CalculateHealthScoreInput['config'];
 }
 
+export interface IeaShadowCrawlEvaluation {
+  mode: 'shadow';
+  policyVersion: string;
+  maxUrlBudget: 25;
+  status: 'completed' | 'partial' | 'skipped';
+  evaluatedPageCount: number;
+  evaluations: Array<{
+    url: string;
+    observationId: string;
+    selectedRole: string;
+    confidence: string;
+    normalizedScore: number;
+    abstentionReason: string | null;
+    hardGatesPassed: boolean;
+    error?: string;
+  }>;
+  skippedReason?: 'inventory_exceeds_budget' | 'template_selection_exceeds_budget' | 'no_parsed_pages';
+}
+
 export interface AuditAnalysisResult {
   report: SeoAuditReport;
   checkResults: CheckResult[];
+  /** In-memory shadow diagnostics only; never included in the report or persisted. */
+  ieaShadow?: IeaShadowCrawlEvaluation;
 }

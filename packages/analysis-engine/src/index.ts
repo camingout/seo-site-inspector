@@ -11,6 +11,7 @@ export { toCheckContext } from './crawler-adapter.js';
 export type {
   AnalyzeCrawledPagesInput,
   AuditAnalysisResult,
+  IeaShadowCrawlEvaluation,
 } from './types.js';
 
 export { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
@@ -28,6 +29,9 @@ export { assessIeaStructuralPage } from './intelligent-express/structural-classi
 export { assessIeaTextContent } from './intelligent-express/text-content-classifier.js';
 export { assessIeaPageRoleEvidence } from './intelligent-express/page-role-evidence.js';
 export { assessIeaPageRoleCandidates } from './intelligent-express/page-role-assessor.js';
+export { assessIeaPageRoleSnapshot } from './intelligent-express/page-role-runtime.js';
+export type { AssessIeaPageRoleSnapshotInput, IeaPageRoleRuntimeEvaluation } from './intelligent-express/page-role-runtime.js';
+export { IEA_PAGE_ROLE_SCORING_POLICY_VERSION, scoreIeaPageRoleEvidence } from './intelligent-express/page-role-scoring-policy.js';
 export type { IeaPageRoleEvidenceBundle, IeaPageRoleEvidenceCandidate, IeaPageRoleEvidenceObservation } from './intelligent-express/page-role-evidence.js';
 export type { IeaPageRoleScoringInput, IeaPageRoleEvidenceContribution } from './intelligent-express/page-role-assessor.js';
 export type { AssessIeaTextContentInput, IeaTextContentSpan, IeaTextSignal, IeaTextContentAssessment, IeaTextAssessmentDisposition, IeaTextLanguage } from './intelligent-express/text-content-classifier.js';

@@ -33,6 +33,7 @@ export interface IeaPageRoleEvidenceBundle {
   structuralStatus: ReturnType<typeof assessIeaStructuralPage>['status'];
   textDisposition: ReturnType<typeof assessIeaTextContent>['disposition'];
   completeness: IeaExtractionCompleteness;
+  listingEvidenceCompleteness?: 'complete' | 'partial' | 'unknown';
   candidates: IeaPageRoleEvidenceCandidate[];
   contextualSignals: IeaTextSignal[];
   unresolvedStructuralConflicts: Array<{
@@ -77,6 +78,9 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
 
 const ROLE_SPECIFIC_FACT_ROLES: Readonly<Record<string, IeaPageRoleEvidenceCandidate['role']>> = {
   product_name: 'product_detail',
+  listing_item_count: 'category_listing',
+  listing_item_name: 'category_listing',
+  listing_item_url: 'category_listing',
   offer_price: 'product_detail',
   offer_currency: 'product_detail',
   offer_availability: 'product_detail',
@@ -99,6 +103,35 @@ function roleSpecificFacts(
     && fact.subject === pageUrl
     && fact.family === 'role_specific_content_facts'
     && ROLE_SPECIFIC_FACT_ROLES[fact.predicate] === role,
+  );
+}
+
+function mainContentSemanticsFacts(
+  facts: readonly IeaExtractedFact[],
+  pageUrl: string,
+): IeaExtractedFact[] {
+  return facts.filter((fact) =>
+    fact.scope === 'page'
+    && fact.subject === pageUrl
+    && fact.family === 'main_content_semantics',
+  );
+}
+
+function genericPageContextFacts(
+  facts: readonly IeaExtractedFact[],
+  pageUrl: string,
+): IeaExtractedFact[] {
+  // Generic WebPage markup is not a role hint and never creates a candidate.
+  // Once visible main-content evidence has independently produced a role
+  // candidate, it may corroborate that page snapshot as a separate structured
+  // source. This allows strong service/product content to be assessed
+  // without requiring a role-specific Schema.org type such as Service.
+  return facts.filter((fact) =>
+    fact.scope === 'page'
+    && fact.subject === pageUrl
+    && fact.family === 'structured_semantic_data'
+    && fact.predicate === 'schema_type'
+    && fact.value === 'webpage',
   );
 }
 
@@ -147,6 +180,7 @@ export function assessIeaPageRoleEvidence(input: {
     const matchedFacts = [
       ...input.snapshot.facts.filter((fact) => hint.factKeys.includes(fact.factKey)),
       ...roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, hint.role),
+      ...mainContentSemanticsFacts(input.snapshot.facts, input.snapshot.pageUrl),
     ];
     const evidence = [...new Map(matchedFacts.map((fact) => [fact.factKey, fact])).values()]
       .flatMap(factEvidence);
@@ -172,7 +206,11 @@ export function assessIeaPageRoleEvidence(input: {
     // they corroborate the text candidate but cannot create one on their own.
     const roleFacts = roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, signal.role)
       .flatMap(factEvidence);
-    const merged = [...(existing?.evidence ?? []), ...roleFacts, evidence];
+    const mainContentFacts = mainContentSemanticsFacts(input.snapshot.facts, input.snapshot.pageUrl)
+      .flatMap(factEvidence);
+    const pageContextFacts = genericPageContextFacts(input.snapshot.facts, input.snapshot.pageUrl)
+      .flatMap(factEvidence);
+    const merged = [...(existing?.evidence ?? []), ...roleFacts, ...mainContentFacts, ...pageContextFacts, evidence];
     const unique = new Map(merged.map((item) => [item.deduplicationKey, item]));
     const orderedEvidence = [...unique.values()].sort((left, right) =>
       left.family.localeCompare(right.family)
@@ -225,6 +263,7 @@ export function assessIeaPageRoleEvidence(input: {
     structuralStatus: structural.status,
     textDisposition: text.disposition,
     completeness: { ...input.snapshot.completeness },
+    listingEvidenceCompleteness: input.snapshot.listingEvidenceCompleteness ?? 'unknown',
     candidates: [...candidates.values()].sort((left, right) => left.role.localeCompare(right.role)),
     contextualSignals: contextualSignals.sort((left, right) =>
       left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),

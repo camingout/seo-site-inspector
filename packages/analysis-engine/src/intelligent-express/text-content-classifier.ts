@@ -136,14 +136,34 @@ const purchaseTerms: Record<IeaTextLanguage, readonly RegExp[]> = {
   en: [/\badd .* to (?:your )?basket\b/iu, /\badd .* to (?:your )?cart\b/iu, /\bchoose your size\b/iu],
 };
 const editorialHeadings: Record<IeaTextLanguage, readonly RegExp[]> = {
-  uk: [/\bяк (?:обрати|підготувати|вибрати|зробити)\b/iu, /\bпоради\b/iu, /\bгайд\b/iu, /\bогляд\b/iu],
-  ru: [/\bкак (?:выбрать|подготовить|сделать)\b/iu, /\bсоветы\b/iu, /\bруководство\b/iu, /\bобзор\b/iu],
-  en: [/\bhow to\b/iu, /\bguide\b/iu, /\btips\b/iu, /\bcomparison\b/iu, /\breview\b/iu],
+  uk: [
+    /\bяк (?:обрати|підготувати|вибрати|зробити|позбутися|уникнути|запобігти|усунути)\b/iu,
+    /\bщо робити\b/iu, /\bпоради\b/iu, /\bгайд\b/iu, /\bогляд\b/iu,
+  ],
+  ru: [
+    /\bкак (?:выбрать|подготовить|сделать|избавиться|предотвратить|устранить)\b/iu,
+    /\bчто делать\b/iu, /\bсоветы\b/iu, /\bруководство\b/iu, /\bобзор\b/iu,
+  ],
+  en: [
+    /\bhow to\b/iu, /\bhow (?:to )?(?:get rid of|prevent|remove)\b/iu,
+    /\bguide\b/iu, /\btips\b/iu, /\bcomparison\b/iu, /\breview\b/iu,
+  ],
 };
 const editorialBody: Record<IeaTextLanguage, readonly RegExp[]> = {
-  uk: [/\bважливо\b/iu, /\bпочніть\b/iu, /\bпорівняйте\b/iu, /\bперед поїздкою\b/iu, /\bзверніть увагу\b/iu],
-  ru: [/\bважно\b/iu, /\bначните\b/iu, /\bсравните\b/iu, /\bперед поездкой\b/iu, /\bобратите внимание\b/iu],
-  en: [/\bthis guide\b/iu, /\bcompare\b/iu, /\bexplains? how\b/iu, /\bbefore choosing\b/iu, /\bconsider\b/iu],
+  uk: [
+    /\bважливо\b/iu, /\bпочніть\b/iu, /\bпорівняйте\b/iu, /\bперед поїздкою\b/iu, /\bзверніть увагу\b/iu,
+    /\bзвідки береться\b/iu, /\bяк виглядає\b/iu, /\bпокроково\b/iu, /\bчим прибрати\b/iu,
+    /\bщо працює\b/iu, /\bяк не допустити\b/iu, /\bколи краще\b/iu, /\bпідготовка і безпека\b/iu,
+  ],
+  ru: [
+    /\bважно\b/iu, /\bначните\b/iu, /\bсравните\b/iu, /\bперед поездкой\b/iu, /\bобратите внимание\b/iu,
+    /\bоткуда берется\b/iu, /\bкак выглядит\b/iu, /\bпошагово\b/iu, /\bчем убрать\b/iu,
+    /\bчто работает\b/iu, /\bкак не допустить\b/iu, /\bкогда лучше\b/iu,
+  ],
+  en: [
+    /\bthis guide\b/iu, /\bcompare\b/iu, /\bexplains? how\b/iu, /\bbefore choosing\b/iu, /\bconsider\b/iu,
+    /\bstep by step\b/iu, /\bwhat causes\b/iu, /\bhow it works\b/iu, /\bwhen to\b/iu,
+  ],
 };
 const aboutTerms: Record<IeaTextLanguage, readonly RegExp[]> = {
   uk: [/\bпро компанію\b/iu, /\bкомпанію засновано\b/iu, /\bнаша команда\b/iu, /\bнаша мета\b/iu, /\bісторі[\p{L}]* компанії\b/iu],
@@ -173,9 +193,19 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
       role: 'service_detail', patternId: 'service.process_or_outcome', contextRuleId: 'service.single_offer_with_delivery',
       status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Є опис виконання послуги, процесу або результату.',
       matches: (spans) => {
-        const ids = spanIds(spans, (span, text) => hasAny(text, serviceDelivery[language]));
+        // A homepage can describe several services and contain many process
+        // verbs. Require a service-specific H1 before this rule can qualify
+        // a detail page; body copy and shared service navigation are not enough.
+        const headingIds = spanIds(spans, (span, text) =>
+          span.kind === 'h1' && hasAny(text, serviceTerms[language]),
+        );
+        const ids = spanIds(spans, (span, text) =>
+          span.kind !== 'h1' && hasAny(text, serviceDelivery[language]),
+        );
         const serviceIds = spanIds(spans, (_span, text) => hasAny(text, serviceTerms[language]));
-        return ids.length >= 2 && serviceIds.length > 0 ? [...serviceIds, ...ids] : [];
+        return headingIds.length > 0 && ids.length >= 2 && serviceIds.length > 0
+          ? [...headingIds, ...serviceIds, ...ids]
+          : [];
       },
     },
     {
@@ -210,10 +240,14 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'article', patternId: 'article.sustained_explanatory_body', contextRuleId: 'article.editorial_sequence',
-      status: 'candidate', evidenceFamily: 'main_content_semantics', explanation: 'Заголовок задає редакційний намір, а кілька фрагментів основного тексту утворюють пояснювальний матеріал.',
+      status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Заголовок задає редакційний намір, а кілька фрагментів основного тексту утворюють пояснювальний матеріал.',
       matches: (spans) => {
         const headings = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, editorialHeadings[language]));
-        const body = spanIds(spans, (span, text) => span.kind === 'paragraph' && hasAny(text, editorialBody[language]));
+        // Editorial section headings can establish the explanatory sequence
+        // when the page's long-form body is emitted as one bounded text span.
+        const body = spanIds(spans, (span, text) =>
+          (span.kind === 'paragraph' || span.kind === 'heading') && hasAny(text, editorialBody[language]),
+        );
         const paragraphs = spans.filter((span) => span.kind === 'paragraph' && normalizedText(span.text).length >= 35);
         const sustainedBody = paragraphs.length >= 2 || paragraphs.some((span) => normalizedText(span.text).length >= 120);
         return headings.length && body.length && sustainedBody ? [...headings, ...body, ...paragraphs.map((span) => span.id)] : [];

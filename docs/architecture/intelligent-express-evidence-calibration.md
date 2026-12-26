@@ -57,3 +57,100 @@ This policy calibrates the aggregation boundary, not the accuracy of upstream ex
 - Extend grounded visible evidence for homepage and category-listing roles before claiming complete role coverage.
 
 Site-type qualification remains a separate rules engine and is not scored by this policy.
+
+
+## Shadow runtime integration
+
+The analysis pipeline now invokes the versioned scoring policy against the already-parsed crawl snapshot and exposes an in-memory `ieaShadow` diagnostic on `AuditAnalysisResult`. The diagnostic is deliberately not copied into the SEO report, check results, persistence rows, or Health Score.
+
+The runtime enforces the IEA 25-URL ceiling before classification:
+- Template Deep Audit uses only its explicit, already-bounded representative URL plan.
+- Other crawls are evaluated only when the complete distinct parsed-page inventory fits within 25 URLs.
+- Larger crawls are skipped as a whole; the runtime never takes an arbitrary first-25 subset.
+- No network access, extra crawl, database write, or migration is performed by this evaluation.
+- Per-page evaluation errors are isolated and cannot fail the technical audit finalization.
+
+## Real-page snapshot coverage
+
+Three exact IEA-relevant projections of stored `ParsedPage` objects were added from completed audits already present in the user's Neon database. The projections retain the fields consumed by the IEA extractor (source URL, language, JSON-LD, structured data and relationships, main-content text/headings/links, semantic structure, and extraction diagnostics). The original raw HTML was not retained in `page_observations`; these are exact stored parser outputs, not byte-for-byte HTML archives. No new audit, crawl, database write, or migration was performed.
+
+- `https://www.uberem.com.ua/b2b/artmall/`: complete main-content extraction and explicit Service JSON-LD. This is the positive real `service_detail` snapshot.
+- `https://www.uberem.com.ua/`: the stored homepage has a WebSite/WebPage/LocalBusiness/BreadcrumbList graph and a truncated main-content text snapshot. It must abstain because the main-content evidence is partial.
+- `https://shchilno.pp.ua/product/ud-001`: the stored product page has Product and BreadcrumbList JSON-LD, but no stored `mainContent` projection. It must abstain because main-content completeness is unknown.
+
+The controlled Uberem schema-variant test removes the Service entity and leaves generic WebPage markup while retaining the observed service-page text. It verifies the no-`Service`-schema path, but it is a controlled replay rather than another stored real snapshot.
+
+The stored-audit records still do not contain complete positive product/article snapshots. To fill that gap without Production DB writes, three pages were captured locally with the same crawler/parser and added as exact IEA-consumed projections in `captured-real-page-snapshots.ts`:
+
+- `https://shchilno.pp.ua/product/ud-001`: positive real `product_detail`, score 72 (medium), all completeness gates passed.
+- `https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/`: positive real `article` without an Article/BlogPosting schema type, after correcting graph-conflict handling and Ukrainian editorial text evidence.
+- `https://poplava.pp.ua/gun-cases/`: abstains with `no_supported_candidate`. The ParsedPage has no main landmark and its main-content extraction is empty despite document-level heading/link/image counts. This is an upstream content-extraction limitation, not evidence that the category classifier rejected usable content.
+
+The capture fixtures retain the parsed JSON-LD nodes and fields consumed by IEA; raw JSON-LD strings and unrelated diagnostics are omitted. They are local network captures, not stored Production audit observations or raw HTML archives. The older stored Poplava product observations still lack `mainContent` and remain legacy abstention cases.
+
+### Local capture calibration findings
+
+The blog snapshot exposed a false contradiction: supporting graph nodes (`WebPage`, `WebSite`, `BreadcrumbList`, `ImageObject`, `Person`) were being treated as mutually exclusive primary page roles. Conflict detection now considers only schema types mapped to distinct supported page roles. Equivalent schema types that map to the same role do not conflict; genuinely incompatible role-bearing types still do.
+
+The article text layer now recognizes explanatory headings such as `як позбутися`, and editorial section headings such as `звідки береться` and `покроково`. The article signal belongs to `role_specific_content_facts`, distinct from the general main-content heading/landmark family. The real captured article now passes the shared family-budget score and hard gates without requiring an Article schema type.
+
+Category-listing activation remains blocked: the P-LAVA capture contains no usable main-content projection, and there is not yet a positive real category-listing snapshot with complete evidence. A parser fallback for pages without a semantic `<main>` landmark, followed by another real capture and a broader precision/abstention review, is still required.
+
+### Generic WebPage markup and role-specific text
+
+A generic `schema_type=webpage` fact may be attached as structured-source context only after visible main-content signals have already produced a role candidate. It does not create a candidate or identify the role by itself. This gives a service page a path to classification without requiring a Schema.org `Service` entity: generic WebPage markup can provide the independent structured source, while main-content semantics and role-specific text establish the actual service proposition. The shared assessor still enforces the existing score, margin, completeness, and source-independence gates.
+
+The runtime test replaces the Service entity in the Uberem source-backed replay with a generic WebPage node and verifies that the same visible service content can still qualify as `service_detail`. This is a controlled schema-variant test, not a claim that the live Uberem page was captured with only WebPage markup.
+
+
+### Service-detail versus homepage disambiguation
+
+The stored Uberem homepage snapshot contains substantial shared service copy and a broad homepage H1, but its main-content text is truncated. The process/outcome text rule therefore now requires a service-specific H1 as well as multiple process/delivery signals. Body copy, FAQs, or shared service sections alone cannot promote the homepage to `service_detail`.
+
+The stored homepage snapshot is expected to abstain due incomplete main-content evidence. The service detail replay remains positive, including its generic-WebPage-only schema variant. This protects the no-`Service`-schema path without treating generic sitewide service copy as a detail-page signal.
+
+
+### Capturing missing real product/article snapshots locally
+
+An opt-in Vitest harness, `capture-real-page-snapshots.test.ts`, uses the existing crawler and parser to fetch explicitly supplied public URLs and writes the IEA-relevant `ParsedPage` projection plus shadow assessment to a local JSON file. It does not create an application audit, call the web app, connect to Neon, or deploy. It is skipped in normal CI unless `IEA_SNAPSHOT_URLS` is supplied.
+
+Example from the repository root:
+
+```bash
+IEA_SNAPSHOT_URLS='https://shchilno.pp.ua/product/ud-001,https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/' \
+IEA_SNAPSHOT_OUTPUT='/tmp/iea-real-page-snapshots.json' \
+corepack pnpm --filter @seo-inspector/analysis-engine exec vitest run src/intelligent-express/capture-real-page-snapshots.test.ts --testTimeout=60000
+```
+
+This provides a no-database-write path to capture current product and article pages with the same parser used by the audit. The resulting JSON can be reviewed and then promoted into deterministic fixtures. Do not add volatile page content to fixtures without reviewing the evidence and removing unnecessary personal/contact data.
+## Listing-specific completeness and evidence (2026-12-26)
+
+Category-listing prose completeness is not interchangeable with listing-inventory completeness.
+A bounded category description may be truncated while a structured ItemList inventory is
+complete and corroborated by visible main-content links. The IEA snapshot therefore carries
+a separate listingEvidenceCompleteness dimension; the ordinary document and structured-data
+completeness gates remain mandatory.
+
+A structured listing inventory is complete only when:
+- an explicit ItemList is present (including a typed mainEntity nested under CollectionPage);
+- at least two entries have both a name and an absolute HTTP(S) target URL;
+- numberOfItems, when declared, matches the parsed entry count;
+- extraction is complete and at least two inventory URLs are also present among internal links
+  extracted from visible main content.
+
+The same listing_item_url fact identity is used for JSON-LD and visible-link observations.
+This allows the evidence to retain both provenances without counting multiple list entries as
+independent votes. JSON-LD-backed role facts remain in the structured-markup independence group;
+visible-link corroboration contributes visible-main-content provenance.
+
+For category_listing only, the shared assessor may tolerate partial category prose when
+the separate listing-inventory completeness gate passes. Other page roles continue to require
+all existing document, structured-data, and main-content completeness dimensions to be complete.
+A mismatched declared ItemList count or insufficient visible-link corroboration preserves
+abstention with incomplete_evidence.
+
+Real fixture: https://sapfira.org.ua/uplotnitel-dlja-dverej/ has 13 named ItemList entries,
+including a mixed composition, and 13 corresponding visible internal targets. Its main-content
+text is truncated, but the item inventory is complete. The existing P-LAVA fixture remains an
+abstention case because its captured IEA projection has no usable main-content inventory and no
+structured ItemList.
