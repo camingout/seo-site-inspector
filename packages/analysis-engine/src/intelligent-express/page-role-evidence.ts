@@ -1,4 +1,4 @@
-import type { IeaEvidenceFamily, IeaFactSource, IeaPageRole } from '@seo-inspector/shared';
+import type { IeaEvidenceFamily, IeaFactSource, IeaExtractionCompleteness, IeaPageRole } from '@seo-inspector/shared';
 import type { IeaExtractedFact } from './fact-extractor.js';
 import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 import { assessIeaStructuralPage } from './structural-classifier.js';
@@ -32,6 +32,7 @@ export interface IeaPageRoleEvidenceBundle {
   layer: 'combined_page_role_evidence_v1';
   structuralStatus: ReturnType<typeof assessIeaStructuralPage>['status'];
   textDisposition: ReturnType<typeof assessIeaTextContent>['disposition'];
+  completeness: IeaExtractionCompleteness;
   candidates: IeaPageRoleEvidenceCandidate[];
   contextualSignals: IeaTextSignal[];
   unresolvedStructuralConflicts: Array<{
@@ -223,6 +224,7 @@ export function assessIeaPageRoleEvidence(input: {
     layer: 'combined_page_role_evidence_v1',
     structuralStatus: structural.status,
     textDisposition: text.disposition,
+    completeness: { ...input.snapshot.completeness },
     candidates: [...candidates.values()].sort((left, right) => left.role.localeCompare(right.role)),
     contextualSignals: contextualSignals.sort((left, right) =>
       left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),
