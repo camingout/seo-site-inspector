@@ -41,6 +41,26 @@ describe('crawl job handler', () => {
     ]);
   });
 
+  it('does not enqueue batch 1 when cancellation races with initialization completion', async () => {
+    const repository = new InMemoryAuditJobRepository<CrawlSessionState, CrawlPersistenceOutput>();
+    const enqueue = vi.spyOn(repository, 'enqueue');
+    const controller = new AbortController();
+    const reason = new Error('Cancelled before crawl job enqueue');
+    const initialize = vi.fn(async () => {
+      controller.abort(reason);
+      return state;
+    });
+
+    await expect(enqueueCrawlSession(repository, {
+      auditId: 'audit-cancelled',
+      crawlOptions: { startUrl: 'https://example.com/', signal: controller.signal },
+      initialize,
+    })).rejects.toBe(reason);
+
+    expect(initialize).toHaveBeenCalledOnce();
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   it('returns the persisted initialization state when enqueue is idempotently reused', async () => {
     const persistedState = { ...state, crawlBlockedReason: 'persisted-state' } as CrawlSessionState;
     const existingJob: AuditJob<CrawlSessionState> = {
