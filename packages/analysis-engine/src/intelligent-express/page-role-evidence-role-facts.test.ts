@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 import { assessIeaPageRoleEvidence } from './page-role-evidence.js';
+import { ieaLayerTwoTextFixtures } from './layer-two-text-fixtures.js';
 
 describe('page-role evidence role facts without structural hints', () => {
   it('attaches same-page role-specific facts to a text-derived article candidate', () => {
@@ -140,4 +141,52 @@ describe('page-role evidence role facts without structural hints', () => {
 
     expect(result.candidates).toEqual([]);
   });
+
+
+describe('page-role evidence negative and incomplete fixture integration', () => {
+  function assessFixture(fixtureId: string) {
+    const fixture = ieaLayerTwoTextFixtures.find((item) => item.id === fixtureId);
+    if (!fixture) throw new Error(`Missing fixture: ${fixtureId}`);
+    const completeness = fixture.extraction === 'complete' ? 'complete' : 'partial';
+    return assessIeaPageRoleEvidence({
+      observationId: fixture.id,
+      htmlLang: fixture.htmlLang,
+      snapshot: {
+        pageUrl: `https://example.com/${fixture.id}`,
+        facts: [],
+        mainContentText: fixture.mainContent.map((span) => span.text).join(' '),
+        mainContentTextTruncated: fixture.extraction === 'truncated',
+        mainContentSpans: fixture.mainContent.map((span) => ({ ...span })),
+        completeness: {
+          document: 'complete',
+          structuredData: 'complete',
+          mainContent: completeness,
+        },
+      },
+    });
+  }
+
+  it('does not turn incidental service mentions on an about page into a service candidate', () => {
+    const result = assessFixture('l2-uk-about-incidental-service-terms');
+
+    expect(result.candidates.map((candidate) => candidate.role)).toContain('about_organization');
+    expect(result.candidates.some((candidate) => candidate.role === 'service_detail')).toBe(false);
+  });
+
+  it('keeps truncated service-looking content contextual and abstains from a service candidate', () => {
+    const result = assessFixture('l2-uk-truncated-service-content');
+
+    expect(result.textDisposition).toBe('abstain');
+    expect(result.candidates.some((candidate) => candidate.role === 'service_detail')).toBe(false);
+    expect(result.contextualSignals.some((signal) =>
+      signal.role === 'service_detail' && signal.status === 'context_only',
+    )).toBe(true);
+  });
+
+  it('does not create a candidate from service language found only in global chrome', () => {
+    const result = assessFixture('l2-en-service-words-in-global-chrome-only');
+
+    expect(result.candidates.some((candidate) => candidate.role === 'service_detail')).toBe(false);
+  });
+});
 });
