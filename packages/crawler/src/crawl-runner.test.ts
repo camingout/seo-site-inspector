@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { initializeCrawl, parseRetryAfter, processCrawlBatch, runCrawl, SitemapPageLimitError, validateSitemapPageLimit } from './crawl-runner.js';
 import { TEMPLATE_AUDIT_UNSELECTED_REASON } from './template-audit.js';
 import type { SitemapTreeResult } from './sitemap-fetcher.js';
-import type { HttpFetchResult } from './http-fetcher.js';
+import { HttpFetcherError, type HttpFetchResult } from './http-fetcher.js';
 
 function response(url: string, status: number, text = '', contentType = 'text/html'): HttpFetchResult {
   const body = Buffer.from(text);
@@ -468,6 +468,46 @@ describe('runCrawl', () => {
     });
     expect(calls).toContain('https://www.example.com/article');
     expect(result.counts.completed).toBe(2);
+  });
+
+  it('propagates cancellation during the initial robots request', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled initial robots request');
+
+    await expect(initializeCrawl(
+      { startUrl: 'https://example.com/', signal: controller.signal },
+      async (url, options) => {
+        expect(url).toBe('https://example.com/robots.txt');
+        expect(options.signal).toBe(controller.signal);
+        controller.abort(reason);
+        throw new HttpFetcherError('HTTP request aborted', 'request_aborted', url);
+      },
+    )).rejects.toBe(reason);
+  });
+
+  it('passes cancellation to robots requests for additional seed origins', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled additional-origin robots request');
+    const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.example.com/page</loc></url></urlset>';
+
+    await expect(initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'combined',
+        includeSubdomains: true,
+        signal: controller.signal,
+      },
+      async (url, options) => {
+        if (url === 'https://example.com/robots.txt') return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, sitemap, 'application/xml');
+        if (url === 'https://www.example.com/robots.txt') {
+          expect(options.signal).toBe(controller.signal);
+          controller.abort(reason);
+          throw new HttpFetcherError('HTTP request aborted', 'request_aborted', url);
+        }
+        throw new Error(`Unexpected request after cancellation: ${url}`);
+      },
+    )).rejects.toBe(reason);
   });
 
   it('applies a distinct robots policy to the www origin', async () => {
