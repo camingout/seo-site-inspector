@@ -808,6 +808,49 @@ describe('extractIeaFacts', () => {
     expect(noObservation.some((fact) => fact.predicate === 'organization_legal_name')).toBe(false);
   });
 
+  it('prefers explicit primary signals and resolves equal-priority metadata deterministically', () => {
+    const base = extractIeaFacts({
+      observationId: 'obs-primary-base',
+      page: page(),
+    }).find((fact) => fact.predicate === 'schema_type');
+    expect(base).toBeDefined();
+    if (!base) throw new Error('Expected a schema type fact.');
+
+    const primaryZ: IeaExtractedFact = {
+      ...base,
+      signalId: 'explicit_primary_entity_type',
+      explanation: 'Primary entity evidence Z.',
+      sourceObservationId: 'obs-primary-z',
+      sourceUrl: 'https://example.com/z',
+      sourceObservations: [{ observationId: 'obs-primary-z', sourceUrl: 'https://example.com/z' }],
+    };
+    const primaryA: IeaExtractedFact = {
+      ...base,
+      signalId: 'explicit_primary_entity_type',
+      explanation: 'Primary entity evidence A.',
+      sourceObservationId: 'obs-primary-a',
+      sourceUrl: 'https://example.com/a',
+      sourceObservations: [{ observationId: 'obs-primary-a', sourceUrl: 'https://example.com/a' }],
+    };
+    const generic: IeaExtractedFact = {
+      ...base,
+      signalId: 'aggregate_schema_type',
+      explanation: 'Aggregate schema type.',
+      sourceObservationId: 'obs-aggregate',
+      sourceUrl: 'https://example.com/aggregate',
+      sourceObservations: [{ observationId: 'obs-aggregate', sourceUrl: 'https://example.com/aggregate' }],
+    };
+
+    const forward = mergeIeaFacts([[generic], [primaryZ], [primaryA]]);
+    const reverse = mergeIeaFacts([[primaryA], [primaryZ], [generic]]);
+
+    expect(forward).toEqual(reverse);
+    expect(forward[0]).toMatchObject({
+      signalId: 'explicit_primary_entity_type',
+      explanation: 'Primary entity evidence A.',
+    });
+  });
+
   it('does not assign classifier weights during extraction', () => {
     const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
     expect(evidence.every((item) => item.contribution === 0)).toBe(true);
