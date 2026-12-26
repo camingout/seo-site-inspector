@@ -75,7 +75,20 @@ function normalizedText(value: string): string {
 }
 
 function hasAny(value: string, patterns: readonly RegExp[]): boolean {
-  return patterns.some((pattern) => pattern.test(value));
+  return patterns.some((pattern) => {
+    // JavaScript's \\b is ASCII-centric and fails around Cyrillic. Apply
+    // Unicode letter/number boundaries to the complete matched phrase instead.
+    const source = pattern.source.replace(/\\\\b/g, '');
+    const matcher = new RegExp(source, pattern.flags.replace('g', '') + 'g');
+    for (const match of value.matchAll(matcher)) {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      const before = start > 0 ? [...value.slice(0, start)].at(-1) ?? '' : '';
+      const after = value.slice(end, end + 2);
+      if ((!before || !/[\\p{L}\\p{N}_]/u.test(before)) && (!after || !/^[\\p{L}\\p{N}_]/u.test(after))) return true;
+    }
+    return false;
+  });
 }
 
 function spanIds(spans: readonly IeaTextContentSpan[], predicate: (span: IeaTextContentSpan, text: string) => boolean): string[] {
