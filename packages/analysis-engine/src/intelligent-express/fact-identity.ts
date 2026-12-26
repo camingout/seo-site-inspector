@@ -4,7 +4,7 @@ import type { IeaEvidenceFamily } from '@seo-inspector/shared';
  * Versioned, source-independent ownership for normalized IEA fact predicates.
  * This map assigns facts to families only; it contains no scoring weights.
  */
-export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v2';
+export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v3';
 
 /**
  * Calibration eligibility is intentionally separate from numeric scoring.
@@ -108,9 +108,36 @@ export function getIeaFactCardinality(predicate: string): IeaFactCardinality {
   return ieaFactPredicateCardinality[predicate as keyof typeof ieaFactPredicateCardinality] ?? 'single';
 }
 
-function normalizeFactValue(value: string, scope: IeaFactScope): string {
-  const normalized = value.trim().replace(/\s+/g, ' ');
-  return scope === 'site_entity' ? normalized : normalized.toLowerCase();
+const URL_VALUE_PREDICATES = new Set([
+  'organization_url',
+  'organization_logo',
+  'website_url',
+  'service_provider_entity',
+  'breadcrumb_target',
+  'main_content_link_target',
+]);
+
+function normalizeFactValue(value: string, scope: IeaFactScope, predicate: string): string {
+  const normalized = value.trim().replace(/\\s+/g, ' ');
+  if (scope === 'site_entity') return normalized;
+
+  // URL paths are case-sensitive. Normalize URL syntax (scheme/host/default
+  // port) without lowercasing path, query, or fragment components.
+  if (URL_VALUE_PREDICATES.has(predicate)) {
+    try {
+      return new URL(normalized).toString();
+    } catch {
+      // Preserve case when a URL-valued observation is malformed; do not
+      // silently collapse distinct values into one fact identity.
+      return normalized;
+    }
+  }
+
+  // Parent path segments are also case-sensitive even though they are not
+  // complete URLs. Their family is contextual, but their identity must remain
+  // faithful to the observed path.
+  if (predicate === 'url_directory') return normalized;
+  return normalized.toLowerCase();
 }
 
 /**
@@ -130,7 +157,7 @@ export function createIeaFactIdentity(input: {
   }
 
   return {
-    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value, input.scope)]),
+    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value, input.scope, predicate)]),
     // Multiple schema types can coexist (for example Product and WebPage);
     // their presence alone must never be interpreted as a contradiction.
     contradictionKey: getIeaFactCardinality(predicate) === 'single'
