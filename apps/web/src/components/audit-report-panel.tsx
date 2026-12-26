@@ -1092,55 +1092,6 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     ) : null}
                   </div>
                 ) : null}
-                {finding.relationshipDetails.map((detail, detailIndex) => {
-                      const evidence = detail.evidence;
-                      const chain = Array.isArray(evidence.redirectChain)
-                        ? evidence.redirectChain as Array<{ from: string; to: string; status: number }>
-                        : [];
-                      const references = Array.isArray(evidence.references)
-                        ? evidence.references as Array<{ sourceUrl: string; signalType: string; declaredUrl: string; language?: string }>
-                        : [];
-                      const signalLabel = (value: string) => value === 'canonical' ? 'Canonical'
-                        : value === 'hreflang' ? 'Hreflang'
-                          : value === 'sitemap' ? 'Sitemap'
-                            : value === 'internal-link' ? 'Внутрішнє посилання' : value;
-                      return (
-                        <div key={String(evidence.rootCauseId ?? detail.url) + ':' + detailIndex} className="space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
-                          <p className="text-xs font-semibold text-amber-300">URL, що перенаправляється</p>
-                          <p className="break-all text-xs text-slate-200">{String(evidence.redirectedUrl ?? detail.url)}</p>
-                          {typeof evidence.requestedUrl === 'string' && evidence.requestedUrl !== evidence.redirectedUrl ? (
-                            <p className="break-all text-xs text-slate-500">Початковий URL обходу: {evidence.requestedUrl}</p>
-                          ) : null}
-                          <p className="text-xs font-semibold text-emerald-300">Кінцева URL</p>
-                          <p className="break-all text-xs text-slate-200">{String(evidence.finalUrl ?? 'Не визначена')}</p>
-                          {chain.length > 0 ? (
-                            <div className="space-y-1">
-                              <p className="text-xs font-medium text-slate-400">Ланцюжок редиректів</p>
-                              {chain.map((hop, hopIndex) => (
-                                <p key={hop.from + ':' + hopIndex} className="break-all text-xs text-amber-200">
-                                  HTTP {hop.status}: {hop.from} → {hop.to}
-                                </p>
-                              ))}
-                            </div>
-                          ) : null}
-                          <div className="space-y-2 border-t border-slate-800 pt-2">
-                            <p className="text-xs font-medium text-slate-300">Де використано цю адресу ({references.length})</p>
-                            {references.map((reference, referenceIndex) => (
-                              <div key={reference.sourceUrl + ':' + reference.signalType + ':' + referenceIndex} className="space-y-1">
-                                <p className="text-xs font-semibold text-sky-300">
-                                  {signalLabel(reference.signalType)}{reference.language ? ' · ' + reference.language : ''}
-                                </p>
-                                <p className="break-all text-xs text-slate-400">Джерело: {reference.sourceUrl}</p>
-                                <p className="break-all text-xs text-slate-200">Задекларовано: {reference.declaredUrl}</p>
-                              </div>
-                            ))}
-                          </div>
-                          <p className="text-xs text-slate-500">Рівень підтвердження: {String(evidence.confidence ?? 'не визначено')}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
                 {finding.linkDetails && (finding.linkDetails.length > 0 || (finding.linkDetailsTotal ?? 0) > 0) ? (
                   <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі внутрішніх посилань</p>
