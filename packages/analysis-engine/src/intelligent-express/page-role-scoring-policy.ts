@@ -14,7 +14,7 @@ import type { IeaPageRoleScoringInput } from './page-role-assessor.js';
  * gate, and no other contradiction class is yet sufficiently represented by
  * executable fixtures to justify a penalty.
  */
-export const IEA_PAGE_ROLE_SCORING_POLICY_VERSION = '2026-12-26.family-budget.v1';
+export const IEA_PAGE_ROLE_SCORING_POLICY_VERSION = '2026-12-26.family-budget.v2';
 
 const FAMILY_BUDGETS: Readonly<Record<IeaEvidenceFamily, number>> = {
   structured_semantic_data: 20,
