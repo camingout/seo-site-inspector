@@ -71,7 +71,7 @@ function normalizeLanguage(htmlLang: string | null): { language: IeaTextLanguage
 }
 
 function normalizedText(value: string): string {
-  return value.normalize('NFKC').toLocaleLowerCase().replace(/[’‘ʼ`]/g, "'").replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').toLowerCase().replace(/[’‘ʼ`]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 function hasAny(value: string, patterns: readonly RegExp[]): boolean {
@@ -274,7 +274,7 @@ export function assessIeaTextContent(input: AssessIeaTextContentInput): IeaTextC
     layer: 'contextual_text_v1',
     language: language.language,
     languageStatus: 'supported',
-    disposition: input.completeness !== 'complete' && orderedSignals.length === 0
+    disposition: input.completeness !== 'complete'
       ? 'abstain'
       : orderedSignals.length > 0 ? 'signals_available' : 'abstain',
     signals: orderedSignals,
