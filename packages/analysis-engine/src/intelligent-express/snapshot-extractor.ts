@@ -1,6 +1,6 @@
 import type { IeaExtractionCompleteness } from '@seo-inspector/shared';
 import type { ParsedPage } from '@seo-inspector/crawler';
-import { extractIeaFacts, getIeaExtractionCompleteness, type IeaExtractedFact } from './fact-extractor.js';
+import { extractIeaFacts, getIeaExtractionCompleteness, getIeaListingEvidenceCompleteness, type IeaExtractedFact } from './fact-extractor.js';
 import type { IeaTextContentSpan } from './text-content-classifier.js';
 
 export interface ExtractIeaPageSnapshotInput {
@@ -18,6 +18,8 @@ export interface IeaExtractedPageSnapshot {
   /** Heading and bounded main-text spans for contextual role interpretation. */
   mainContentSpans: IeaTextContentSpan[] | null;
   completeness: IeaExtractionCompleteness;
+  /** Completeness of the structured listing inventory plus visible item-link corroboration. */
+  listingEvidenceCompleteness: 'complete' | 'partial' | 'unknown';
 }
 
 /**
@@ -39,5 +41,6 @@ export function extractIeaPageSnapshot(input: ExtractIeaPageSnapshotInput): IeaE
       ...(input.page.mainContent.text?.trim() ? [{ id: 'main-content-text', kind: 'paragraph' as const, text: input.page.mainContent.text }] : []),
     ] : null,
     completeness: getIeaExtractionCompleteness(input.page),
+    listingEvidenceCompleteness: getIeaListingEvidenceCompleteness(input.page),
   };
 }
