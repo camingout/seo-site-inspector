@@ -45,3 +45,49 @@ export const uberemServicePageSource = {
 </body>
 </html>`,
 } as const;
+
+
+/**
+ * Source-backed homepage replay. The user previously observed only WebPage and
+ * BreadcrumbList JSON-LD on the homepage; visible headings/text are transcribed
+ * from the public page observed on 2026-12-26. As above, this is an excerpt
+ * replay, not a byte-for-byte archive of the full response.
+ */
+export const uberemHomepageSource = {
+  url: 'https://www.uberem.com.ua/',
+  observedAt: '2026-12-26',
+  html: `<!doctype html>
+<html lang="uk">
+<head>
+  <title>Клінінгова Компанія Київ 24/7: Ціни на Клінінг Послуги</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebPage", "@id": "https://www.uberem.com.ua/#webpage" },
+      { "@type": "BreadcrumbList", "@id": "https://www.uberem.com.ua/#breadcrumb" }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header><nav><a href="/services/">Послуги</a><a href="/blog/">Блог</a></nav></header>
+  <main>
+    <h1>Клінінг у Києві: приберемо у вашій квартирі</h1>
+    <h2>Клінінгова компанія №1 за відгуками в Києві</h2>
+    <p>Ми завжди запитуємо відгук про прибирання, просимо оцінити роботу клінера від 1 до 5. Трохи що не так – приїдемо і все виправимо.</p>
+    <h2>Як ми прибираємо?</h2>
+    <p>Клінер приїжджає в призначений час з усім необхідним і відразу приступає до справи. Вам залишається тільки оцінити результат.</p>
+    <h2>У нас зрозумілі і прозорі ціни на клінінг</h2>
+    <p>Ми за чесні ціни. Клієнти нашої компанії також можуть заощадити, оформивши підписку на прибирання.</p>
+    <h2>Види клінінгових послуг</h2>
+    <p>Наша компанія надає повний спектр послуг в сфері клінінгу в Києві та Київській області. Ми пропонуємо різні види прибирання.</p>
+    <h3>Базове прибирання</h3>
+    <p>Видаляємо забруднення, пил з усіх доступних поверхонь, пилососимо.</p>
+    <h3>Генеральне прибирання</h3>
+    <p>Клінери приберуть будинок і відмиють всі поверхні від стелі до підлоги.</p>
+  </main>
+  <footer>УБЕРЕМ</footer>
+</body>
+</html>`,
+} as const;
