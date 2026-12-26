@@ -258,7 +258,9 @@ export async function initializeCrawl(
 ): Promise<CrawlSessionState> {
   let options = resolveOptions(input);
   const { startUrl, mode, includeSubdomains, timeoutMs, userAgent } = options;
+  input.signal?.throwIfAborted();
   const robots = await fetchRobotsTxt({ startUrl, timeoutMs, userAgent, ...(input.signal ? { signal: input.signal } : {}) }, fetchDocument);
+  input.signal?.throwIfAborted();
   const robotsByOrigin: Record<string, RobotsFetchResult> = { [new URL(startUrl).origin]: robots };
   const sitemap = await fetchSitemapTree({
     startUrl,
@@ -280,6 +282,7 @@ export async function initializeCrawl(
       ? { sitemapUrls: robots.sitemapUrls }
       : {}),
   }, fetchDocument);
+  input.signal?.throwIfAborted();
 
   // Conservative fallback: when both standard discovery mechanisms are absent,
   // inspect only the homepage and direct links found there. This is not evidence
@@ -382,9 +385,16 @@ export async function initializeCrawl(
 
   // Robots policy is scoped to an exact origin, not the root site.
   for (const url of seedUrls.keys()) {
+    input.signal?.throwIfAborted();
     const origin = new URL(url).origin;
     if (!robotsByOrigin[origin]) {
-      robotsByOrigin[origin] = await fetchRobotsTxt({ startUrl: url, timeoutMs, userAgent }, fetchDocument);
+      robotsByOrigin[origin] = await fetchRobotsTxt({
+        startUrl: url,
+        timeoutMs,
+        userAgent,
+        ...(input.signal ? { signal: input.signal } : {}),
+      }, fetchDocument);
+      input.signal?.throwIfAborted();
     }
   }
 
@@ -501,6 +511,8 @@ export async function initializeCrawl(
       }],
     };
   }
+
+  input.signal?.throwIfAborted();
 
   return {
     version: 1,
