@@ -51,8 +51,9 @@ export function getIeaEvidenceIndependenceGroups(
   const hasVisibleMainContent = provenance.includes('main_content');
 
   if (
-    (family === 'structured_semantic_data' || family === 'role_specific_content_facts')
-    && hasStructuredMarkup
+    family === 'structured_semantic_data'
+    || (hasStructuredMarkup && family === 'role_specific_content_facts')
+    || (hasStructuredMarkup && family === 'main_content_semantics')
   ) {
     groups.add('structured_markup');
   }
@@ -60,11 +61,14 @@ export function getIeaEvidenceIndependenceGroups(
     groups.add('visible_main_content');
   }
 
-  // A deduplicated fact may have been observed through more than one genuinely
-  // independent representation. Preserve every source group; do not let
-  // structured provenance erase visible-main-content provenance (or vice versa).
+  // Missing provenance must not manufacture independence between role facts.
+  // Keep unattributed role facts together until their source is established.
   if (groups.size === 0) {
-    groups.add(ieaEvidenceFamilyCalibration[family].independenceGroup);
+    groups.add(
+      family === 'role_specific_content_facts'
+        ? 'unattributed_role_specific_content_facts'
+        : ieaEvidenceFamilyCalibration[family].independenceGroup,
+    );
   }
   return [...groups].sort();
 }
