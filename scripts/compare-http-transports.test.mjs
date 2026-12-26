@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyProbeResult,
+  getCurlOutputTarget,
   compareProbeResults,
   createClientSummary,
   recordProbeResult,
@@ -111,4 +112,11 @@ test('compares status, final URL, redirect chain, and terminal outcome independe
     sameStatus: true, sameFinalUrl: true, sameRedirectChain: true,
     sameOutcome: true, exactMatch: true,
   });
+});
+
+
+test('selects the platform null device for cURL output', () => {
+  assert.equal(getCurlOutputTarget('win32'), 'NUL');
+  assert.equal(getCurlOutputTarget('linux'), '/dev/null');
+  assert.equal(getCurlOutputTarget('darwin'), '/dev/null');
 });
