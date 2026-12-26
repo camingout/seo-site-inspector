@@ -33,6 +33,7 @@ export interface IeaPageRoleEvidenceBundle {
   structuralStatus: ReturnType<typeof assessIeaStructuralPage>['status'];
   textDisposition: ReturnType<typeof assessIeaTextContent>['disposition'];
   completeness: IeaExtractionCompleteness;
+  listingEvidenceCompleteness: 'complete' | 'partial' | 'unknown';
   candidates: IeaPageRoleEvidenceCandidate[];
   contextualSignals: IeaTextSignal[];
   unresolvedStructuralConflicts: Array<{
@@ -77,6 +78,9 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
 
 const ROLE_SPECIFIC_FACT_ROLES: Readonly<Record<string, IeaPageRoleEvidenceCandidate['role']>> = {
   product_name: 'product_detail',
+  listing_item_count: 'category_listing',
+  listing_item_name: 'category_listing',
+  listing_item_url: 'category_listing',
   offer_price: 'product_detail',
   offer_currency: 'product_detail',
   offer_availability: 'product_detail',
@@ -259,6 +263,7 @@ export function assessIeaPageRoleEvidence(input: {
     structuralStatus: structural.status,
     textDisposition: text.disposition,
     completeness: { ...input.snapshot.completeness },
+    listingEvidenceCompleteness: input.snapshot.listingEvidenceCompleteness,
     candidates: [...candidates.values()].sort((left, right) => left.role.localeCompare(right.role)),
     contextualSignals: contextualSignals.sort((left, right) =>
       left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),
