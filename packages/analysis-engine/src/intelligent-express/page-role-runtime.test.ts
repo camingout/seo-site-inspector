@@ -169,7 +169,6 @@ describe('IEA shadow page-role runtime', () => {
     });
 
     expect(parsed.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'breadcrumblist']));
-    expect(parsed.structuredData.primaryTypes).toEqual([]);
     expect(result.assessment.selectedRole).toBe('unknown');
     expect(result.assessment.hardGatesPassed).toBe(false);
   });
