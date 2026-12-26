@@ -88,7 +88,6 @@ function roleSpecificFacts(
     fact.scope === 'page'
     && fact.subject === pageUrl
     && fact.family === 'role_specific_content_facts'
-    && fact.polarity === 'supports'
     && ROLE_SPECIFIC_FACT_ROLES[fact.predicate] === role,
   );
 }
