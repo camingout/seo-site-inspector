@@ -17,6 +17,16 @@ describe('assessIeaTextContent', () => {
         ? 'lexical_unavailable'
         : fixture.expectedDisposition === 'abstain' ? 'abstain' : 'signals_available');
 
+      for (const signal of result.signals) {
+        expect(signal.sourceUrl).toBe('https://example.com/page');
+        expect(signal.sourceObservationId).toBe(fixture.id);
+        expect(signal.extractionCompleteness).toBe(fixture.extraction);
+        expect(signal.polarity).toBe(signal.status === 'candidate' ? 'supports' : 'context_only');
+        expect('contribution' in signal).toBe(false);
+        if (signal.status === 'context_only') expect(signal.evidenceFamily).toBeNull();
+        else expect(['main_content_semantics', 'role_specific_content_facts']).toContain(signal.evidenceFamily);
+      }
+
       for (const expected of fixture.expectedSignals) {
         expect(result.signals, `${fixture.id}: missing ${expected.patternId}`).toEqual(
           expect.arrayContaining([
