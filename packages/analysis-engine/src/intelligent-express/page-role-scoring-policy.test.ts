@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { classifierCalibrationFixtures } from './classifier-calibration-fixtures.js';
 import type { IeaEvidenceFamily } from '@seo-inspector/shared';
 import type {
   IeaPageRoleEvidenceBundle,
@@ -65,9 +66,19 @@ function makeBundle(candidates: IeaPageRoleEvidenceCandidate[]): IeaPageRoleEvid
 }
 
 describe('fixture-backed IEA page-role scoring policy', () => {
-  it.each(['product_detail', 'article', 'service_detail'] as const)(
-    'selects a grounded %s fixture only with all three qualifying families and independent sources',
-    (role) => {
+  it.each([
+    ['site-clean-ecommerce', 'product-a', 'product_detail'],
+    ['site-clean-blog-media', 'article-a', 'article'],
+    ['site-clean-service', 'service-a', 'service_detail'],
+  ] as const)(
+    'selects the grounded %s/%s role only with all three qualifying families and independent sources',
+    (fixtureId, pageId, role) => {
+      const fixture = classifierCalibrationFixtures.find((item) => item.id === fixtureId);
+      const page = fixture?.pages.find((item) => item.id === pageId);
+      expect(page?.expectedRole).toBe(role);
+      expect(page?.extraction).toBe('complete');
+      const fixtureFamilies = new Set((page?.factExamples ?? []).map((fact) => fact.predicate));
+      expect(fixtureFamilies.size).toBeGreaterThanOrEqual(3);
       const evidenceBundle = makeBundle([makeCandidate(role)]);
       const scoredCandidates = scoreIeaPageRoleEvidence(evidenceBundle);
       const result = assessIeaPageRoleCandidates({
