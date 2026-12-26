@@ -173,9 +173,19 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
       role: 'service_detail', patternId: 'service.process_or_outcome', contextRuleId: 'service.single_offer_with_delivery',
       status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Є опис виконання послуги, процесу або результату.',
       matches: (spans) => {
-        const ids = spanIds(spans, (span, text) => hasAny(text, serviceDelivery[language]));
+        // A homepage can describe several services and contain many process
+        // verbs. Require a service-specific H1 before this rule can qualify
+        // a detail page; body copy and shared service navigation are not enough.
+        const headingIds = spanIds(spans, (span, text) =>
+          span.kind === 'h1' && hasAny(text, serviceTerms[language]),
+        );
+        const ids = spanIds(spans, (span, text) =>
+          span.kind !== 'h1' && hasAny(text, serviceDelivery[language]),
+        );
         const serviceIds = spanIds(spans, (_span, text) => hasAny(text, serviceTerms[language]));
-        return ids.length >= 2 && serviceIds.length > 0 ? [...serviceIds, ...ids] : [];
+        return headingIds.length > 0 && ids.length >= 2 && serviceIds.length > 0
+          ? [...headingIds, ...serviceIds, ...ids]
+          : [];
       },
     },
     {
