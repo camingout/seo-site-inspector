@@ -157,13 +157,15 @@ export const ieaPageRoleAssessmentSchema = z.object({
   abstentionReason: ieaRoleAbstentionReasonSchema.nullable(),
   hardGatesPassed: z.boolean(),
 }).strict().superRefine((value, context) => {
-  const expectedConfidence = value.normalizedScore >= 80
-    ? 'high'
-    : value.normalizedScore >= 65
-      ? 'medium'
-      : value.normalizedScore >= 50
-        ? 'low'
-        : 'unsupported';
+  const expectedConfidence = value.selectedRole === 'unknown'
+    ? 'unsupported'
+    : value.normalizedScore >= 80
+      ? 'high'
+      : value.normalizedScore >= 65
+        ? 'medium'
+        : value.normalizedScore >= 50
+          ? 'low'
+          : 'unsupported';
   if (value.confidence !== expectedConfidence) {
     context.addIssue({
       code: 'custom',
