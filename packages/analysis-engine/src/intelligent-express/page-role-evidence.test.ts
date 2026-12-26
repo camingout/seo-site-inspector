@@ -451,12 +451,12 @@ describe('assessIeaPageRoleEvidence', () => {
 
 
   it.each([
-    ['product_name', 'product_detail', 'Touring helmet'],
-    ['article_author', 'article', 'Jane Doe'],
-    ['service_proposition', 'service_detail', 'Residential carpet cleaning'],
+    ['product_detail', 'product_name', 'Touring helmet'],
+    ['article', 'article_author', 'Jane Doe'],
+    ['service_detail', 'service_proposition', 'Residential carpet cleaning'],
   ] as const)(
     'does not create a %s candidate from an isolated role-specific fact',
-    (predicate, _role, value) => {
+    (_role, predicate, value) => {
       const result = assessIeaPageRoleEvidence({
         observationId: `obs-isolated-${predicate}`,
         htmlLang: 'en',
