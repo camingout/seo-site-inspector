@@ -16,7 +16,7 @@ function fact(overrides: Partial<IeaExtractedFact> = {}): IeaExtractedFact {
     sourceUrl: 'https://example.com/item',
     explanation: 'The primary structured entity is Product.',
     value: 'Product',
-    subject: 'page',
+    subject: 'https://example.com/item',
     predicate: 'schema_type',
     scope: 'page',
     provenance: ['json_ld'],
@@ -173,6 +173,29 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(schemaEvidence).toHaveLength(1);
     expect(schemaEvidence?.[0]?.provenance).toEqual(['json_ld', 'microdata']);
     expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(1);
+  });
+
+  it('does not attach role-specific facts observed on a different page', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-page-scope',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Product' }),
+          fact({
+            factKey: 'page:product_name:Other item',
+            subject: 'https://example.com/other-item',
+            sourceUrl: 'https://example.com/other-item',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_product_name',
+            predicate: 'product_name',
+            value: 'Other item',
+          }),
+        ],
+      }),
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    expect(product?.evidence.some((item) => item.signalId === 'jsonld_product_name')).toBe(false);
   });
 
   it('attaches article-specific facts only to the article candidate', () => {
