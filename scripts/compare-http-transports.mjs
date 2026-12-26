@@ -255,7 +255,7 @@ async function probeWithFetch(startUrl, domain) {
 export function classifyProbeResult(result) {
   if (result.complete === true && !result.error) return 'completed';
   const error = String(result.error ?? '');
-  if (result.error === 'body_limit_exceeded' || /curl:\\s*\\(63\\)|maximum allowed file size/i.test(error)) {
+  if (result.error === 'body_limit_exceeded' || /curl:\s*\(63\)|maximum allowed file size/i.test(error)) {
     return 'body_limit_exceeded';
   }
   if (/redirect_loop|too_many_redirects|redirect_outside_test_allowlist|https_downgrade_blocked|invalid_redirect_location/.test(error)) {
