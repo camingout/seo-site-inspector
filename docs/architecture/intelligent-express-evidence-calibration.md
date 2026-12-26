@@ -70,14 +70,17 @@ The runtime enforces the IEA 25-URL ceiling before classification:
 - No network access, extra crawl, database write, or migration is performed by this evaluation.
 - Per-page evaluation errors are isolated and cannot fail the technical audit finalization.
 
-## Real-page replay coverage
+## Real-page snapshot coverage
 
-A source-backed replay fixture was added for `https://www.uberem.com.ua/prybyrannya-kvartyr/`. Its Service identity fields are grounded in the user's prior template-audit observation; visible text is transcribed from the publicly rendered page observed on 2026-12-26. The fixture is an excerpt-based replay, not a byte-for-byte archive of the full response HTML. It runs through the actual crawler HTML parser, IEA fact extractor, evidence combiner, scoring policy, and shared assessor.
+Three exact IEA-relevant projections of stored `ParsedPage` objects were added from completed audits already present in the user's Neon database. The projections retain the fields consumed by the IEA extractor (source URL, language, JSON-LD, structured data and relationships, main-content text/headings/links, semantic structure, and extraction diagnostics). The original raw HTML was not retained in `page_observations`; these are exact stored parser outputs, not byte-for-byte HTML archives. No new audit, crawl, database write, or migration was performed.
 
-This verifies that the observed service-page pattern can reach `service_detail` when the parser contributes the main-content semantic family in addition to structured markup and role-specific content. The earlier hand-built minimal snapshot intentionally remains an abstention test because it omits that third qualifying family.
+- `https://www.uberem.com.ua/b2b/artmall/`: complete main-content extraction and explicit Service JSON-LD. This is the positive real `service_detail` snapshot.
+- `https://www.uberem.com.ua/`: the stored homepage has a WebSite/WebPage/LocalBusiness/BreadcrumbList graph and a truncated main-content text snapshot. It must abstain because the main-content evidence is partial.
+- `https://shchilno.pp.ua/product/ud-001`: the stored product page has Product and BreadcrumbList JSON-LD, but no stored `mainContent` projection. It must abstain because main-content completeness is unknown.
 
-This replay is useful integration evidence but is not a substitute for a preserved full `ParsedPage` artifact from the user's original crawl. Before activation, add byte-for-byte or serialized `ParsedPage` captures for additional real service, product, and article templates, and review homepage/category abstentions separately.
+The controlled Uberem schema-variant test removes the Service entity and leaves generic WebPage markup while retaining the observed service-page text. It verifies the no-`Service`-schema path, but it is a controlled replay rather than another stored real snapshot.
 
+Real positive product and article `ParsedPage` snapshots are still absent from the existing audit records. The older Poplava product observations also lack `mainContent`; they are useful negative/legacy cases, not positive activation evidence. Keep article/product activation blocked until complete real snapshots are available and reviewed.
 
 ### Generic WebPage markup and role-specific text
 
@@ -88,6 +91,6 @@ The runtime test replaces the Service entity in the Uberem source-backed replay 
 
 ### Service-detail versus homepage disambiguation
 
-A real Uberem homepage replay contains substantial shared service copy, service-process verbs, and generic WebPage/BreadcrumbList markup, but its H1 is a broad homepage proposition rather than one service. The process/outcome text rule therefore now requires a service-specific H1 as well as multiple process/delivery signals. Body copy, FAQs, or shared service sections alone cannot promote the homepage to `service_detail`.
+The stored Uberem homepage snapshot contains substantial shared service copy and a broad homepage H1, but its main-content text is truncated. The process/outcome text rule therefore now requires a service-specific H1 as well as multiple process/delivery signals. Body copy, FAQs, or shared service sections alone cannot promote the homepage to `service_detail`.
 
-The source-backed homepage replay is expected to abstain. The service detail replay remains positive, including its generic-WebPage-only schema variant. This protects the no-`Service`-schema path without treating generic sitewide service copy as a detail-page signal.
+The stored homepage snapshot is expected to abstain due incomplete main-content evidence. The service detail replay remains positive, including its generic-WebPage-only schema variant. This protects the no-`Service`-schema path without treating generic sitewide service copy as a detail-page signal.
