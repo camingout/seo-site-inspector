@@ -548,6 +548,51 @@ describe('parseHtmlPage', () => {
     });
   });
 
+  it('falls back to bounded body content when no semantic main landmark exists', () => {
+    const result = parseHtmlPage(
+      '<header><h1>Global header</h1><a href="/header">Header link</a></header>' +
+        '<nav><a href="/menu">Navigation link</a></nav>' +
+        '<div><h1>Gun cases</h1><section><h2>Leather cases</h2>' +
+        '<a href="/case-1">Case one</a><p>Protective case description.</p></section></div>' +
+        '<aside><h2>Related links</h2><a href="/related">Related item</a></aside>' +
+        '<footer><a href="/footer">Footer link</a></footer>',
+      'https://example.com/gun-cases/',
+    );
+
+    expect(result.mainContent).toEqual({
+      hasMainLandmark: false,
+      headings: [
+        { level: 1, text: 'Gun cases' },
+        { level: 2, text: 'Leather cases' },
+      ],
+      links: [expect.objectContaining({
+        resolvedUrl: 'https://example.com/case-1',
+        text: 'Case one',
+      })],
+      text: 'Gun cases Leather cases Case one Protective case description.',
+      textTruncated: false,
+      extractionComplete: true,
+    });
+  });
+
+  it('does not use the body fallback when a semantic main landmark is present but empty', () => {
+    const result = parseHtmlPage(
+      '<header>Global header</header><main></main>' +
+        '<div><h1>Outside content</h1><p>Must not be promoted into main content.</p></div>' +
+        '<footer>Global footer</footer>',
+      'https://example.com/empty-main/',
+    );
+
+    expect(result.mainContent).toEqual({
+      hasMainLandmark: true,
+      headings: [],
+      links: [],
+      text: '',
+      textTruncated: false,
+      extractionComplete: true,
+    });
+  });
+
   it('counts semantic elements and reports duplicate SEO elements', () => {
     const result = parseHtmlPage(
       '<title>One</title><title>Two</title><meta name="description" content="A"><meta name="description" content="B"><link rel="canonical" href="/a"><link rel="canonical" href="/b"><main><article><h1>A</h1><h1>B</h1></article></main>',
