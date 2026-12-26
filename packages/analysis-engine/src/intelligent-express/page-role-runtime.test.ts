@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IeaExtractedFact } from './fact-extractor.js';
+import { extractIeaFacts } from './fact-extractor.js';
+import type { ParsedPage } from '@seo-inspector/crawler';
 import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 import { assessIeaPageRoleSnapshot } from './page-role-runtime.js';
 import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './page-role-scoring-policy.js';
@@ -52,6 +54,14 @@ function articleSnapshot(): IeaExtractedPageSnapshot {
         predicate: 'article_author',
         value: 'Jane Doe',
         provenance: ['json_ld'],
+      }),
+      makeFact({
+        factKey: 'page:main_heading_h1:How to choose a helmet',
+        family: 'main_content_semantics',
+        signalId: 'main_heading_h1',
+        predicate: 'main_heading_h1',
+        value: 'How to choose a helmet',
+        provenance: ['main_content'],
       }),
     ],
     mainContentText: 'How to choose a helmet. This guide explains how to compare helmet fit and safety features before choosing. Consider the shell material, fit, and ventilation when comparing different helmets.',
@@ -302,4 +312,131 @@ describe('IEA shadow page-role runtime', () => {
     expect(result.assessment.abstentionReason).toBe('incomplete_evidence');
     expect(result.assessment.hardGatesPassed).toBe(false);
   });
+  it('classifies a Ukrainian explanatory article with generic WebPage markup and no Article schema', () => {
+    const articleUrl = 'https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/';
+    const heading = 'Пліснява на стінах і у ванній: як позбутися і чому вона повертається';
+    const snapshot: IeaExtractedPageSnapshot = {
+      pageUrl: articleUrl,
+      facts: [
+        makeFact({
+          factKey: 'page:schema_type:webpage',
+          family: 'structured_semantic_data',
+          signalId: 'schema_type:webpage',
+          predicate: 'schema_type',
+          value: 'webpage',
+          provenance: ['json_ld'],
+          pageUrl: articleUrl,
+        }),
+        makeFact({
+          factKey: 'page:main_heading_h1:article',
+          family: 'main_content_semantics',
+          signalId: 'main_heading_h1',
+          predicate: 'main_heading_h1',
+          value: heading,
+          provenance: ['main_content'],
+          pageUrl: articleUrl,
+        }),
+        makeFact({
+          factKey: 'page:main_heading_h2:article',
+          family: 'main_content_semantics',
+          signalId: 'main_heading_h2',
+          predicate: 'main_heading_h2',
+          value: 'Звідки береться пліснява',
+          provenance: ['main_content'],
+          pageUrl: articleUrl,
+        }),
+      ],
+      mainContentText: 'Пліснява на стінах і у ванній: як позбутися і чому вона повертається. Це важливо: спершу знайдіть причину вологи, а потім оберіть безпечний спосіб очищення. Перевірте вентиляцію, усуньте протікання та ретельно висушіть поверхню.',
+      mainContentTextTruncated: false,
+      mainContentSpans: [
+        { id: 'h1', kind: 'h1', text: heading },
+        { id: 'h2', kind: 'heading', text: 'Звідки береться пліснява' },
+        { id: 'p1', kind: 'paragraph', text: 'Це важливо: спершу знайдіть причину вологи, а потім оберіть безпечний спосіб очищення. Перевірте вентиляцію, усуньте протікання та ретельно висушіть поверхню.' },
+      ],
+      completeness: { document: 'complete', structuredData: 'complete', mainContent: 'complete' },
+    };
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'uberem-blog-article-captured-2026-12-26',
+      htmlLang: 'uk-UA',
+      snapshot,
+    });
+
+    expect(result.evidenceBundle.unresolvedStructuralConflicts).toEqual([]);
+    expect(result.evidenceBundle.candidates.map((candidate) => candidate.role)).toContain('article');
+    expect(result.evidenceBundle.candidates.find((candidate) => candidate.role === 'article')?.evidenceFamilies)
+      .toEqual(['main_content_semantics', 'role_specific_content_facts', 'structured_semantic_data']);
+    expect(result.assessment.selectedRole).toBe('article');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+  });
+
+  it('does not treat supporting JSON-LD graph nodes as mutually exclusive page roles', () => {
+    const sourceUrl = 'https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/';
+    const page = {
+      sourceUrl,
+      jsonLd: [{
+        valid: true,
+        error: null,
+        parsed: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            { '@type': 'WebPage', '@id': sourceUrl },
+            { '@type': 'ImageObject', '@id': sourceUrl + '#image' },
+            { '@type': 'BreadcrumbList', '@id': sourceUrl + '#breadcrumb' },
+            { '@type': 'WebSite', '@id': 'https://www.uberem.com.ua/#website', url: 'https://www.uberem.com.ua/', name: 'Клінінгова компанія' },
+            { '@type': 'Person', '@id': 'https://www.uberem.com.ua/#author', name: 'apipublisher' },
+          ],
+        },
+      }],
+      structuredData: {
+        types: ['breadcrumblist', 'imageobject', 'person', 'webpage', 'website'],
+        primaryTypes: ['breadcrumblist', 'imageobject', 'person', 'webpage', 'website'],
+        jsonLdTypes: ['breadcrumblist', 'imageobject', 'person', 'webpage', 'website'],
+        microdataTypes: [],
+        rdfaTypes: [],
+      },
+      structuredDataRelationships: [],
+      mainContent: null,
+      semanticStructure: { traversalTruncated: false, metadataTraversalTruncated: false },
+      diagnostics: { textExtractionTruncated: false },
+    } as unknown as ParsedPage;
+    const facts = extractIeaFacts({ observationId: 'uberem-blog-graph', page });
+
+    expect(facts.some((fact) => fact.predicate === 'primary_entity_type_conflict')).toBe(false);
+    expect(facts.some((fact) => fact.signalId === 'explicit_primary_entity_type')).toBe(false);
+  });
+
+  it('still records a conflict when multiple incompatible page-role types are primary', () => {
+    const sourceUrl = 'https://example.test/mixed';
+    const page = {
+      sourceUrl,
+      jsonLd: [{
+        valid: true,
+        error: null,
+        parsed: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            { '@type': 'Product', name: 'Helmet' },
+            { '@type': 'Article', headline: 'Helmet guide' },
+          ],
+        },
+      }],
+      structuredData: {
+        types: ['product', 'article'],
+        primaryTypes: ['product', 'article'],
+        jsonLdTypes: ['product', 'article'],
+        microdataTypes: [],
+        rdfaTypes: [],
+      },
+      structuredDataRelationships: [],
+      mainContent: null,
+      semanticStructure: { traversalTruncated: false, metadataTraversalTruncated: false },
+      diagnostics: { textExtractionTruncated: false },
+    } as unknown as ParsedPage;
+    const facts = extractIeaFacts({ observationId: 'mixed-primary-roles', page });
+
+    expect(facts.filter((fact) => fact.predicate === 'primary_entity_type_conflict')).toHaveLength(1);
+    expect(facts.some((fact) => fact.signalId === 'explicit_primary_entity_type')).toBe(false);
+  });
+
 });
