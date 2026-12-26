@@ -3,6 +3,7 @@ import { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRole
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership } from './fact-identity.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
+import type { IeaExtractedFact } from './fact-extractor.js';
 
 function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
   return {
@@ -101,22 +102,22 @@ describe('extractIeaFacts', () => {
     expect(base).toBeDefined();
     if (!base) throw new Error('Expected an extracted organization name fact.');
 
-    const jsonLdFact = {
+    const jsonLdFact: IeaExtractedFact = {
       ...base,
       signalId: 'jsonld_organization_name',
       explanation: 'Name observed in JSON-LD.',
       sourceObservationId: 'obs-z',
       sourceUrl: 'https://example.com/z',
-      provenance: ['json_ld'] as const,
+      provenance: ['json_ld'],
       sourceObservations: [{ observationId: 'obs-z', sourceUrl: 'https://example.com/z' }],
     };
-    const microdataFact = {
+    const microdataFact: IeaExtractedFact = {
       ...base,
       signalId: 'microdata_organization_name',
       explanation: 'Name observed in Microdata.',
       sourceObservationId: 'obs-a',
       sourceUrl: 'https://example.com/a',
-      provenance: ['microdata'] as const,
+      provenance: ['microdata'],
       sourceObservations: [{ observationId: 'obs-a', sourceUrl: 'https://example.com/a' }],
     };
 
