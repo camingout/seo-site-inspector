@@ -698,6 +698,8 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
   for (const entry of input.sitemapEntries) {
     const sourceIdentity = targetIdentity(entry.loc);
     for (const alternate of entry.alternates ?? []) {
+      // x-default is an optional fallback declaration, not a required sitemap alternate.
+      if (alternate.lang.trim().toLowerCase() === 'x-default') continue;
       const alternateUrl = resolve(alternate.href, entry.loc);
       if (!alternateUrl || !isSameCanonicalSite(alternateUrl, input.startUrl)) continue;
       const alternateIdentity = targetIdentity(alternateUrl);
@@ -809,7 +811,7 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
         const href = resolve(item.href, baseUrl);
         if (!href) continue;
         const lang = item.lang.trim().toLowerCase();
-        if (!lang) continue;
+        if (!lang || lang === 'x-default') continue;
         const identity = targetIdentity(href);
         if (identity) pairs.set(`${lang}|${identity}`, { lang, href });
       }

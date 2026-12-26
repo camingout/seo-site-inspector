@@ -900,6 +900,53 @@ describe('analyzeUrlRelationships', () => {
   });
 
 
+  it('does not require x-default in the sitemap or compare it as a sitemap alternate', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const source = crawledPage({
+      requestedUrl: sourceUrl,
+      finalUrl: sourceUrl,
+      redirectChain: [],
+      parsed: {
+        sourceUrl,
+        canonical: sourceUrl,
+        hreflang: [
+          { lang: 'uk', href: sourceUrl, resolvedUrl: sourceUrl },
+          { lang: 'en', href: 'https://example.com/en/page', resolvedUrl: 'https://example.com/en/page' },
+          { lang: 'x-default', href: 'https://example.com/language-selector', resolvedUrl: 'https://example.com/language-selector' },
+        ],
+        semanticStructure: { metadataTraversalTruncated: false },
+      } as unknown as CrawledPageResult['parsed'],
+    });
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [source],
+      sitemapEntries: [{
+        loc: sourceUrl,
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        alternates: [
+          { lang: 'uk', href: sourceUrl },
+          { lang: 'en', href: 'https://example.com/en/page' },
+        ],
+      }],
+      sitemapInventoryComplete: true,
+    });
+    expect(result.some((item) => item.check === 'seo_relationship_sitemap_hreflang_mismatch')).toBe(false);
+  });
+
+  it('does not require an x-default sitemap alternate target to have its own sitemap loc', () => {
+    const result = analyzeSeoRelationshipDependencies({
+      startUrl: 'https://example.com/',
+      pages: [],
+      sitemapEntries: [{
+        loc: 'https://example.com/uk/page',
+        sourceSitemap: 'https://example.com/sitemap.xml',
+        alternates: [{ lang: 'x-default', href: 'https://example.com/language-selector' }],
+      }],
+      sitemapInventoryComplete: true,
+    });
+    expect(result.some((item) => item.check === 'seo_relationship_sitemap_hreflang_target_missing')).toBe(false);
+  });
+
   it('compares sitemap hreflang alternates with the matching HTML declarations', () => {
     const sourceUrl = 'https://example.com/uk/page';
     const source = crawledPage({
