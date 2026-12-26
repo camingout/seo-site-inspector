@@ -366,8 +366,7 @@ function extractRepeatedProductListingItems(root: HtmlNode, sourceUrl: string): 
         ? children.map((child) => productCardCandidate(child, sourceUrl))
           .filter((item): item is ParsedListingItem => item !== null)
         : [];
-      const unique = [...new Map(candidates.map((item) => [item.url, item])).values()]
-        .sort((left, right) => left.url.localeCompare(right.url));
+      const unique = [...new Map(candidates.map((item) => [item.url, item])).values()];
       if (unique.length > best.length) best = unique.slice(0, 50);
     }
     if (current.depth >= 64) continue;
