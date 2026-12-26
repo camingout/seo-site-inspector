@@ -10,7 +10,7 @@ import {
 
 describe('IEA fact ownership and identity', () => {
   it('exposes a versioned family ownership map without scoring values', () => {
-    expect(IEA_FACT_OWNERSHIP_POLICY_VERSION).toBe('2026-12-26.v4');
+    expect(IEA_FACT_OWNERSHIP_POLICY_VERSION).toBe('2026-12-26.v5');
     expect(getIeaFactOwnership('offer_price')).toBe('role_specific_content_facts');
     expect(getIeaFactOwnership('breadcrumb_target')).toBe('breadcrumb_hierarchy_context');
     expect(getIeaFactOwnership('main_content_link_target')).toBe('internal_link_relationships');
@@ -48,6 +48,8 @@ describe('IEA fact ownership and identity', () => {
       .toEqual(['visible_main_content']);
     expect(getIeaEvidenceIndependenceGroups('role_specific_content_facts', ['main_content']))
       .toEqual(['visible_main_content']);
+    expect(getIeaEvidenceIndependenceGroups('role_specific_content_facts', ['dom_structure']))
+      .toEqual(['visible_dom_structure']);
     expect(getIeaEvidenceIndependenceGroups('structured_semantic_data', ['json_ld']))
       .not.toBe(getIeaEvidenceIndependenceGroups('main_content_semantics'));
   });

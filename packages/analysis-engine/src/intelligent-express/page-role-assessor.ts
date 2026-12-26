@@ -19,8 +19,8 @@ const REQUIRED_CANDIDATE_LEAD = 12;
 const FAMILY_CAPS: Readonly<Record<IeaEvidenceFamily, number>> = {
   structured_semantic_data: 20,
   main_content_semantics: 25,
-  role_specific_content_facts: 20,
-  breadcrumb_hierarchy_context: 10,
+  role_specific_content_facts: 25,
+  breadcrumb_hierarchy_context: 5,
   internal_link_relationships: 10,
   url_path_structure: 5,
 };

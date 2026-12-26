@@ -4,7 +4,7 @@ import type { IeaEvidenceFamily, IeaFactSource } from '@seo-inspector/shared';
  * Versioned, source-independent ownership for normalized IEA fact predicates.
  * This map assigns facts to families only; it contains no scoring weights.
  */
-export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v4';
+export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v5';
 
 /**
  * Calibration eligibility is intentionally separate from numeric scoring.
@@ -56,6 +56,9 @@ export function getIeaEvidenceIndependenceGroups(
     || (hasStructuredMarkup && family === 'main_content_semantics')
   ) {
     groups.add('structured_markup');
+  }
+  if (family === 'role_specific_content_facts' && provenance.includes('dom_structure')) {
+    groups.add('visible_dom_structure');
   }
   if (family === 'main_content_semantics' || hasVisibleMainContent) {
     groups.add('visible_main_content');

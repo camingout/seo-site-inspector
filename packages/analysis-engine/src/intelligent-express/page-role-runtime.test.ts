@@ -200,6 +200,36 @@ describe('IEA shadow page-role runtime', () => {
     expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
   });
 
+
+  it('classifies a visible product-card category without Schema.org ItemList', () => {
+    const card = (slug: string, name: string, price: string) =>
+      '<div><a href="/' + slug + '">' + name + '</a><p>Visible product description for ' + name + '</p>' +
+      '<span>' + price + ' грн</span><a href="/' + slug + '">' + name + '</a></div>';
+    const parsed = parseHtmlPage(
+      '<html lang="uk"><body><main><h1>Сумки-чохли</h1><select><option>За замовчуванням</option></select>' +
+      '<div>' + card('case-one', 'Сумка чохол 130 см', '4500.00') +
+      card('case-two', 'Сумка чохол 90 см', '4500.00') +
+      card('case-three', 'Сумка-чохол піксель', '4500.00') +
+      '</div><p>Показано з 1 по 3 із 3 (1 сторінок)</p></main></body></html>',
+      'https://example.com/gun-cases/',
+    );
+    const snapshot = extractIeaPageSnapshot({ observationId: 'visible-dom-category', page: parsed });
+    const result = assessIeaPageRoleSnapshot({ observationId: 'visible-dom-category', htmlLang: parsed.htmlLang, snapshot });
+
+    expect(parsed.structuredData.primaryTypes).toEqual([]);
+    expect(snapshot.listingEvidenceCompleteness).toBe('complete');
+    expect(snapshot.facts.filter((fact) => fact.predicate === 'listing_item_url')).toHaveLength(3);
+    expect(result.evidenceBundle.candidates.map((candidate) => candidate.role)).toContain('category_listing');
+    expect(result.assessment.selectedRole).toBe('category_listing');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+    expect(result.assessment.candidates[0]?.independentEvidenceGroups).toEqual([
+      'visible_dom_structure',
+      'visible_main_content',
+    ]);
+  });
+
+
   it('abstains on the stored real Uberem homepage because main-content extraction is truncated', () => {
     const snapshot = extractIeaPageSnapshot({
       observationId: 'stored-uberem-home-2026-12-25',

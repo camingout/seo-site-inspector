@@ -57,6 +57,12 @@ export interface HtmlParseDiagnostic {
   column: number | null;
 }
 
+export interface ParsedListingItem {
+  name: string;
+  url: string;
+  priceText: string;
+}
+
 export interface ParsedMainContent {
   hasMainLandmark: boolean;
   headings: ParsedHeading[];
@@ -66,6 +72,8 @@ export interface ParsedMainContent {
   /** True when the main-content text limit was reached; absent on legacy snapshots. */
   textTruncated?: boolean;
   extractionComplete: boolean;
+  listingItems?: ParsedListingItem[];
+  hasListingControls?: boolean;
 }
 
 export interface ParsedPage {
@@ -305,6 +313,72 @@ function isInternalUrl(resolvedUrl: string | null, sourceUrl: string): boolean |
   }
 }
 
+const LISTING_PRICE_PATTERN = /(?:\d[\d\s.,]*\s*(?:₴|грн\.?|uah|€|\$|£)|(?:₴|€|\$|£)\s*\d)/iu;
+const NON_PRODUCT_ACTION_PATTERN = /^(?:купити|buy|add to cart|add to basket|порівняти|compare|детальніше|details)$/iu;
+
+function productCardCandidate(node: HtmlNode, sourceUrl: string): ParsedListingItem | null {
+  const stack: Array<{ node: HtmlNode; depth: number }> = [{ node, depth: 0 }];
+  const anchors = new Map<string, string>();
+  const textParts: string[] = [];
+  let visited = 0;
+  while (stack.length > 0 && visited < 500) {
+    const current = stack.pop()!;
+    visited += 1;
+    const tag = current.node.tagName?.toLowerCase();
+    const attrs = current.node.tagName ? attributes(current.node) : null;
+    if (current.node.nodeName === '#text' && typeof current.node.value === 'string') textParts.push(current.node.value);
+    if (attrs?.has('hidden') || attrs?.get('aria-hidden')?.trim().toLowerCase() === 'true') continue;
+    if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'template') continue;
+    if (tag === 'a') {
+      const resolvedUrl = resolveWebUrl(attrs?.get('href'), sourceUrl);
+      const name = anchorTextContent(current.node).replace(/\s+/g, ' ').trim();
+      if (resolvedUrl && isInternalUrl(resolvedUrl, sourceUrl) === true && resolvedUrl !== sourceUrl
+        && name.length >= 4 && !NON_PRODUCT_ACTION_PATTERN.test(name)) anchors.set(resolvedUrl, name);
+    }
+    if (current.depth >= 16) continue;
+    const children = current.node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, depth: current.depth + 1 });
+    }
+  }
+  if (stack.length > 0 || anchors.size !== 1) return null;
+  const text = textParts.join(' ').replace(/\s+/g, ' ').trim();
+  const priceText = text.match(LISTING_PRICE_PATTERN)?.[0]?.trim();
+  if (!priceText) return null;
+  const [url, name] = [...anchors.entries()][0]!;
+  return { name, url, priceText };
+}
+
+function extractRepeatedProductListingItems(root: HtmlNode, sourceUrl: string): ParsedListingItem[] {
+  const stack: Array<{ node: HtmlNode; ancestors: string[]; depth: number }> = [{ node: root, ancestors: [], depth: 0 }];
+  let visited = 0;
+  let best: ParsedListingItem[] = [];
+  while (stack.length > 0 && visited < 25_000) {
+    const current = stack.pop()!;
+    visited += 1;
+    const tag = current.node.tagName?.toLowerCase();
+    const ancestors = tag ? [...current.ancestors, tag] : current.ancestors;
+    const excluded = ancestors.some((item) => ['head', 'nav', 'header', 'footer', 'aside', 'dialog'].includes(item));
+    if (!excluded) {
+      const children = (current.node.childNodes ?? []).filter((child): child is HtmlNode => child?.tagName !== undefined);
+      const candidates = children.length >= 3
+        ? children.map((child) => productCardCandidate(child, sourceUrl))
+          .filter((item): item is ParsedListingItem => item !== null)
+        : [];
+      const unique = [...new Map(candidates.map((item) => [item.url, item])).values()];
+      if (unique.length > best.length) best = unique.slice(0, 50);
+    }
+    if (current.depth >= 64) continue;
+    const children = current.node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, ancestors, depth: current.depth + 1 });
+    }
+  }
+  return best.length >= 3 ? best : [];
+}
+
 /**
  * Parses a fetched HTML document without executing scripts or loading subresources.
  * The caller should enforce the HTTP response byte limit before passing the document here.
@@ -425,6 +499,7 @@ export function parseHtmlPage(
   let itemScopeCount = 0;
   const platformHints = new Set<string>();
   let hasFilterControls = false;
+  let hasListingControlElement = false;
   const openGraph: Record<string, string[]> = {};
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
@@ -491,10 +566,15 @@ export function parseHtmlPage(
       if (!insideSiteChrome && !insideDocumentHead) {
         templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
       }
-      // Only functional controls inside the main content can indicate filtering.
-      if (!insideSiteChrome && current.ancestors.includes('main') &&
-        (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
-        hasFilterControls = true;
+      const controlText = tag === 'select' ? accessibleTextContent(node).toLowerCase() : '';
+      const listingSelect = /за замовчуванням|сортува|назва|ціна|рейтинг|показати|sort|price|name|rating|items per page|per page/iu.test(controlText);
+      const insideAsideOrDialog = current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor));
+      if (!insideSiteChrome && !insideDocumentHead && !insideAsideOrDialog) {
+        if (current.ancestors.includes('main')
+          && (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
+          hasFilterControls = true;
+        }
+        if (listingSelect) hasListingControlElement = true;
       }
       if (tag === 'script') {
         const scriptSrc = attrs.get('src') ?? '';
@@ -819,10 +899,15 @@ export function parseHtmlPage(
     .filter((name) => (templateElementCounts[name] ?? 0) > 0)
     .sort();
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
+  const visibleTextForControls = [...mainTextParts, ...fallbackTextParts].join(' ').replace(/\s+/g, ' ').trim();
+  const hasListingControls = hasListingControlElement || /(?:показано\s+з\s+\d+\s+по\s+\d+\s+із\s+\d+|page\s+\d+\s+of\s+\d+|sort\s+by|сортувати|показати\s+\d+)/iu.test(visibleTextForControls);
+  const detectedListingItems = extractRepeatedProductListingItems(document, source.toString());
+  const listingItems = hasListingControls || detectedListingItems.length >= 4 ? detectedListingItems : [];
   const pageTemplateSignal = inferPageTemplateSignal({
     structuredData,
     elementCounts: templateElementCounts,
     hasFilterControls,
+    hasProductCards: listingItems.length >= 3,
     platformHints: [...platformHints],
     structuralFingerprint,
   });
@@ -857,6 +942,8 @@ export function parseHtmlPage(
       text: mainContentText,
       textTruncated: mainContentTextTruncated,
       extractionComplete: !traversalTruncated && !textExtractionTruncated,
+      listingItems,
+      hasListingControls,
     },
     hreflang,
     jsonLd,

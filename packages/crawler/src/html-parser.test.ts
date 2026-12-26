@@ -36,6 +36,41 @@ describe('parseHtmlPage', () => {
     expect(parsed.pageTemplateSignal.type).toBe('article');
     expect(parsed.pageTemplateSignal.type).not.toBe('product');
   });
+  it('extracts repeated priced product cards without relying on CSS classes or IDs', () => {
+    const card = (slug: string, name: string, price: string) =>
+      '<div><a href="/' + slug + '">' + name + '</a><p>Visible product description for ' + name + '</p>' +
+      '<span>' + price + ' грн</span><a href="/' + slug + '">' + name + '</a></div>';
+    const result = parseHtmlPage(
+      '<html><body><main><h1>Сумки-чохли</h1><select><option>За замовчуванням</option></select>' +
+      '<div>' + card('case-one', 'Сумка чохол 130 см', '4500.00') +
+      card('case-two', 'Сумка чохол 90 см', '4500.00') +
+      card('case-three', 'Сумка-чохол піксель', '4500.00') +
+      '</div><p>Показано з 1 по 3 із 3 (1 сторінок)</p></main></body></html>',
+      'https://example.com/gun-cases/',
+    );
+    expect(result.mainContent?.listingItems).toEqual([
+      { name: 'Сумка чохол 130 см', url: 'https://example.com/case-one', priceText: '4500.00 грн' },
+      { name: 'Сумка чохол 90 см', url: 'https://example.com/case-two', priceText: '4500.00 грн' },
+      { name: 'Сумка-чохол піксель', url: 'https://example.com/case-three', priceText: '4500.00 грн' },
+    ]);
+    expect(result.mainContent?.hasListingControls).toBe(true);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.evidence).toContain('Виявлено повторювані картки товарів');
+  });
+
+  it('does not treat product variant selectors and related cards as category controls', () => {
+    const card = (slug: string, name: string) =>
+      '<div><a href="/' + slug + '">' + name + '</a><span>4500 грн</span></div>';
+    const result = parseHtmlPage(
+      '<main><h1>One product</h1><select><option>Small</option><option>Medium</option><option>Large</option></select>' +
+      '<div>' + card('related-one', 'Related product one') + card('related-two', 'Related product two') +
+      card('related-three', 'Related product three') + '</div></main>',
+      'https://example.com/product/one',
+    );
+    expect(result.mainContent?.hasListingControls).toBe(false);
+    expect(result.mainContent?.listingItems).toEqual([]);
+  });
+
   it('does not mistake generic editorial cards for a product listing', () => {
     const parsed = parseHtmlPage(
       '<html><body><main><article class="card"><h2>News one</h2></article>' +
@@ -545,6 +580,8 @@ describe('parseHtmlPage', () => {
       text: 'Page purpose Article section Item link',
       textTruncated: false,
       extractionComplete: true,
+      listingItems: [],
+      hasListingControls: false,
     });
   });
 
@@ -572,6 +609,8 @@ describe('parseHtmlPage', () => {
       text: 'Gun cases Leather cases Case one Protective case description.',
       textTruncated: false,
       extractionComplete: true,
+      listingItems: [],
+      hasListingControls: false,
     });
   });
 
@@ -590,6 +629,8 @@ describe('parseHtmlPage', () => {
       text: '',
       textTruncated: false,
       extractionComplete: true,
+      listingItems: [],
+      hasListingControls: false,
     });
   });
 
