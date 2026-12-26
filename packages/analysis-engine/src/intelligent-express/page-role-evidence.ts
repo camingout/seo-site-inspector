@@ -102,6 +102,24 @@ function roleSpecificFacts(
   );
 }
 
+function genericPageContextFacts(
+  facts: readonly IeaExtractedFact[],
+  pageUrl: string,
+): IeaExtractedFact[] {
+  // Generic WebPage markup is not a role hint and never creates a candidate.
+  // Once visible main-content evidence has independently produced a role
+  // candidate, it may corroborate that page snapshot as a separate structured
+  // source. This allows strong service/article/product content to be assessed
+  // without requiring a role-specific Schema.org type such as Service.
+  return facts.filter((fact) =>
+    fact.scope === 'page'
+    && fact.subject === pageUrl
+    && fact.family === 'structured_semantic_data'
+    && fact.predicate === 'schema_type'
+    && fact.value === 'webpage',
+  );
+}
+
 function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | null {
   if (signal.status !== 'candidate' || signal.evidenceFamily === null) return null;
   return {
@@ -172,7 +190,9 @@ export function assessIeaPageRoleEvidence(input: {
     // they corroborate the text candidate but cannot create one on their own.
     const roleFacts = roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, signal.role)
       .flatMap(factEvidence);
-    const merged = [...(existing?.evidence ?? []), ...roleFacts, evidence];
+    const pageContextFacts = genericPageContextFacts(input.snapshot.facts, input.snapshot.pageUrl)
+      .flatMap(factEvidence);
+    const merged = [...(existing?.evidence ?? []), ...roleFacts, ...pageContextFacts, evidence];
     const unique = new Map(merged.map((item) => [item.deduplicationKey, item]));
     const orderedEvidence = [...unique.values()].sort((left, right) =>
       left.family.localeCompare(right.family)
