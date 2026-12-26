@@ -175,6 +175,34 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(1);
   });
 
+  it('preserves contradictory role-specific facts as negative candidate evidence', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-negative-role-fact',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Product' }),
+          fact({
+            factKey: 'page:offer_price:129.90',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_offer_price_conflict',
+            predicate: 'offer_price',
+            polarity: 'contradicts',
+            value: '129.90',
+          }),
+        ],
+      }),
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    expect(product?.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        signalId: 'jsonld_offer_price_conflict',
+        polarity: 'contradicts',
+        family: 'role_specific_content_facts',
+      }),
+    ]));
+  });
+
   it('does not attach role-specific facts observed on a different page', () => {
     const result = assessIeaPageRoleEvidence({
       observationId: 'obs-page-scope',
