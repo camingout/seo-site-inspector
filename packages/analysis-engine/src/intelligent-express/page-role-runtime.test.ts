@@ -18,10 +18,10 @@ function makeFact(input: {
   provenance: IeaExtractedFact['provenance'];
   pageUrl?: string;
 }): IeaExtractedFact {
-  const sourceUrl = input.pageUrl ?? pageUrl;
+  const { pageUrl: sourceUrlOverride, ...factInput } = input;
+  const sourceUrl = sourceUrlOverride ?? pageUrl;
   return {
-    ...input,
-    pageUrl: undefined,
+    ...factInput,
     contradictionKey: null,
     polarity: 'supports',
     sourceObservationId: 'snapshot-article-1',
