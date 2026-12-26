@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './fact-extractor.js';
+import { extractIeaFacts, getIeaExtractionCompleteness, getIeaListingEvidenceCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './fact-extractor.js';
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership } from './fact-identity.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
@@ -855,6 +855,39 @@ describe('extractIeaFacts', () => {
     const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
     expect(evidence.every((item) => item.contribution === 0)).toBe(true);
   });
+
+  it('extracts a complete visible DOM product inventory without ItemList markup', () => {
+    const parsed = page({
+      structuredData: { ...page().structuredData, types: [], primaryTypes: [], jsonLdTypes: [], productEntityCount: 0 },
+      jsonLd: [],
+      mainContent: {
+        hasMainLandmark: false,
+        headings: [{ level: 1, text: 'Сумки-чохли' }],
+        links: [
+          { href: '/case-one', resolvedUrl: 'https://example.com/case-one', text: 'Сумка 130 см', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+          { href: '/case-two', resolvedUrl: 'https://example.com/case-two', text: 'Сумка 90 см', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+          { href: '/case-three', resolvedUrl: 'https://example.com/case-three', text: 'Сумка піксель', rel: [], hreflang: null, target: null, type: null, linkKind: 'anchor', isInternal: true },
+        ],
+        text: 'Сумки-чохли. Сортувати. Показано з 1 по 3 із 3.',
+        textTruncated: false,
+        extractionComplete: true,
+        hasListingControls: true,
+        listingItems: [
+          { name: 'Сумка 130 см', url: 'https://example.com/case-one', priceText: '4500 грн' },
+          { name: 'Сумка 90 см', url: 'https://example.com/case-two', priceText: '4500 грн' },
+          { name: 'Сумка піксель', url: 'https://example.com/case-three', priceText: '4500 грн' },
+        ],
+      },
+      semanticStructure: { ...page().semanticStructure, traversalTruncated: false, metadataTraversalTruncated: false },
+      diagnostics: { ...page().diagnostics, textExtractionTruncated: false },
+    });
+    expect(getIeaListingEvidenceCompleteness(parsed)).toBe('complete');
+    const facts = extractIeaFacts({ observationId: 'obs-dom-listing', page: parsed });
+    expect(facts.filter((fact) => fact.predicate === 'listing_item_url')).toHaveLength(3);
+    expect(facts.filter((fact) => fact.predicate === 'listing_item_url').every((fact) => fact.provenance.includes('dom_structure'))).toBe(true);
+    expect(facts.find((fact) => fact.predicate === 'listing_item_count')?.value).toBe('3');
+  });
+
 
   it('marks main-content evidence partial when its bounded text was truncated', () => {
     const parsed = page({
