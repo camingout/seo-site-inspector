@@ -334,7 +334,10 @@ describe('IEA shadow page-role runtime', () => {
 
   it('keeps a category listing unclassified when its ItemList inventory is internally incomplete', () => {
     const page = structuredClone(sapfiraCategoryCapturedParsedPage);
-    const graph = page.jsonLd.find((block) => block.valid && block.parsed !== null)?.parsed as {
+    const graph = page.jsonLd.find((block) =>
+      block.valid && block.parsed !== null && typeof block.parsed === 'object'
+      && '@graph' in block.parsed,
+    )?.parsed as {
       '@graph'?: Array<{ mainEntity?: { numberOfItems?: number } }>;
     };
     const collection = graph['@graph']?.find((entity) => entity.mainEntity);
