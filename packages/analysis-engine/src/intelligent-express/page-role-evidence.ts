@@ -109,7 +109,7 @@ function genericPageContextFacts(
   // Generic WebPage markup is not a role hint and never creates a candidate.
   // Once visible main-content evidence has independently produced a role
   // candidate, it may corroborate that page snapshot as a separate structured
-  // source. This allows strong service/article/product content to be assessed
+  // source. This allows strong service/product content to be assessed
   // without requiring a role-specific Schema.org type such as Service.
   return facts.filter((fact) =>
     fact.scope === 'page'
