@@ -1,4 +1,11 @@
 import test from 'node:test';
+import {
+  classifyProbeResult,
+  compareProbeResults,
+  createClientSummary,
+  recordProbeResult,
+} from './compare-http-transports.mjs';
+
 import assert from 'node:assert/strict';
 import {
   buildCurlResolveEntry,
@@ -55,13 +62,6 @@ test('pins cURL to a validated DNS answer', async () => {
   assert.deepEqual(result, { address: '93.184.216.34', family: 4 });
 });
 
-
-import {
-  classifyProbeResult,
-  compareProbeResults,
-  createClientSummary,
-  recordProbeResult,
-} from './compare-http-transports.mjs';
 
 test('classifies HTTP responses with incomplete bodies as body-limit failures', () => {
   assert.equal(classifyProbeResult({
