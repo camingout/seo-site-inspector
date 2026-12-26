@@ -84,3 +84,10 @@ This replay is useful integration evidence but is not a substitute for a preserv
 A generic `schema_type=webpage` fact may be attached as structured-source context only after visible main-content signals have already produced a role candidate. It does not create a candidate or identify the role by itself. This gives a service page a path to classification without requiring a Schema.org `Service` entity: generic WebPage markup can provide the independent structured source, while main-content semantics and role-specific text establish the actual service proposition. The shared assessor still enforces the existing score, margin, completeness, and source-independence gates.
 
 The runtime test replaces the Service entity in the Uberem source-backed replay with a generic WebPage node and verifies that the same visible service content can still qualify as `service_detail`. This is a controlled schema-variant test, not a claim that the live Uberem page was captured with only WebPage markup.
+
+
+### Service-detail versus homepage disambiguation
+
+A real Uberem homepage replay contains substantial shared service copy, service-process verbs, and generic WebPage/BreadcrumbList markup, but its H1 is a broad homepage proposition rather than one service. The process/outcome text rule therefore now requires a service-specific H1 as well as multiple process/delivery signals. Body copy, FAQs, or shared service sections alone cannot promote the homepage to `service_detail`.
+
+The source-backed homepage replay is expected to abstain. The service detail replay remains positive, including its generic-WebPage-only schema variant. This protects the no-`Service`-schema path without treating generic sitewide service copy as a detail-page signal.
