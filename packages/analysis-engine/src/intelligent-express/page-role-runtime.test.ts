@@ -16,15 +16,18 @@ function makeFact(input: {
   predicate: string;
   value: string;
   provenance: IeaExtractedFact['provenance'];
+  pageUrl?: string;
 }): IeaExtractedFact {
+  const sourceUrl = input.pageUrl ?? pageUrl;
   return {
     ...input,
+    pageUrl: undefined,
     contradictionKey: null,
     polarity: 'supports',
     sourceObservationId: 'snapshot-article-1',
-    sourceUrl: pageUrl,
+    sourceUrl,
     explanation: input.signalId,
-    subject: pageUrl,
+    subject: sourceUrl,
     scope: 'page',
   };
 }
@@ -76,6 +79,7 @@ function serviceSnapshot(): IeaExtractedPageSnapshot {
         predicate: 'schema_type',
         value: 'service',
         provenance: ['json_ld'],
+        pageUrl: 'https://example.test/carpet-cleaning',
       }),
       makeFact({
         factKey: 'page:service_proposition:Residential carpet cleaning',
@@ -84,6 +88,7 @@ function serviceSnapshot(): IeaExtractedPageSnapshot {
         predicate: 'service_proposition',
         value: 'Residential carpet cleaning',
         provenance: ['json_ld'],
+        pageUrl: 'https://example.test/carpet-cleaning',
       }),
     ],
     mainContentText: 'Carpet cleaning service. Our carpet cleaning removes dirt and stains. A technician inspects the fibres and prepares the cleaning process. The technician selects a suitable treatment for the carpet.',
@@ -161,6 +166,7 @@ describe('IEA shadow page-role runtime', () => {
         predicate: 'schema_type',
         value: 'webpage',
         provenance: ['json_ld'],
+        pageUrl: 'https://example.test/carpet-cleaning',
       }),
       makeFact({
         factKey: 'page:main_landmark:present',
@@ -169,6 +175,7 @@ describe('IEA shadow page-role runtime', () => {
         predicate: 'main_landmark',
         value: 'present',
         provenance: ['main_content'],
+        pageUrl: 'https://example.test/carpet-cleaning',
       }),
       makeFact({
         factKey: 'page:main_heading_h1:Прибирання квартир',
@@ -177,6 +184,7 @@ describe('IEA shadow page-role runtime', () => {
         predicate: 'main_heading_h1',
         value: 'Прибирання квартир',
         provenance: ['main_content'],
+        pageUrl: 'https://example.test/carpet-cleaning',
       }),
     ];
 
