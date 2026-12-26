@@ -492,7 +492,7 @@ describe('assessIeaPageRoleEvidence', () => {
       snapshot: extracted,
     });
 
-    expect(result.structuralStatus).toBe('candidate');
+    expect(result.structuralStatus).toBe('hints_available');
     expect(result.textDisposition).toBe('lexical_unavailable');
     expect(result.candidates).toEqual([
       expect.objectContaining({
