@@ -157,6 +157,7 @@ describe('assessIeaPageRoleEvidence', () => {
     );
 
     expect(schemaTypeFacts).toHaveLength(1);
+    expect(schemaTypeFacts[0]?.signalId).toBe('explicit_primary_entity_type');
     expect(schemaTypeFacts[0]?.provenance).toEqual(['json_ld', 'microdata']);
 
     const result = assessIeaPageRoleEvidence({
