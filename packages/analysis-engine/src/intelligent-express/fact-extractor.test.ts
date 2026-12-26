@@ -687,7 +687,7 @@ describe('extractIeaFacts', () => {
     });
     const facts = extractIeaFacts({ observationId: 'obs-no-schema', page: absent });
 
-    expect(facts.some((fact) => fact.polarity === 'opposes')).toBe(false);
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(false);
     expect(facts.some((fact) => fact.predicate === 'schema_type')).toBe(false);
     expect(getIeaExtractionCompleteness(absent)).toEqual({
       document: 'complete',
