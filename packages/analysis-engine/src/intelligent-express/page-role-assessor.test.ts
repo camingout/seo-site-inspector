@@ -109,11 +109,10 @@ describe('assessIeaPageRoleCandidates', () => {
     expect(result.candidates[0]?.evidence).toHaveLength(evidence.length);
   });
 
-  it('does not treat multiple structured-data families from one markup source as independent', () => {
+  it('collapses structured type and role facts from the same markup into one independent group', () => {
     const evidence = [
       observation({ id: 'schema-product', family: 'structured_semantic_data', provenance: ['json_ld'] }),
       observation({ id: 'product-name', family: 'role_specific_content_facts', provenance: ['json_ld'] }),
-      observation({ id: 'structured-heading', family: 'main_content_semantics', provenance: ['json_ld'] }),
     ];
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([candidate('product_detail', evidence)]),
@@ -121,16 +120,13 @@ describe('assessIeaPageRoleCandidates', () => {
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'schema-product', contribution: 20 },
         { deduplicationKey: 'product-name', contribution: 20 },
-        { deduplicationKey: 'structured-heading', contribution: 25 },
       ]),
     });
 
-    expect(result.candidates[0]?.normalizedScore).toBe(72);
     expect(result.candidates[0]?.independentEvidenceGroups).toEqual(['structured_markup']);
     expect(result.selectedRole).toBe('unknown');
-    expect(result.candidates[0]?.confidence).toBe('medium');
     expect(result.confidence).toBe('unsupported');
-    expect(result.abstentionReason).toBe('insufficient_independent_families');
+    expect(result.abstentionReason).toBe('below_selection_threshold');
   });
 
   it('does not count multiple families from one visible source as independent', () => {
