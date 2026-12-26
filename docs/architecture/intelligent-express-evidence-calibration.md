@@ -39,7 +39,8 @@ The current stored snapshot does not yet provide typed visible-content equivalen
 - Versioned family eligibility is executable and tested.
 - Context-only families cannot satisfy the qualifying-family gate.
 - Structured type and role properties from the same markup source collapse to one independence group.
-- Visible main-content evidence remains independent from structured markup evidence.\n- Unattributed role-specific facts cannot manufacture independence when source provenance is missing.
+- Visible main-content evidence remains independent from structured markup evidence.
+- Unattributed role-specific facts cannot manufacture independence when source provenance is missing.
 - Same normalized fact identity remains source-independent.
 - URL identity normalization preserves case-sensitive path, query, and fragment components while normalizing URL host syntax.
 - Parent URL directory values retain case so distinct routes cannot collapse into one contextual fact.
