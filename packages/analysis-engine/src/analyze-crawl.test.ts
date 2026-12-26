@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runCrawl } from '@seo-inspector/crawler';
 import type { HttpFetchResult } from '@seo-inspector/crawler';
 import { analyzeCrawlResult } from './analyze-crawl.js';
+import { uberemServicePageSource } from './intelligent-express/real-page-replay-fixtures.js';
 
 function response(url: string, status: number, text = '', contentType = 'text/html'): HttpFetchResult {
   const body = Buffer.from(text);
@@ -9,6 +10,45 @@ function response(url: string, status: number, text = '', contentType = 'text/ht
 }
 
 describe('analyzeCrawlResult', () => {
+  it('runs bounded page-role scoring in memory without adding it to the report or Health Score', async () => {
+    const crawl = await runCrawl(
+      { startUrl: uberemServicePageSource.url, mode: 'crawl', maxPages: 1 },
+      async (url) => url.endsWith('/robots.txt')
+        ? response(url, 404, '', 'text/plain')
+        : response(url, 200, uberemServicePageSource.html),
+    );
+
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-iea-shadow-uberem',
+        siteUrl: uberemServicePageSource.url,
+        startedAt: '2026-12-26T00:00:00.000Z',
+        completedAt: '2026-12-26T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-26T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(result.ieaShadow).toMatchObject({
+      mode: 'shadow',
+      status: 'completed',
+      maxUrlBudget: 25,
+      evaluatedPageCount: 1,
+    });
+    expect(result.ieaShadow?.evaluations[0]).toMatchObject({
+      selectedRole: 'service_detail',
+      hardGatesPassed: true,
+      abstentionReason: null,
+    });
+    expect(result.report).not.toHaveProperty('ieaShadow');
+    expect(result.report.healthScore).toBeDefined();
+    expect(result.checkResults.length).toBeGreaterThan(0);
+  });
+
+
   it('reports hreflang-only representatives admitted during Template Deep Audit discovery', async () => {
     const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>';
     const alternates = [
