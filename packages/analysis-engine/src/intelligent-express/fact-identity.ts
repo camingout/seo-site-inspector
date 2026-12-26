@@ -1,4 +1,4 @@
-import type { IeaEvidenceFamily } from '@seo-inspector/shared';
+import type { IeaEvidenceFamily, IeaFactSource } from '@seo-inspector/shared';
 
 /**
  * Versioned, source-independent ownership for normalized IEA fact predicates.
@@ -28,6 +28,37 @@ export function getIeaEvidenceFamilyCalibration(family: IeaEvidenceFamily) {
 
 export function isIeaQualifyingEvidenceFamily(family: IeaEvidenceFamily): boolean {
   return ieaEvidenceFamilyCalibration[family].use === 'qualifying';
+}
+
+/**
+ * Families are not automatically independent when their observations come
+ * from the same underlying representation. In particular, schema type and
+ * role-specific properties extracted from the same structured-data markup
+ * must not count as two independent sources.
+ */
+export function getIeaEvidenceIndependenceGroup(
+  family: IeaEvidenceFamily,
+  provenance: readonly IeaFactSource[] = [],
+): string {
+  const structuredSources = new Set<IeaFactSource>([
+    'json_ld',
+    'microdata',
+    'rdfa',
+    'legacy_aggregate',
+  ]);
+  const hasStructuredMarkup = provenance.some((source) => structuredSources.has(source));
+  const hasVisibleMainContent = provenance.includes('main_content');
+
+  if (
+    (family === 'structured_semantic_data' || family === 'role_specific_content_facts')
+    && hasStructuredMarkup
+  ) {
+    return 'structured_markup';
+  }
+  if (family === 'main_content_semantics' || hasVisibleMainContent) {
+    return 'visible_main_content';
+  }
+  return ieaEvidenceFamilyCalibration[family].independenceGroup;
 }
 
 export type IeaFactScope = 'page' | 'site_entity';
