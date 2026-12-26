@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  IeaEvidenceFamily,
-  IeaFactSource,
+import {
+  ieaPageRoleAssessmentSchema,
+  ieaRoleCandidateSchema,
+  ieaRoleEvidenceSchema,
+  type IeaEvidenceFamily,
+  type IeaFactSource,
 } from '@seo-inspector/shared';
 import type {
   IeaPageRoleEvidenceBundle,
@@ -293,6 +296,42 @@ describe('assessIeaPageRoleCandidates', () => {
         { deduplicationKey: 'main-1', contribution: 10 },
       ]),
     })).toThrow(/exactly one contribution record/);
+  });
+
+  it('rejects inconsistent score, contradiction and abstention states at the shared schema boundary', () => {
+    const { candidate: product } = independentlySupportedProduct();
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([product]),
+      scoringPolicyVersion: 'test-policy.v1',
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 20 },
+      ]),
+    });
+    const scoredCandidate = result.candidates[0]!;
+    const evidence = scoredCandidate.evidence[0]!;
+
+    expect(ieaRoleCandidateSchema.safeParse({
+      ...scoredCandidate,
+      normalizedScore: 99,
+    }).success).toBe(false);
+    expect(ieaRoleEvidenceSchema.safeParse({
+      ...evidence,
+      polarity: 'contradicts',
+      contribution: 1,
+    }).success).toBe(false);
+    expect(ieaRoleEvidenceSchema.safeParse({
+      ...evidence,
+      polarity: 'supports',
+      penalty: 1,
+    }).success).toBe(false);
+    expect(ieaPageRoleAssessmentSchema.safeParse({
+      ...result,
+      selectedRole: 'unknown',
+      abstentionReason: 'below_selection_threshold',
+      hardGatesPassed: true,
+    }).success).toBe(false);
   });
 
   it('keeps an empty or unsupported assessment as explicit unknown', () => {
