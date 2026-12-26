@@ -97,8 +97,6 @@ export function assessIeaPageRoleCandidates(input: {
     abstentionReason = 'incomplete_evidence';
   } else if (!leader) {
     abstentionReason = 'no_supported_candidate';
-  } else if (leader.role === 'other') {
-    abstentionReason = 'other_requires_qualification';
   } else if (leader.normalizedScore < SELECTION_THRESHOLD) {
     abstentionReason = 'below_selection_threshold';
   } else if (independentGroups.length < 2 || !hasQualifyingFamily) {
