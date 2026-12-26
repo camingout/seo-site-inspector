@@ -47,7 +47,7 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
     ? fact.sourceObservations
     : [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }];
   return sources.map((source) => ({
-    id: \`fact:\${fact.factKey}:\${source.observationId}\`,
+    id: `fact:${fact.factKey}:${source.observationId}`,
     family: fact.family,
     signalId: fact.signalId,
     polarity: fact.polarity,
@@ -56,7 +56,7 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
     explanation: fact.explanation,
     factKey: fact.factKey,
     provenance: [...fact.provenance],
-    deduplicationKey: \`fact:\${fact.factKey}\`,
+    deduplicationKey: `fact:${fact.factKey}`,
   }));
 }
 
@@ -71,7 +71,7 @@ function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | n
     sourceUrl: signal.sourceUrl,
     explanation: signal.explanation,
     sourceSpanIds: [...signal.sourceSpanIds],
-    deduplicationKey: \`text:\${signal.deduplicationKey}\`,
+    deduplicationKey: `text:${signal.deduplicationKey}`,
   };
 }
 
