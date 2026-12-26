@@ -448,4 +448,36 @@ describe('assessIeaPageRoleEvidence', () => {
     });
     expect(new Set(prices?.map((item) => item.deduplicationKey)).size).toBe(2);
   });
+
+
+  it.each([
+    ['product_name', 'product_detail', 'Touring helmet'],
+    ['article_author', 'article', 'Jane Doe'],
+    ['service_proposition', 'service_detail', 'Residential carpet cleaning'],
+  ] as const)(
+    'does not create a %s candidate from an isolated role-specific fact',
+    (predicate, _role, value) => {
+      const result = assessIeaPageRoleEvidence({
+        observationId: `obs-isolated-${predicate}`,
+        htmlLang: 'en',
+        snapshot: snapshot({
+          facts: [
+            fact({
+              factKey: `page:${predicate}:${value}`,
+              family: 'role_specific_content_facts',
+              signalId: `isolated_${predicate}`,
+              predicate,
+              value,
+              provenance: ['json_ld'],
+            }),
+          ],
+          spans: [],
+        }),
+      });
+
+      expect(result.candidates).toEqual([]);
+      expect(result.contextualSignals).toEqual([]);
+      expect(result.requiresCalibratedSharedAssessment).toBe(true);
+    },
+  );
 });
