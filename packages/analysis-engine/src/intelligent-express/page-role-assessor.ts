@@ -152,12 +152,23 @@ function scoreCandidate(
 
   const familyTotals = new Map<IeaEvidenceFamily, { positive: number; penalty: number }>();
   const factOwners = new Map<string, string>();
+  const penalizedContradictions = new Set<string>();
   const evidence: IeaRoleEvidence[] = candidate.evidence.map((observation) => {
     const item = contributions.get(observation.deduplicationKey)!;
     const totals = familyTotals.get(observation.family) ?? { positive: 0, penalty: 0 };
     totals.positive += item.contribution;
     totals.penalty += item.penalty ?? 0;
     familyTotals.set(observation.family, totals);
+
+    if ((item.penalty ?? 0) > 0) {
+      if (!observation.contradictionKey) {
+        throw new Error('A contradiction penalty requires a stable contradiction key.');
+      }
+      if (penalizedContradictions.has(observation.contradictionKey)) {
+        throw new Error(`A contradiction may be penalized only once: ${observation.contradictionKey}`);
+      }
+      penalizedContradictions.add(observation.contradictionKey);
+    }
 
     if (observation.factKey && item.contribution > 0) {
       const existingOwner = factOwners.get(observation.factKey);
@@ -177,6 +188,7 @@ function scoreCandidate(
       sourceUrl: observation.sourceUrl,
       explanation: observation.explanation,
       ...(observation.factKey ? { factKey: observation.factKey } : {}),
+      ...(observation.contradictionKey ? { contradictionKey: observation.contradictionKey } : {}),
       ...(observation.provenance?.length ? { provenance: observation.provenance } : {}),
     };
   });
