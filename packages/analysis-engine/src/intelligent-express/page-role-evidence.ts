@@ -14,6 +14,7 @@ export interface IeaPageRoleEvidenceObservation {
   sourceObservations?: Array<{ observationId: string; sourceUrl: string }>;
   explanation: string;
   factKey?: string;
+  contradictionKey?: string | null;
   provenance?: IeaFactSource[];
   sourceSpanIds?: string[];
   deduplicationKey: string;
@@ -40,6 +41,13 @@ export interface IeaPageRoleEvidenceBundle {
     sourceUrl: string;
     explanation: string;
   }>;
+  crossLayerDisagreements: Array<{
+    structuralRole: IeaPageRoleEvidenceCandidate['role'];
+    textRole: IeaPageRoleEvidenceCandidate['role'];
+    structuralSignalIds: string[];
+    textSignalIds: string[];
+    explanation: string;
+  }>;
   requiresCalibratedSharedAssessment: true;
 }
 
@@ -60,9 +68,37 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
     sourceObservations: sources,
     explanation: fact.explanation,
     factKey: fact.factKey,
+    contradictionKey: fact.contradictionKey,
     provenance: [...fact.provenance],
     deduplicationKey: `fact:${fact.factKey}`,
   }];
+}
+
+const ROLE_SPECIFIC_FACT_ROLES: Readonly<Record<string, IeaPageRoleEvidenceCandidate['role']>> = {
+  product_name: 'product_detail',
+  offer_price: 'product_detail',
+  offer_currency: 'product_detail',
+  offer_availability: 'product_detail',
+  article_author: 'article',
+  article_date: 'article',
+  article_body_presence: 'article',
+  service_proposition: 'service_detail',
+  service_provider: 'service_detail',
+  contact_method: 'service_detail',
+  contact_point: 'service_detail',
+};
+
+function roleSpecificFacts(
+  facts: readonly IeaExtractedFact[],
+  pageUrl: string,
+  role: IeaPageRoleEvidenceCandidate['role'],
+): IeaExtractedFact[] {
+  return facts.filter((fact) =>
+    fact.scope === 'page'
+    && fact.subject === pageUrl
+    && fact.family === 'role_specific_content_facts'
+    && ROLE_SPECIFIC_FACT_ROLES[fact.predicate] === role,
+  );
 }
 
 function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | null {
@@ -76,6 +112,10 @@ function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | n
     sourceUrl: signal.sourceUrl,
     explanation: signal.explanation,
     sourceSpanIds: [...signal.sourceSpanIds],
+    // Text classifier signals are extracted from the visible main-content snapshot.
+    // Keep that provenance explicit so the shared assessor can distinguish it
+    // from structured markup even when both describe the same page fact.
+    provenance: ['main_content'],
     deduplicationKey: `text:${signal.deduplicationKey}`,
   };
 }
@@ -100,8 +140,14 @@ export function assessIeaPageRoleEvidence(input: {
 
   const candidates = new Map<IeaPageRoleEvidenceCandidate['role'], IeaPageRoleEvidenceCandidate>();
   for (const hint of structural.candidates) {
-    const evidence = input.snapshot.facts
-      .filter((fact) => hint.factKeys.includes(fact.factKey))
+    // Attach independently extracted role-specific facts to the matching
+    // structural hint. The primary type establishes only a hint; these facts
+    // remain separately attributable evidence and are never promoted to a score.
+    const matchedFacts = [
+      ...input.snapshot.facts.filter((fact) => hint.factKeys.includes(fact.factKey)),
+      ...roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, hint.role),
+    ];
+    const evidence = [...new Map(matchedFacts.map((fact) => [fact.factKey, fact])).values()]
       .flatMap(factEvidence);
     candidates.set(hint.role, {
       role: hint.role,
@@ -120,7 +166,12 @@ export function assessIeaPageRoleEvidence(input: {
     const evidence = textEvidence(signal);
     if (!evidence) continue;
     const existing = candidates.get(signal.role);
-    const merged = [...(existing?.evidence ?? []), evidence];
+    // Text can establish a candidate even when structured data is absent.
+    // In that case, retain matching same-page role facts in the same bundle;
+    // they corroborate the text candidate but cannot create one on their own.
+    const roleFacts = roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, signal.role)
+      .flatMap(factEvidence);
+    const merged = [...(existing?.evidence ?? []), ...roleFacts, evidence];
     const unique = new Map(merged.map((item) => [item.deduplicationKey, item]));
     const orderedEvidence = [...unique.values()].sort((left, right) =>
       left.family.localeCompare(right.family)
@@ -134,6 +185,27 @@ export function assessIeaPageRoleEvidence(input: {
       evidenceFamilies: [...new Set(orderedEvidence.map((item) => item.family))].sort(),
     });
   }
+
+  const crossLayerDisagreements = structural.candidates.flatMap((structuralHint) => {
+    const textSignals = text.signals.filter((signal) =>
+      signal.status === 'candidate' && signal.role !== structuralHint.role,
+    );
+    const byRole = new Map<IeaPageRoleEvidenceCandidate['role'], IeaTextSignal[]>();
+    for (const signal of textSignals) {
+      const existing = byRole.get(signal.role) ?? [];
+      existing.push(signal);
+      byRole.set(signal.role, existing);
+    }
+    return [...byRole.entries()].map(([textRole, signals]) => ({
+      structuralRole: structuralHint.role,
+      textRole,
+      structuralSignalIds: [...structuralHint.signalIds].sort(),
+      textSignalIds: [...new Set(signals.map((signal) => signal.signalId))].sort(),
+      explanation: 'Структурна підказка та текстові сигнали вказують на різні ролі; обидва шари збережено без автоматичного пріоритету або взаємного скасування.',
+    }));
+  }).sort((left, right) =>
+    left.structuralRole.localeCompare(right.structuralRole) || left.textRole.localeCompare(right.textRole),
+  );
 
   const unresolvedStructuralConflicts = input.snapshot.facts
     .filter((fact) => fact.predicate === 'primary_entity_type_conflict' && fact.polarity === 'contradicts')
@@ -156,6 +228,7 @@ export function assessIeaPageRoleEvidence(input: {
       left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),
     ),
     unresolvedStructuralConflicts,
+    crossLayerDisagreements,
     requiresCalibratedSharedAssessment: true,
   };
 }

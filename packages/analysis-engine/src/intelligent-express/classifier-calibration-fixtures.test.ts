@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { classifierCalibrationFixtures } from './classifier-calibration-fixtures.js';
-import { getIeaFactOwnership } from './fact-identity.js';
+import {
+  createIeaFactIdentity,
+  getIeaEvidenceFamilyCalibration,
+  getIeaFactOwnership,
+  isIeaQualifyingEvidenceFamily,
+} from './fact-identity.js';
 
 describe('Intelligent Express classifier calibration fixtures', () => {
   it('has unique, stable fixture and page identifiers', () => {
@@ -169,6 +174,72 @@ describe('Intelligent Express classifier calibration fixtures', () => {
     expect(linkFacts.every((fact) => fact.provenance.length === 1
       && fact.provenance[0] === 'main_content')).toBe(true);
     expect(fixture?.invariants).toContain('unobserved_targets_are_not_claimed_broken');
+  });
+
+  it('calibrates independent qualifying families on grounded positive page examples', () => {
+    const byId = new Map(classifierCalibrationFixtures.map((fixture) => [fixture.id, fixture]));
+    const cases = [
+      ['site-clean-ecommerce', 'product-a', 'product_detail'],
+      ['site-clean-blog-media', 'article-a', 'article'],
+      ['site-clean-service', 'service-a', 'service_detail'],
+    ] as const;
+
+    for (const [fixtureId, pageId, expectedRole] of cases) {
+      const page = byId.get(fixtureId)?.pages.find((item) => item.id === pageId);
+      expect(page?.expectedRole).toBe(expectedRole);
+      const families = new Set((page?.factExamples ?? [])
+        .map((fact) => getIeaFactOwnership(fact.predicate))
+        .filter((family): family is NonNullable<typeof family> => family !== null)
+        .filter((family) => family !== 'inactive')
+        .filter((family) => isIeaQualifyingEvidenceFamily(family)));
+      expect(families).toContain('structured_semantic_data');
+      expect(families).toContain('role_specific_content_facts');
+      // Several facts in one family remain one independent family.
+      expect(families).toContain('main_content_semantics');
+      expect(families.size).toBe(3);
+    }
+  });
+
+  it('keeps relationship-only and incomplete cases below the qualifying evidence gate', () => {
+    const byId = new Map(classifierCalibrationFixtures.map((fixture) => [fixture.id, fixture]));
+    const multilingual = byId.get('site-multilingual-counterparts');
+    const article = multilingual?.pages.find((page) => page.id === 'uk-article');
+    const families = (article?.factExamples ?? [])
+      .map((fact) => getIeaFactOwnership(fact.predicate))
+      .filter((family): family is NonNullable<typeof family> => family !== null)
+      .filter((family) => family !== 'inactive');
+
+    expect(families).toEqual(['internal_link_relationships']);
+    expect(families.every((family) => !isIeaQualifyingEvidenceFamily(family))).toBe(true);
+
+    const incomplete = byId.get('page-incomplete-main-extraction')?.pages[0];
+    expect(incomplete?.expectedRole).toBe('unknown');
+    expect(incomplete?.extraction).toBe('incomplete');
+    expect(incomplete?.factExamples ?? []).toHaveLength(0);
+
+    const misleading = byId.get('page-misleading-slug-and-navigation')?.pages[0];
+    expect(misleading?.expectedRole).toBe('other');
+    expect(misleading?.factExamples ?? []).toHaveLength(0);
+  });
+
+  it('keeps duplicate representations of one fact from creating extra independent evidence', () => {
+    const fixture = classifierCalibrationFixtures.find((item) => item.id === 'site-clean-blog-media');
+    const fact = fixture?.pages.find((page) => page.id === 'article-a')?.factExamples
+      ?.find((item) => item.identityGroup === 'article-type-same-fact');
+
+    expect(fact).toBeDefined();
+    expect(fact?.predicate).toBe('schema_type');
+    expect(fact?.sourceFields).toEqual(['structuredData.jsonLdTypes', 'structuredData.microdataTypes']);
+    expect(fact?.provenance).toEqual(['json_ld', 'microdata']);
+    const identity = createIeaFactIdentity({
+      scope: 'page',
+      subject: 'https://example.test/article-a',
+      predicate: fact!.predicate,
+      value: fact!.normalizedValue,
+    });
+    expect(identity.factKey).toContain('schema_type');
+    expect(getIeaEvidenceFamilyCalibration('structured_semantic_data').independenceGroup)
+      .toBe('structured_semantic_data');
   });
 
   it('does not encode unapproved numeric scoring weights', () => {

@@ -1,10 +1,77 @@
-import type { IeaEvidenceFamily } from '@seo-inspector/shared';
+import type { IeaEvidenceFamily, IeaFactSource } from '@seo-inspector/shared';
 
 /**
  * Versioned, source-independent ownership for normalized IEA fact predicates.
  * This map assigns facts to families only; it contains no scoring weights.
  */
-export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-24.v1';
+export const IEA_FACT_OWNERSHIP_POLICY_VERSION = '2026-12-26.v3';
+
+/**
+ * Calibration eligibility is intentionally separate from numeric scoring.
+ * Only the first three families can satisfy the classifier's qualifying-family
+ * gate. Context families may corroborate a candidate but cannot qualify it alone.
+ */
+export const ieaEvidenceFamilyCalibration = {
+  structured_semantic_data: { use: 'qualifying', independenceGroup: 'structured_semantic_data' },
+  main_content_semantics: { use: 'qualifying', independenceGroup: 'main_content_semantics' },
+  role_specific_content_facts: { use: 'qualifying', independenceGroup: 'role_specific_content_facts' },
+  breadcrumb_hierarchy_context: { use: 'supporting_only', independenceGroup: 'breadcrumb_hierarchy_context' },
+  internal_link_relationships: { use: 'supporting_only', independenceGroup: 'internal_link_relationships' },
+  url_path_structure: { use: 'supporting_only', independenceGroup: 'url_path_structure' },
+} as const satisfies Record<IeaEvidenceFamily, { use: 'qualifying' | 'supporting_only'; independenceGroup: IeaEvidenceFamily }>;
+
+export type IeaEvidenceUse = 'qualifying' | 'supporting_only' | 'inactive';
+
+export function getIeaEvidenceFamilyCalibration(family: IeaEvidenceFamily) {
+  return ieaEvidenceFamilyCalibration[family];
+}
+
+export function isIeaQualifyingEvidenceFamily(family: IeaEvidenceFamily): boolean {
+  return ieaEvidenceFamilyCalibration[family].use === 'qualifying';
+}
+
+/**
+ * Families are not automatically independent when their observations come
+ * from the same underlying representation. In particular, schema type and
+ * role-specific properties extracted from the same structured-data markup
+ * must not count as two independent sources.
+ */
+export function getIeaEvidenceIndependenceGroups(
+  family: IeaEvidenceFamily,
+  provenance: readonly IeaFactSource[] = [],
+): string[] {
+  const structuredSources = new Set<IeaFactSource>([
+    'json_ld',
+    'microdata',
+    'rdfa',
+    'legacy_aggregate',
+  ]);
+  const groups = new Set<string>();
+  const hasStructuredMarkup = provenance.some((source) => structuredSources.has(source));
+  const hasVisibleMainContent = provenance.includes('main_content');
+
+  if (
+    family === 'structured_semantic_data'
+    || (hasStructuredMarkup && family === 'role_specific_content_facts')
+    || (hasStructuredMarkup && family === 'main_content_semantics')
+  ) {
+    groups.add('structured_markup');
+  }
+  if (family === 'main_content_semantics' || hasVisibleMainContent) {
+    groups.add('visible_main_content');
+  }
+
+  // Missing provenance must not manufacture independence between role facts.
+  // Keep unattributed role facts together until their source is established.
+  if (groups.size === 0) {
+    groups.add(
+      family === 'role_specific_content_facts'
+        ? 'unattributed_role_specific_content_facts'
+        : ieaEvidenceFamilyCalibration[family].independenceGroup,
+    );
+  }
+  return [...groups].sort();
+}
 
 export type IeaFactScope = 'page' | 'site_entity';
 export type IeaFactOwnership = IeaEvidenceFamily | 'inactive';
@@ -84,9 +151,36 @@ export function getIeaFactCardinality(predicate: string): IeaFactCardinality {
   return ieaFactPredicateCardinality[predicate as keyof typeof ieaFactPredicateCardinality] ?? 'single';
 }
 
-function normalizeFactValue(value: string, scope: IeaFactScope): string {
+const URL_VALUE_PREDICATES = new Set([
+  'organization_url',
+  'organization_logo',
+  'website_url',
+  'service_provider_entity',
+  'breadcrumb_target',
+  'main_content_link_target',
+]);
+
+function normalizeFactValue(value: string, scope: IeaFactScope, predicate: string): string {
   const normalized = value.trim().replace(/\s+/g, ' ');
-  return scope === 'site_entity' ? normalized : normalized.toLowerCase();
+  if (scope === 'site_entity') return normalized;
+
+  // URL paths are case-sensitive. Normalize URL syntax (scheme/host/default
+  // port) without lowercasing path, query, or fragment components.
+  if (URL_VALUE_PREDICATES.has(predicate)) {
+    try {
+      return new URL(normalized).toString();
+    } catch {
+      // Preserve case when a URL-valued observation is malformed; do not
+      // silently collapse distinct values into one fact identity.
+      return normalized;
+    }
+  }
+
+  // Parent path segments are also case-sensitive even though they are not
+  // complete URLs. Their family is contextual, but their identity must remain
+  // faithful to the observed path.
+  if (predicate === 'url_directory') return normalized;
+  return normalized.toLowerCase();
 }
 
 /**
@@ -106,7 +200,7 @@ export function createIeaFactIdentity(input: {
   }
 
   return {
-    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value, input.scope)]),
+    factKey: JSON.stringify([input.scope, subject, predicate, normalizeFactValue(input.value, input.scope, predicate)]),
     // Multiple schema types can coexist (for example Product and WebPage);
     // their presence alone must never be interpreted as a contradiction.
     contradictionKey: getIeaFactCardinality(predicate) === 'single'

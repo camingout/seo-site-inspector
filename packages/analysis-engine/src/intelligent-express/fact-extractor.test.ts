@@ -3,6 +3,7 @@ import { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRole
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import { createIeaFactIdentity, getIeaFactCardinality, getIeaFactOwnership } from './fact-identity.js';
 import type { ParsedPage } from '@seo-inspector/crawler';
+import type { IeaExtractedFact } from './fact-extractor.js';
 
 function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
   return {
@@ -88,6 +89,56 @@ function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
 }
 
 describe('extractIeaFacts', () => {
+  it('merges equivalent facts deterministically regardless of observation order', () => {
+    const base = extractIeaFacts({
+      observationId: 'obs-base',
+      page: page({
+        jsonLd: [{
+          raw: '', valid: true, error: null,
+          parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', name: 'Example' },
+        }],
+      }),
+    }).find((fact) => fact.predicate === 'organization_name');
+    expect(base).toBeDefined();
+    if (!base) throw new Error('Expected an extracted organization name fact.');
+
+    const jsonLdFact: IeaExtractedFact = {
+      ...base,
+      signalId: 'jsonld_organization_name',
+      explanation: 'Name observed in JSON-LD.',
+      sourceObservationId: 'obs-z',
+      sourceUrl: 'https://example.com/z',
+      provenance: ['json_ld'],
+      sourceObservations: [{ observationId: 'obs-z', sourceUrl: 'https://example.com/z' }],
+    };
+    const microdataFact: IeaExtractedFact = {
+      ...base,
+      signalId: 'microdata_organization_name',
+      explanation: 'Name observed in Microdata.',
+      sourceObservationId: 'obs-a',
+      sourceUrl: 'https://example.com/a',
+      provenance: ['microdata'],
+      sourceObservations: [{ observationId: 'obs-a', sourceUrl: 'https://example.com/a' }],
+    };
+
+    const forward = mergeIeaFacts([[jsonLdFact], [microdataFact]]);
+    const reverse = mergeIeaFacts([[microdataFact], [jsonLdFact]]);
+
+    expect(forward).toEqual(reverse);
+    expect(forward[0]).toMatchObject({
+      signalId: 'jsonld_organization_name',
+      explanation: 'Name observed in JSON-LD.',
+      provenance: ['json_ld', 'microdata'],
+      sourceObservationId: 'obs-a',
+      sourceUrl: 'https://example.com/a',
+      sourceObservations: [
+        { observationId: 'obs-a', sourceUrl: 'https://example.com/a' },
+        { observationId: 'obs-z', sourceUrl: 'https://example.com/z' },
+      ],
+    });
+  });
+
+
   it('deduplicates repeated schema declarations and representations by fact identity', () => {
     const facts = extractIeaFacts({ observationId: 'obs-1', page: page() });
     expect(facts.filter((fact) => fact.value === 'product')).toHaveLength(1);
@@ -666,6 +717,138 @@ describe('extractIeaFacts', () => {
 
     expect(names.map((fact) => fact.value)).toEqual(['Corporation']);
     expect(names[0]?.subject).toBe('https://example.com/products/item#corp');
+  });
+
+  it('preserves observed facts from partially extracted structured data without inventing missing properties', () => {
+    const partial = page({
+      structuredData: {
+        ...page().structuredData,
+        types: ['Product'],
+        primaryTypes: ['Product'],
+        jsonLdTypes: ['Product'],
+      },
+      jsonLd: [{
+        raw: '',
+        valid: true,
+        error: null,
+        parsed: { '@type': 'Product', name: 'Touring helmet' },
+      }],
+      semanticStructure: {
+        ...page().semanticStructure,
+        metadataTraversalTruncated: true,
+      },
+    });
+
+    const facts = extractIeaFacts({ observationId: 'obs-partial-schema', page: partial });
+    const completeness = getIeaExtractionCompleteness(partial);
+
+    expect(completeness.structuredData).toBe('partial');
+    expect(facts.some((fact) => fact.predicate === 'product_name'
+      && fact.value === 'Touring helmet'
+      && fact.polarity === 'supports')).toBe(true);
+    expect(facts.some((fact) => fact.predicate === 'offer_price')).toBe(false);
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(false);
+  });
+
+  it('distinguishes absent structured data from an observed negative fact', () => {
+    const absent = page({
+      structuredData: {
+        ...page().structuredData,
+        types: [],
+        primaryTypes: [],
+        jsonLdTypeCount: 0,
+        productEntityCount: 0,
+      },
+      jsonLd: [],
+      semanticStructure: {
+        ...page().semanticStructure,
+        traversalTruncated: false,
+        metadataTraversalTruncated: false,
+      },
+      diagnostics: { ...page().diagnostics, textExtractionTruncated: false },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-no-schema', page: absent });
+
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(false);
+    expect(facts.some((fact) => fact.predicate === 'schema_type')).toBe(false);
+    expect(getIeaExtractionCompleteness(absent)).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'unknown',
+    });
+  });
+
+  it('preserves conflicting single-value observations without converting absence into conflict', () => {
+    const first = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', legalName: 'Example One' },
+      }],
+    });
+    const second = page({
+      sourceUrl: 'https://example.com/about',
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', legalName: 'Example Two' },
+      }],
+    });
+    const firstFacts = extractIeaFacts({ observationId: 'obs-org-home', page: first });
+    const secondFacts = extractIeaFacts({ observationId: 'obs-org-about', page: second });
+    const merged = mergeIeaFacts([firstFacts, secondFacts])
+      .filter((fact) => fact.predicate === 'organization_legal_name');
+
+    expect(merged).toHaveLength(2);
+    expect(new Set(merged.map((fact) => fact.contradictionKey)).size).toBe(1);
+    expect(merged.every((fact) => fact.polarity === 'supports')).toBe(true);
+
+    const noObservation = extractIeaFacts({
+      observationId: 'obs-org-absent',
+      page: page({ jsonLd: [] }),
+    });
+    expect(noObservation.some((fact) => fact.predicate === 'organization_legal_name')).toBe(false);
+  });
+
+  it('prefers explicit primary signals and resolves equal-priority metadata deterministically', () => {
+    const base = extractIeaFacts({
+      observationId: 'obs-primary-base',
+      page: page(),
+    }).find((fact) => fact.predicate === 'schema_type');
+    expect(base).toBeDefined();
+    if (!base) throw new Error('Expected a schema type fact.');
+
+    const primaryZ: IeaExtractedFact = {
+      ...base,
+      signalId: 'explicit_primary_entity_type',
+      explanation: 'Primary entity evidence Z.',
+      sourceObservationId: 'obs-primary-z',
+      sourceUrl: 'https://example.com/z',
+      sourceObservations: [{ observationId: 'obs-primary-z', sourceUrl: 'https://example.com/z' }],
+    };
+    const primaryA: IeaExtractedFact = {
+      ...base,
+      signalId: 'explicit_primary_entity_type',
+      explanation: 'Primary entity evidence A.',
+      sourceObservationId: 'obs-primary-a',
+      sourceUrl: 'https://example.com/a',
+      sourceObservations: [{ observationId: 'obs-primary-a', sourceUrl: 'https://example.com/a' }],
+    };
+    const generic: IeaExtractedFact = {
+      ...base,
+      signalId: 'aggregate_schema_type',
+      explanation: 'Aggregate schema type.',
+      sourceObservationId: 'obs-aggregate',
+      sourceUrl: 'https://example.com/aggregate',
+      sourceObservations: [{ observationId: 'obs-aggregate', sourceUrl: 'https://example.com/aggregate' }],
+    };
+
+    const forward = mergeIeaFacts([[generic], [primaryZ], [primaryA]]);
+    const reverse = mergeIeaFacts([[primaryA], [primaryZ], [generic]]);
+
+    expect(forward).toEqual(reverse);
+    expect(forward[0]).toMatchObject({
+      signalId: 'explicit_primary_entity_type',
+      explanation: 'Primary entity evidence A.',
+    });
   });
 
   it('does not assign classifier weights during extraction', () => {
