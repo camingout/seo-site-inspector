@@ -33,7 +33,7 @@ export interface IeaPageRoleEvidenceBundle {
   structuralStatus: ReturnType<typeof assessIeaStructuralPage>['status'];
   textDisposition: ReturnType<typeof assessIeaTextContent>['disposition'];
   completeness: IeaExtractionCompleteness;
-  listingEvidenceCompleteness: 'complete' | 'partial' | 'unknown';
+  listingEvidenceCompleteness?: 'complete' | 'partial' | 'unknown';
   candidates: IeaPageRoleEvidenceCandidate[];
   contextualSignals: IeaTextSignal[];
   unresolvedStructuralConflicts: Array<{
@@ -263,7 +263,7 @@ export function assessIeaPageRoleEvidence(input: {
     structuralStatus: structural.status,
     textDisposition: text.disposition,
     completeness: { ...input.snapshot.completeness },
-    listingEvidenceCompleteness: input.snapshot.listingEvidenceCompleteness,
+    listingEvidenceCompleteness: input.snapshot.listingEvidenceCompleteness ?? 'unknown',
     candidates: [...candidates.values()].sort((left, right) => left.role.localeCompare(right.role)),
     contextualSignals: contextualSignals.sort((left, right) =>
       left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),
