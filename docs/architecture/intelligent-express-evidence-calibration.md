@@ -4,7 +4,7 @@ Status: implemented calibration policy for evidence eligibility and independence
 
 ## Version
 
-- Fact ownership / eligibility policy: `2026-12-26.v2`.
+- Fact ownership / eligibility policy: `2026-12-26.v3`.
 - This version changes interpretation metadata only. It does not change extracted facts, persistence, or the public assessment schema.
 
 ## Family eligibility
@@ -39,6 +39,8 @@ The current stored snapshot does not yet provide typed visible-content equivalen
 - Versioned family eligibility is executable and tested.
 - Context-only families cannot satisfy the qualifying-family gate.
 - Same normalized fact identity remains source-independent.
+- URL identity normalization preserves case-sensitive path, query, and fragment components while normalizing URL host syntax.
+- Parent URL directory values retain case so distinct routes cannot collapse into one contextual fact.
 - Single-valued conflicts share a contradiction key.
 - Multi-valued facts do not become contradictions solely due to coexistence.
 - Unassigned predicates remain unclassified; no implicit family fallback is allowed.
