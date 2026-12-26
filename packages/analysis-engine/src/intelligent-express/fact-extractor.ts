@@ -40,6 +40,21 @@ function normalizedType(value: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
+// Only semantic types that map to mutually exclusive page roles participate
+// in primary-role conflict detection. Supporting graph nodes such as WebPage,
+// WebSite, BreadcrumbList, ImageObject, Person, and FAQPage may coexist.
+const PRIMARY_PAGE_ROLE_TYPES = new Set([
+  'product',
+  'article',
+  'newsarticle',
+  'blogposting',
+  'service',
+  'collectionpage',
+  'itemlist',
+  'contactpage',
+  'aboutpage',
+]);
+
 type JsonLdRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): JsonLdRecord | null {
@@ -269,7 +284,8 @@ function extractPrimaryJsonLdRoleFacts(input: {
 }): void {
   const { page, observationId, add } = input;
   const primaryTypes = new Set((page.structuredData.primaryTypes ?? []).map(normalizedType).filter(Boolean));
-  if (primaryTypes.size !== 1) return;
+  const rolePrimaryTypes = new Set([...primaryTypes].filter((type) => PRIMARY_PAGE_ROLE_TYPES.has(type)));
+  if (rolePrimaryTypes.size !== 1) return;
 
   const entities = page.jsonLd
     .filter((block) => block.valid && block.parsed !== null)
@@ -278,7 +294,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       const types = (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
         .filter((type): type is string => typeof type === 'string')
         .map(normalizedType);
-      return types.some((type) => primaryTypes.has(type));
+      return types.some((type) => rolePrimaryTypes.has(type));
     });
   if (entities.length === 0) return;
 
@@ -303,7 +319,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       .filter((type): type is string => typeof type === 'string')
       .map(normalizedType);
 
-  if (primaryTypes.has('product')) {
+  if (rolePrimaryTypes.has('product')) {
     addRoleFact('product_name', singleDistinct(entities.flatMap((entity) => scalarValues(entity.name))),
       'Назву Product витягнуто зі збереженого JSON-LD.');
     const offers = entities.flatMap((entity) => asRecords(entity.offers));
@@ -320,7 +336,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       'Наявність Offer витягнуто зі збереженого JSON-LD.');
   }
 
-  if ([...primaryTypes].some((type) => ['article', 'newsarticle', 'blogposting'].includes(type))) {
+  if ([...rolePrimaryTypes].some((type) => ['article', 'newsarticle', 'blogposting'].includes(type))) {
     addRoleFact('article_author', singleDistinct(entities.flatMap((entity) => namedValues(entity.author))),
       'Автор Article витягнутий зі збереженого JSON-LD.');
     addRoleFact('article_date', singleDistinct(entities.flatMap((entity) => scalarValues(entity.datePublished))),
@@ -330,7 +346,7 @@ function extractPrimaryJsonLdRoleFacts(input: {
       'Наявність articleBody визначена зі збереженого JSON-LD.');
   }
 
-  if (primaryTypes.has('service')) {
+  if (rolePrimaryTypes.has('service')) {
     addRoleFact('service_proposition', singleDistinct(entities.flatMap((entity) => scalarValues(entity.description))),
       'Опис Service витягнуто зі збереженого JSON-LD.');
     addRoleFact('service_provider', singleDistinct(entities.flatMap((entity) => namedValues(entity.provider))),
@@ -624,7 +640,9 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
     });
   }
 
-  const mainEntityTypes = [...new Set((page.structuredData.primaryTypes ?? []).map(normalizedType).filter(Boolean))];
+  const mainEntityTypes = [...new Set((page.structuredData.primaryTypes ?? [])
+    .map(normalizedType)
+    .filter((type) => PRIMARY_PAGE_ROLE_TYPES.has(type)))];
   const [primaryEntityType] = mainEntityTypes;
   if (mainEntityTypes.length === 1 && primaryEntityType) {
     add({
