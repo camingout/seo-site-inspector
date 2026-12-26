@@ -57,6 +57,12 @@ export interface HtmlParseDiagnostic {
   column: number | null;
 }
 
+export interface ParsedListingItem {
+  name: string;
+  url: string;
+  priceText: string;
+}
+
 export interface ParsedMainContent {
   hasMainLandmark: boolean;
   headings: ParsedHeading[];
@@ -66,6 +72,8 @@ export interface ParsedMainContent {
   /** True when the main-content text limit was reached; absent on legacy snapshots. */
   textTruncated?: boolean;
   extractionComplete: boolean;
+  listingItems?: ParsedListingItem[];
+  hasListingControls?: boolean;
 }
 
 export interface ParsedPage {
@@ -305,6 +313,69 @@ function isInternalUrl(resolvedUrl: string | null, sourceUrl: string): boolean |
   }
 }
 
+const LISTING_PRICE_PATTERN = /(?:\d[\d\s.,]*\s*(?:₴|грн\.?|uah|€|\$|£)|(?:₴|€|\$|£)\s*\d)/iu;
+const NON_PRODUCT_ACTION_PATTERN = /^(?:купити|buy|add to cart|add to basket|порівняти|compare|детальніше|details)$/iu;
+
+function productCardCandidate(node: HtmlNode, sourceUrl: string): ParsedListingItem | null {
+  const stack: Array<{ node: HtmlNode; depth: number }> = [{ node, depth: 0 }];
+  const anchors = new Map<string, string>();
+  let visited = 0;
+  while (stack.length > 0 && visited < 1_500) {
+    const current = stack.pop()!;
+    visited += 1;
+    const tag = current.node.tagName?.toLowerCase();
+    const attrs = current.node.tagName ? attributes(current.node) : null;
+    if (attrs?.has('hidden') || attrs?.get('aria-hidden')?.trim().toLowerCase() === 'true') continue;
+    if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'template') continue;
+    if (tag === 'a') {
+      const resolvedUrl = resolveWebUrl(attrs?.get('href'), sourceUrl);
+      const name = anchorTextContent(current.node).replace(/\s+/g, ' ').trim();
+      if (resolvedUrl && isInternalUrl(resolvedUrl, sourceUrl) === true && resolvedUrl !== sourceUrl
+        && name.length >= 4 && !NON_PRODUCT_ACTION_PATTERN.test(name)) anchors.set(resolvedUrl, name);
+    }
+    if (current.depth >= 16) continue;
+    const children = current.node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, depth: current.depth + 1 });
+    }
+  }
+  if (stack.length > 0 || anchors.size !== 1) return null;
+  const text = textContent(node).replace(/\s+/g, ' ').trim();
+  const priceText = text.match(LISTING_PRICE_PATTERN)?.[0]?.trim();
+  if (!priceText) return null;
+  const [url, name] = [...anchors.entries()][0]!;
+  return { name, url, priceText };
+}
+
+function extractRepeatedProductListingItems(root: HtmlNode, sourceUrl: string): ParsedListingItem[] {
+  const stack: Array<{ node: HtmlNode; ancestors: string[]; depth: number }> = [{ node: root, ancestors: [], depth: 0 }];
+  let visited = 0;
+  let best: ParsedListingItem[] = [];
+  while (stack.length > 0 && visited < 50_000) {
+    const current = stack.pop()!;
+    visited += 1;
+    const tag = current.node.tagName?.toLowerCase();
+    const ancestors = tag ? [...current.ancestors, tag] : current.ancestors;
+    const excluded = ancestors.some((item) => ['head', 'nav', 'header', 'footer', 'aside', 'dialog'].includes(item));
+    if (!excluded) {
+      const children = current.node.childNodes ?? [];
+      const candidates = children.map((child) => child ? productCardCandidate(child, sourceUrl) : null)
+        .filter((item): item is ParsedListingItem => item !== null);
+      const unique = [...new Map(candidates.map((item) => [item.url, item])).values()]
+        .sort((left, right) => left.url.localeCompare(right.url));
+      if (unique.length > best.length) best = unique.slice(0, 50);
+    }
+    if (current.depth >= 64) continue;
+    const children = current.node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, ancestors, depth: current.depth + 1 });
+    }
+  }
+  return best.length >= 3 ? best : [];
+}
+
 /**
  * Parses a fetched HTML document without executing scripts or loading subresources.
  * The caller should enforce the HTTP response byte limit before passing the document here.
@@ -491,9 +562,9 @@ export function parseHtmlPage(
       if (!insideSiteChrome && !insideDocumentHead) {
         templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
       }
-      // Only functional controls inside the main content can indicate filtering.
-      if (!insideSiteChrome && current.ancestors.includes('main') &&
-        (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
+      if (!insideSiteChrome && !insideDocumentHead
+        && !current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor))
+        && (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
         hasFilterControls = true;
       }
       if (tag === 'script') {
@@ -819,10 +890,15 @@ export function parseHtmlPage(
     .filter((name) => (templateElementCounts[name] ?? 0) > 0)
     .sort();
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
+  const visibleTextForControls = [...mainTextParts, ...fallbackTextParts].join(' ').replace(/\s+/g, ' ').trim();
+  const hasListingControls = hasFilterControls || /(?:показано\s+з\s+\d+\s+по\s+\d+\s+із\s+\d+|page\s+\d+\s+of\s+\d+|sort\s+by|сортувати|показати\s+\d+)/iu.test(visibleTextForControls);
+  const detectedListingItems = extractRepeatedProductListingItems(document, source.toString());
+  const listingItems = hasListingControls || detectedListingItems.length >= 4 ? detectedListingItems : [];
   const pageTemplateSignal = inferPageTemplateSignal({
     structuredData,
     elementCounts: templateElementCounts,
-    hasFilterControls,
+    hasFilterControls: hasListingControls,
+    hasProductCards: listingItems.length >= 3,
     platformHints: [...platformHints],
     structuralFingerprint,
   });
@@ -857,6 +933,8 @@ export function parseHtmlPage(
       text: mainContentText,
       textTruncated: mainContentTextTruncated,
       extractionComplete: !traversalTruncated && !textExtractionTruncated,
+      listingItems,
+      hasListingControls,
     },
     hreflang,
     jsonLd,
