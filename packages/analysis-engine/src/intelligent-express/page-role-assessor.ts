@@ -87,7 +87,11 @@ export function assessIeaPageRoleCandidates(input: {
         return (contribution?.contribution ?? 0) > 0 && isIeaQualifyingEvidenceFamily(observation.family);
       })
     : false;
-  const complete = Object.values(bundle.completeness).every((state) => state === 'complete');
+  const complete = leaderSource?.bundleCandidate.role === 'category_listing'
+    ? bundle.completeness.document === 'complete'
+      && bundle.completeness.structuredData === 'complete'
+      && bundle.listingEvidenceCompleteness === 'complete'
+    : Object.values(bundle.completeness).every((state) => state === 'complete');
   const margin = leader ? leader.normalizedScore - (runnerUp?.normalizedScore ?? 0) : 0;
 
   let abstentionReason: IeaPageRoleAssessment['abstentionReason'] = null;
