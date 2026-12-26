@@ -59,6 +59,7 @@ function createFakeRequest(
 
 describe('fetchHttpPage', () => {
   beforeEach(() => {
+    vi.mocked(lookup).mockReset();
     vi.mocked(lookup).mockImplementation((async () => [{ address: '93.184.216.34', family: 4 }]) as never);
     vi.mocked(httpRequest).mockReset();
     vi.mocked(httpsRequest).mockReset();
