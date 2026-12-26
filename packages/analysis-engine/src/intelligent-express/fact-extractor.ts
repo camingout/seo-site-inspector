@@ -278,6 +278,58 @@ function singleDistinct(values: readonly string[]): string | null {
   return unique.length === 1 ? unique[0]! : null;
 }
 
+interface IeaItemListEntry { name: string | null; url: string | null; position: string | null }
+
+function itemListRecords(page: ParsedPage): JsonLdRecord[] {
+  const records = page.jsonLd
+    .filter((block) => block.valid && block.parsed !== null)
+    .flatMap((block) => jsonLdEntityRecords(block.parsed));
+  const lists = records.flatMap((record) => {
+    const ownTypes = schemaTypes(record);
+    const nestedMainEntities = asRecords(record.mainEntity).filter((entity) => schemaTypes(entity).includes('itemlist'));
+    return [...(ownTypes.includes('itemlist') ? [record] : []), ...nestedMainEntities];
+  });
+  return [...new Set(lists)];
+}
+
+function itemListEntries(list: JsonLdRecord, sourceUrl: string): IeaItemListEntry[] {
+  return asRecords(list.itemListElement).map((entry) => {
+    const item = asRecord(entry.item);
+    const rawUrl = entry.url ?? item?.url ?? item?.['@id'] ?? (typeof entry.item === 'string' ? entry.item : null);
+    return {
+      name: singleDistinct([...scalarValues(entry.name), ...namedValues(entry.item)]),
+      url: absoluteWebUrl(rawUrl, sourceUrl),
+      position: singleDistinct(scalarValues(entry.position)),
+    };
+  });
+}
+
+/**
+ * Listing completeness is independent from prose completeness. A bounded or
+ * truncated category description can coexist with a complete, independently
+ * corroborated ItemList inventory.
+ */
+export function getIeaListingEvidenceCompleteness(page: ParsedPage): 'complete' | 'partial' | 'unknown' {
+  const lists = itemListRecords(page);
+  if (lists.length === 0) return 'unknown';
+  if (page.semanticStructure?.metadataTraversalTruncated === true) return 'partial';
+
+  const bestList = [...lists].sort((left, right) =>
+    asRecords(right.itemListElement).length - asRecords(left.itemListElement).length,
+  )[0]!;
+  const entries = itemListEntries(bestList, page.sourceUrl);
+  const declaredCount = scalarValues(bestList.numberOfItems).map(Number).find(Number.isFinite);
+  if (entries.length < 2 || entries.some((entry) => !entry.name || !entry.url)) return 'partial';
+  if (declaredCount !== undefined && declaredCount !== entries.length) return 'partial';
+  if (!page.mainContent?.extractionComplete) return 'partial';
+
+  const itemUrls = new Set(entries.map((entry) => entry.url!));
+  const visibleMatches = new Set(page.mainContent.links
+    .filter((link) => link.isInternal === true && link.resolvedUrl && itemUrls.has(link.resolvedUrl))
+    .map((link) => link.resolvedUrl));
+  return visibleMatches.size >= 2 ? 'complete' : 'partial';
+}
+
 function extractPrimaryJsonLdRoleFacts(input: {
   page: ParsedPage;
   observationId: string;
@@ -299,7 +351,8 @@ function extractPrimaryJsonLdRoleFacts(input: {
         .map(normalizedType);
       return types.some((type) => rolePrimaryTypes.has(type));
     });
-  if (entities.length === 0) return;
+  const itemLists = primaryRole === 'category_listing' ? itemListRecords(page) : [];
+  if (entities.length === 0 && itemLists.length === 0) return;
 
   const addRoleFact = (predicate: string, value: string | null, explanation: string) => {
     if (!value) return;
@@ -321,6 +374,20 @@ function extractPrimaryJsonLdRoleFacts(input: {
     (Array.isArray(entity['@type']) ? entity['@type'] : [entity['@type']])
       .filter((type): type is string => typeof type === 'string')
       .map(normalizedType);
+
+  if (primaryRole === 'category_listing') {
+    const entries = itemLists.flatMap((list) => itemListEntries(list, page.sourceUrl));
+    const declaredCounts = itemLists.flatMap((list) => scalarValues(list.numberOfItems));
+    const itemCount = singleDistinct(declaredCounts) ?? String(entries.length);
+    addRoleFact('listing_item_count', itemCount,
+      'Кількість позицій товарного ItemList витягнуто зі збереженого JSON-LD.');
+    for (const entry of entries) {
+      addRoleFact('listing_item_name', entry.name,
+        'Назву позиції товарного ItemList витягнуто зі збереженого JSON-LD.');
+      addRoleFact('listing_item_url', entry.url,
+        'URL позиції товарного ItemList витягнуто зі збереженого JSON-LD.');
+    }
+  }
 
   if (primaryRole === 'product_detail') {
     addRoleFact('product_name', singleDistinct(entities.flatMap((entity) => scalarValues(entity.name))),
@@ -622,6 +689,28 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
 
   extractSiteEntityJsonLdFacts({ page, observationId, add });
   extractPrimaryJsonLdRoleFacts({ page, observationId, add });
+  const itemListUrls = new Set(itemListRecords(page)
+    .flatMap((list) => itemListEntries(list, page.sourceUrl))
+    .map((entry) => entry.url)
+    .filter((url): url is string => url !== null));
+  if (itemListUrls.size > 0 && page.mainContent) {
+    for (const link of page.mainContent.links) {
+      if (link.isInternal !== true || !link.resolvedUrl || !itemListUrls.has(link.resolvedUrl)) continue;
+      add({
+        family: 'role_specific_content_facts',
+        subject: page.sourceUrl,
+        predicate: 'listing_item_url',
+        scope: 'page',
+        signalId: 'visible_listing_item_url',
+        polarity: 'supports',
+        sourceObservationId: observationId,
+        sourceUrl: page.sourceUrl,
+        explanation: 'Посилання на товарну позицію ItemList також присутнє у видимому основному вмісті сторінки.',
+        value: link.resolvedUrl,
+        provenance: ['main_content'],
+      });
+    }
+  }
   extractUrlDirectoryFacts({ page, observationId, add });
   extractBreadcrumbJsonLdFacts({ page, observationId, add });
 
