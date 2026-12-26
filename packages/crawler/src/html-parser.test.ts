@@ -58,6 +58,19 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.evidence).toContain('Виявлено повторювані картки товарів');
   });
 
+  it('does not treat product variant selectors and related cards as category controls', () => {
+    const card = (slug: string, name: string) =>
+      '<div><a href="/' + slug + '">' + name + '</a><span>4500 грн</span></div>';
+    const result = parseHtmlPage(
+      '<main><h1>One product</h1><select><option>Small</option><option>Medium</option><option>Large</option></select>' +
+      '<div>' + card('related-one', 'Related product one') + card('related-two', 'Related product two') +
+      card('related-three', 'Related product three') + '</div></main>',
+      'https://example.com/product/one',
+    );
+    expect(result.mainContent?.hasListingControls).toBe(false);
+    expect(result.mainContent?.listingItems).toEqual([]);
+  });
+
   it('does not mistake generic editorial cards for a product listing', () => {
     const parsed = parseHtmlPage(
       '<html><body><main><article class="card"><h2>News one</h2></article>' +
