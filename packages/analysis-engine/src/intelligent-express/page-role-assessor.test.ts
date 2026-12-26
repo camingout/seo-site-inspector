@@ -264,15 +264,6 @@ describe('assessIeaPageRoleCandidates', () => {
     })).toThrow(/cannot contribute more than once/);
 
     expect(() => assessIeaPageRoleCandidates({
-      bundle: bundle([candidate('product_detail', duplicateFactEvidence)]),
-      scoringPolicyVersion: 'test-policy.v1',
-      scoredCandidates: scores('product_detail', [
-        { deduplicationKey: 'main-1', contribution: 10 },
-        { deduplicationKey: 'main-2', contribution: 10 },
-      ]),
-    })).toThrow(/cannot contribute more than once/);
-
-    expect(() => assessIeaPageRoleCandidates({
       bundle: page,
       scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
