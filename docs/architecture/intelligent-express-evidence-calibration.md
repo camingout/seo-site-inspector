@@ -4,8 +4,8 @@ Status: implemented as a conservative, versioned family-budget policy; empirical
 
 ## Version
 
-- Scoring policy: `2026-12-26.family-budget.v1`.
-- Eligibility and source-independence policy remains `2026-12-26.v3`.
+- Scoring policy: `2026-12-26.family-budget.v3`.
+- Eligibility and source-independence policy remains `2026-12-26.v5`.
 
 ## Evidence eligibility and independence
 
@@ -13,7 +13,7 @@ Only `structured_semantic_data`, `main_content_semantics`, and `role_specific_co
 
 Independence is source-aware. JSON-LD, Microdata, RDFa, and legacy aggregate structured markup collapse into one `structured_markup` group. Visible main-content evidence is a separate group. Multiple facts, headings, or schema properties from one source do not create multiple independent groups. Duplicate representations of one normalized fact retain provenance but do not multiply evidence.
 
-Missing facts are neutral. Incomplete or unknown extraction cannot be treated as evidence of absence. Multi-valued predicates such as `schema_type`, `organization_same_as`, `website_in_language`, and `main_content_link_target` do not become contradictions merely because multiple values exist. Different values for a single-valued predicate share one contradiction identity.
+Missing facts are neutral. Incomplete or unknown extraction cannot be treated as evidence of absence. A bounded repeated-card DOM inventory is tracked separately from visible prose: `dom_structure` provenance forms the `visible_dom_structure` group, while headings and links remain in `visible_main_content`. A DOM-derived category candidate requires at least three unique same-site product URLs, non-empty names and prices, visible listing controls or pagination, and complete extraction. Multi-valued predicates such as `schema_type`, `organization_same_as`, `website_in_language`, and `main_content_link_target` do not become contradictions merely because multiple values exist. Different values for a single-valued predicate share one contradiction identity.
 
 ## Scoring model
 
@@ -23,12 +23,12 @@ The shared assessor's existing family caps are used as the maximum contribution 
 | --- | ---: | --- |
 | `structured_semantic_data` | 20 | Qualifying |
 | `main_content_semantics` | 25 | Qualifying |
-| `role_specific_content_facts` | 20 | Qualifying |
-| `breadcrumb_hierarchy_context` | 10 | Supporting only |
+| `role_specific_content_facts` | 20 normally; 25 for a complete DOM-derived category inventory | Qualifying |
+| `breadcrumb_hierarchy_context` | 5 | Supporting only |
 | `internal_link_relationships` | 10 | Supporting only |
 | `url_path_structure` | 5 | Supporting only |
 
-The maximum raw score remains 90. The three qualifying families contribute 65 raw points (72 normalized), enough to cross the existing 65-point selection threshold, but only if source independence, candidate margin, extraction completeness, and contradiction gates also pass. A single family cannot cross the threshold. Supporting-only families can help rank candidates but cannot satisfy the qualifying-family gate.
+The maximum raw score remains 90. The ordinary three-family path contributes 65 raw points (72 normalized). A DOM-derived category listing uses 25 points for the repeated-card inventory, 25 for main-content semantics, and 10 for corroborating internal links (60 raw; 67 normalized). It must still pass independent-representation, candidate-margin, extraction-completeness, and contradiction gates. A single family cannot cross the threshold. Supporting-only families can help rank candidates but cannot satisfy the qualifying-family gate.
 
 Within a family, the representative observation is selected by stable ordering of signal ID, fact key, and deduplication key. This makes scoring independent of extraction order. The budget is not multiplied by the number of observations.
 
