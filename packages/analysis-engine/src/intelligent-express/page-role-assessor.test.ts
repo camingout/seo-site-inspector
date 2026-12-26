@@ -121,6 +121,8 @@ describe('assessIeaPageRoleCandidates', () => {
   it('abstains when the leading candidate does not have a 12-point normalized lead', () => {
     const product = independentlySupportedProduct();
     const articleEvidence = [
+      observation({ id: 'article-schema', family: 'structured_semantic_data', provenance: ['json_ld'] }),
+      observation({ id: 'article-fact', family: 'role_specific_content_facts', provenance: ['json_ld'] }),
       observation({ id: 'article-heading', family: 'main_content_semantics', provenance: ['main_content'] }),
     ];
     const result = assessIeaPageRoleCandidates({
@@ -137,7 +139,11 @@ describe('assessIeaPageRoleCandidates', () => {
             { deduplicationKey: 'main-heading', contribution: 20 },
           ],
         },
-        { role: 'article', evidence: [{ deduplicationKey: 'article-heading', contribution: 55 }] },
+        { role: 'article', evidence: [
+          { deduplicationKey: 'article-schema', contribution: 20 },
+          { deduplicationKey: 'article-fact', contribution: 20 },
+          { deduplicationKey: 'article-heading', contribution: 15 },
+        ] },
       ],
     });
 
