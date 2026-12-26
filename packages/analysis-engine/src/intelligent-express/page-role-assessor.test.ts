@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  IeaEvidenceFamily,
+  IeaFactSource,
+} from '@seo-inspector/shared';
+import type {
+  IeaPageRoleEvidenceBundle,
+  IeaPageRoleEvidenceCandidate,
+  IeaPageRoleEvidenceObservation,
+} from './page-role-evidence.js';
+import {
+  assessIeaPageRoleCandidates,
+  type IeaPageRoleScoringInput,
+} from './page-role-assessor.js';
+
+function observation(input: {
+  id: string;
+  family: IeaEvidenceFamily;
+  provenance?: IeaFactSource[];
+  polarity?: 'supports' | 'contradicts';
+  factKey?: string;
+}): IeaPageRoleEvidenceObservation {
+  return {
+    id: input.id,
+    family: input.family,
+    signalId: input.id,
+    polarity: input.polarity ?? 'supports',
+    sourceObservationId: 'obs-1',
+    sourceUrl: 'https://example.com/page',
+    explanation: `Evidence ${input.id}`,
+    ...(input.factKey ? { factKey: input.factKey } : {}),
+    ...(input.provenance ? { provenance: input.provenance } : {}),
+    deduplicationKey: input.id,
+  };
+}
+
+function candidate(
+  role: IeaPageRoleEvidenceCandidate['role'],
+  evidence: IeaPageRoleEvidenceObservation[],
+): IeaPageRoleEvidenceCandidate {
+  return {
+    role,
+    structuralHint: false,
+    evidence,
+    evidenceFamilies: [...new Set(evidence.map((item) => item.family))].sort(),
+  };
+}
+
+function bundle(
+  candidates: IeaPageRoleEvidenceCandidate[],
+  overrides: Partial<IeaPageRoleEvidenceBundle> = {},
+): IeaPageRoleEvidenceBundle {
+  return {
+    pageUrl: 'https://example.com/page',
+    layer: 'combined_page_role_evidence_v1',
+    structuralStatus: 'no_structural_hint',
+    textDisposition: 'lexical_unavailable',
+    candidates,
+    contextualSignals: [],
+    unresolvedStructuralConflicts: [],
+    crossLayerDisagreements: [],
+    completeness: { document: 'complete', structuredData: 'complete', mainContent: 'complete' },
+    requiresCalibratedSharedAssessment: true,
+    ...overrides,
+  };
+}
+
+function scores(
+  role: IeaPageRoleEvidenceCandidate['role'],
+  evidence: Array<{ deduplicationKey: string; contribution: number; penalty?: number }>,
+): IeaPageRoleScoringInput[] {
+  return [{ role, evidence }];
+}
+
+function independentlySupportedProduct() {
+  const evidence = [
+    observation({ id: 'schema-product', family: 'structured_semantic_data', provenance: ['json_ld'] }),
+    observation({ id: 'product-name', family: 'role_specific_content_facts', provenance: ['json_ld'], factKey: 'page:product_name:helmet' }),
+    observation({ id: 'main-heading', family: 'main_content_semantics', provenance: ['main_content'] }),
+  ];
+  return { evidence, candidate: candidate('product_detail', evidence) };
+}
+
+describe('assessIeaPageRoleCandidates', () => {
+  it('selects a role only when score, margin, independent groups and qualifying evidence pass', () => {
+    const { evidence, candidate: product } = independentlySupportedProduct();
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([product]),
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 20 },
+      ]),
+    });
+
+    expect(result.selectedRole).toBe('product_detail');
+    expect(result.normalizedScore).toBe(67);
+    expect(result.confidence).toBe('medium');
+    expect(result.hardGatesPassed).toBe(true);
+    expect(result.abstentionReason).toBeNull();
+    expect(result.candidates[0]?.evidence).toHaveLength(evidence.length);
+  });
+
+  it('does not count structured type and role facts from the same markup as independent sources', () => {
+    const evidence = [
+      observation({ id: 'schema-product', family: 'structured_semantic_data', provenance: ['json_ld'] }),
+      observation({ id: 'product-name', family: 'role_specific_content_facts', provenance: ['json_ld'] }),
+    ];
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([candidate('product_detail', evidence)]),
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+      ]),
+    });
+
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.abstentionReason).toBe('insufficient_independent_families');
+  });
+
+  it('abstains when the leading candidate does not have a 12-point normalized lead', () => {
+    const product = independentlySupportedProduct();
+    const articleEvidence = [
+      observation({ id: 'article-heading', family: 'main_content_semantics', provenance: ['main_content'] }),
+    ];
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([
+        product.candidate,
+        candidate('article', articleEvidence),
+      ]),
+      scoredCandidates: [
+        {
+          role: 'product_detail',
+          evidence: [
+            { deduplicationKey: 'schema-product', contribution: 20 },
+            { deduplicationKey: 'product-name', contribution: 20 },
+            { deduplicationKey: 'main-heading', contribution: 20 },
+          ],
+        },
+        { role: 'article', evidence: [{ deduplicationKey: 'article-heading', contribution: 55 }] },
+      ],
+    });
+
+    expect(result.candidates[0]?.normalizedScore).toBe(67);
+    expect(result.candidates[1]?.normalizedScore).toBe(61);
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.abstentionReason).toBe('candidate_margin_too_small');
+  });
+
+  it('blocks selection when an unresolved structural contradiction remains', () => {
+    const { candidate: product } = independentlySupportedProduct();
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([product], {
+        unresolvedStructuralConflicts: [{
+          signalId: 'primary_entity_type_conflict',
+          factKey: 'page:primary_entity_type_conflict',
+          sourceObservationId: 'obs-1',
+          sourceUrl: 'https://example.com/page',
+          explanation: 'Conflicting primary types.',
+        }],
+      }),
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 20 },
+      ]),
+    });
+
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.abstentionReason).toBe('unresolved_contradiction');
+  });
+
+  it('abstains when any extraction dimension is incomplete or unknown', () => {
+    const { candidate: product } = independentlySupportedProduct();
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([product], {
+        completeness: { document: 'complete', structuredData: 'complete', mainContent: 'partial' },
+      }),
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 20 },
+      ]),
+    });
+
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.abstentionReason).toBe('incomplete_evidence');
+  });
+
+  it('applies family-scoped penalties once and exposes them in the assessment', () => {
+    const { candidate: product } = independentlySupportedProduct();
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([product]),
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20, penalty: 5 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 20 },
+      ]),
+    });
+
+    expect(result.candidates[0]?.rawScore).toBe(55);
+    expect(result.candidates[0]?.evidence[0]).toMatchObject({ contribution: 20, penalty: 5 });
+  });
+
+  it('rejects family-cap overflow, duplicate fact contributions and missing evidence assignments', () => {
+    const evidence = [
+      observation({ id: 'main-1', family: 'main_content_semantics', provenance: ['main_content'], factKey: 'fact:one' }),
+      observation({ id: 'main-2', family: 'main_content_semantics', provenance: ['main_content'], factKey: 'fact:one' }),
+    ];
+    const page = bundle([candidate('product_detail', evidence)]);
+
+    expect(() => assessIeaPageRoleCandidates({
+      bundle: page,
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'main-1', contribution: 20 },
+        { deduplicationKey: 'main-2', contribution: 10 },
+      ]),
+    })).toThrow(/family cap/);
+
+    expect(() => assessIeaPageRoleCandidates({
+      bundle: page,
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'main-1', contribution: 10 },
+        { deduplicationKey: 'main-2', contribution: 10 },
+      ]),
+    })).toThrow(/cannot contribute more than once/);
+
+    expect(() => assessIeaPageRoleCandidates({
+      bundle: page,
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'main-1', contribution: 10 },
+      ]),
+    })).toThrow(/exactly one contribution record/);
+  });
+
+  it('keeps an empty or unsupported assessment as explicit unknown', () => {
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([]),
+      scoredCandidates: [],
+    });
+
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.normalizedScore).toBe(0);
+    expect(result.confidence).toBe('unsupported');
+    expect(result.abstentionReason).toBe('no_supported_candidate');
+  });
+});
