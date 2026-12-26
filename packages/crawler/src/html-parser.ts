@@ -499,6 +499,7 @@ export function parseHtmlPage(
   let itemScopeCount = 0;
   const platformHints = new Set<string>();
   let hasFilterControls = false;
+  let hasListingControlElement = false;
   const openGraph: Record<string, string[]> = {};
   const twitterMetadata: Record<string, string[]> = {};
   const images: ParsedImage[] = [];
@@ -567,10 +568,13 @@ export function parseHtmlPage(
       }
       const controlText = tag === 'select' ? accessibleTextContent(node).toLowerCase() : '';
       const listingSelect = /за замовчуванням|сортува|назва|ціна|рейтинг|показати|sort|price|name|rating|items per page|per page/iu.test(controlText);
-      if (!insideSiteChrome && !insideDocumentHead
-        && !current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor))
-        && (listingSelect || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
-        hasFilterControls = true;
+      const insideAsideOrDialog = current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor));
+      if (!insideSiteChrome && !insideDocumentHead && !insideAsideOrDialog) {
+        if (current.ancestors.includes('main')
+          && (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
+          hasFilterControls = true;
+        }
+        if (listingSelect) hasListingControlElement = true;
       }
       if (tag === 'script') {
         const scriptSrc = attrs.get('src') ?? '';
@@ -896,13 +900,13 @@ export function parseHtmlPage(
     .sort();
   const structuredData = summarizeStructuredData({ jsonLd, microdataTypes, rdfaTypes, itemScopeCount, vocabularies });
   const visibleTextForControls = [...mainTextParts, ...fallbackTextParts].join(' ').replace(/\s+/g, ' ').trim();
-  const hasListingControls = hasFilterControls || /(?:показано\s+з\s+\d+\s+по\s+\d+\s+із\s+\d+|page\s+\d+\s+of\s+\d+|sort\s+by|сортувати|показати\s+\d+)/iu.test(visibleTextForControls);
+  const hasListingControls = hasListingControlElement || /(?:показано\s+з\s+\d+\s+по\s+\d+\s+із\s+\d+|page\s+\d+\s+of\s+\d+|sort\s+by|сортувати|показати\s+\d+)/iu.test(visibleTextForControls);
   const detectedListingItems = extractRepeatedProductListingItems(document, source.toString());
   const listingItems = hasListingControls || detectedListingItems.length >= 4 ? detectedListingItems : [];
   const pageTemplateSignal = inferPageTemplateSignal({
     structuredData,
     elementCounts: templateElementCounts,
-    hasFilterControls: hasListingControls,
+    hasFilterControls,
     hasProductCards: listingItems.length >= 3,
     platformHints: [...platformHints],
     structuralFingerprint,
