@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifierCalibrationFixtures } from './classifier-calibration-fixtures.js';
+import { getIeaFactOwnership } from './fact-identity.js';
 import type { IeaEvidenceFamily } from '@seo-inspector/shared';
 import type {
   IeaPageRoleEvidenceBundle,
@@ -77,8 +78,14 @@ describe('fixture-backed IEA page-role scoring policy', () => {
       const page = fixture?.pages.find((item) => item.id === pageId);
       expect(page?.expectedRole).toBe(role);
       expect(page?.extraction).toBe('complete');
-      const fixtureFamilies = new Set((page?.factExamples ?? []).map((fact) => fact.predicate));
-      expect(fixtureFamilies.size).toBeGreaterThanOrEqual(3);
+      const fixtureFamilies = new Set((page?.factExamples ?? [])
+        .map((fact) => getIeaFactOwnership(fact.predicate))
+        .filter((family) => family !== null && family !== 'inactive'));
+      expect(fixtureFamilies).toEqual(new Set([
+        'structured_semantic_data',
+        'main_content_semantics',
+        'role_specific_content_facts',
+      ]));
       const evidenceBundle = makeBundle([makeCandidate(role)]);
       const scoredCandidates = scoreIeaPageRoleEvidence(evidenceBundle);
       const result = assessIeaPageRoleCandidates({
