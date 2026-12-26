@@ -20,6 +20,8 @@ The assessor is pure and deterministic. It reads only the supplied bundle and co
 
 This PR does **not** invent per-signal contributions or contradiction penalties. The caller must provide a contribution record for every observation, including zero-contribution observations. These values must come from a separately versioned ruleset calibrated against executable snapshot fixtures.
 
+The scoring policy version is required on every assessment, and each candidate result exposes the independent source groups that actually contributed positive points. The evidence schema retains the stable contradiction key so consumers can trace which single-valued predicate received a penalty.
+
 The assessor validates the existing family caps:
 
 | Family | Maximum positive contribution |
