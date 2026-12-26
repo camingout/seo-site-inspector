@@ -70,6 +70,7 @@ export const ieaRoleEvidenceSchema = z.object({
   sourceUrl: z.string().url(),
   explanation: z.string().min(1),
   factKey: z.string().min(1).optional(),
+  contradictionKey: z.string().min(1).optional(),
   provenance: z.array(ieaFactSourceSchema).min(1).optional(),
 }).strict();
 export type IeaRoleEvidence = z.infer<typeof ieaRoleEvidenceSchema>;
