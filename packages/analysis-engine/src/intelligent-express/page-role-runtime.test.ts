@@ -151,6 +151,51 @@ describe('IEA shadow page-role runtime', () => {
     ]);
   });
 
+  it('does not require Service schema when generic WebPage markup corroborates strong main-content service evidence', () => {
+    const snapshot = serviceSnapshot();
+    snapshot.facts = [
+      makeFact({
+        factKey: 'page:schema_type:webpage',
+        family: 'structured_semantic_data',
+        signalId: 'schema_type:webpage',
+        predicate: 'schema_type',
+        value: 'webpage',
+        provenance: ['json_ld'],
+      }),
+      makeFact({
+        factKey: 'page:main_landmark:present',
+        family: 'main_content_semantics',
+        signalId: 'main_landmark_present',
+        predicate: 'main_landmark',
+        value: 'present',
+        provenance: ['main_content'],
+      }),
+      makeFact({
+        factKey: 'page:main_heading_h1:Прибирання квартир',
+        family: 'main_content_semantics',
+        signalId: 'main_heading_h1',
+        predicate: 'main_heading_h1',
+        value: 'Прибирання квартир',
+        provenance: ['main_content'],
+      }),
+    ];
+
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'snapshot-service-webpage-only',
+      htmlLang: 'uk',
+      snapshot,
+    });
+
+    expect(result.evidenceBundle.candidates.map((candidate) => candidate.role)).toContain('service_detail');
+    expect(result.assessment.selectedRole).toBe('service_detail');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+    expect(result.assessment.candidates[0]?.independentEvidenceGroups).toEqual([
+      'structured_markup',
+      'visible_main_content',
+    ]);
+  });
+
   it('abstains on a service snapshot when the current extractor supplies only two qualifying families', () => {
     const result = assessIeaPageRoleSnapshot({
       observationId: 'snapshot-service-1',
