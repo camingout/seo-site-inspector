@@ -754,12 +754,13 @@ export function mergeIeaFacts(factGroups: readonly (readonly IeaExtractedFact[])
     // A merged fact must not depend on which page group happened to arrive first.
     // Keep the explicit primary-entity semantic when present; otherwise select a
     // stable representative signal and its matching explanation.
+    const existingSignalPriority = existing.signalId === 'explicit_primary_entity_type' ? 0 : 1;
+    const incomingSignalPriority = fact.signalId === 'explicit_primary_entity_type' ? 0 : 1;
+    const signalOrder = fact.signalId.localeCompare(existing.signalId)
+      || fact.explanation.localeCompare(existing.explanation);
     if (
-      fact.signalId === 'explicit_primary_entity_type'
-      || (
-        existing.signalId !== 'explicit_primary_entity_type'
-        && fact.signalId.localeCompare(existing.signalId) < 0
-      )
+      incomingSignalPriority < existingSignalPriority
+      || (incomingSignalPriority === existingSignalPriority && signalOrder < 0)
     ) {
       existing.signalId = fact.signalId;
       existing.explanation = fact.explanation;
