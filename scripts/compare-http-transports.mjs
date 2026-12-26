@@ -25,6 +25,12 @@ const MAX_BODY_BYTES = 256 * 1024;
 const USER_AGENT = 'SEO-Site-Inspector-Transport-Experiment/1.0';
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+export function getCurlOutputTarget(platform = process.platform) {
+  return platform === 'win32' ? 'NUL' : '/dev/null';
+}
+
+const CURL_OUTPUT_TARGET = getCurlOutputTarget();
+
 export function isAllowedHost(hostname, domain) {
   const normalized = hostname.toLowerCase().replace(/\.$/, '');
   return normalized === domain || normalized === `www.${domain}`;
@@ -99,7 +105,7 @@ function curlOnce(url, pinnedAddress) {
     '--proto', '=http,https',
     '--user-agent', USER_AGENT,
     '--header', 'Accept: text/html,*/*;q=0.8',
-    '--dump-header', '-', '--output', '/dev/null',
+    '--dump-header', '-', '--output', CURL_OUTPUT_TARGET,
     '--write-out', '\\n__CURL_META__%{http_code}|%{size_download}',
   ];
   const hostname = url.hostname.replace(/^\\[|\\]$/g, '');
