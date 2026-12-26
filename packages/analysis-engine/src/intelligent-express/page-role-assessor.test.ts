@@ -101,6 +101,8 @@ describe('assessIeaPageRoleCandidates', () => {
     expect(result.confidence).toBe('medium');
     expect(result.hardGatesPassed).toBe(true);
     expect(result.abstentionReason).toBeNull();
+    expect(result.scoringPolicyVersion).toBe('test-policy.v1');
+    expect(result.candidates[0]?.independentEvidenceGroups).toEqual(['structured_markup', 'visible_main_content']);
     expect(result.candidates[0]?.evidence).toHaveLength(evidence.length);
   });
 
