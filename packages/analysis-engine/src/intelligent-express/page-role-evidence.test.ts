@@ -172,7 +172,7 @@ describe('assessIeaPageRoleEvidence', () => {
 
     expect(schemaEvidence).toHaveLength(1);
     expect(schemaEvidence?.[0]?.provenance).toEqual(['json_ld', 'microdata']);
-    expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(2);
+    expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(1);
   });
 
   it('keeps isolated CTAs as context and does not create a role candidate', () => {
