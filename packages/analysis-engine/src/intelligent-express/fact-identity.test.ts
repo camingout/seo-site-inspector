@@ -66,6 +66,18 @@ describe('IEA fact ownership and identity', () => {
     expect(visible.contradictionKey).toBe(structured.contradictionKey);
   });
 
+  it('does not treat multi-valued facts as contradictions', () => {
+    const first = createIeaFactIdentity({
+      scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'WebPage',
+    });
+    const second = createIeaFactIdentity({
+      scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'Organization',
+    });
+    expect(first.factKey).not.toBe(second.factKey);
+    expect(first.contradictionKey).toBeNull();
+    expect(second.contradictionKey).toBeNull();
+  });
+
   it('keeps distinct entities and scopes separate', () => {
     const first = createIeaFactIdentity({
       scope: 'page',
