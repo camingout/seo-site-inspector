@@ -14,7 +14,7 @@ The shared assessor consumes one combined page-role evidence bundle and an expli
 - applies the 65-point minimum, 12-point lead, two-independent-group gate, qualifying-family gate, and unresolved structural-conflict gate;
 - abstains as `unknown` with an explicit reason whenever a gate fails or extraction completeness is not fully known.
 
-The assessor is pure and deterministic. It reads only the supplied bundle and contribution records; it has no crawler, network, persistence, database, API, or Health Score dependency.
+The assessor is pure and deterministic. It reads only the supplied bundle and contribution records; it has no crawler, network, persistence, database, API, or Health Score dependency. Candidate confidence bands describe the numeric support score; the top-level assessment confidence is `unsupported` whenever the selected role is `unknown`, so a high-scoring but gate-blocked candidate is never presented as a high-confidence classification.
 
 ## Scoring-policy boundary
 
