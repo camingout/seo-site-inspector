@@ -282,13 +282,19 @@ describe('extractIeaFacts', () => {
       page: page({
         mainContent: {
           hasMainLandmark: true,
-          headings: [{ level: 1, text: 'Main title' }],
+          headings: [{ level: 1, text: 'Main title' }, { level: 2, text: 'Details' }],
           links: [],
+          text: 'Main title. Details. The main content explains this page in more detail.',
           extractionComplete: true,
         },
       }),
     });
 
+    expect(snapshot.mainContentSpans).toEqual([
+      { id: 'heading-1-h1', kind: 'h1', text: 'Main title' },
+      { id: 'heading-2-h2', kind: 'heading', text: 'Details' },
+      { id: 'main-content-text', kind: 'paragraph', text: 'Main title. Details. The main content explains this page in more detail.' },
+    ]);
     expect(snapshot.pageUrl).toBe('https://example.com/products/item');
     expect(snapshot.facts.some((fact) => fact.signalId === 'main_landmark_present')).toBe(true);
     expect(snapshot.completeness).toEqual({

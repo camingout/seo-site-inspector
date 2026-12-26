@@ -1,6 +1,7 @@
 import type { IeaExtractionCompleteness } from '@seo-inspector/shared';
 import type { ParsedPage } from '@seo-inspector/crawler';
 import { extractIeaFacts, getIeaExtractionCompleteness, type IeaExtractedFact } from './fact-extractor.js';
+import type { IeaTextContentSpan } from './text-content-classifier.js';
 
 export interface ExtractIeaPageSnapshotInput {
   observationId: string;
@@ -14,6 +15,8 @@ export interface IeaExtractedPageSnapshot {
   mainContentText: string | null;
   /** Explicit text truncation state; null when the source snapshot predates this field. */
   mainContentTextTruncated: boolean | null;
+  /** Heading and bounded main-text spans for contextual role interpretation. */
+  mainContentSpans: IeaTextContentSpan[] | null;
   completeness: IeaExtractionCompleteness;
 }
 
@@ -27,6 +30,14 @@ export function extractIeaPageSnapshot(input: ExtractIeaPageSnapshotInput): IeaE
     facts: extractIeaFacts(input),
     mainContentText: input.page.mainContent?.text ?? null,
     mainContentTextTruncated: input.page.mainContent?.textTruncated ?? null,
+    mainContentSpans: input.page.mainContent ? [
+      ...input.page.mainContent.headings.map((heading, index) => ({
+        id: `heading-${index + 1}-h${heading.level}`,
+        kind: heading.level === 1 ? 'h1' as const : 'heading' as const,
+        text: heading.text,
+      })),
+      ...(input.page.mainContent.text?.trim() ? [{ id: 'main-content-text', kind: 'paragraph' as const, text: input.page.mainContent.text }] : []),
+    ] : null,
     completeness: getIeaExtractionCompleteness(input.page),
   };
 }
