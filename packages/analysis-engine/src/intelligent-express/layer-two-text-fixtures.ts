@@ -73,7 +73,7 @@ export const ieaLayerTwoTextFixtures: IeaLayerTwoTextFixture[] = [
     expectedSignals: [
       { id: 's1', role: 'service_detail', polarity: 'supports', patternId: 'service.specific_proposition', contextRuleId: 'service.single_offer_with_delivery', sourceSpanIds: ['h1', 'p1', 'p2'], deduplicationKey: 'service-offer-1' },
       { id: 's2', role: 'service_detail', polarity: 'supports', patternId: 'service.process_or_outcome', contextRuleId: 'service.single_offer_with_delivery', sourceSpanIds: ['p2', 'p3'], deduplicationKey: 'service-delivery-1' },
-      { id: 's3', role: 'service_detail', polarity: 'context_only', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corrobates_offer', sourceSpanIds: ['p4'], deduplicationKey: 'service-booking-1' },
+      { id: 's3', role: 'service_detail', polarity: 'context_only', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corroborates_offer', sourceSpanIds: ['p4'], deduplicationKey: 'service-booking-1' },
     ],
     expectedAbsentRoles: [
       { role: 'product_detail', reason: 'Cleaning equipment/materials are not one concrete product offered for purchase.' },
@@ -99,7 +99,7 @@ export const ieaLayerTwoTextFixtures: IeaLayerTwoTextFixture[] = [
     expectedSignals: [
       { id: 's1', role: 'service_detail', polarity: 'supports', patternId: 'service.specific_proposition', contextRuleId: 'service.single_offer_with_delivery', sourceSpanIds: ['h1', 'p1', 'p2'], deduplicationKey: 'service-offer-2' },
       { id: 's2', role: 'service_detail', polarity: 'supports', patternId: 'service.process_or_outcome', contextRuleId: 'service.single_offer_with_delivery', sourceSpanIds: ['p2', 'p3'], deduplicationKey: 'service-delivery-2' },
-      { id: 's3', role: 'service_detail', polarity: 'context_only', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corrobates_offer', sourceSpanIds: ['p4'], deduplicationKey: 'service-booking-2' },
+      { id: 's3', role: 'service_detail', polarity: 'context_only', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corroborates_offer', sourceSpanIds: ['p4'], deduplicationKey: 'service-booking-2' },
     ],
     expectedAbsentRoles: [
       { role: 'product_detail', reason: 'Motorcycle components are mentioned as repair objects, not as a single product for sale.' },
@@ -125,7 +125,7 @@ export const ieaLayerTwoTextFixtures: IeaLayerTwoTextFixture[] = [
     expectedSignals: [
       { id: 's1', role: 'service_detail', polarity: 'supports', patternId: 'service.specific_proposition', contextRuleId: 'service.single_offer_with_delivery', sourceSpanIds: ['h1', 'p1', 'p2'], deduplicationKey: 'service-offer-3' },
       { id: 's2', role: 'service_detail', polarity: 'supports', patternId: 'service.process_or_outcome', contextRuleId: 'service.single_offer_with_delivery', sourceSpanIds: ['p2', 'p3'], deduplicationKey: 'service-delivery-3' },
-      { id: 's3', role: 'service_detail', polarity: 'context_only', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corrobates_offer', sourceSpanIds: ['p4'], deduplicationKey: 'service-booking-3' },
+      { id: 's3', role: 'service_detail', polarity: 'context_only', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corroborates_offer', sourceSpanIds: ['p4'], deduplicationKey: 'service-booking-3' },
     ],
     expectedAbsentRoles: [
       { role: 'product_detail', reason: 'Carpets are the objects being cleaned, not a product being sold.' },
@@ -151,7 +151,7 @@ export const ieaLayerTwoTextFixtures: IeaLayerTwoTextFixture[] = [
     expectedSignals: [
       { id: 's1', role: 'product_detail', polarity: 'supports', patternId: 'product.single_item_identity', contextRuleId: 'product.single_focus_with_attributes', sourceSpanIds: ['h1', 'p1', 'p2'], deduplicationKey: 'product-identity-1' },
       { id: 's2', role: 'product_detail', polarity: 'supports', patternId: 'product.price_or_availability', contextRuleId: 'product.single_focus_with_attributes', sourceSpanIds: ['p2', 'p3'], deduplicationKey: 'product-commercial-1' },
-      { id: 's3', role: 'product_detail', polarity: 'context_only', patternId: 'product.purchase_action', contextRuleId: 'product.cta_corrobates_item', sourceSpanIds: ['p4'], deduplicationKey: 'product-action-1' },
+      { id: 's3', role: 'product_detail', polarity: 'context_only', patternId: 'product.purchase_action', contextRuleId: 'product.cta_corroborates_item', sourceSpanIds: ['p4'], deduplicationKey: 'product-action-1' },
     ],
     expectedAbsentRoles: [
       { role: 'article', reason: 'The body describes one purchasable item rather than an editorial discussion.' },
@@ -177,7 +177,7 @@ export const ieaLayerTwoTextFixtures: IeaLayerTwoTextFixture[] = [
     expectedSignals: [
       { id: 's1', role: 'product_detail', polarity: 'supports', patternId: 'product.single_item_identity', contextRuleId: 'product.single_focus_with_attributes', sourceSpanIds: ['h1', 'p1', 'p2'], deduplicationKey: 'product-identity-2' },
       { id: 's2', role: 'product_detail', polarity: 'supports', patternId: 'product.price_or_availability', contextRuleId: 'product.single_focus_with_attributes', sourceSpanIds: ['p2', 'p3'], deduplicationKey: 'product-commercial-2' },
-      { id: 's3', role: 'product_detail', polarity: 'context_only', patternId: 'product.purchase_action', contextRuleId: 'product.cta_corrobates_item', sourceSpanIds: ['p4'], deduplicationKey: 'product-action-2' },
+      { id: 's3', role: 'product_detail', polarity: 'context_only', patternId: 'product.purchase_action', contextRuleId: 'product.cta_corroborates_item', sourceSpanIds: ['p4'], deduplicationKey: 'product-action-2' },
     ],
     expectedAbsentRoles: [
       { role: 'article', reason: 'The content focuses on one item and its purchase, not editorial analysis.' },
