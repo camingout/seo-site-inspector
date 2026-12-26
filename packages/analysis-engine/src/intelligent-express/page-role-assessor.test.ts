@@ -108,15 +108,21 @@ describe('assessIeaPageRoleCandidates', () => {
 
   it('does not count structured type and role facts from the same markup as independent sources', () => {
     const evidence = [
-      observation({ id: 'schema-product', family: 'structured_semantic_data', provenance: ['json_ld'] }),
-      observation({ id: 'product-name', family: 'role_specific_content_facts', provenance: ['json_ld'] }),
+      observation({ id: 'main-heading', family: 'main_content_semantics', provenance: ['main_content'] }),
+      observation({ id: 'visible-product-fact', family: 'role_specific_content_facts', provenance: ['main_content'] }),
+      observation({ id: 'breadcrumb', family: 'breadcrumb_hierarchy_context', provenance: ['main_content'] }),
+      observation({ id: 'in-main-link', family: 'internal_link_relationships', provenance: ['main_content'] }),
+      observation({ id: 'path-context', family: 'url_path_structure', provenance: ['main_content'] }),
     ];
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([candidate('product_detail', evidence)]),
       scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
-        { deduplicationKey: 'schema-product', contribution: 20 },
-        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 25 },
+        { deduplicationKey: 'visible-product-fact', contribution: 20 },
+        { deduplicationKey: 'breadcrumb', contribution: 10 },
+        { deduplicationKey: 'in-main-link', contribution: 10 },
+        { deduplicationKey: 'path-context', contribution: 5 },
       ]),
     });
 
@@ -229,11 +235,15 @@ describe('assessIeaPageRoleCandidates', () => {
   });
 
   it('rejects family-cap overflow, duplicate fact contributions and missing evidence assignments', () => {
-    const evidence = [
+    const overCapEvidence = [
+      observation({ id: 'main-1', family: 'main_content_semantics', provenance: ['main_content'], factKey: 'fact:one' }),
+      observation({ id: 'main-2', family: 'main_content_semantics', provenance: ['main_content'], factKey: 'fact:two' }),
+    ];
+    const duplicateFactEvidence = [
       observation({ id: 'main-1', family: 'main_content_semantics', provenance: ['main_content'], factKey: 'fact:one' }),
       observation({ id: 'main-2', family: 'main_content_semantics', provenance: ['main_content'], factKey: 'fact:one' }),
     ];
-    const page = bundle([candidate('product_detail', evidence)]);
+    const page = bundle([candidate('product_detail', overCapEvidence)]);
 
     expect(() => assessIeaPageRoleCandidates({
       bundle: page,
@@ -246,6 +256,15 @@ describe('assessIeaPageRoleCandidates', () => {
 
     expect(() => assessIeaPageRoleCandidates({
       bundle: page,
+      scoringPolicyVersion: 'test-policy.v1',
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'main-1', contribution: 10 },
+        { deduplicationKey: 'main-2', contribution: 10 },
+      ]),
+    })).toThrow(/family cap/);
+
+    expect(() => assessIeaPageRoleCandidates({
+      bundle: bundle([candidate('product_detail', duplicateFactEvidence)]),
       scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'main-1', contribution: 10 },
