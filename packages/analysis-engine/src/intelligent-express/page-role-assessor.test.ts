@@ -19,6 +19,7 @@ function observation(input: {
   provenance?: IeaFactSource[];
   polarity?: 'supports' | 'contradicts';
   factKey?: string;
+  contradictionKey?: string;
 }): IeaPageRoleEvidenceObservation {
   return {
     id: input.id,
@@ -29,6 +30,7 @@ function observation(input: {
     sourceUrl: 'https://example.com/page',
     explanation: `Evidence ${input.id}`,
     ...(input.factKey ? { factKey: input.factKey } : {}),
+    ...(input.contradictionKey ? { contradictionKey: input.contradictionKey } : {}),
     ...(input.provenance ? { provenance: input.provenance } : {}),
     deduplicationKey: input.id,
   };
@@ -200,18 +202,28 @@ describe('assessIeaPageRoleCandidates', () => {
 
   it('applies family-scoped penalties once and exposes them in the assessment', () => {
     const { candidate: product } = independentlySupportedProduct();
+    const conflict = observation({
+      id: 'offer-price-conflict',
+      family: 'role_specific_content_facts',
+      polarity: 'contradicts',
+      contradictionKey: 'page:offer_price',
+      provenance: ['json_ld'],
+    });
+    const withConflict = candidate('product_detail', [...product.evidence, conflict]);
     const result = assessIeaPageRoleCandidates({
-      bundle: bundle([product]),
+      bundle: bundle([withConflict]),
       scoringPolicyVersion: 'test-policy.v1',
       scoredCandidates: scores('product_detail', [
-        { deduplicationKey: 'schema-product', contribution: 20, penalty: 5 },
+        { deduplicationKey: 'schema-product', contribution: 20 },
         { deduplicationKey: 'product-name', contribution: 20 },
         { deduplicationKey: 'main-heading', contribution: 20 },
+        { deduplicationKey: 'offer-price-conflict', contribution: 0, penalty: 5 },
       ]),
     });
 
     expect(result.candidates[0]?.rawScore).toBe(55);
-    expect(result.candidates[0]?.evidence[0]).toMatchObject({ contribution: 20, penalty: 5 });
+    expect(result.candidates[0]?.evidence.find((item) => item.signalId === 'offer-price-conflict'))
+      .toMatchObject({ contribution: 0, penalty: 5, contradictionKey: 'page:offer_price' });
   });
 
   it('rejects family-cap overflow, duplicate fact contributions and missing evidence assignments', () => {
