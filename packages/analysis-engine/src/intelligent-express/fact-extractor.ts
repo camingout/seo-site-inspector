@@ -751,6 +751,19 @@ export function mergeIeaFacts(factGroups: readonly (readonly IeaExtractedFact[])
       existing.sourceObservations ?? [{ observationId: existing.sourceObservationId, sourceUrl: existing.sourceUrl }],
       fact.sourceObservations ?? [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }],
     );
+    // A merged fact must not depend on which page group happened to arrive first.
+    // Keep the explicit primary-entity semantic when present; otherwise select a
+    // stable representative signal and its matching explanation.
+    if (
+      fact.signalId === 'explicit_primary_entity_type'
+      || (
+        existing.signalId !== 'explicit_primary_entity_type'
+        && fact.signalId.localeCompare(existing.signalId) < 0
+      )
+    ) {
+      existing.signalId = fact.signalId;
+      existing.explanation = fact.explanation;
+    }
     const first = existing.sourceObservations[0];
     if (first) {
       existing.sourceObservationId = first.observationId;
