@@ -36,16 +36,17 @@ export function isIeaQualifyingEvidenceFamily(family: IeaEvidenceFamily): boolea
  * role-specific properties extracted from the same structured-data markup
  * must not count as two independent sources.
  */
-export function getIeaEvidenceIndependenceGroup(
+export function getIeaEvidenceIndependenceGroups(
   family: IeaEvidenceFamily,
   provenance: readonly IeaFactSource[] = [],
-): string {
+): string[] {
   const structuredSources = new Set<IeaFactSource>([
     'json_ld',
     'microdata',
     'rdfa',
     'legacy_aggregate',
   ]);
+  const groups = new Set<string>();
   const hasStructuredMarkup = provenance.some((source) => structuredSources.has(source));
   const hasVisibleMainContent = provenance.includes('main_content');
 
@@ -53,12 +54,19 @@ export function getIeaEvidenceIndependenceGroup(
     (family === 'structured_semantic_data' || family === 'role_specific_content_facts')
     && hasStructuredMarkup
   ) {
-    return 'structured_markup';
+    groups.add('structured_markup');
   }
   if (family === 'main_content_semantics' || hasVisibleMainContent) {
-    return 'visible_main_content';
+    groups.add('visible_main_content');
   }
-  return ieaEvidenceFamilyCalibration[family].independenceGroup;
+
+  // A deduplicated fact may have been observed through more than one genuinely
+  // independent representation. Preserve every source group; do not let
+  // structured provenance erase visible-main-content provenance (or vice versa).
+  if (groups.size === 0) {
+    groups.add(ieaEvidenceFamilyCalibration[family].independenceGroup);
+  }
+  return [...groups].sort();
 }
 
 export type IeaFactScope = 'page' | 'site_entity';
