@@ -71,7 +71,7 @@ function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | n
     id: signal.id,
     family: signal.evidenceFamily,
     signalId: signal.signalId,
-    polarity: signal.polarity,
+    polarity: 'supports',
     sourceObservationId: signal.sourceObservationId,
     sourceUrl: signal.sourceUrl,
     explanation: signal.explanation,
