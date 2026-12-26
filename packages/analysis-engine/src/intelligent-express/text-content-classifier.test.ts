@@ -42,9 +42,10 @@ describe('assessIeaTextContent', () => {
         );
       }
       for (const absent of fixture.expectedAbsentRoles) {
-        if (absent.role === 'service_detail' && fixture.id === 'l2-en-service-words-in-global-chrome-only') {
-          expect(result.signals.some((signal) => signal.role === absent.role)).toBe(false);
-        }
+        expect(
+          result.signals.some((signal) => signal.role === absent.role && signal.status === 'candidate'),
+          `${fixture.id}: unexpected qualifying ${absent.role} signal (${absent.reason})`,
+        ).toBe(false);
       }
     }
   });
