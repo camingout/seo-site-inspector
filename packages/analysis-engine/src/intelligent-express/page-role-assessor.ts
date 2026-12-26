@@ -46,6 +46,7 @@ export interface IeaPageRoleScoringInput {
  */
 export function assessIeaPageRoleCandidates(input: {
   bundle: IeaPageRoleEvidenceBundle;
+  scoringPolicyVersion: string;
   scoredCandidates: IeaPageRoleScoringInput[];
 }): IeaPageRoleAssessment {
   const { bundle } = input;
@@ -107,6 +108,7 @@ export function assessIeaPageRoleCandidates(input: {
 
   return ieaPageRoleAssessmentSchema.parse({
     pageUrl: bundle.pageUrl,
+    scoringPolicyVersion: input.scoringPolicyVersion,
     selectedRole,
     confidence,
     normalizedScore,
@@ -207,6 +209,7 @@ function scoreCandidate(
     normalizedScore,
     confidence: confidenceFor(normalizedScore),
     evidenceFamilies,
+    independentEvidenceGroups: getIndependentGroups(candidate, scored),
     evidence: evidence.sort((left, right) =>
       left.family.localeCompare(right.family)
       || left.signalId.localeCompare(right.signalId)
