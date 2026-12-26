@@ -35,21 +35,21 @@ describe('IEA fact ownership and identity', () => {
   it('does not count facts from the same structured markup as independent evidence', () => {
     expect(getIeaEvidenceIndependenceGroups('structured_semantic_data', ['json_ld']))
       .toEqual(['structured_markup']);
-    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['json_ld']))
-      .toBe('structured_markup');
-    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['microdata']))
-      .toBe('structured_markup');
-    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['json_ld', 'microdata']))
-      .toBe('structured_markup');
+    expect(getIeaEvidenceIndependenceGroups('role_specific_content_facts', ['json_ld']))
+      .toEqual(['structured_markup']);
+    expect(getIeaEvidenceIndependenceGroups('role_specific_content_facts', ['microdata']))
+      .toEqual(['structured_markup']);
+    expect(getIeaEvidenceIndependenceGroups('role_specific_content_facts', ['json_ld', 'microdata']))
+      .toEqual(['structured_markup']);
   });
 
   it('keeps visible main-content evidence independent from structured markup', () => {
-    expect(getIeaEvidenceIndependenceGroup('main_content_semantics'))
+    expect(getIeaEvidenceIndependenceGroups('main_content_semantics'))
       .toEqual(['visible_main_content']);
-    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['main_content']))
-      .toBe('visible_main_content');
-    expect(getIeaEvidenceIndependenceGroup('structured_semantic_data', ['json_ld']))
-      .not.toBe(getIeaEvidenceIndependenceGroup('main_content_semantics'));
+    expect(getIeaEvidenceIndependenceGroups('role_specific_content_facts', ['main_content']))
+      .toEqual(['visible_main_content']);
+    expect(getIeaEvidenceIndependenceGroups('structured_semantic_data', ['json_ld']))
+      .not.toBe(getIeaEvidenceIndependenceGroups('main_content_semantics'));
   });
 
   it('normalizes values and produces source-independent fact identity', () => {
