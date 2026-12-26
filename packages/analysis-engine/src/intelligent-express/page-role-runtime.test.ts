@@ -9,6 +9,11 @@ import { parseHtmlPage } from '@seo-inspector/crawler';
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import { uberemServicePageSource } from './real-page-replay-fixtures.js';
 import { uberemArtMallParsedPage, uberemHomepageParsedPage, shchilnoProductParsedPage } from './real-parsed-page-snapshots.js';
+import {
+  poplavaCategoryCapturedParsedPage,
+  shchilnoProductCapturedParsedPage,
+  uberemBlogArticleCapturedParsedPage,
+} from './captured-real-page-snapshots.js';
 
 const pageUrl = 'https://example.test/how-to-choose-a-helmet';
 
@@ -230,6 +235,73 @@ describe('IEA shadow page-role runtime', () => {
     expect(result.assessment.hardGatesPassed).toBe(false);
   });
 
+
+  it('classifies the locally captured real Shchilno product ParsedPage', () => {
+    const observationId = 'captured-shchilno-product-2026-12-26';
+    const snapshot = extractIeaPageSnapshot({
+      observationId,
+      page: shchilnoProductCapturedParsedPage,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId,
+      htmlLang: shchilnoProductCapturedParsedPage.htmlLang,
+      snapshot,
+    });
+
+    expect(snapshot.completeness).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    });
+    expect(result.assessment.selectedRole).toBe('product_detail');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+  });
+
+  it('classifies the locally captured real Uberem explanatory article without Article schema', () => {
+    const observationId = 'captured-uberem-blog-article-2026-12-26';
+    const snapshot = extractIeaPageSnapshot({
+      observationId,
+      page: uberemBlogArticleCapturedParsedPage,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId,
+      htmlLang: uberemBlogArticleCapturedParsedPage.htmlLang,
+      snapshot,
+    });
+
+    expect(snapshot.completeness).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    });
+    expect(snapshot.facts.some((fact) =>
+      fact.predicate === 'primary_entity_type_conflict' && fact.polarity === 'contradicts',
+    )).toBe(false);
+    expect(result.evidenceBundle.unresolvedStructuralConflicts).toEqual([]);
+    expect(result.assessment.selectedRole).toBe('article');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+  });
+
+  it('abstains on the locally captured P-LAVA category page when main-content extraction is empty', () => {
+    const observationId = 'captured-poplava-category-2026-12-26';
+    const snapshot = extractIeaPageSnapshot({
+      observationId,
+      page: poplavaCategoryCapturedParsedPage,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId,
+      htmlLang: poplavaCategoryCapturedParsedPage.htmlLang,
+      snapshot,
+    });
+
+    expect(snapshot.completeness.mainContent).toBe('complete');
+    expect(snapshot.mainContentSpans).toEqual([]);
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.abstentionReason).toBe('no_supported_candidate');
+    expect(result.assessment.hardGatesPassed).toBe(false);
+  });
 
   it('classifies service content without Service schema when generic WebPage markup is present', () => {
     const html = uberemServicePageSource.html.replace(
