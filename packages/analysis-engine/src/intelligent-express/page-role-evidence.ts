@@ -102,6 +102,17 @@ function roleSpecificFacts(
   );
 }
 
+function mainContentSemanticsFacts(
+  facts: readonly IeaExtractedFact[],
+  pageUrl: string,
+): IeaExtractedFact[] {
+  return facts.filter((fact) =>
+    fact.scope === 'page'
+    && fact.subject === pageUrl
+    && fact.family === 'main_content_semantics',
+  );
+}
+
 function genericPageContextFacts(
   facts: readonly IeaExtractedFact[],
   pageUrl: string,
@@ -165,6 +176,7 @@ export function assessIeaPageRoleEvidence(input: {
     const matchedFacts = [
       ...input.snapshot.facts.filter((fact) => hint.factKeys.includes(fact.factKey)),
       ...roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, hint.role),
+      ...mainContentSemanticsFacts(input.snapshot.facts, input.snapshot.pageUrl),
     ];
     const evidence = [...new Map(matchedFacts.map((fact) => [fact.factKey, fact])).values()]
       .flatMap(factEvidence);
@@ -190,9 +202,11 @@ export function assessIeaPageRoleEvidence(input: {
     // they corroborate the text candidate but cannot create one on their own.
     const roleFacts = roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, signal.role)
       .flatMap(factEvidence);
+    const mainContentFacts = mainContentSemanticsFacts(input.snapshot.facts, input.snapshot.pageUrl)
+      .flatMap(factEvidence);
     const pageContextFacts = genericPageContextFacts(input.snapshot.facts, input.snapshot.pageUrl)
       .flatMap(factEvidence);
-    const merged = [...(existing?.evidence ?? []), ...roleFacts, ...pageContextFacts, evidence];
+    const merged = [...(existing?.evidence ?? []), ...roleFacts, ...mainContentFacts, ...pageContextFacts, evidence];
     const unique = new Map(merged.map((item) => [item.deduplicationKey, item]));
     const orderedEvidence = [...unique.values()].sort((left, right) =>
       left.family.localeCompare(right.family)
