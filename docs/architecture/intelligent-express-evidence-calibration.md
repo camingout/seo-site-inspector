@@ -77,3 +77,10 @@ A source-backed replay fixture was added for `https://www.uberem.com.ua/prybyran
 This verifies that the observed service-page pattern can reach `service_detail` when the parser contributes the main-content semantic family in addition to structured markup and role-specific content. The earlier hand-built minimal snapshot intentionally remains an abstention test because it omits that third qualifying family.
 
 This replay is useful integration evidence but is not a substitute for a preserved full `ParsedPage` artifact from the user's original crawl. Before activation, add byte-for-byte or serialized `ParsedPage` captures for additional real service, product, and article templates, and review homepage/category abstentions separately.
+
+
+### Generic WebPage markup and role-specific text
+
+A generic `schema_type=webpage` fact may be attached as structured-source context only after visible main-content signals have already produced a role candidate. It does not create a candidate or identify the role by itself. This gives a service page a path to classification without requiring a Schema.org `Service` entity: generic WebPage markup can provide the independent structured source, while main-content semantics and role-specific text establish the actual service proposition. The shared assessor still enforces the existing score, margin, completeness, and source-independence gates.
+
+The runtime test replaces the Service entity in the Uberem source-backed replay with a generic WebPage node and verifies that the same visible service content can still qualify as `service_detail`. This is a controlled schema-variant test, not a claim that the live Uberem page was captured with only WebPage markup.
