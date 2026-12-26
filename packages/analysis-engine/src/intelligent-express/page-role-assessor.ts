@@ -71,7 +71,6 @@ export function assessIeaPageRoleCandidates(input: {
   const leader = candidates[0];
   const runnerUp = candidates[1];
   const normalizedScore = leader?.normalizedScore ?? 0;
-  const confidence = confidenceFor(normalizedScore);
   const leaderSource = leader && leader.role !== 'other'
     ? {
         bundleCandidate: bundleCandidates.get(leader.role)!,
@@ -109,6 +108,8 @@ export function assessIeaPageRoleCandidates(input: {
   const selectedRole: IeaPageRole = abstentionReason === null && leader
     ? leader.role
     : 'unknown';
+  // A high candidate score is not classification confidence when any hard gate fails.
+  const confidence = selectedRole === 'unknown' ? 'unsupported' : confidenceFor(normalizedScore);
 
   return ieaPageRoleAssessmentSchema.parse({
     pageUrl: bundle.pageUrl,
