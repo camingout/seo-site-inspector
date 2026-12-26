@@ -94,3 +94,18 @@ The runtime test replaces the Service entity in the Uberem source-backed replay 
 The stored Uberem homepage snapshot contains substantial shared service copy and a broad homepage H1, but its main-content text is truncated. The process/outcome text rule therefore now requires a service-specific H1 as well as multiple process/delivery signals. Body copy, FAQs, or shared service sections alone cannot promote the homepage to `service_detail`.
 
 The stored homepage snapshot is expected to abstain due incomplete main-content evidence. The service detail replay remains positive, including its generic-WebPage-only schema variant. This protects the no-`Service`-schema path without treating generic sitewide service copy as a detail-page signal.
+
+
+### Capturing missing real product/article snapshots locally
+
+An opt-in Vitest harness, `capture-real-page-snapshots.test.ts`, uses the existing crawler and parser to fetch explicitly supplied public URLs and writes the IEA-relevant `ParsedPage` projection plus shadow assessment to a local JSON file. It does not create an application audit, call the web app, connect to Neon, or deploy. It is skipped in normal CI unless `IEA_SNAPSHOT_URLS` is supplied.
+
+Example from the repository root:
+
+```bash
+IEA_SNAPSHOT_URLS='https://shchilno.pp.ua/product/ud-001,https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/' \
+IEA_SNAPSHOT_OUTPUT='/tmp/iea-real-page-snapshots.json' \
+pnpm --filter @seo-inspector/analysis-engine test -- src/intelligent-express/capture-real-page-snapshots.test.ts
+```
+
+This provides a no-database-write path to capture current product and article pages with the same parser used by the audit. The resulting JSON can be reviewed and then promoted into deterministic fixtures. Do not add volatile page content to fixtures without reviewing the evidence and removing unnecessary personal/contact data.
