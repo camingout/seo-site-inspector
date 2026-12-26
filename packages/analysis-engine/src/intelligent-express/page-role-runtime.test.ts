@@ -14,6 +14,7 @@ import {
   shchilnoProductCapturedParsedPage,
   uberemBlogArticleCapturedParsedPage,
 } from './captured-real-page-snapshots.js';
+import { sapfiraCategoryCapturedParsedPage } from './sapfira-category-captured-snapshot.js';
 
 const pageUrl = 'https://example.test/how-to-choose-a-helmet';
 
@@ -297,9 +298,56 @@ describe('IEA shadow page-role runtime', () => {
     });
 
     expect(snapshot.completeness.mainContent).toBe('complete');
+    expect(snapshot.listingEvidenceCompleteness).toBe('unknown');
     expect(snapshot.mainContentSpans).toEqual([]);
     expect(result.assessment.selectedRole).toBe('unknown');
     expect(result.assessment.abstentionReason).toBe('no_supported_candidate');
+    expect(result.assessment.hardGatesPassed).toBe(false);
+  });
+
+  it('classifies the real Sapfira mixed-composition category listing despite truncated category prose', () => {
+    const observationId = 'captured-sapfira-category-2026-12-26';
+    const snapshot = extractIeaPageSnapshot({
+      observationId,
+      page: sapfiraCategoryCapturedParsedPage,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId,
+      htmlLang: sapfiraCategoryCapturedParsedPage.htmlLang,
+      snapshot,
+    });
+
+    expect(snapshot.completeness.mainContent).toBe('partial');
+    expect(snapshot.listingEvidenceCompleteness).toBe('complete');
+    expect(snapshot.facts.filter((fact) => fact.predicate === 'listing_item_url')).toHaveLength(13);
+    expect(snapshot.facts.find((fact) => fact.predicate === 'listing_item_url')?.provenance)
+      .toEqual(['json_ld', 'main_content']);
+    expect(result.evidenceBundle.candidates.map((candidate) => candidate.role)).toContain('category_listing');
+    expect(result.assessment.selectedRole).toBe('category_listing');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+    expect(result.assessment.candidates[0]?.independentEvidenceGroups).toEqual([
+      'structured_markup',
+      'visible_main_content',
+    ]);
+  });
+
+  it('keeps a category listing unclassified when its ItemList inventory is internally incomplete', () => {
+    const page = structuredClone(sapfiraCategoryCapturedParsedPage);
+    const graph = page.jsonLd.find((block) => block.valid && block.parsed !== null)?.parsed as {
+      '@graph'?: Array<{ mainEntity?: { numberOfItems?: number } }>;
+    };
+    const collection = graph['@graph']?.find((entity) => entity.mainEntity);
+    if (!collection?.mainEntity) throw new Error('Sapfira CollectionPage ItemList fixture is missing.');
+    collection.mainEntity.numberOfItems = 14;
+
+    const observationId = 'captured-sapfira-category-incomplete-list';
+    const snapshot = extractIeaPageSnapshot({ observationId, page });
+    const result = assessIeaPageRoleSnapshot({ observationId, htmlLang: page.htmlLang, snapshot });
+
+    expect(snapshot.listingEvidenceCompleteness).toBe('partial');
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.abstentionReason).toBe('incomplete_evidence');
     expect(result.assessment.hardGatesPassed).toBe(false);
   });
 
