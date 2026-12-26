@@ -80,7 +80,21 @@ Three exact IEA-relevant projections of stored `ParsedPage` objects were added f
 
 The controlled Uberem schema-variant test removes the Service entity and leaves generic WebPage markup while retaining the observed service-page text. It verifies the no-`Service`-schema path, but it is a controlled replay rather than another stored real snapshot.
 
-Real positive product and article `ParsedPage` snapshots are still absent from the existing audit records. The older Poplava product observations also lack `mainContent`; they are useful negative/legacy cases, not positive activation evidence. Keep article/product activation blocked until complete real snapshots are available and reviewed.
+The stored-audit records still do not contain complete positive product/article snapshots. To fill that gap without Production DB writes, three pages were captured locally with the same crawler/parser and added as exact IEA-consumed projections in `captured-real-page-snapshots.ts`:
+
+- `https://shchilno.pp.ua/product/ud-001`: positive real `product_detail`, score 72 (medium), all completeness gates passed.
+- `https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/`: positive real `article` without an Article/BlogPosting schema type, after correcting graph-conflict handling and Ukrainian editorial text evidence.
+- `https://poplava.pp.ua/gun-cases/`: abstains with `no_supported_candidate`. The ParsedPage has no main landmark and its main-content extraction is empty despite document-level heading/link/image counts. This is an upstream content-extraction limitation, not evidence that the category classifier rejected usable content.
+
+The capture fixtures retain the parsed JSON-LD nodes and fields consumed by IEA; raw JSON-LD strings and unrelated diagnostics are omitted. They are local network captures, not stored Production audit observations or raw HTML archives. The older stored Poplava product observations still lack `mainContent` and remain legacy abstention cases.
+
+### Local capture calibration findings
+
+The blog snapshot exposed a false contradiction: supporting graph nodes (`WebPage`, `WebSite`, `BreadcrumbList`, `ImageObject`, `Person`) were being treated as mutually exclusive primary page roles. Conflict detection now considers only schema types mapped to distinct supported page roles. Equivalent schema types that map to the same role do not conflict; genuinely incompatible role-bearing types still do.
+
+The article text layer now recognizes explanatory headings such as `як позбутися`, and editorial section headings such as `звідки береться` and `покроково`. The article signal belongs to `role_specific_content_facts`, distinct from the general main-content heading/landmark family. The real captured article now passes the shared family-budget score and hard gates without requiring an Article schema type.
+
+Category-listing activation remains blocked: the P-LAVA capture contains no usable main-content projection, and there is not yet a positive real category-listing snapshot with complete evidence. A parser fallback for pages without a semantic `<main>` landmark, followed by another real capture and a broader precision/abstention review, is still required.
 
 ### Generic WebPage markup and role-specific text
 
@@ -105,7 +119,7 @@ Example from the repository root:
 ```bash
 IEA_SNAPSHOT_URLS='https://shchilno.pp.ua/product/ud-001,https://www.uberem.com.ua/blog/yak-pozbutysya-plisnyavy/' \
 IEA_SNAPSHOT_OUTPUT='/tmp/iea-real-page-snapshots.json' \
-pnpm --filter @seo-inspector/analysis-engine test -- src/intelligent-express/capture-real-page-snapshots.test.ts
+corepack pnpm --filter @seo-inspector/analysis-engine exec vitest run src/intelligent-express/capture-real-page-snapshots.test.ts --testTimeout=60000
 ```
 
 This provides a no-database-write path to capture current product and article pages with the same parser used by the audit. The resulting JSON can be reviewed and then promoted into deterministic fixtures. Do not add volatile page content to fixtures without reviewing the evidence and removing unnecessary personal/contact data.
