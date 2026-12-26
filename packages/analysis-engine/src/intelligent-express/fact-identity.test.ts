@@ -3,6 +3,7 @@ import {
   IEA_FACT_OWNERSHIP_POLICY_VERSION,
   createIeaFactIdentity,
   getIeaFactOwnership,
+  getIeaEvidenceIndependenceGroup,
   getIeaEvidenceFamilyCalibration,
   isIeaQualifyingEvidenceFamily,
 } from './fact-identity.js';
@@ -29,6 +30,26 @@ describe('IEA fact ownership and identity', () => {
       use: 'supporting_only',
       independenceGroup: 'url_path_structure',
     });
+  });
+
+  it('does not count facts from the same structured markup as independent evidence', () => {
+    expect(getIeaEvidenceIndependenceGroup('structured_semantic_data', ['json_ld']))
+      .toBe('structured_markup');
+    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['json_ld']))
+      .toBe('structured_markup');
+    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['microdata']))
+      .toBe('structured_markup');
+    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['json_ld', 'microdata']))
+      .toBe('structured_markup');
+  });
+
+  it('keeps visible main-content evidence independent from structured markup', () => {
+    expect(getIeaEvidenceIndependenceGroup('main_content_semantics'))
+      .toBe('visible_main_content');
+    expect(getIeaEvidenceIndependenceGroup('role_specific_content_facts', ['main_content']))
+      .toBe('visible_main_content');
+    expect(getIeaEvidenceIndependenceGroup('structured_semantic_data', ['json_ld']))
+      .not.toBe(getIeaEvidenceIndependenceGroup('main_content_semantics'));
   });
 
   it('normalizes values and produces source-independent fact identity', () => {
