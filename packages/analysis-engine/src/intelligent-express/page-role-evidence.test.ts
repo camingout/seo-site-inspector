@@ -511,6 +511,24 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(result.requiresCalibratedSharedAssessment).toBe(true);
   });
 
+  it('attributes text classifier evidence to visible main content', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-visible-provenance',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        spans: [
+          { id: 'h1', kind: 'h1', text: 'Carpet cleaning service' },
+          { id: 'p1', kind: 'paragraph', text: 'Our carpet cleaning removes dirt and stains.' },
+          { id: 'p2', kind: 'paragraph', text: 'A technician inspects the fibres and prepares the cleaning process.' },
+          { id: 'p3', kind: 'paragraph', text: 'The technician selects a suitable treatment for the carpet.' },
+        ],
+      }),
+    });
+    const service = result.candidates.find((candidate) => candidate.role === 'service_detail');
+    expect(service?.evidence.length).toBeGreaterThan(0);
+    expect(service?.evidence.every((item) => item.provenance?.includes('main_content'))).toBe(true);
+  });
+
   it('keeps structural hints when the text language pack is unavailable', () => {
     const extracted = extractIeaPageSnapshot({
       observationId: 'obs-unsupported-text-language',
