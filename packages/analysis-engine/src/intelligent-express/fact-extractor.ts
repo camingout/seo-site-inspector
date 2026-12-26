@@ -318,7 +318,13 @@ export function getIeaListingEvidenceCompleteness(page: ParsedPage): 'complete' 
       || !page.mainContent?.extractionComplete
       || !page.mainContent.hasListingControls
       || visibleItems.length < 3
+      || new Set(visibleItems.map((item) => item.url)).size !== visibleItems.length
       || visibleItems.some((item) => !item.name.trim() || !item.priceText.trim() || !absoluteWebUrl(item.url, page.sourceUrl))) return 'partial';
+    const visibleItemUrls = new Set(visibleItems.map((item) => item.url));
+    const corroboratedUrls = new Set(page.mainContent.links
+      .filter((link) => link.isInternal === true && link.resolvedUrl && visibleItemUrls.has(link.resolvedUrl))
+      .map((link) => link.resolvedUrl));
+    if (corroboratedUrls.size < 2) return 'partial';
     return 'complete';
   }
   if (page.semanticStructure?.metadataTraversalTruncated === true) return 'partial';
