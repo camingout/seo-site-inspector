@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ParsedPage } from '@seo-inspector/crawler';
+import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import type { IeaExtractedFact } from './fact-extractor.js';
 import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 import { assessIeaPageRoleEvidence } from './page-role-evidence.js';
@@ -14,7 +16,7 @@ function fact(overrides: Partial<IeaExtractedFact> = {}): IeaExtractedFact {
     sourceUrl: 'https://example.com/item',
     explanation: 'The primary structured entity is Product.',
     value: 'Product',
-    subject: 'page',
+    subject: 'https://example.com/item',
     predicate: 'schema_type',
     scope: 'page',
     provenance: ['json_ld'],
@@ -37,6 +39,78 @@ function snapshot(options: {
       document: 'complete',
       structuredData: 'complete',
       mainContent: options.completeness ?? 'complete',
+    },
+  };
+}
+
+
+function parsedProductPage(): ParsedPage {
+  return {
+    sourceUrl: 'https://example.com/products/item',
+    baseUrl: 'https://example.com/products/item',
+    title: 'Touring helmet',
+    metaDescription: null,
+    canonical: null,
+    metaRobots: null,
+    htmlLang: 'en',
+    headings: [],
+    links: [],
+    hreflang: [],
+    jsonLd: [{
+      raw: '',
+      valid: true,
+      error: null,
+      parsed: { '@type': 'Product', name: 'Touring helmet' },
+    }],
+    structuredData: {
+      types: ['Product'],
+      primaryTypes: ['Product'],
+      jsonLdTypes: ['Product'],
+      microdataTypes: ['Product'],
+      rdfaTypes: [],
+      jsonLdTypeCount: 1,
+      microdataTypeCount: 1,
+      rdfaTypeCount: 0,
+      invalidJsonLdCount: 0,
+      itemScopeCount: 1,
+      productEntityCount: 1,
+      vocabularies: ['https://schema.org'],
+    },
+    pageTemplateSignal: {
+      type: 'product',
+      confidence: 0.8,
+      evidence: ['Schema.org Product'],
+      schemaTypes: ['product'],
+      platformHints: [],
+      structuralFingerprint: [],
+    },
+    structuredDataRelationships: [],
+    openGraph: {},
+    twitterMetadata: {},
+    images: [],
+    semanticStructure: {
+      elementCounts: {},
+      landmarkCounts: {},
+      headingCount: 0,
+      imageCount: 0,
+      linkCount: 0,
+      parseErrorCount: 0,
+      traversalTruncated: false,
+      metadataTraversalTruncated: false,
+      maxDomDepth: 0,
+      nestingIssues: [],
+      sectionsWithoutHeading: 0,
+      articlesWithoutHeading: 0,
+    },
+    diagnostics: {
+      htmlParseErrors: [],
+      duplicateTitleElements: 0,
+      duplicateMetaDescriptions: 0,
+      duplicateCanonicals: 0,
+      duplicateH1: 0,
+      duplicateIds: 0,
+      duplicateIdSamples: [],
+      textExtractionTruncated: false,
     },
   };
 }
@@ -71,6 +145,129 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(JSON.stringify(result)).not.toContain('contribution');
     expect('selectedRole' in result).toBe(false);
     expect(result.requiresCalibratedSharedAssessment).toBe(true);
+  });
+
+  it('counts JSON-LD and Microdata declarations as one structured fact while retaining both sources', () => {
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'obs-dual-markup',
+      page: parsedProductPage(),
+    });
+    const schemaTypeFacts = snapshot.facts.filter((item) =>
+      item.predicate === 'schema_type' && item.value === 'product',
+    );
+
+    expect(schemaTypeFacts).toHaveLength(1);
+    expect(schemaTypeFacts[0]?.signalId).toBe('explicit_primary_entity_type');
+    expect(schemaTypeFacts[0]?.provenance).toEqual(['json_ld', 'microdata']);
+
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-dual-markup',
+      htmlLang: 'en',
+      snapshot,
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    const schemaEvidence = product?.evidence.filter((item) =>
+      item.factKey === schemaTypeFacts[0]?.factKey,
+    );
+
+    expect(schemaEvidence).toHaveLength(1);
+    expect(schemaEvidence?.[0]?.provenance).toEqual(['json_ld', 'microdata']);
+    expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(1);
+  });
+
+  it('preserves contradictory role-specific facts as negative candidate evidence', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-negative-role-fact',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Product' }),
+          fact({
+            factKey: 'page:offer_price:129.90',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_offer_price_conflict',
+            predicate: 'offer_price',
+            polarity: 'contradicts',
+            value: '129.90',
+          }),
+        ],
+      }),
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    expect(product?.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        signalId: 'jsonld_offer_price_conflict',
+        polarity: 'contradicts',
+        family: 'role_specific_content_facts',
+      }),
+    ]));
+  });
+
+  it('does not attach role-specific facts observed on a different page', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-page-scope',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Product' }),
+          fact({
+            factKey: 'page:product_name:Other item',
+            subject: 'https://example.com/other-item',
+            sourceUrl: 'https://example.com/other-item',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_product_name',
+            predicate: 'product_name',
+            value: 'Other item',
+          }),
+        ],
+      }),
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    expect(product?.evidence.some((item) => item.signalId === 'jsonld_product_name')).toBe(false);
+  });
+
+  it('attaches article-specific facts only to the article candidate', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-article-facts',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Article', factKey: 'page:schema_type:article' }),
+          fact({
+            factKey: 'page:article_author:Jane Doe',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_article_author',
+            predicate: 'article_author',
+            value: 'Jane Doe',
+          }),
+        ],
+      }),
+    });
+    const article = result.candidates.find((candidate) => candidate.role === 'article');
+    expect(article?.evidence.some((item) => item.signalId === 'jsonld_article_author')).toBe(true);
+    expect(result.candidates.find((candidate) => candidate.role === 'product_detail')).toBeUndefined();
+  });
+
+  it('attaches service-specific facts only to the service candidate', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-service-facts',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Service', factKey: 'page:schema_type:service' }),
+          fact({
+            factKey: 'page:service_proposition:Home cleaning',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_service_proposition',
+            predicate: 'service_proposition',
+            value: 'Home cleaning',
+          }),
+        ],
+      }),
+    });
+    const service = result.candidates.find((candidate) => candidate.role === 'service_detail');
+    expect(service?.evidence.some((item) => item.signalId === 'jsonld_service_proposition')).toBe(true);
+    expect(result.candidates.find((candidate) => candidate.role === 'product_detail')).toBeUndefined();
   });
 
   it('keeps isolated CTAs as context and does not create a role candidate', () => {
@@ -123,4 +320,78 @@ describe('assessIeaPageRoleEvidence', () => {
       expect.objectContaining({ factKey: conflict.factKey, signalId: conflict.signalId }),
     ]);
   });
+
+  it('carries conflicting primary schema observations into the combined bundle without selecting a role', () => {
+    const parsed = parsedProductPage();
+    parsed.structuredData.types = ['Product', 'Article'];
+    parsed.structuredData.primaryTypes = ['Product', 'Article'];
+    parsed.structuredData.jsonLdTypes = ['Product', 'Article'];
+
+    const extracted = extractIeaPageSnapshot({ observationId: 'obs-primary-conflict', page: parsed });
+    const conflictFacts = extracted.facts.filter((item) =>
+      item.predicate === 'primary_entity_type_conflict' && item.polarity === 'contradicts',
+    );
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-primary-conflict',
+      htmlLang: 'en',
+      snapshot: extracted,
+    });
+
+    expect(conflictFacts).toHaveLength(1);
+    expect(extracted.facts.some((item) => item.signalId === 'explicit_primary_entity_type')).toBe(false);
+    expect(result.structuralStatus).toBe('conflicting_structural_hints');
+    expect(result.unresolvedStructuralConflicts).toHaveLength(1);
+    expect(result.candidates).toHaveLength(0);
+  });
+
+  it('does not turn absent structured data into negative evidence in the combined bundle', () => {
+    const parsed = parsedProductPage();
+    parsed.structuredData.types = [];
+    parsed.structuredData.primaryTypes = [];
+    parsed.structuredData.jsonLdTypes = [];
+    parsed.structuredData.microdataTypes = [];
+    parsed.structuredData.jsonLdTypeCount = 0;
+    parsed.structuredData.microdataTypeCount = 0;
+    parsed.structuredData.productEntityCount = 0;
+    parsed.jsonLd = [];
+
+    const extracted = extractIeaPageSnapshot({ observationId: 'obs-no-structured-data', page: parsed });
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-no-structured-data',
+      htmlLang: 'en',
+      snapshot: extracted,
+    });
+
+    expect(extracted.facts.some((item) => item.polarity === 'contradicts')).toBe(false);
+    expect(result.structuralStatus).toBe('no_structural_hint');
+    expect(result.unresolvedStructuralConflicts).toHaveLength(0);
+    expect(result.candidates).toHaveLength(0);
+  });
+
+  it('retains observed product facts but does not infer missing properties from partial structured extraction', () => {
+    const parsed = parsedProductPage();
+    parsed.jsonLd = [{
+      raw: '',
+      valid: true,
+      error: null,
+      parsed: { '@type': 'Product', name: 'Touring helmet' },
+    }];
+    parsed.semanticStructure.metadataTraversalTruncated = true;
+
+    const extracted = extractIeaPageSnapshot({ observationId: 'obs-partial-product', page: parsed });
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-partial-product',
+      htmlLang: 'en',
+      snapshot: extracted,
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+
+    expect(extracted.completeness.structuredData).toBe('partial');
+    expect(extracted.facts.some((item) => item.predicate === 'product_name'
+      && item.value === 'Touring helmet' && item.polarity === 'supports')).toBe(true);
+    expect(extracted.facts.some((item) => item.predicate === 'offer_price')).toBe(false);
+    expect(extracted.facts.some((item) => item.polarity === 'contradicts')).toBe(false);
+    expect(product?.evidence.some((item) => item.signalId === 'jsonld_product_name')).toBe(true);
+  });
+
 });

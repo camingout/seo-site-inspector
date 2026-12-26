@@ -3,17 +3,32 @@ import {
   IEA_FACT_OWNERSHIP_POLICY_VERSION,
   createIeaFactIdentity,
   getIeaFactOwnership,
+  getIeaEvidenceFamilyCalibration,
+  isIeaQualifyingEvidenceFamily,
 } from './fact-identity.js';
 
 describe('IEA fact ownership and identity', () => {
   it('exposes a versioned family ownership map without scoring values', () => {
-    expect(IEA_FACT_OWNERSHIP_POLICY_VERSION).toBe('2026-12-24.v1');
+    expect(IEA_FACT_OWNERSHIP_POLICY_VERSION).toBe('2026-12-26.v2');
     expect(getIeaFactOwnership('offer_price')).toBe('role_specific_content_facts');
     expect(getIeaFactOwnership('breadcrumb_target')).toBe('breadcrumb_hierarchy_context');
     expect(getIeaFactOwnership('main_content_link_target')).toBe('internal_link_relationships');
     expect(getIeaFactOwnership('url_language_prefix')).toBe('url_path_structure');
     expect(getIeaFactOwnership('repeated_meaningful_template_structure')).toBe('inactive');
     expect(getIeaFactOwnership('unassigned_predicate')).toBeNull();
+  });
+
+  it('separates qualifying evidence from contextual corroboration', () => {
+    expect(isIeaQualifyingEvidenceFamily('structured_semantic_data')).toBe(true);
+    expect(isIeaQualifyingEvidenceFamily('main_content_semantics')).toBe(true);
+    expect(isIeaQualifyingEvidenceFamily('role_specific_content_facts')).toBe(true);
+    expect(isIeaQualifyingEvidenceFamily('breadcrumb_hierarchy_context')).toBe(false);
+    expect(isIeaQualifyingEvidenceFamily('internal_link_relationships')).toBe(false);
+    expect(isIeaQualifyingEvidenceFamily('url_path_structure')).toBe(false);
+    expect(getIeaEvidenceFamilyCalibration('url_path_structure')).toEqual({
+      use: 'supporting_only',
+      independenceGroup: 'url_path_structure',
+    });
   });
 
   it('normalizes values and produces source-independent fact identity', () => {
@@ -49,6 +64,18 @@ describe('IEA fact ownership and identity', () => {
 
     expect(visible.factKey).not.toBe(structured.factKey);
     expect(visible.contradictionKey).toBe(structured.contradictionKey);
+  });
+
+  it('does not treat multi-valued facts as contradictions', () => {
+    const first = createIeaFactIdentity({
+      scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'WebPage',
+    });
+    const second = createIeaFactIdentity({
+      scope: 'page', subject: 'https://example.com/', predicate: 'schema_type', value: 'Organization',
+    });
+    expect(first.factKey).not.toBe(second.factKey);
+    expect(first.contradictionKey).toBeNull();
+    expect(second.contradictionKey).toBeNull();
   });
 
   it('keeps distinct entities and scopes separate', () => {

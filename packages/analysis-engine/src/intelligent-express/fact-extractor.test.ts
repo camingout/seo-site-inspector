@@ -668,6 +668,95 @@ describe('extractIeaFacts', () => {
     expect(names[0]?.subject).toBe('https://example.com/products/item#corp');
   });
 
+  it('preserves observed facts from partially extracted structured data without inventing missing properties', () => {
+    const partial = page({
+      structuredData: {
+        ...page().structuredData,
+        types: ['Product'],
+        primaryTypes: ['Product'],
+        jsonLdTypes: ['Product'],
+      },
+      jsonLd: [{
+        raw: '',
+        valid: true,
+        error: null,
+        parsed: { '@type': 'Product', name: 'Touring helmet' },
+      }],
+      semanticStructure: {
+        ...page().semanticStructure,
+        metadataTraversalTruncated: true,
+      },
+    });
+
+    const facts = extractIeaFacts({ observationId: 'obs-partial-schema', page: partial });
+    const completeness = getIeaExtractionCompleteness(partial);
+
+    expect(completeness.structuredData).toBe('partial');
+    expect(facts.some((fact) => fact.predicate === 'product_name'
+      && fact.value === 'Touring helmet'
+      && fact.polarity === 'supports')).toBe(true);
+    expect(facts.some((fact) => fact.predicate === 'offer_price')).toBe(false);
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(false);
+  });
+
+  it('distinguishes absent structured data from an observed negative fact', () => {
+    const absent = page({
+      structuredData: {
+        ...page().structuredData,
+        types: [],
+        primaryTypes: [],
+        jsonLdTypeCount: 0,
+        productEntityCount: 0,
+      },
+      jsonLd: [],
+      semanticStructure: {
+        ...page().semanticStructure,
+        traversalTruncated: false,
+        metadataTraversalTruncated: false,
+      },
+      diagnostics: { ...page().diagnostics, textExtractionTruncated: false },
+    });
+    const facts = extractIeaFacts({ observationId: 'obs-no-schema', page: absent });
+
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(false);
+    expect(facts.some((fact) => fact.predicate === 'schema_type')).toBe(false);
+    expect(getIeaExtractionCompleteness(absent)).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'unknown',
+    });
+  });
+
+  it('preserves conflicting single-value observations without converting absence into conflict', () => {
+    const first = page({
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', legalName: 'Example One' },
+      }],
+    });
+    const second = page({
+      sourceUrl: 'https://example.com/about',
+      jsonLd: [{
+        raw: '', valid: true, error: null,
+        parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', legalName: 'Example Two' },
+      }],
+    });
+    const firstFacts = extractIeaFacts({ observationId: 'obs-org-home', page: first });
+    const secondFacts = extractIeaFacts({ observationId: 'obs-org-about', page: second });
+    const merged = mergeIeaFacts([firstFacts, secondFacts])
+      .filter((fact) => fact.predicate === 'organization_legal_name');
+
+    expect(merged).toHaveLength(2);
+    expect(new Set(merged.map((fact) => fact.contradictionKey)).size).toBe(1);
+    expect(merged.every((fact) => fact.polarity === 'supports')).toBe(true);
+
+    const noObservation = extractIeaFacts({
+      observationId: 'obs-org-absent',
+      page: page({ jsonLd: [] }),
+    });
+    expect(noObservation.some((fact) => fact.predicate === 'organization_legal_name')).toBe(false);
+  });
+
   it('does not assign classifier weights during extraction', () => {
     const evidence = toIeaRoleEvidence(extractIeaFacts({ observationId: 'obs-1', page: page() }));
     expect(evidence.every((item) => item.contribution === 0)).toBe(true);
