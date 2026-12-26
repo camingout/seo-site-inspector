@@ -45,6 +45,7 @@ export const ieaFactSourceSchema = z.enum([
   'rdfa',
   'legacy_aggregate',
   'main_content',
+  'dom_structure',
   'structured_relationship',
   'url_path',
 ]);
