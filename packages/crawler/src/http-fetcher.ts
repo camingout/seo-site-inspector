@@ -192,10 +192,10 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string, sig
   });
 }
 
-async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: string, signal?: AbortSignal): Promise<PinnedAddress> {
+async function resolvePinnedAddresses(hostname: string, timeoutMs: number, url: string, signal?: AbortSignal): Promise<PinnedAddress[]> {
   const ipVersion = isIP(hostname);
   if (ipVersion === 4 || ipVersion === 6) {
-    return { address: hostname, family: ipVersion };
+    return [{ address: hostname, family: ipVersion }];
   }
 
   let records: LookupAddress[];
@@ -215,12 +215,29 @@ async function resolvePinnedAddress(hostname: string, timeoutMs: number, url: st
     throw new HttpFetcherError('DNS returned a non-public or invalid address', validation.reason as HttpFetcherErrorCode, url);
   }
 
-  const selected = records[0];
-  if (!selected || (selected.family !== 4 && selected.family !== 6)) {
-    throw new HttpFetcherError('DNS returned an unsupported address family', 'dns_returned_invalid_address', url);
+  const addresses: PinnedAddress[] = [];
+  const seen = new Set<string>();
+  for (const record of records) {
+    const family = isIP(record.address);
+    if ((family !== 4 && family !== 6) || record.family !== family) {
+      throw new HttpFetcherError('DNS returned an unsupported or mismatched address family', 'dns_returned_invalid_address', url);
+    }
+    const key = record.address.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    addresses.push({ address: record.address, family });
   }
+  return addresses;
+}
 
-  return { address: selected.address, family: selected.family };
+function canRetryWithAnotherAddress(error: unknown): error is HttpFetcherError {
+  if (!(error instanceof HttpFetcherError)) return false;
+  if (error.code !== 'request_failed' && error.code !== 'request_timeout') return false;
+  // Retry only failures that occurred before any HTTP response or body bytes arrived.
+  // Once a server has responded, do not replay the request against another address.
+  return error.diagnostics?.status === undefined
+    && (error.diagnostics?.bytesReceived ?? 0) === 0
+    && error.diagnostics?.responseComplete !== true;
 }
 
 function requestOnce(
@@ -439,22 +456,43 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       throw new HttpFetcherError(`Target rejected: ${currentValidation.reason}`, 'invalid_target', currentUrl);
     }
 
-    const pinned = await resolvePinnedAddress(currentValidation.hostname, remainingMs, currentUrl, options.signal);
-    const requestBudgetMs = deadlineAt - Date.now();
-    if (requestBudgetMs <= 0) {
-      throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl);
-    }
-    let response: RawResponse;
-    try {
-      response = await requestOnce(current, pinned, requestBudgetMs, maxBytes, userAgent, options.signal);
-    } catch (error) {
-      if (error instanceof HttpFetcherError) {
-        throw new HttpFetcherError(error.message, error.code, error.url, {
-          ...error.diagnostics,
+    const pinnedAddresses = await resolvePinnedAddresses(currentValidation.hostname, remainingMs, currentUrl, options.signal);
+    let response: RawResponse | undefined;
+    let lastTransportError: HttpFetcherError | undefined;
+    for (let addressIndex = 0; addressIndex < pinnedAddresses.length; addressIndex += 1) {
+      if (options.signal?.aborted) throw abortError(currentUrl);
+      const requestBudgetMs = deadlineAt - Date.now();
+      if (requestBudgetMs <= 0) {
+        throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl, {
           redirectChain: [...redirectChain],
         });
       }
-      throw error;
+
+      const addressesRemaining = pinnedAddresses.length - addressIndex;
+      const attemptTimeoutMs = Math.max(1, Math.floor(requestBudgetMs / addressesRemaining));
+      try {
+        response = await requestOnce(current, pinnedAddresses[addressIndex]!, attemptTimeoutMs, maxBytes, userAgent, options.signal);
+        break;
+      } catch (error) {
+        if (options.signal?.aborted) throw abortError(currentUrl);
+        if (!canRetryWithAnotherAddress(error) || addressIndex === pinnedAddresses.length - 1) {
+          if (error instanceof HttpFetcherError) {
+            throw new HttpFetcherError(error.message, error.code, error.url, {
+              ...error.diagnostics,
+              redirectChain: [...redirectChain],
+            });
+          }
+          throw error;
+        }
+        lastTransportError = error;
+      }
+    }
+    if (!response) {
+      const error = lastTransportError ?? new HttpFetcherError('All validated DNS addresses failed', 'request_failed', currentUrl);
+      throw new HttpFetcherError(error.message, error.code, error.url, {
+        ...error.diagnostics,
+        redirectChain: [...redirectChain],
+      });
     }
     if (options.signal?.aborted) throw abortError(currentUrl);
     const location = response.headers.location;

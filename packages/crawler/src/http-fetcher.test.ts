@@ -59,6 +59,7 @@ function createFakeRequest(
 
 describe('fetchHttpPage', () => {
   beforeEach(() => {
+    vi.mocked(lookup).mockReset();
     vi.mocked(lookup).mockImplementation((async () => [{ address: '93.184.216.34', family: 4 }]) as never);
     vi.mocked(httpRequest).mockReset();
     vi.mocked(httpsRequest).mockReset();
@@ -448,6 +449,64 @@ describe('fetchHttpPage', () => {
     expect(httpsRequest).toHaveBeenCalledOnce();
   });
 
+
+  it('falls back to the next validated DNS address after a pre-response connection failure', async () => {
+    vi.mocked(lookup).mockResolvedValueOnce([
+      { address: '93.184.216.34', family: 4 },
+      { address: '93.184.216.35', family: 4 },
+    ] as never);
+
+    const attemptedHosts: string[] = [];
+    vi.mocked(httpRequest).mockImplementation(((options: Record<string, unknown>, callback: (response: FakeResponse) => void) => {
+      attemptedHosts.push(String(options.hostname));
+      if (attemptedHosts.length === 1) {
+        const request = new EventEmitter() as FakeRequest;
+        request.setTimeout = vi.fn();
+        request.destroy = vi.fn();
+        request.end = vi.fn(() => queueMicrotask(() => request.emit('error', new Error('connection refused'))));
+        return request as never;
+      }
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void);
+      expect(options).toMatchObject({
+        hostname: '93.184.216.35',
+        family: 4,
+        headers: { host: 'example.com' },
+      });
+      return created.request as never;
+    }) as never);
+
+    const result = await fetchHttpPage('http://example.com/path', {
+      startUrl: 'http://example.com/',
+    });
+
+    expect(result.status).toBe(200);
+    expect(attemptedHosts).toEqual(['93.184.216.34', '93.184.216.35']);
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(lookup).toHaveBeenCalledWith('example.com', { all: true, verbatim: true });
+    expect(httpRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not fall back to another DNS address after an HTTP response has started', async () => {
+    vi.mocked(lookup).mockResolvedValueOnce([
+      { address: '93.184.216.34', family: 4 },
+      { address: '93.184.216.35', family: 4 },
+    ] as never);
+    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
+      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, { hang: true });
+      created.request.end = vi.fn(() => queueMicrotask(() => {
+        callback(created.response);
+        created.response.emit('error', new Error('response stream failed'));
+      }));
+      return created.request as never;
+    }) as never);
+
+    await expect(fetchHttpPage('http://example.com/', {
+      startUrl: 'http://example.com/',
+    })).rejects.toMatchObject({ code: 'request_failed', message: 'response stream failed' });
+
+    expect(httpRequest).toHaveBeenCalledOnce();
+    expect(lookup).toHaveBeenCalledOnce();
+  });
 
   it('normalizes a synchronous request creation error and clears its deadline', async () => {
     vi.useFakeTimers();
