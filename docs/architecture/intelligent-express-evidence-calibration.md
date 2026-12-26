@@ -1,53 +1,51 @@
-# IEA page-role evidence calibration — stage 1
+# IEA page-role scoring calibration — stage 2
 
-Status: implemented calibration policy for evidence eligibility and independence. Numeric contributions and candidate scoring remain intentionally unimplemented.
+Status: implemented as a conservative, versioned family-budget policy; empirical real-site validation remains outstanding.
 
 ## Version
 
-- Fact ownership / eligibility policy: `2026-12-26.v3`.
-- This version changes interpretation metadata only. It does not change extracted facts, persistence, or the public assessment schema.
+- Scoring policy: `2026-12-26.family-budget.v1`.
+- Eligibility and source-independence policy remains `2026-12-26.v3`.
 
-## Family eligibility
+## Scoring model
 
-| Evidence family | Eligibility | Rationale |
-| --- | --- | --- |
-| `structured_semantic_data` | Qualifying | Explicit semantic entity/type and properties; source provenance is retained. |
-| `main_content_semantics` | Qualifying | Semantics observed inside the main content boundary. |
-| `role_specific_content_facts` | Qualifying | Facts directly describing a product, article, service, or contact action. |
-| `breadcrumb_hierarchy_context` | Supporting only | Useful hierarchy corroboration, but can describe navigation taxonomy rather than the page's primary purpose. |
-| `internal_link_relationships` | Supporting only | Useful relationship context; links alone do not establish the current page's role. |
-| `url_path_structure` | Supporting only | Parent path segments are weak context and must never qualify a role by themselves. |
-| Repeated meaningful template structure | Inactive | Selection diversity only; never page-role evidence. |
+The shared assessor's existing family caps are used as the maximum contribution budget for each evidence family. A family receives its budget once per candidate when at least one positive observation exists. Additional observations in that same family receive zero, so repeated headings, repeated schema properties, and multiple pattern matches cannot manufacture extra votes.
 
-The three qualifying families are eligibility classes, not an unconditional guarantee of source independence. Independence is source-aware: structured semantic facts and role-specific facts extracted from the same structured markup channel (`json_ld`, `microdata`, `rdfa`, or legacy aggregate) share the `structured_markup` independence group. Thus a Product type plus a Product name from the same JSON-LD source cannot count as two independent sources. If a deduplicated fact is observed in both structured markup and visible main content, its provenance maps to both groups; the helper returns the full set rather than arbitrarily discarding one source. Multiple structured formats still collapse into the single `structured_markup` group. Role-specific facts without attributable provenance are grouped together as unattributed; missing source data never creates an extra independent group. Visible main-content semantics and visible role-specific facts share `visible_main_content`; evidence from that visible source can be independent of structured markup. Multiple facts, headings, schema types, or observations inside one independence group still represent **one independent source**, not multiple votes. Duplicate representations of the same normalized fact continue to share one `factKey`; provenance is retained but does not multiply evidence.
+| Evidence family | One-time budget | Eligibility |
+| --- | ---: | --- |
+| `structured_semantic_data` | 20 | Qualifying |
+| `main_content_semantics` | 25 | Qualifying |
+| `role_specific_content_facts` | 20 | Qualifying |
+| `breadcrumb_hierarchy_context` | 10 | Supporting only |
+| `internal_link_relationships` | 10 | Supporting only |
+| `url_path_structure` | 5 | Supporting only |
 
-## Contradictions and cardinality
+The maximum raw score remains 90. The three qualifying families contribute 65 raw points (72 normalized), enough to cross the existing 65-point selection threshold, but only if source independence, candidate margin, extraction completeness, and contradiction gates also pass. A single family cannot cross the threshold. Supporting-only families can help rank candidates but cannot satisfy the qualifying-family gate.
 
-- A different value for a single-valued predicate shares one `contradictionKey`; the conflict must be handled once for that predicate/subject, not once per representation.
-- Multi-valued predicates (for example `schema_type`, `organization_same_as`, `website_in_language`, and `main_content_link_target`) intentionally have no contradiction key merely because they have several values.
-- Explicit `primary_entity_type_conflict` remains a separately extracted contradiction signal.
-- Missing facts are not negative evidence. Incomplete or unknown extraction cannot be used to infer absence.
+Within a family, the representative observation is selected by stable ordering of signal ID, fact key, and deduplication key. This makes scoring independent of extraction order. The budget is not multiplied by the number of observations.
 
-## What this stage does not calibrate
+## Contradictions
 
-No numeric contribution, family weight, contradiction penalty, score normalization, or confidence threshold is introduced here. The existing design gates remain requirements for the later shared assessor: normalized score at least 65, a lead of at least 12 over the next candidate, at least two independent families, at least one qualifying family, and no unresolved contradiction that invalidates a required precondition.
+No numeric contradiction penalty is introduced in this version. The currently executable primary-entity conflict is already a hard abstention gate in the assessor. Applying an additional penalty would double-count the same conflict. Other contradiction classes do not yet have sufficiently complete executable snapshot fixtures to justify numeric penalties. Contradictory observations never receive positive contributions.
 
-The current stored snapshot does not yet provide typed visible-content equivalents for all structured product/article/service facts, nor general visible-vs-structured contradiction extraction. Therefore assigning numeric weights now would imply calibration evidence that the extractor and fixtures do not yet contain. Those missing observations must remain explicit calibration gaps rather than being simulated.
+## Fixture coverage and boundaries
 
-## Validation covered by this stage
+Executable policy tests cover:
+- positive product, article, and service candidates grounded in the corresponding reviewed calibration scenarios, with three qualifying families and two independent source groups;
+- repeated observations within one family receiving no additional budget;
+- structured-only plus URL-context evidence abstaining;
+- equally supported competing roles abstaining on the existing margin gate;
+- contradictory observations receiving no positive contribution.
 
-- Versioned family eligibility is executable and tested.
-- Context-only families cannot satisfy the qualifying-family gate.
-- Structured type and role properties from the same markup source collapse to one independence group.
-- Visible main-content evidence remains independent from structured markup evidence.
-- Unattributed role-specific facts cannot manufacture independence when source provenance is missing.
-- Same normalized fact identity remains source-independent.
-- URL identity normalization preserves case-sensitive path, query, and fragment components while normalizing URL host syntax.
-- Parent URL directory values retain case so distinct routes cannot collapse into one contextual fact.
-- Single-valued conflicts share a contradiction key.
-- Multi-valued facts do not become contradictions solely due to coexistence.
-- Unassigned predicates remain unclassified; no implicit family fallback is allowed.
+The broader classifier calibration fixtures continue to cover missing/malformed structured data, misleading slugs and global navigation, duplicate visible/structured facts, incomplete extraction, failed/redirect-only pages, and ambiguous role pairs. They remain ground-truth scenarios rather than synthetic extractor output.
 
-## Next calibration gate
+This policy calibrates the aggregation boundary, not the accuracy of upstream extraction or lexical patterns. In particular, homepage and category-listing role coverage remains limited by the current evidence extractor; this policy does not infer those roles from root URLs, breadcrumbs, or URL paths alone.
 
-Before numeric scoring, extend the fixture harness with executable snapshot-level positive, negative, ambiguous, contradiction, and incomplete cases for each page role. Where visible facts cannot be produced from current stored fields, keep the case marked not-yet-executable; do not invent extraction output. Then calibrate contributions against those cases and measure false-positive abstention behavior. Site-type qualification remains a separate rules engine and is outside this page-role calibration.
+## Validation still required
+
+- Run the full repository CI suite on the policy branch.
+- Validate precision/abstention on a reviewed set of real sites and representative page templates.
+- Add snapshot-level fixtures for additional contradiction classes before introducing numeric penalties.
+- Extend grounded visible evidence for homepage and category-listing roles before claiming complete role coverage.
+
+Site-type qualification remains a separate rules engine and is not scored by this policy.
