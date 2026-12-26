@@ -5,7 +5,8 @@ import { assessIeaPageRoleSnapshot } from './page-role-runtime.js';
 import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './page-role-scoring-policy.js';
 import { parseHtmlPage } from '@seo-inspector/crawler';
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
-import { uberemHomepageSource, uberemServicePageSource } from './real-page-replay-fixtures.js';
+import { uberemServicePageSource } from './real-page-replay-fixtures.js';
+import { uberemArtMallParsedPage, uberemHomepageParsedPage, shchilnoProductParsedPage } from './real-parsed-page-snapshots.js';
 
 const pageUrl = 'https://example.test/how-to-choose-a-helmet';
 
@@ -156,22 +157,69 @@ describe('IEA shadow page-role runtime', () => {
     ]);
   });
 
-  it('does not mistake the Uberem homepage for a service-detail page from shared service copy', () => {
-    const parsed = parseHtmlPage(uberemHomepageSource.html, uberemHomepageSource.url);
+  it('classifies a stored real Uberem ArtMall ParsedPage as service_detail', () => {
     const snapshot = extractIeaPageSnapshot({
-      observationId: `uberem-home-${uberemHomepageSource.observedAt}`,
-      page: parsed,
+      observationId: 'stored-uberem-artmall-2026-12-25',
+      page: uberemArtMallParsedPage,
     });
     const result = assessIeaPageRoleSnapshot({
-      observationId: `uberem-home-${uberemHomepageSource.observedAt}`,
-      htmlLang: parsed.htmlLang,
+      observationId: 'stored-uberem-artmall-2026-12-25',
+      htmlLang: uberemArtMallParsedPage.htmlLang,
       snapshot,
     });
 
-    expect(parsed.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'breadcrumblist']));
+    expect(snapshot.completeness).toEqual({
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    });
+    expect(snapshot.facts.some((fact) =>
+      fact.family === 'structured_semantic_data' && fact.value === 'service',
+    )).toBe(true);
+    expect(snapshot.facts.some((fact) =>
+      fact.family === 'main_content_semantics' && fact.predicate === 'main_heading_h1',
+    )).toBe(true);
+    expect(result.assessment.selectedRole).toBe('service_detail');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+  });
+
+  it('abstains on the stored real Uberem homepage because main-content extraction is truncated', () => {
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'stored-uberem-home-2026-12-25',
+      page: uberemHomepageParsedPage,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'stored-uberem-home-2026-12-25',
+      htmlLang: uberemHomepageParsedPage.htmlLang,
+      snapshot,
+    });
+
+    expect(snapshot.completeness.mainContent).toBe('partial');
+    expect(snapshot.mainContentTextTruncated).toBe(true);
     expect(result.assessment.selectedRole).toBe('unknown');
     expect(result.assessment.hardGatesPassed).toBe(false);
   });
+
+  it('abstains on a stored real Shchilno product ParsedPage with no main-content snapshot', () => {
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'stored-shchilno-product-2026-12-24',
+      page: shchilnoProductParsedPage,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'stored-shchilno-product-2026-12-24',
+      htmlLang: shchilnoProductParsedPage.htmlLang,
+      snapshot,
+    });
+
+    expect(snapshot.completeness.mainContent).toBe('unknown');
+    expect(snapshot.facts.some((fact) =>
+      fact.family === 'structured_semantic_data' && fact.value === 'product',
+    )).toBe(true);
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.hardGatesPassed).toBe(false);
+  });
+
 
   it('classifies service content without Service schema when generic WebPage markup is present', () => {
     const html = uberemServicePageSource.html.replace(
