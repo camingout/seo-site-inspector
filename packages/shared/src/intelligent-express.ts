@@ -65,12 +65,36 @@ export const ieaRoleEvidenceSchema = z.object({
   signalId: z.string().min(1),
   polarity: ieaEvidencePolaritySchema,
   contribution: z.number().int().min(0).max(25),
+  penalty: z.number().int().min(0).max(25).optional(),
   sourceObservationId: z.string().min(1),
   sourceUrl: z.string().url(),
   explanation: z.string().min(1),
   factKey: z.string().min(1).optional(),
+  contradictionKey: z.string().min(1).optional(),
   provenance: z.array(ieaFactSourceSchema).min(1).optional(),
-}).strict();
+}).strict().superRefine((value, context) => {
+  if (value.polarity === 'contradicts' && value.contribution !== 0) {
+    context.addIssue({
+      code: 'custom',
+      path: ['contribution'],
+      message: 'Contradicting evidence cannot add a positive contribution.',
+    });
+  }
+  if (value.polarity === 'supports' && (value.penalty ?? 0) > 0) {
+    context.addIssue({
+      code: 'custom',
+      path: ['penalty'],
+      message: 'Contradiction penalties require contradicting evidence.',
+    });
+  }
+  if ((value.penalty ?? 0) > 0 && !value.contradictionKey) {
+    context.addIssue({
+      code: 'custom',
+      path: ['contradictionKey'],
+      message: 'A contradiction penalty requires a stable contradiction key.',
+    });
+  }
+});
 export type IeaRoleEvidence = z.infer<typeof ieaRoleEvidenceSchema>;
 
 export const ieaRoleCandidateSchema = z.object({
@@ -79,6 +103,7 @@ export const ieaRoleCandidateSchema = z.object({
   normalizedScore: z.number().int().min(0).max(100),
   confidence: ieaConfidenceBandSchema,
   evidenceFamilies: z.array(ieaEvidenceFamilySchema),
+  independentEvidenceGroups: z.array(z.string().min(1)),
   evidence: z.array(ieaRoleEvidenceSchema),
 }).strict().superRefine((value, context) => {
   const expected = value.normalizedScore >= 80
@@ -93,6 +118,20 @@ export const ieaRoleCandidateSchema = z.object({
       code: 'custom',
       path: ['confidence'],
       message: 'Confidence band must match the normalized score range.',
+    });
+  }
+  if (value.normalizedScore !== Math.round((value.rawScore / 90) * 100)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['normalizedScore'],
+      message: 'Normalized score must be derived from the active raw-score ceiling.',
+    });
+  }
+  if (new Set(value.independentEvidenceGroups).size !== value.independentEvidenceGroups.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['independentEvidenceGroups'],
+      message: 'Independent evidence groups must be unique.',
     });
   }
 });
@@ -110,6 +149,7 @@ export type IeaRoleAbstentionReason = z.infer<typeof ieaRoleAbstentionReasonSche
 
 export const ieaPageRoleAssessmentSchema = z.object({
   pageUrl: z.string().url(),
+  scoringPolicyVersion: z.string().min(1),
   selectedRole: ieaPageRoleSchema,
   confidence: ieaConfidenceBandSchema,
   normalizedScore: z.number().int().min(0).max(100),
@@ -117,13 +157,15 @@ export const ieaPageRoleAssessmentSchema = z.object({
   abstentionReason: ieaRoleAbstentionReasonSchema.nullable(),
   hardGatesPassed: z.boolean(),
 }).strict().superRefine((value, context) => {
-  const expectedConfidence = value.normalizedScore >= 80
-    ? 'high'
-    : value.normalizedScore >= 65
-      ? 'medium'
-      : value.normalizedScore >= 50
-        ? 'low'
-        : 'unsupported';
+  const expectedConfidence = value.selectedRole === 'unknown'
+    ? 'unsupported'
+    : value.normalizedScore >= 80
+      ? 'high'
+      : value.normalizedScore >= 65
+        ? 'medium'
+        : value.normalizedScore >= 50
+          ? 'low'
+          : 'unsupported';
   if (value.confidence !== expectedConfidence) {
     context.addIssue({
       code: 'custom',
@@ -136,6 +178,13 @@ export const ieaPageRoleAssessmentSchema = z.object({
       code: 'custom',
       path: ['abstentionReason'],
       message: 'An unknown page role must include an explicit abstention reason.',
+    });
+  }
+  if (value.selectedRole === 'unknown' && value.hardGatesPassed) {
+    context.addIssue({
+      code: 'custom',
+      path: ['hardGatesPassed'],
+      message: 'An abstained assessment cannot report that all hard gates passed.',
     });
   }
   if (value.selectedRole !== 'unknown' && (value.normalizedScore < 65 || (value.confidence !== 'high' && value.confidence !== 'medium') || !value.hardGatesPassed || value.abstentionReason !== null)) {
