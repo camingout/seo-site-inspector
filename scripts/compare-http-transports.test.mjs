@@ -1,12 +1,11 @@
 import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   classifyProbeResult,
   compareProbeResults,
   createClientSummary,
   recordProbeResult,
 } from './compare-http-transports.mjs';
-
-import assert from 'node:assert/strict';
 import {
   buildCurlResolveEntry,
   getRedirectTarget,
