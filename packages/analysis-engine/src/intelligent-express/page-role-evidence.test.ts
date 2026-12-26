@@ -439,7 +439,9 @@ describe('assessIeaPageRoleEvidence', () => {
 
     expect(prices).toHaveLength(2);
     expect(prices?.map((item) => item.polarity).sort()).toEqual(['contradicts', 'supports']);
+    expect(prices?.map((item) => item.contradictionKey)).toEqual(['page:offer_price', 'page:offer_price']);
     expect(prices?.find((item) => item.factKey === 'page:offer_price:100')).toMatchObject({
+      contradictionKey: 'page:offer_price',
       provenance: ['json_ld', 'microdata'],
       sourceObservations: [
         { observationId: 'obs-home', sourceUrl: pageUrl },
