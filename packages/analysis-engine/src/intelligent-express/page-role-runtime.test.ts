@@ -78,6 +78,7 @@ describe('IEA shadow page-role runtime', () => {
       .toEqual(result.evidenceBundle.candidates.map((candidate) => candidate.role));
     expect(result.assessment.pageUrl).toBe(pageUrl);
     expect(result.assessment.scoringPolicyVersion).toBe(IEA_PAGE_ROLE_SCORING_POLICY_VERSION);
+    expect(result.assessment.abstentionReason).toBeNull();
     expect(result.assessment.selectedRole).toBe('service_detail');
     expect(result.assessment.hardGatesPassed).toBe(true);
     expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
