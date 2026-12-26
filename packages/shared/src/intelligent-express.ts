@@ -65,6 +65,7 @@ export const ieaRoleEvidenceSchema = z.object({
   signalId: z.string().min(1),
   polarity: ieaEvidencePolaritySchema,
   contribution: z.number().int().min(0).max(25),
+  penalty: z.number().int().min(0).max(25).optional(),
   sourceObservationId: z.string().min(1),
   sourceUrl: z.string().url(),
   explanation: z.string().min(1),
