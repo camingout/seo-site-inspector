@@ -118,7 +118,7 @@ const URL_VALUE_PREDICATES = new Set([
 ]);
 
 function normalizeFactValue(value: string, scope: IeaFactScope, predicate: string): string {
-  const normalized = value.trim().replace(/\\s+/g, ' ');
+  const normalized = value.trim().replace(/\s+/g, ' ');
   if (scope === 'site_entity') return normalized;
 
   // URL paths are case-sensitive. Normalize URL syntax (scheme/host/default
