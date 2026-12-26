@@ -102,8 +102,9 @@ function curlOnce(url, pinnedAddress) {
     '--dump-header', '-', '--output', '/dev/null',
     '--write-out', '\\n__CURL_META__%{http_code}|%{size_download}',
   ];
-  if (!isIP(url.hostname)) {
-    args.push('--resolve', buildCurlResolveEntry(url.hostname, port, pinnedAddress.address));
+  const hostname = url.hostname.replace(/^\\[|\\]$/g, '');
+  if (!isIP(hostname)) {
+    args.push('--resolve', buildCurlResolveEntry(hostname, port, pinnedAddress.address));
   }
   args.push(url.toString());
 
