@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ParsedPage } from '@seo-inspector/crawler';
+import { extractIeaPageSnapshot } from './snapshot-extractor.js';
 import type { IeaExtractedFact } from './fact-extractor.js';
 import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 import { assessIeaPageRoleEvidence } from './page-role-evidence.js';
@@ -41,6 +43,78 @@ function snapshot(options: {
   };
 }
 
+
+function parsedProductPage(): ParsedPage {
+  return {
+    sourceUrl: 'https://example.com/products/item',
+    baseUrl: 'https://example.com/products/item',
+    title: 'Touring helmet',
+    metaDescription: null,
+    canonical: null,
+    metaRobots: null,
+    htmlLang: 'en',
+    headings: [],
+    links: [],
+    hreflang: [],
+    jsonLd: [{
+      raw: '',
+      valid: true,
+      error: null,
+      parsed: { '@type': 'Product', name: 'Touring helmet' },
+    }],
+    structuredData: {
+      types: ['Product'],
+      primaryTypes: ['Product'],
+      jsonLdTypes: ['Product'],
+      microdataTypes: ['Product'],
+      rdfaTypes: [],
+      jsonLdTypeCount: 1,
+      microdataTypeCount: 1,
+      rdfaTypeCount: 0,
+      invalidJsonLdCount: 0,
+      itemScopeCount: 1,
+      productEntityCount: 1,
+      vocabularies: ['https://schema.org'],
+    },
+    pageTemplateSignal: {
+      type: 'product',
+      confidence: 0.8,
+      evidence: ['Schema.org Product'],
+      schemaTypes: ['product'],
+      platformHints: [],
+      structuralFingerprint: [],
+    },
+    structuredDataRelationships: [],
+    openGraph: {},
+    twitterMetadata: {},
+    images: [],
+    semanticStructure: {
+      elementCounts: {},
+      landmarkCounts: {},
+      headingCount: 0,
+      imageCount: 0,
+      linkCount: 0,
+      parseErrorCount: 0,
+      traversalTruncated: false,
+      metadataTraversalTruncated: false,
+      maxDomDepth: 0,
+      nestingIssues: [],
+      sectionsWithoutHeading: 0,
+      articlesWithoutHeading: 0,
+    },
+    diagnostics: {
+      htmlParseErrors: [],
+      duplicateTitleElements: 0,
+      duplicateMetaDescriptions: 0,
+      duplicateCanonicals: 0,
+      duplicateH1: 0,
+      duplicateIds: 0,
+      duplicateIdSamples: [],
+      textExtractionTruncated: false,
+    },
+  };
+}
+
 describe('assessIeaPageRoleEvidence', () => {
   it('combines structural and contextual evidence without assigning scores or a final role', () => {
     const result = assessIeaPageRoleEvidence({
@@ -71,6 +145,34 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(JSON.stringify(result)).not.toContain('contribution');
     expect('selectedRole' in result).toBe(false);
     expect(result.requiresCalibratedSharedAssessment).toBe(true);
+  });
+
+
+  it('counts JSON-LD and Microdata declarations as one structured fact while retaining both sources', () => {
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'obs-dual-markup',
+      page: parsedProductPage(),
+    });
+    const schemaTypeFacts = snapshot.facts.filter((item) =>
+      item.predicate === 'schema_type' && item.value === 'product',
+    );
+
+    expect(schemaTypeFacts).toHaveLength(1);
+    expect(schemaTypeFacts[0]?.provenance).toEqual(['json_ld', 'microdata']);
+
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-dual-markup',
+      htmlLang: 'en',
+      snapshot,
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    const schemaEvidence = product?.evidence.filter((item) =>
+      item.factKey === schemaTypeFacts[0]?.factKey,
+    );
+
+    expect(schemaEvidence).toHaveLength(1);
+    expect(schemaEvidence?.[0]?.provenance).toEqual(['json_ld', 'microdata']);
+    expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(2);
   });
 
   it('keeps isolated CTAs as context and does not create a role candidate', () => {
