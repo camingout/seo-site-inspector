@@ -319,12 +319,14 @@ const NON_PRODUCT_ACTION_PATTERN = /^(?:купити|buy|add to cart|add to bask
 function productCardCandidate(node: HtmlNode, sourceUrl: string): ParsedListingItem | null {
   const stack: Array<{ node: HtmlNode; depth: number }> = [{ node, depth: 0 }];
   const anchors = new Map<string, string>();
+  const textParts: string[] = [];
   let visited = 0;
-  while (stack.length > 0 && visited < 1_500) {
+  while (stack.length > 0 && visited < 500) {
     const current = stack.pop()!;
     visited += 1;
     const tag = current.node.tagName?.toLowerCase();
     const attrs = current.node.tagName ? attributes(current.node) : null;
+    if (current.node.nodeName === '#text' && typeof current.node.value === 'string') textParts.push(current.node.value);
     if (attrs?.has('hidden') || attrs?.get('aria-hidden')?.trim().toLowerCase() === 'true') continue;
     if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'template') continue;
     if (tag === 'a') {
@@ -341,7 +343,7 @@ function productCardCandidate(node: HtmlNode, sourceUrl: string): ParsedListingI
     }
   }
   if (stack.length > 0 || anchors.size !== 1) return null;
-  const text = textContent(node).replace(/\s+/g, ' ').trim();
+  const text = textParts.join(' ').replace(/\s+/g, ' ').trim();
   const priceText = text.match(LISTING_PRICE_PATTERN)?.[0]?.trim();
   if (!priceText) return null;
   const [url, name] = [...anchors.entries()][0]!;
@@ -352,16 +354,18 @@ function extractRepeatedProductListingItems(root: HtmlNode, sourceUrl: string): 
   const stack: Array<{ node: HtmlNode; ancestors: string[]; depth: number }> = [{ node: root, ancestors: [], depth: 0 }];
   let visited = 0;
   let best: ParsedListingItem[] = [];
-  while (stack.length > 0 && visited < 50_000) {
+  while (stack.length > 0 && visited < 25_000) {
     const current = stack.pop()!;
     visited += 1;
     const tag = current.node.tagName?.toLowerCase();
     const ancestors = tag ? [...current.ancestors, tag] : current.ancestors;
     const excluded = ancestors.some((item) => ['head', 'nav', 'header', 'footer', 'aside', 'dialog'].includes(item));
     if (!excluded) {
-      const children = current.node.childNodes ?? [];
-      const candidates = children.map((child) => child ? productCardCandidate(child, sourceUrl) : null)
-        .filter((item): item is ParsedListingItem => item !== null);
+      const children = (current.node.childNodes ?? []).filter((child): child is HtmlNode => child?.tagName !== undefined);
+      const candidates = children.length >= 3
+        ? children.map((child) => productCardCandidate(child, sourceUrl))
+          .filter((item): item is ParsedListingItem => item !== null)
+        : [];
       const unique = [...new Map(candidates.map((item) => [item.url, item])).values()]
         .sort((left, right) => left.url.localeCompare(right.url));
       if (unique.length > best.length) best = unique.slice(0, 50);
