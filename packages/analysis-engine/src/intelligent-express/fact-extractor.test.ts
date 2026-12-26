@@ -668,6 +668,38 @@ describe('extractIeaFacts', () => {
     expect(names[0]?.subject).toBe('https://example.com/products/item#corp');
   });
 
+  it('preserves observed facts from partially extracted structured data without inventing missing properties', () => {
+    const partial = page({
+      structuredData: {
+        ...page().structuredData,
+        types: ['Product'],
+        primaryTypes: ['Product'],
+        jsonLdTypes: ['Product'],
+        metadataTraversalTruncated: true,
+      },
+      jsonLd: [{
+        raw: '',
+        valid: true,
+        error: null,
+        parsed: { '@type': 'Product', name: 'Touring helmet' },
+      }],
+      semanticStructure: {
+        ...page().semanticStructure,
+        metadataTraversalTruncated: true,
+      },
+    });
+
+    const facts = extractIeaFacts({ observationId: 'obs-partial-schema', page: partial });
+    const completeness = getIeaExtractionCompleteness(partial);
+
+    expect(completeness.structuredData).toBe('partial');
+    expect(facts.some((fact) => fact.predicate === 'product_name'
+      && fact.value === 'Touring helmet'
+      && fact.polarity === 'supports')).toBe(true);
+    expect(facts.some((fact) => fact.predicate === 'offer_price')).toBe(false);
+    expect(facts.some((fact) => fact.polarity === 'contradicts')).toBe(false);
+  });
+
   it('distinguishes absent structured data from an observed negative fact', () => {
     const absent = page({
       structuredData: {
