@@ -47,7 +47,10 @@ describe('assessIeaPageRoleEvidence', () => {
       observationId: 'obs-1',
       htmlLang: 'en',
       snapshot: snapshot({
-        facts: [fact()],
+        facts: [fact({ sourceObservations: [
+          { observationId: 'obs-1', sourceUrl: 'https://example.com/item' },
+          { observationId: 'obs-2', sourceUrl: 'https://www.example.com/item' },
+        ] })],
         spans: [
           { id: 'h1', kind: 'h1', text: 'Touring helmet' },
           { id: 'p1', kind: 'paragraph', text: 'This helmet has a reinforced shell and an adjustable visor.' },
@@ -61,6 +64,8 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(product?.structuralHint).toBe(true);
     expect(product?.evidenceFamilies).toEqual(['role_specific_content_facts', 'structured_semantic_data']);
     expect(product?.evidence.map((item) => item.family)).toContain('structured_semantic_data');
+    const structured = product?.evidence.find((item) => item.family === 'structured_semantic_data');
+    expect(structured?.sourceObservations).toHaveLength(2);
     expect(product?.evidence.map((item) => item.family)).toContain('role_specific_content_facts');
     expect(product?.evidence.some((item) => item.sourceSpanIds?.includes('h1'))).toBe(true);
     expect(JSON.stringify(result)).not.toContain('contribution');
