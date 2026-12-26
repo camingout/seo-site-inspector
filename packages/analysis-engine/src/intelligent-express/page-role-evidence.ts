@@ -65,6 +65,31 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
   }];
 }
 
+const ROLE_SPECIFIC_FACT_ROLES: Readonly<Record<string, IeaPageRoleEvidenceCandidate['role']>> = {
+  product_name: 'product_detail',
+  offer_price: 'product_detail',
+  offer_currency: 'product_detail',
+  offer_availability: 'product_detail',
+  article_author: 'article',
+  article_date: 'article',
+  article_body_presence: 'article',
+  service_proposition: 'service_detail',
+  service_provider: 'service_detail',
+  contact_method: 'service_detail',
+  contact_point: 'service_detail',
+};
+
+function roleSpecificFacts(
+  facts: readonly IeaExtractedFact[],
+  role: IeaPageRoleEvidenceCandidate['role'],
+): IeaExtractedFact[] {
+  return facts.filter((fact) =>
+    fact.family === 'role_specific_content_facts'
+    && fact.polarity === 'supports'
+    && ROLE_SPECIFIC_FACT_ROLES[fact.predicate] === role,
+  );
+}
+
 function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | null {
   if (signal.status !== 'candidate' || signal.evidenceFamily === null) return null;
   return {
@@ -100,8 +125,14 @@ export function assessIeaPageRoleEvidence(input: {
 
   const candidates = new Map<IeaPageRoleEvidenceCandidate['role'], IeaPageRoleEvidenceCandidate>();
   for (const hint of structural.candidates) {
-    const evidence = input.snapshot.facts
-      .filter((fact) => hint.factKeys.includes(fact.factKey))
+    // Attach independently extracted role-specific facts to the matching
+    // structural hint. The primary type establishes only a hint; these facts
+    // remain separately attributable evidence and are never promoted to a score.
+    const matchedFacts = [
+      ...input.snapshot.facts.filter((fact) => hint.factKeys.includes(fact.factKey)),
+      ...roleSpecificFacts(input.snapshot.facts, hint.role),
+    ];
+    const evidence = [...new Map(matchedFacts.map((fact) => [fact.factKey, fact])).values()]
       .flatMap(factEvidence);
     candidates.set(hint.role, {
       role: hint.role,
