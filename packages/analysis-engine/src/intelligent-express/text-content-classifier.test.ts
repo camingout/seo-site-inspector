@@ -10,7 +10,7 @@ describe('assessIeaTextContent', () => {
         observationId: fixture.id,
         htmlLang: fixture.htmlLang,
         spans: fixture.mainContent,
-        completeness: fixture.extraction,
+        completeness: fixture.extraction === 'truncated' ? 'partial' : 'complete',
       });
 
       expect(result.disposition, fixture.id).toBe(fixture.expectedDisposition === 'lexical_unavailable'
