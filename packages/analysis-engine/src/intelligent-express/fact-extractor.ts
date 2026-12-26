@@ -544,6 +544,13 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
       existing.provenance = [...new Set([...existing.provenance, ...fact.provenance])].sort();
       existing.entityTypes = [...new Set([...(existing.entityTypes ?? []), ...(fact.entityTypes ?? [])])].sort();
       existing.sourceObservations = mergeSourceObservations(existing.sourceObservations ?? [], [sourceObservation]);
+      // Preserve the semantic distinction that this fact represents the parser's
+      // explicit primary entity, even when its identity was first created by the
+      // aggregate schema-type observation above.
+      if (fact.signalId === 'explicit_primary_entity_type') {
+        existing.signalId = fact.signalId;
+        existing.explanation = fact.explanation;
+      }
       return;
     }
     facts.set(factKey, {
