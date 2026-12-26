@@ -480,4 +480,25 @@ describe('assessIeaPageRoleEvidence', () => {
       expect(result.requiresCalibratedSharedAssessment).toBe(true);
     },
   );
+
+  it('keeps structural hints when the text language pack is unavailable', () => {
+    const extracted = extractIeaPageSnapshot({
+      observationId: 'obs-unsupported-text-language',
+      page: parsedProductPage(),
+    });
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-unsupported-text-language',
+      htmlLang: 'de',
+      snapshot: extracted,
+    });
+
+    expect(result.structuralStatus).toBe('candidate');
+    expect(result.textDisposition).toBe('lexical_unavailable');
+    expect(result.candidates).toEqual([
+      expect.objectContaining({
+        role: 'product_detail',
+        structuralHint: true,
+      }),
+    ]);
+  });
 });
