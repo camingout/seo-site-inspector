@@ -88,6 +88,56 @@ function page(overrides: Partial<ParsedPage> = {}): ParsedPage {
 }
 
 describe('extractIeaFacts', () => {
+  it('merges equivalent facts deterministically regardless of observation order', () => {
+    const base = extractIeaFacts({
+      observationId: 'obs-base',
+      page: page({
+        jsonLd: [{
+          raw: '', valid: true, error: null,
+          parsed: { '@type': 'Organization', '@id': 'https://example.com/#org', name: 'Example' },
+        }],
+      }),
+    }).find((fact) => fact.predicate === 'organization_name');
+    expect(base).toBeDefined();
+    if (!base) throw new Error('Expected an extracted organization name fact.');
+
+    const jsonLdFact = {
+      ...base,
+      signalId: 'jsonld_organization_name',
+      explanation: 'Name observed in JSON-LD.',
+      sourceObservationId: 'obs-z',
+      sourceUrl: 'https://example.com/z',
+      provenance: ['json_ld'] as const,
+      sourceObservations: [{ observationId: 'obs-z', sourceUrl: 'https://example.com/z' }],
+    };
+    const microdataFact = {
+      ...base,
+      signalId: 'microdata_organization_name',
+      explanation: 'Name observed in Microdata.',
+      sourceObservationId: 'obs-a',
+      sourceUrl: 'https://example.com/a',
+      provenance: ['microdata'] as const,
+      sourceObservations: [{ observationId: 'obs-a', sourceUrl: 'https://example.com/a' }],
+    };
+
+    const forward = mergeIeaFacts([[jsonLdFact], [microdataFact]]);
+    const reverse = mergeIeaFacts([[microdataFact], [jsonLdFact]]);
+
+    expect(forward).toEqual(reverse);
+    expect(forward[0]).toMatchObject({
+      signalId: 'jsonld_organization_name',
+      explanation: 'Name observed in JSON-LD.',
+      provenance: ['json_ld', 'microdata'],
+      sourceObservationId: 'obs-a',
+      sourceUrl: 'https://example.com/a',
+      sourceObservations: [
+        { observationId: 'obs-a', sourceUrl: 'https://example.com/a' },
+        { observationId: 'obs-z', sourceUrl: 'https://example.com/z' },
+      ],
+    });
+  });
+
+
   it('deduplicates repeated schema declarations and representations by fact identity', () => {
     const facts = extractIeaFacts({ observationId: 'obs-1', page: page() });
     expect(facts.filter((fact) => fact.value === 'product')).toHaveLength(1);
