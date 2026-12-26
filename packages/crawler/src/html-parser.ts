@@ -409,6 +409,14 @@ export function parseHtmlPage(
   const mainTextParts: string[] = [];
   let mainTextLength = 0;
   let mainTextTruncated = false;
+  // When no semantic <main> landmark exists, retain bounded body evidence
+  // outside semantic site chrome. This fallback never overrides a present
+  // <main>, and it does not inspect CSS classes or IDs.
+  const fallbackHeadingIndexes: number[] = [];
+  const fallbackLinkIndexes: number[] = [];
+  const fallbackTextParts: string[] = [];
+  let fallbackTextLength = 0;
+  let fallbackTextTruncated = false;
   const hreflang: ParsedPage['hreflang'] = [];
   const jsonLd: ParsedJsonLd[] = [];
   const microdataTypes: string[] = [];
@@ -595,6 +603,13 @@ export function parseHtmlPage(
           });
           if (current.ancestors.includes('main') && !insideSiteChrome) {
             mainLinkIndexes.push(links.length - 1);
+          } else if (
+            !current.ancestors.includes('main')
+            && !insideSiteChrome
+            && !insideDocumentHead
+            && !current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor))
+          ) {
+            fallbackLinkIndexes.push(links.length - 1);
           }
         }
       } else if (/^h[1-6]$/.test(tag)) {
@@ -602,6 +617,13 @@ export function parseHtmlPage(
         headingNodes.push(node);
         if (current.ancestors.includes('main') && !insideSiteChrome) {
           mainHeadingIndexes.push(headings.length - 1);
+        } else if (
+          !current.ancestors.includes('main')
+          && !insideSiteChrome
+          && !insideDocumentHead
+          && !current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor))
+        ) {
+          fallbackHeadingIndexes.push(headings.length - 1);
         }
       } else if (tag === 'img') {
         const srcAttribute = attrs.get('src');
@@ -631,27 +653,41 @@ export function parseHtmlPage(
       }
     }
 
-    // Capture bounded text from the semantic main landmark only. Exclude
-    // global chrome and non-content elements; never inspect CSS hooks or IDs.
-    if (
-      node.nodeName === '#text'
-      && typeof node.value === 'string'
-      && current.ancestors.includes('main')
-      && !current.mainTextExcluded
-      && !current.ancestors.some((ancestor) =>
-        ['nav', 'header', 'footer', 'script', 'style', 'noscript', 'template'].includes(ancestor),
-      )
-    ) {
+    // Capture bounded text from the semantic main landmark. If the document
+    // has no <main>, use body content outside semantic chrome as a conservative
+    // fallback; never inspect CSS hooks or IDs.
+    const isTextNode = node.nodeName === '#text' && typeof node.value === 'string';
+    const insideExcludedContent = current.ancestors.some((ancestor) =>
+      ['head', 'nav', 'header', 'footer', 'aside', 'dialog', 'script', 'style', 'noscript', 'template'].includes(ancestor),
+    );
+    if (isTextNode && current.ancestors.includes('main') && !current.mainTextExcluded && !insideExcludedContent) {
       const remaining = MAX_MAIN_CONTENT_TEXT_LENGTH - mainTextLength;
-      if (node.value.length > remaining) {
-        if (remaining > 0) mainTextParts.push(node.value.slice(0, remaining));
+      if (node.value!.length > remaining) {
+        if (remaining > 0) mainTextParts.push(node.value!.slice(0, remaining));
         mainTextLength = MAX_MAIN_CONTENT_TEXT_LENGTH;
         mainTextTruncated = true;
       } else if (remaining > 0) {
-        mainTextParts.push(node.value);
-        mainTextLength += node.value.length;
-      } else if (node.value.length > 0) {
+        mainTextParts.push(node.value!);
+        mainTextLength += node.value!.length;
+      } else if (node.value!.length > 0) {
         mainTextTruncated = true;
+      }
+    } else if (
+      isTextNode
+      && !current.ancestors.includes('main')
+      && !current.mainTextExcluded
+      && !insideExcludedContent
+    ) {
+      const remaining = MAX_MAIN_CONTENT_TEXT_LENGTH - fallbackTextLength;
+      if (node.value!.length > remaining) {
+        if (remaining > 0) fallbackTextParts.push(node.value!.slice(0, remaining));
+        fallbackTextLength = MAX_MAIN_CONTENT_TEXT_LENGTH;
+        fallbackTextTruncated = true;
+      } else if (remaining > 0) {
+        fallbackTextParts.push(node.value!);
+        fallbackTextLength += node.value!.length;
+      } else if (node.value!.length > 0) {
+        fallbackTextTruncated = true;
       }
     }
 
@@ -792,9 +828,14 @@ export function parseHtmlPage(
   });
   const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
 
-  const normalizedMainContentText = mainTextParts.join(' ').replace(/\s+/g, ' ').trim();
+  const hasMainLandmark = (landmarkCounts.main ?? 0) > 0;
+  const selectedHeadingIndexes = hasMainLandmark ? mainHeadingIndexes : fallbackHeadingIndexes;
+  const selectedLinkIndexes = hasMainLandmark ? mainLinkIndexes : fallbackLinkIndexes;
+  const selectedTextParts = hasMainLandmark ? mainTextParts : fallbackTextParts;
+  const selectedTextTruncated = hasMainLandmark ? mainTextTruncated : fallbackTextTruncated;
+  const normalizedMainContentText = selectedTextParts.join(' ').replace(/\s+/g, ' ').trim();
   const mainContentText = normalizedMainContentText.slice(0, MAX_MAIN_CONTENT_TEXT_LENGTH);
-  const mainContentTextTruncated = mainTextTruncated || normalizedMainContentText.length > MAX_MAIN_CONTENT_TEXT_LENGTH;
+  const mainContentTextTruncated = selectedTextTruncated || normalizedMainContentText.length > MAX_MAIN_CONTENT_TEXT_LENGTH;
 
   return {
     sourceUrl: source.toString(),
@@ -810,9 +851,9 @@ export function parseHtmlPage(
     headings,
     links,
     mainContent: {
-      hasMainLandmark: (landmarkCounts.main ?? 0) > 0,
-      headings: mainHeadingIndexes.map((index) => headings[index]!).filter(Boolean),
-      links: mainLinkIndexes.map((index) => links[index]!).filter(Boolean),
+      hasMainLandmark,
+      headings: selectedHeadingIndexes.map((index) => headings[index]!).filter(Boolean),
+      links: selectedLinkIndexes.map((index) => links[index]!).filter(Boolean),
       text: mainContentText,
       textTruncated: mainContentTextTruncated,
       extractionComplete: !traversalTruncated && !textExtractionTruncated,
