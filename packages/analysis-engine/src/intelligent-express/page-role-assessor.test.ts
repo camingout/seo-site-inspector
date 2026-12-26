@@ -106,7 +106,26 @@ describe('assessIeaPageRoleCandidates', () => {
     expect(result.candidates[0]?.evidence).toHaveLength(evidence.length);
   });
 
-  it('does not count structured type and role facts from the same markup as independent sources', () => {
+  it('collapses structured type and role facts from the same markup into one independent group', () => {
+    const evidence = [
+      observation({ id: 'schema-product', family: 'structured_semantic_data', provenance: ['json_ld'] }),
+      observation({ id: 'product-name', family: 'role_specific_content_facts', provenance: ['json_ld'] }),
+    ];
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([candidate('product_detail', evidence)]),
+      scoringPolicyVersion: 'test-policy.v1',
+      scoredCandidates: scores('product_detail', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+      ]),
+    });
+
+    expect(result.candidates[0]?.independentEvidenceGroups).toEqual(['structured_markup']);
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.abstentionReason).toBe('below_selection_threshold');
+  });
+
+  it('does not count multiple families from one visible source as independent', () => {
     const evidence = [
       observation({ id: 'main-heading', family: 'main_content_semantics', provenance: ['main_content'] }),
       observation({ id: 'visible-product-fact', family: 'role_specific_content_facts', provenance: ['main_content'] }),
@@ -126,6 +145,7 @@ describe('assessIeaPageRoleCandidates', () => {
       ]),
     });
 
+    expect(result.candidates[0]?.independentEvidenceGroups).toEqual(['visible_main_content']);
     expect(result.selectedRole).toBe('unknown');
     expect(result.abstentionReason).toBe('insufficient_independent_families');
   });
