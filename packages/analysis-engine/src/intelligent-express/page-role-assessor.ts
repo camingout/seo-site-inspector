@@ -133,6 +133,12 @@ function scoreCandidate(
       throw new Error('Evidence contributions must be integers between 0 and 25.');
     }
     const penalty = item.penalty ?? 0;
+    if (evidenceByKey.get(item.deduplicationKey)!.polarity === 'contradicts' && item.contribution > 0) {
+      throw new Error('Contradicting observations cannot add positive contributions.');
+    }
+    if (evidenceByKey.get(item.deduplicationKey)!.polarity === 'supports' && penalty > 0) {
+      throw new Error('Contradiction penalties require a contradicting observation.');
+    }
     if (!Number.isInteger(penalty) || penalty < 0 || penalty > 25) {
       throw new Error('Evidence penalties must be integers between 0 and 25.');
     }
