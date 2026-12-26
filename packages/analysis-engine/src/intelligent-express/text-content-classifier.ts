@@ -221,7 +221,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
       role: 'about_organization', patternId: 'about.organization_history_or_identity', contextRuleId: 'about.primary_organization_purpose',
       status: 'candidate', evidenceFamily: 'main_content_semantics', explanation: 'Основний вміст пояснює ідентичність, історію або команду організації.',
       matches: (spans) => {
-        const identity = spanIds(spans, (_span, text) => hasAny(text, aboutTerms[language]));
+        const identity = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, aboutTerms[language]));
         const context = spanIds(spans, (span, text) => span.kind === 'paragraph' && text.length >= 45);
         return identity.length && context.length ? [...identity, ...context] : [];
       },
