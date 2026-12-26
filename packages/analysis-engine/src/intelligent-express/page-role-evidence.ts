@@ -153,7 +153,12 @@ export function assessIeaPageRoleEvidence(input: {
     const evidence = textEvidence(signal);
     if (!evidence) continue;
     const existing = candidates.get(signal.role);
-    const merged = [...(existing?.evidence ?? []), evidence];
+    // Text can establish a candidate even when structured data is absent.
+    // In that case, retain matching same-page role facts in the same bundle;
+    // they corroborate the text candidate but cannot create one on their own.
+    const roleFacts = roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, signal.role)
+      .flatMap(factEvidence);
+    const merged = [...(existing?.evidence ?? []), ...roleFacts, evidence];
     const unique = new Map(merged.map((item) => [item.deduplicationKey, item]));
     const orderedEvidence = [...unique.values()].sort((left, right) =>
       left.family.localeCompare(right.family)
