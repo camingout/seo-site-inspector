@@ -144,6 +144,7 @@ export const ieaRoleAbstentionReasonSchema = z.enum([
   'unresolved_contradiction',
   'incomplete_evidence',
   'no_supported_candidate',
+  'other_requires_qualification',
 ]);
 export type IeaRoleAbstentionReason = z.infer<typeof ieaRoleAbstentionReasonSchema>;
 
