@@ -297,7 +297,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       },
     } : {}),
   };
-  const ieaShadow = evaluateIeaShadow(input.crawl);\n  const base = analyzeCrawledPages({
+  const ieaShadow = evaluateIeaShadow(input.crawl);
+  const base = analyzeCrawledPages({
     audit,
     generatedAt: input.generatedAt,
     pages,
