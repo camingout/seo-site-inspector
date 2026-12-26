@@ -93,7 +93,7 @@ export interface AnalyzeCrawlResultInput {
  * the SEO report, check results, persistence rows, or Health Score.
  */
 function evaluateIeaShadow(crawl: CrawlRunnerResult): IeaShadowCrawlEvaluation {
-  const templateUrls = crawl.templateAudit?.plan.selectedUrls ?? null;
+  const templateUrls = crawl.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls) ?? null;
   if (templateUrls && templateUrls.length > 25) {
     return {
       mode: 'shadow',
