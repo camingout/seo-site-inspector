@@ -83,6 +83,9 @@ export async function enqueueCrawlSession(
   if (!input.auditId.trim()) throw new TypeError('auditId must be non-empty');
   const initialize = input.initialize ?? ((crawlOptions) => initializeCrawl(crawlOptions));
   const initializedState = await initialize(input.crawlOptions);
+  // A cancellation that races with successful initialization must still prevent
+  // batch 1 from being persisted.
+  input.crawlOptions.signal?.throwIfAborted();
   const job = await repository.enqueue({
     id: input.jobId ?? (input.createJobId ?? randomUUID)(),
     auditId: input.auditId,
