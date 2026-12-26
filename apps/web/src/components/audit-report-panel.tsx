@@ -381,7 +381,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
   }
 
   return (
-    <section className="mt-5 w-full min-w-0 max-w-full rounded-xl border border-border bg-surface-1 p-3 sm:p-5 lg:p-6">
+    <section className="mt-5 w-full min-w-0 max-w-full scroll-mt-24 rounded-xl border border-border bg-surface-1 p-3 sm:p-5 lg:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Результати</p>
@@ -430,7 +430,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
             </div>
           ) : null}
           {report.actionableIssues && report.actionableIssues.length > 0 ? (
-            <section aria-labelledby="actionable-overview-title" className="mt-6 rounded-xl border border-accent/25 bg-canvas p-4 sm:p-5 lg:p-6">
+            <section aria-labelledby="actionable-overview-title" className="mt-6 scroll-mt-24 rounded-xl border border-accent/25 bg-canvas p-4 sm:p-5 lg:p-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Короткий підсумок</p>
