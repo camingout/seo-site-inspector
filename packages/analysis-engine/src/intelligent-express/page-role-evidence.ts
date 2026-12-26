@@ -40,6 +40,13 @@ export interface IeaPageRoleEvidenceBundle {
     sourceUrl: string;
     explanation: string;
   }>;
+  crossLayerDisagreements: Array<{
+    structuralRole: IeaPageRoleEvidenceCandidate['role'];
+    textRole: IeaPageRoleEvidenceCandidate['role'];
+    structuralSignalIds: string[];
+    textSignalIds: string[];
+    explanation: string;
+  }>;
   requiresCalibratedSharedAssessment: true;
 }
 
@@ -173,6 +180,27 @@ export function assessIeaPageRoleEvidence(input: {
     });
   }
 
+  const crossLayerDisagreements = structural.candidates.flatMap((structuralHint) => {
+    const textSignals = text.signals.filter((signal) =>
+      signal.status === 'candidate' && signal.role !== structuralHint.role,
+    );
+    const byRole = new Map<IeaPageRoleEvidenceCandidate['role'], IeaTextSignal[]>();
+    for (const signal of textSignals) {
+      const existing = byRole.get(signal.role) ?? [];
+      existing.push(signal);
+      byRole.set(signal.role, existing);
+    }
+    return [...byRole.entries()].map(([textRole, signals]) => ({
+      structuralRole: structuralHint.role,
+      textRole,
+      structuralSignalIds: [...structuralHint.signalIds].sort(),
+      textSignalIds: [...new Set(signals.map((signal) => signal.signalId))].sort(),
+      explanation: 'Структурна підказка та текстові сигнали вказують на різні ролі; обидва шари збережено без автоматичного пріоритету або взаємного скасування.',
+    }));
+  }).sort((left, right) =>
+    left.structuralRole.localeCompare(right.structuralRole) || left.textRole.localeCompare(right.textRole),
+  );
+
   const unresolvedStructuralConflicts = input.snapshot.facts
     .filter((fact) => fact.predicate === 'primary_entity_type_conflict' && fact.polarity === 'contradicts')
     .map((fact) => ({
@@ -194,6 +222,7 @@ export function assessIeaPageRoleEvidence(input: {
       left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),
     ),
     unresolvedStructuralConflicts,
+    crossLayerDisagreements,
     requiresCalibratedSharedAssessment: true,
   };
 }
