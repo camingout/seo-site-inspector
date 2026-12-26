@@ -225,4 +225,78 @@ describe('assessIeaPageRoleEvidence', () => {
       expect.objectContaining({ factKey: conflict.factKey, signalId: conflict.signalId }),
     ]);
   });
+
+  it('carries conflicting primary schema observations into the combined bundle without selecting a role', () => {
+    const parsed = parsedProductPage();
+    parsed.structuredData.types = ['Product', 'Article'];
+    parsed.structuredData.primaryTypes = ['Product', 'Article'];
+    parsed.structuredData.jsonLdTypes = ['Product', 'Article'];
+
+    const extracted = extractIeaPageSnapshot({ observationId: 'obs-primary-conflict', page: parsed });
+    const conflictFacts = extracted.facts.filter((item) =>
+      item.predicate === 'primary_entity_type_conflict' && item.polarity === 'contradicts',
+    );
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-primary-conflict',
+      htmlLang: 'en',
+      snapshot: extracted,
+    });
+
+    expect(conflictFacts).toHaveLength(1);
+    expect(extracted.facts.some((item) => item.signalId === 'explicit_primary_entity_type')).toBe(false);
+    expect(result.structuralStatus).toBe('conflicting_structural_hints');
+    expect(result.unresolvedStructuralConflicts).toHaveLength(1);
+    expect(result.candidates).toHaveLength(0);
+  });
+
+  it('does not turn absent structured data into negative evidence in the combined bundle', () => {
+    const parsed = parsedProductPage();
+    parsed.structuredData.types = [];
+    parsed.structuredData.primaryTypes = [];
+    parsed.structuredData.jsonLdTypes = [];
+    parsed.structuredData.microdataTypes = [];
+    parsed.structuredData.jsonLdTypeCount = 0;
+    parsed.structuredData.microdataTypeCount = 0;
+    parsed.structuredData.productEntityCount = 0;
+    parsed.jsonLd = [];
+
+    const extracted = extractIeaPageSnapshot({ observationId: 'obs-no-structured-data', page: parsed });
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-no-structured-data',
+      htmlLang: 'en',
+      snapshot: extracted,
+    });
+
+    expect(extracted.facts.some((item) => item.polarity === 'contradicts')).toBe(false);
+    expect(result.structuralStatus).toBe('no_structural_hint');
+    expect(result.unresolvedStructuralConflicts).toHaveLength(0);
+    expect(result.candidates).toHaveLength(0);
+  });
+
+  it('retains observed product facts but does not infer missing properties from partial structured extraction', () => {
+    const parsed = parsedProductPage();
+    parsed.jsonLd = [{
+      raw: '',
+      valid: true,
+      error: null,
+      parsed: { '@type': 'Product', name: 'Touring helmet' },
+    }];
+    parsed.semanticStructure.metadataTraversalTruncated = true;
+
+    const extracted = extractIeaPageSnapshot({ observationId: 'obs-partial-product', page: parsed });
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-partial-product',
+      htmlLang: 'en',
+      snapshot: extracted,
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+
+    expect(extracted.completeness.structuredData).toBe('partial');
+    expect(extracted.facts.some((item) => item.predicate === 'product_name'
+      && item.value === 'Touring helmet' && item.polarity === 'supports')).toBe(true);
+    expect(extracted.facts.some((item) => item.predicate === 'offer_price')).toBe(false);
+    expect(extracted.facts.some((item) => item.polarity === 'contradicts')).toBe(false);
+    expect(product?.evidence.some((item) => item.signalId === 'jsonld_product_name')).toBe(true);
+  });
+
 });
