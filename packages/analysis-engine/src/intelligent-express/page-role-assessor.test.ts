@@ -332,6 +332,26 @@ describe('assessIeaPageRoleCandidates', () => {
     }).success).toBe(false);
   });
 
+  it('does not select other until its separate qualification contract exists', () => {
+    const { evidence } = independentlySupportedProduct();
+    const other = candidate('other', evidence);
+    const result = assessIeaPageRoleCandidates({
+      bundle: bundle([other]),
+      scoringPolicyVersion: 'test-policy.v1',
+      scoredCandidates: scores('other', [
+        { deduplicationKey: 'schema-product', contribution: 20 },
+        { deduplicationKey: 'product-name', contribution: 20 },
+        { deduplicationKey: 'main-heading', contribution: 20 },
+      ]),
+    });
+
+    expect(result.candidates[0]?.normalizedScore).toBe(67);
+    expect(result.selectedRole).toBe('unknown');
+    expect(result.confidence).toBe('unsupported');
+    expect(result.abstentionReason).toBe('other_requires_qualification');
+    expect(result.hardGatesPassed).toBe(false);
+  });
+
   it('keeps an empty or unsupported assessment as explicit unknown', () => {
     const result = assessIeaPageRoleCandidates({
       bundle: bundle([]),
