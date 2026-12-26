@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import type { IeaExtractedFact } from './fact-extractor.js';
+import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
+import { assessIeaPageRoleSnapshot } from './page-role-runtime.js';
+import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './page-role-scoring-policy.js';
+
+const pageUrl = 'https://example.test/carpet-cleaning';
+
+function makeFact(input: {
+  factKey: string;
+  family: IeaExtractedFact['family'];
+  signalId: string;
+  predicate: string;
+  value: string;
+  provenance: IeaExtractedFact['provenance'];
+}): IeaExtractedFact {
+  return {
+    ...input,
+    contradictionKey: null,
+    polarity: 'supports',
+    sourceObservationId: 'snapshot-service-1',
+    sourceUrl: pageUrl,
+    explanation: input.signalId,
+    subject: pageUrl,
+    scope: 'page',
+  };
+}
+
+function serviceSnapshot(): IeaExtractedPageSnapshot {
+  return {
+    pageUrl,
+    facts: [
+      makeFact({
+        factKey: 'page:schema_type:service',
+        family: 'structured_semantic_data',
+        signalId: 'explicit_primary_entity_type',
+        predicate: 'schema_type',
+        value: 'service',
+        provenance: ['json_ld'],
+      }),
+      makeFact({
+        factKey: 'page:service_proposition:Residential carpet cleaning',
+        family: 'role_specific_content_facts',
+        signalId: 'jsonld_service_proposition',
+        predicate: 'service_proposition',
+        value: 'Residential carpet cleaning',
+        provenance: ['json_ld'],
+      }),
+    ],
+    mainContentText: 'Carpet cleaning service. Our carpet cleaning removes dirt and stains. A technician inspects the fibres and prepares the cleaning process. The technician selects a suitable treatment for the carpet.',
+    mainContentTextTruncated: false,
+    mainContentSpans: [
+      { id: 'h1', kind: 'h1', text: 'Carpet cleaning service' },
+      { id: 'p1', kind: 'paragraph', text: 'Our carpet cleaning removes dirt and stains.' },
+      { id: 'p2', kind: 'paragraph', text: 'A technician inspects the fibres and prepares the cleaning process.' },
+      { id: 'p3', kind: 'paragraph', text: 'The technician selects a suitable treatment for the carpet.' },
+    ],
+    completeness: {
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    },
+  };
+}
+
+describe('IEA shadow page-role runtime', () => {
+  it('runs evidence assembly, scoring policy, and shared assessment in one deterministic path', () => {
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'snapshot-service-1',
+      htmlLang: 'en',
+      snapshot: serviceSnapshot(),
+    });
+
+    expect(result.mode).toBe('shadow');
+    expect(result.policyVersion).toBe(IEA_PAGE_ROLE_SCORING_POLICY_VERSION);
+    expect(result.evidenceBundle.pageUrl).toBe(pageUrl);
+    expect(result.scoredCandidates.map((candidate) => candidate.role))
+      .toEqual(result.evidenceBundle.candidates.map((candidate) => candidate.role));
+    expect(result.assessment.pageUrl).toBe(pageUrl);
+    expect(result.assessment.scoringPolicyVersion).toBe(IEA_PAGE_ROLE_SCORING_POLICY_VERSION);
+    expect(result.assessment.selectedRole).toBe('service_detail');
+    expect(result.assessment.hardGatesPassed).toBe(true);
+    expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
+  });
+
+  it('abstains when the snapshot has no eligible role evidence', () => {
+    const snapshot = serviceSnapshot();
+    snapshot.facts = [];
+    snapshot.mainContentText = null;
+    snapshot.mainContentSpans = [];
+
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'snapshot-empty-1',
+      htmlLang: null,
+      snapshot,
+    });
+
+    expect(result.mode).toBe('shadow');
+    expect(result.scoredCandidates).toEqual([]);
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.abstentionReason).toBe('no_supported_candidate');
+    expect(result.assessment.hardGatesPassed).toBe(false);
+  });
+
+  it('does not select a role when extraction completeness is partial', () => {
+    const snapshot = serviceSnapshot();
+    snapshot.completeness.mainContent = 'partial';
+
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'snapshot-partial-1',
+      htmlLang: 'en',
+      snapshot,
+    });
+
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.abstentionReason).toBe('incomplete_evidence');
+    expect(result.assessment.hardGatesPassed).toBe(false);
+  });
+});
