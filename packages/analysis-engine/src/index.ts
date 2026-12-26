@@ -11,6 +11,7 @@ export { toCheckContext } from './crawler-adapter.js';
 export type {
   AnalyzeCrawledPagesInput,
   AuditAnalysisResult,
+  IeaShadowCrawlEvaluation,
 } from './types.js';
 
 export { extractIeaFacts, getIeaExtractionCompleteness, mergeIeaFacts, toIeaRoleEvidence } from './intelligent-express/fact-extractor.js';
