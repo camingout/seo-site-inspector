@@ -9,7 +9,7 @@ import {
 
 describe('IEA fact ownership and identity', () => {
   it('exposes a versioned family ownership map without scoring values', () => {
-    expect(IEA_FACT_OWNERSHIP_POLICY_VERSION).toBe('2026-12-26.v2');
+    expect(IEA_FACT_OWNERSHIP_POLICY_VERSION).toBe('2026-12-26.v3');
     expect(getIeaFactOwnership('offer_price')).toBe('role_specific_content_facts');
     expect(getIeaFactOwnership('breadcrumb_target')).toBe('breadcrumb_hierarchy_context');
     expect(getIeaFactOwnership('main_content_link_target')).toBe('internal_link_relationships');
@@ -46,6 +46,48 @@ describe('IEA fact ownership and identity', () => {
     });
 
     expect(visible).toEqual(structured);
+  });
+
+  it('preserves case-sensitive URL paths while normalizing URL hosts', () => {
+    const upperPath = createIeaFactIdentity({
+      scope: 'page',
+      subject: 'https://example.com/',
+      predicate: 'main_content_link_target',
+      value: 'https://EXAMPLE.com/Products/Helmet',
+    });
+    const lowerPath = createIeaFactIdentity({
+      scope: 'page',
+      subject: 'https://example.com/',
+      predicate: 'main_content_link_target',
+      value: 'https://example.com/products/helmet',
+    });
+    const sameUrlDifferentHostCase = createIeaFactIdentity({
+      scope: 'page',
+      subject: 'https://example.com/',
+      predicate: 'main_content_link_target',
+      value: 'https://example.COM/Products/Helmet',
+    });
+
+    expect(upperPath.factKey).not.toBe(lowerPath.factKey);
+    expect(upperPath.factKey).toBe(sameUrlDifferentHostCase.factKey);
+    expect(upperPath.contradictionKey).toBeNull();
+  });
+
+  it('preserves case-sensitive parent URL path segments', () => {
+    const upper = createIeaFactIdentity({
+      scope: 'page',
+      subject: 'https://example.com/Products/Helmet',
+      predicate: 'url_directory',
+      value: 'Products',
+    });
+    const lower = createIeaFactIdentity({
+      scope: 'page',
+      subject: 'https://example.com/Products/Helmet',
+      predicate: 'url_directory',
+      value: 'products',
+    });
+
+    expect(upper.factKey).not.toBe(lower.factKey);
   });
 
   it('groups different values for one subject and predicate as one contradiction', () => {
