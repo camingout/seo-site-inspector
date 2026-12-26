@@ -19,11 +19,13 @@ export const uberemServicePageSource = {
   {
     "@context": "https://schema.org",
     "@type": "Service",
-    "@id": "https://www.uberem.com.ua/prybyrannya-kvartyr/#service0",
+    "@id": "https://www.uberem.com.ua/prybyrannya-kvartyr/#service",
     "name": "Прибирання Квартир",
     "serviceType": "Прибирання Квартир",
+    "description": "Ціни на прибирання квартири у Києві від сервісу УБЕРЕМ – прибирання на постійній основі від 700 грн. Працюємо 24/7, залишайте заявку на сайті.",
+    "url": "https://www.uberem.com.ua/prybyrannya-kvartyr/",
     "areaServed": { "@type": "City", "name": "Київ" },
-    "provider": { "@id": "https://www.uberem.com.ua/#business" }
+    "provider": { "@type": "Thing", "@id": "https://www.uberem.com.ua/#business" }
   }
   </script>
 </head>
