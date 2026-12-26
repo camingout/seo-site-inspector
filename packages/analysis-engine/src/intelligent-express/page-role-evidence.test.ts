@@ -481,6 +481,34 @@ describe('assessIeaPageRoleEvidence', () => {
     },
   );
 
+  it('preserves disagreement between a structural product hint and service-focused main content', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-cross-layer-disagreement',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [fact({ value: 'Product' })],
+        spans: [
+          { id: 'h1', kind: 'h1', text: 'Carpet cleaning service' },
+          { id: 'p1', kind: 'paragraph', text: 'Our carpet cleaning removes dirt and stains.' },
+          { id: 'p2', kind: 'paragraph', text: 'A technician inspects the fibres and prepares the cleaning process.' },
+          { id: 'p3', kind: 'paragraph', text: 'The technician selects a suitable treatment for the carpet.' },
+        ],
+      }),
+    });
+
+    expect(result.candidates.map((candidate) => candidate.role)).toContain('product_detail');
+    expect(result.candidates.map((candidate) => candidate.role)).toContain('service_detail');
+    expect(result.crossLayerDisagreements).toEqual([
+      expect.objectContaining({
+        structuralRole: 'product_detail',
+        textRole: 'service_detail',
+        structuralSignalIds: ['explicit_primary_entity_type'],
+        textSignalIds: expect.arrayContaining(['service.specific_proposition', 'service.process_or_outcome']),
+      }),
+    ]);
+    expect(result.requiresCalibratedSharedAssessment).toBe(true);
+  });
+
   it('keeps structural hints when the text language pack is unavailable', () => {
     const extracted = extractIeaPageSnapshot({
       observationId: 'obs-unsupported-text-language',
