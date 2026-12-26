@@ -192,6 +192,39 @@ export function assessIeaPageRoleEvidence(input: {
     });
   }
 
+
+  const domListingFacts = roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, 'category_listing')
+    .filter((fact) => fact.provenance.includes('dom_structure'));
+  const domListingUrls = new Set(domListingFacts
+    .filter((fact) => fact.predicate === 'listing_item_url')
+    .map((fact) => fact.value));
+  if (input.snapshot.listingEvidenceCompleteness === 'complete' && domListingUrls.size >= 3) {
+    const supportingContextFacts = input.snapshot.facts.filter((fact) =>
+      fact.scope === 'page'
+      && fact.subject === input.snapshot.pageUrl
+      && ['internal_link_relationships', 'url_path_structure'].includes(fact.family),
+    );
+    const matchedFacts = [
+      ...domListingFacts,
+      ...mainContentSemanticsFacts(input.snapshot.facts, input.snapshot.pageUrl),
+      ...supportingContextFacts,
+    ];
+    const evidence = [...new Map(matchedFacts.map((fact) => [fact.factKey, fact])).values()]
+      .flatMap(factEvidence);
+    const existing = candidates.get('category_listing');
+    const merged = [...(existing?.evidence ?? []), ...evidence];
+    const unique = [...new Map(merged.map((item) => [item.deduplicationKey, item])).values()]
+      .sort((left, right) => left.family.localeCompare(right.family)
+        || left.signalId.localeCompare(right.signalId)
+        || left.deduplicationKey.localeCompare(right.deduplicationKey));
+    candidates.set('category_listing', {
+      role: 'category_listing',
+      structuralHint: true,
+      evidence: unique,
+      evidenceFamilies: [...new Set(unique.map((item) => item.family))].sort(),
+    });
+  }
+
   const contextualSignals: IeaTextSignal[] = [];
   for (const signal of text.signals) {
     if (signal.status !== 'candidate' || signal.evidenceFamily === null) {
