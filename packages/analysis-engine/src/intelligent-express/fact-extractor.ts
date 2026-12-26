@@ -311,7 +311,16 @@ function itemListEntries(list: JsonLdRecord, sourceUrl: string): IeaItemListEntr
  */
 export function getIeaListingEvidenceCompleteness(page: ParsedPage): 'complete' | 'partial' | 'unknown' {
   const lists = itemListRecords(page);
-  if (lists.length === 0) return 'unknown';
+  if (lists.length === 0) {
+    const visibleItems = page.mainContent?.listingItems ?? [];
+    if (visibleItems.length === 0) return 'unknown';
+    if (page.semanticStructure?.metadataTraversalTruncated === true
+      || !page.mainContent?.extractionComplete
+      || !page.mainContent.hasListingControls
+      || visibleItems.length < 3
+      || visibleItems.some((item) => !item.name.trim() || !item.priceText.trim() || !absoluteWebUrl(item.url, page.sourceUrl))) return 'partial';
+    return 'complete';
+  }
   if (page.semanticStructure?.metadataTraversalTruncated === true) return 'partial';
 
   const bestList = [...lists].sort((left, right) =>
@@ -708,6 +717,32 @@ export function extractIeaFacts(input: ExtractIeaFactsInput): IeaExtractedFact[]
         explanation: 'Посилання на товарну позицію ItemList також присутнє у видимому основному вмісті сторінки.',
         value: link.resolvedUrl,
         provenance: ['main_content'],
+      });
+    }
+  }
+  if (itemListUrls.size === 0 && getIeaListingEvidenceCompleteness(page) === 'complete' && page.mainContent?.listingItems) {
+    const items = page.mainContent.listingItems;
+    add({
+      family: 'role_specific_content_facts', subject: page.sourceUrl, predicate: 'listing_item_count',
+      scope: 'page', signalId: 'visible_dom_listing_item_count', polarity: 'supports',
+      sourceObservationId: observationId, sourceUrl: page.sourceUrl,
+      explanation: 'Кількість повторюваних видимих товарних карток визначено за структурою DOM та цінами.',
+      value: String(items.length), provenance: ['dom_structure'],
+    });
+    for (const item of items) {
+      add({
+        family: 'role_specific_content_facts', subject: page.sourceUrl, predicate: 'listing_item_name',
+        scope: 'page', signalId: 'visible_dom_listing_item_name', polarity: 'supports',
+        sourceObservationId: observationId, sourceUrl: page.sourceUrl,
+        explanation: 'Назву позиції витягнуто з повторюваної видимої товарної картки.',
+        value: item.name, provenance: ['dom_structure'],
+      });
+      add({
+        family: 'role_specific_content_facts', subject: page.sourceUrl, predicate: 'listing_item_url',
+        scope: 'page', signalId: 'visible_dom_listing_item_url', polarity: 'supports',
+        sourceObservationId: observationId, sourceUrl: page.sourceUrl,
+        explanation: 'URL позиції витягнуто з повторюваної видимої товарної картки.',
+        value: item.url, provenance: ['dom_structure'],
       });
     }
   }
