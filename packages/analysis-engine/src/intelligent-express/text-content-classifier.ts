@@ -53,6 +53,7 @@ interface TextRule {
   role: IeaTextSignal['role'];
   patternId: string;
   contextRuleId: string;
+  incompleteContextRuleId?: string;
   status: IeaTextSignal['status'];
   evidenceFamily: 'main_content_semantics' | 'role_specific_content_facts';
   explanation: string;
@@ -159,6 +160,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
   return [
     {
       role: 'service_detail', patternId: 'service.specific_proposition', contextRuleId: 'service.single_offer_with_delivery',
+      incompleteContextRuleId: 'service.incomplete_content_no_qualification',
       status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Основний вміст описує конкретну послугу, а не лише згадує її.',
       matches: (spans) => {
         const headingIds = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, serviceTerms[language]));
@@ -262,7 +264,7 @@ export function assessIeaTextContent(input: AssessIeaTextContentInput): IeaTextC
       extractionCompleteness: input.completeness,
       signalId: rule.patternId,
       patternId: rule.patternId,
-      contextRuleId: rule.contextRuleId,
+      contextRuleId: input.completeness === 'complete' ? rule.contextRuleId : rule.incompleteContextRuleId ?? rule.contextRuleId,
       language: language.language,
       languagePackVersion: LANGUAGE_PACK_VERSION,
       sourceObservationId: input.observationId,
