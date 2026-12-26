@@ -5,7 +5,7 @@ import { assessIeaPageRoleSnapshot } from './page-role-runtime.js';
 import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './page-role-scoring-policy.js';
 import { parseHtmlPage } from '@seo-inspector/crawler';
 import { extractIeaPageSnapshot } from './snapshot-extractor.js';
-import { uberemServicePageSource } from './real-page-replay-fixtures.js';
+import { uberemHomepageSource, uberemServicePageSource } from './real-page-replay-fixtures.js';
 
 const pageUrl = 'https://example.test/how-to-choose-a-helmet';
 
@@ -154,6 +154,24 @@ describe('IEA shadow page-role runtime', () => {
       'structured_markup',
       'visible_main_content',
     ]);
+  });
+
+  it('does not mistake the Uberem homepage for a service-detail page from shared service copy', () => {
+    const parsed = parseHtmlPage(uberemHomepageSource.html, uberemHomepageSource.url);
+    const snapshot = extractIeaPageSnapshot({
+      observationId: `uberem-home-${uberemHomepageSource.observedAt}`,
+      page: parsed,
+    });
+    const result = assessIeaPageRoleSnapshot({
+      observationId: `uberem-home-${uberemHomepageSource.observedAt}`,
+      htmlLang: parsed.htmlLang,
+      snapshot,
+    });
+
+    expect(parsed.structuredData.types).toEqual(expect.arrayContaining(['webpage', 'breadcrumblist']));
+    expect(parsed.structuredData.primaryTypes).toEqual([]);
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.hardGatesPassed).toBe(false);
   });
 
   it('classifies service content without Service schema when generic WebPage markup is present', () => {
