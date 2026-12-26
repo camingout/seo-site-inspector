@@ -580,6 +580,8 @@ describe('parseHtmlPage', () => {
       text: 'Page purpose Article section Item link',
       textTruncated: false,
       extractionComplete: true,
+      listingItems: [],
+      hasListingControls: false,
     });
   });
 
@@ -607,6 +609,8 @@ describe('parseHtmlPage', () => {
       text: 'Gun cases Leather cases Case one Protective case description.',
       textTruncated: false,
       extractionComplete: true,
+      listingItems: [],
+      hasListingControls: false,
     });
   });
 
@@ -625,6 +629,8 @@ describe('parseHtmlPage', () => {
       text: '',
       textTruncated: false,
       extractionComplete: true,
+      listingItems: [],
+      hasListingControls: false,
     });
   });
 
