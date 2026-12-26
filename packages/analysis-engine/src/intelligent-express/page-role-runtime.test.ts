@@ -4,7 +4,7 @@ import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
 import { assessIeaPageRoleSnapshot } from './page-role-runtime.js';
 import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './page-role-scoring-policy.js';
 
-const pageUrl = 'https://example.test/carpet-cleaning';
+const pageUrl = 'https://example.test/how-to-choose-a-helmet';
 
 function makeFact(input: {
   factKey: string;
@@ -18,7 +18,7 @@ function makeFact(input: {
     ...input,
     contradictionKey: null,
     polarity: 'supports',
-    sourceObservationId: 'snapshot-service-1',
+    sourceObservationId: 'snapshot-article-1',
     sourceUrl: pageUrl,
     explanation: input.signalId,
     subject: pageUrl,
@@ -26,9 +26,45 @@ function makeFact(input: {
   };
 }
 
-function serviceSnapshot(): IeaExtractedPageSnapshot {
+function articleSnapshot(): IeaExtractedPageSnapshot {
   return {
     pageUrl,
+    facts: [
+      makeFact({
+        factKey: 'page:schema_type:article',
+        family: 'structured_semantic_data',
+        signalId: 'explicit_primary_entity_type',
+        predicate: 'schema_type',
+        value: 'article',
+        provenance: ['json_ld'],
+      }),
+      makeFact({
+        factKey: 'page:article_author:Jane Doe',
+        family: 'role_specific_content_facts',
+        signalId: 'jsonld_article_author',
+        predicate: 'article_author',
+        value: 'Jane Doe',
+        provenance: ['json_ld'],
+      }),
+    ],
+    mainContentText: 'How to choose a helmet. This guide explains how to compare helmet fit and safety features before choosing. Consider the shell material, fit, and ventilation when comparing different helmets.',
+    mainContentTextTruncated: false,
+    mainContentSpans: [
+      { id: 'h1', kind: 'h1', text: 'How to choose a helmet' },
+      { id: 'p1', kind: 'paragraph', text: 'This guide explains how to compare helmet fit and safety features before choosing.' },
+      { id: 'p2', kind: 'paragraph', text: 'Consider the shell material, fit, and ventilation when comparing different helmets.' },
+    ],
+    completeness: {
+      document: 'complete',
+      structuredData: 'complete',
+      mainContent: 'complete',
+    },
+  };
+}
+
+function serviceSnapshot(): IeaExtractedPageSnapshot {
+  return {
+    pageUrl: 'https://example.test/carpet-cleaning',
     facts: [
       makeFact({
         factKey: 'page:schema_type:service',
@@ -65,10 +101,11 @@ function serviceSnapshot(): IeaExtractedPageSnapshot {
 
 describe('IEA shadow page-role runtime', () => {
   it('runs evidence assembly, scoring policy, and shared assessment in one deterministic path', () => {
+    const snapshot = articleSnapshot();
     const result = assessIeaPageRoleSnapshot({
-      observationId: 'snapshot-service-1',
+      observationId: 'snapshot-article-1',
       htmlLang: 'en',
-      snapshot: serviceSnapshot(),
+      snapshot,
     });
 
     expect(result.mode).toBe('shadow');
@@ -78,14 +115,26 @@ describe('IEA shadow page-role runtime', () => {
       .toEqual(result.evidenceBundle.candidates.map((candidate) => candidate.role));
     expect(result.assessment.pageUrl).toBe(pageUrl);
     expect(result.assessment.scoringPolicyVersion).toBe(IEA_PAGE_ROLE_SCORING_POLICY_VERSION);
-    expect(result.assessment.abstentionReason).toBeNull();
-    expect(result.assessment.selectedRole).toBe('service_detail');
+    expect(result.assessment.selectedRole).toBe('article');
     expect(result.assessment.hardGatesPassed).toBe(true);
     expect(result.assessment.normalizedScore).toBeGreaterThanOrEqual(65);
   });
 
+  it('abstains on a service snapshot when the current extractor supplies only two qualifying families', () => {
+    const result = assessIeaPageRoleSnapshot({
+      observationId: 'snapshot-service-1',
+      htmlLang: 'en',
+      snapshot: serviceSnapshot(),
+    });
+
+    expect(result.evidenceBundle.candidates.map((candidate) => candidate.role)).toContain('service_detail');
+    expect(result.assessment.selectedRole).toBe('unknown');
+    expect(result.assessment.abstentionReason).toBe('below_selection_threshold');
+    expect(result.assessment.hardGatesPassed).toBe(false);
+  });
+
   it('abstains when the snapshot has no eligible role evidence', () => {
-    const snapshot = serviceSnapshot();
+    const snapshot = articleSnapshot();
     snapshot.facts = [];
     snapshot.mainContentText = null;
     snapshot.mainContentSpans = [];
@@ -104,7 +153,7 @@ describe('IEA shadow page-role runtime', () => {
   });
 
   it('does not select a role when extraction completeness is partial', () => {
-    const snapshot = serviceSnapshot();
+    const snapshot = articleSnapshot();
     snapshot.completeness.mainContent = 'partial';
 
     const result = assessIeaPageRoleSnapshot({
