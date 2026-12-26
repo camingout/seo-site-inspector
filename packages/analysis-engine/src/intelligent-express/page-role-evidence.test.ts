@@ -175,6 +175,50 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(product?.evidence.filter((item) => item.family === 'structured_semantic_data')).toHaveLength(1);
   });
 
+  it('attaches article-specific facts only to the article candidate', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-article-facts',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Article', factKey: 'page:schema_type:article' }),
+          fact({
+            factKey: 'page:article_author:Jane Doe',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_article_author',
+            predicate: 'article_author',
+            value: 'Jane Doe',
+          }),
+        ],
+      }),
+    });
+    const article = result.candidates.find((candidate) => candidate.role === 'article');
+    expect(article?.evidence.some((item) => item.signalId === 'jsonld_article_author')).toBe(true);
+    expect(result.candidates.find((candidate) => candidate.role === 'product_detail')).toBeUndefined();
+  });
+
+  it('attaches service-specific facts only to the service candidate', () => {
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-service-facts',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Service', factKey: 'page:schema_type:service' }),
+          fact({
+            factKey: 'page:service_proposition:Home cleaning',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_service_proposition',
+            predicate: 'service_proposition',
+            value: 'Home cleaning',
+          }),
+        ],
+      }),
+    });
+    const service = result.candidates.find((candidate) => candidate.role === 'service_detail');
+    expect(service?.evidence.some((item) => item.signalId === 'jsonld_service_proposition')).toBe(true);
+    expect(result.candidates.find((candidate) => candidate.role === 'product_detail')).toBeUndefined();
+  });
+
   it('keeps isolated CTAs as context and does not create a role candidate', () => {
     const result = assessIeaPageRoleEvidence({
       observationId: 'obs-cta',
