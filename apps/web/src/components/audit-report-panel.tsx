@@ -430,7 +430,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
             </div>
           ) : null}
           {report.actionableIssues && report.actionableIssues.length > 0 ? (
-            <section aria-labelledby="actionable-overview-title" className="mt-6 scroll-mt-24 rounded-xl border border-accent/25 bg-canvas p-4 sm:p-5 lg:p-6">
+            <section aria-labelledby="actionable-overview-title" className="mt-8 scroll-mt-24">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Короткий підсумок</p>
@@ -443,9 +443,9 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                 </div>
               </div>
               {report.actionableIssues.some((issue) => issue.disposition === 'problem') ? (
-                <div className="mt-4 space-y-3">
+                <div className="mt-5 space-y-5">
                   {report.actionableIssues.filter((issue) => issue.disposition === 'problem').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
-                    <article key={issue.id} className="rounded-lg border border-border bg-surface-1 p-4">
+                    <article key={issue.id} className="border-l-2 border-accent/40 py-1 pl-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
                         <span className="text-xs text-slate-500">{issue.affectedUrlCount} сторінок</span>
@@ -474,7 +474,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   <h5 className="font-semibold text-slate-200">Що не вдалося повністю перевірити</h5>
                   <div className="mt-2 space-y-2">
                     {report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').map((issue) => (
-                      <details key={issue.id} className="rounded-lg border border-border bg-surface-1 p-3">
+                      <details key={issue.id} className="border-b border-border/70 py-3 last:border-0">
                         <summary className="cursor-pointer text-sm text-slate-300">{issue.title} <span className="text-xs text-slate-500">· {issue.affectedUrlCount} URL</span></summary>
                         <p className="mt-2 text-sm text-slate-400">{issue.explanation}</p>
                         {issue.recommendedAction ? <p className="mt-1 text-sm text-slate-300">{issue.recommendedAction}</p> : null}
@@ -941,18 +941,18 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
           ) : null}
 
           {(report.relationshipRootCauses?.length ?? 0) > 0 ? (
-            <section aria-labelledby="relationship-root-causes-heading" className="mt-6 w-full min-w-0 max-w-full rounded-xl border border-violet-900/70 bg-violet-950/20 p-4 sm:p-5">
+            <section aria-labelledby="relationship-root-causes-heading" className="mt-8 w-full min-w-0 max-w-full">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-[0.15em] text-violet-300">SEO-залежності</p>
                   <h4 id="relationship-root-causes-heading" className="mt-1 text-lg font-semibold text-slate-100">Спільні першопричини</h4>
                   <p className="mt-1 text-sm leading-5 text-slate-400">Групи формуються лише за явним ідентифікатором першопричини з аналізатора, а не за простим збігом URL.</p>
                 </div>
-                <span className="rounded-lg border border-violet-800/70 px-2.5 py-1 text-xs text-violet-200">{report.relationshipRootCauses?.length ?? 0} груп</span>
+                <span className="rounded-full bg-violet-950/60 px-2.5 py-1 text-xs text-violet-200">{report.relationshipRootCauses?.length ?? 0} груп</span>
               </div>
-              <div className="mt-4 grid min-w-0 gap-3">
+              <div className="mt-4 grid min-w-0 gap-0">
                 {report.relationshipRootCauses?.map((group) => (
-                  <article key={group.id} className="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3 sm:p-4">
+                  <article key={group.id} className="min-w-0 border-t border-violet-900/40 py-4 first:border-t-0 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h5 className="min-w-0 flex-1 text-sm font-semibold text-slate-100">Першопричина · {group.findingCount} типи проблем</h5>
                       <span className={'rounded-full border px-2 py-0.5 text-xs ' + (group.confidence === 'confirmed'

@@ -9,8 +9,8 @@ export default function HomePage() {
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent font-bold text-accent-contrast">S</span>
             <span className="truncate text-sm font-semibold tracking-tight text-text-primary sm:text-base">SEO Site Inspector</span>
           </a>
-          <a href="#new-audit-form" className="min-h-11 min-w-0 shrink rounded-lg bg-accent px-3 py-2 text-center text-xs font-semibold leading-4 text-accent-contrast transition hover:bg-accent-strong sm:shrink-0 sm:px-4 sm:text-sm">
-            <span className="sm:hidden">Новий аудит</span><span className="hidden sm:inline">Створити новий аудит</span>
+          <a href="#new-audit-form" className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-accent px-4 py-2 text-center text-sm font-semibold leading-5 text-accent-contrast transition hover:bg-accent-strong">
+            Новий аудит
           </a>
         </div>
       </header>
