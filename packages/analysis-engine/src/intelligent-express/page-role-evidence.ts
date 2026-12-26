@@ -81,10 +81,13 @@ const ROLE_SPECIFIC_FACT_ROLES: Readonly<Record<string, IeaPageRoleEvidenceCandi
 
 function roleSpecificFacts(
   facts: readonly IeaExtractedFact[],
+  pageUrl: string,
   role: IeaPageRoleEvidenceCandidate['role'],
 ): IeaExtractedFact[] {
   return facts.filter((fact) =>
-    fact.family === 'role_specific_content_facts'
+    fact.scope === 'page'
+    && fact.subject === pageUrl
+    && fact.family === 'role_specific_content_facts'
     && fact.polarity === 'supports'
     && ROLE_SPECIFIC_FACT_ROLES[fact.predicate] === role,
   );
@@ -130,7 +133,7 @@ export function assessIeaPageRoleEvidence(input: {
     // remain separately attributable evidence and are never promoted to a score.
     const matchedFacts = [
       ...input.snapshot.facts.filter((fact) => hint.factKeys.includes(fact.factKey)),
-      ...roleSpecificFacts(input.snapshot.facts, hint.role),
+      ...roleSpecificFacts(input.snapshot.facts, input.snapshot.pageUrl, hint.role),
     ];
     const evidence = [...new Map(matchedFacts.map((fact) => [fact.factKey, fact])).values()]
       .flatMap(factEvidence);
