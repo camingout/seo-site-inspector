@@ -57,3 +57,23 @@ This policy calibrates the aggregation boundary, not the accuracy of upstream ex
 - Extend grounded visible evidence for homepage and category-listing roles before claiming complete role coverage.
 
 Site-type qualification remains a separate rules engine and is not scored by this policy.
+
+
+## Shadow runtime integration
+
+The analysis pipeline now invokes the versioned scoring policy against the already-parsed crawl snapshot and exposes an in-memory `ieaShadow` diagnostic on `AuditAnalysisResult`. The diagnostic is deliberately not copied into the SEO report, check results, persistence rows, or Health Score.
+
+The runtime enforces the IEA 25-URL ceiling before classification:
+- Template Deep Audit uses only its explicit, already-bounded representative URL plan.
+- Other crawls are evaluated only when the complete distinct parsed-page inventory fits within 25 URLs.
+- Larger crawls are skipped as a whole; the runtime never takes an arbitrary first-25 subset.
+- No network access, extra crawl, database write, or migration is performed by this evaluation.
+- Per-page evaluation errors are isolated and cannot fail the technical audit finalization.
+
+## Real-page replay coverage
+
+A source-backed replay fixture was added for `https://www.uberem.com.ua/prybyrannya-kvartyr/`. Its Service identity fields are grounded in the user's prior template-audit observation; visible text is transcribed from the publicly rendered page observed on 2026-12-26. The fixture is an excerpt-based replay, not a byte-for-byte archive of the full response HTML. It runs through the actual crawler HTML parser, IEA fact extractor, evidence combiner, scoring policy, and shared assessor.
+
+This verifies that the observed service-page pattern can reach `service_detail` when the parser contributes the main-content semantic family in addition to structured markup and role-specific content. The earlier hand-built minimal snapshot intentionally remains an abstention test because it omits that third qualifying family.
+
+This replay is useful integration evidence but is not a substitute for a preserved full `ParsedPage` artifact from the user's original crawl. Before activation, add byte-for-byte or serialized `ParsedPage` captures for additional real service, product, and article templates, and review homepage/category abstentions separately.
