@@ -178,11 +178,11 @@ describe('IEA shadow page-role runtime', () => {
         pageUrl: 'https://example.test/carpet-cleaning',
       }),
       makeFact({
-        factKey: 'page:main_heading_h1:Прибирання квартир',
+        factKey: 'page:main_heading_h1:Carpet cleaning service',
         family: 'main_content_semantics',
         signalId: 'main_heading_h1',
         predicate: 'main_heading_h1',
-        value: 'Прибирання квартир',
+        value: 'Carpet cleaning service',
         provenance: ['main_content'],
         pageUrl: 'https://example.test/carpet-cleaning',
       }),
@@ -190,7 +190,7 @@ describe('IEA shadow page-role runtime', () => {
 
     const result = assessIeaPageRoleSnapshot({
       observationId: 'snapshot-service-webpage-only',
-      htmlLang: 'uk',
+      htmlLang: 'en',
       snapshot,
     });
 
