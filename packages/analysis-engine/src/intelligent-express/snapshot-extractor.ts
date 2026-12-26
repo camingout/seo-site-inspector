@@ -19,7 +19,7 @@ export interface IeaExtractedPageSnapshot {
   mainContentSpans: IeaTextContentSpan[] | null;
   completeness: IeaExtractionCompleteness;
   /** Completeness of the structured listing inventory plus visible item-link corroboration. */
-  listingEvidenceCompleteness: 'complete' | 'partial' | 'unknown';
+  listingEvidenceCompleteness?: 'complete' | 'partial' | 'unknown';
 }
 
 /**
