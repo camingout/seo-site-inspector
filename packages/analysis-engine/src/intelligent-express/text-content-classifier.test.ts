@@ -92,7 +92,7 @@ describe('assessIeaTextContent', () => {
       ],
       completeness: 'partial',
     });
-    expect(result.disposition).toBe('signals_available');
+    expect(result.disposition).toBe('abstain');
     expect(result.signals.length).toBeGreaterThan(0);
     expect(result.signals.every((signal) => signal.status === 'context_only')).toBe(true);
   });
