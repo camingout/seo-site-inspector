@@ -80,6 +80,7 @@ export const ieaRoleCandidateSchema = z.object({
   normalizedScore: z.number().int().min(0).max(100),
   confidence: ieaConfidenceBandSchema,
   evidenceFamilies: z.array(ieaEvidenceFamilySchema),
+  independentEvidenceGroups: z.array(z.string().min(1)),
   evidence: z.array(ieaRoleEvidenceSchema),
 }).strict().superRefine((value, context) => {
   const expected = value.normalizedScore >= 80
@@ -111,6 +112,7 @@ export type IeaRoleAbstentionReason = z.infer<typeof ieaRoleAbstentionReasonSche
 
 export const ieaPageRoleAssessmentSchema = z.object({
   pageUrl: z.string().url(),
+  scoringPolicyVersion: z.string().min(1),
   selectedRole: ieaPageRoleSchema,
   confidence: ieaConfidenceBandSchema,
   normalizedScore: z.number().int().min(0).max(100),
