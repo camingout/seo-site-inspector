@@ -11,6 +11,7 @@ export interface IeaPageRoleEvidenceObservation {
   polarity: 'supports' | 'contradicts';
   sourceObservationId: string;
   sourceUrl: string;
+  sourceObservations?: Array<{ observationId: string; sourceUrl: string }>;
   explanation: string;
   factKey?: string;
   provenance?: IeaFactSource[];
@@ -44,20 +45,24 @@ export interface IeaPageRoleEvidenceBundle {
 
 function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] {
   const sources = fact.sourceObservations?.length
-    ? fact.sourceObservations
+    ? [...fact.sourceObservations].sort((left, right) =>
+        left.observationId.localeCompare(right.observationId) || left.sourceUrl.localeCompare(right.sourceUrl),
+      )
     : [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }];
-  return sources.map((source) => ({
-    id: `fact:${fact.factKey}:${source.observationId}`,
+  const primarySource = sources[0]!;
+  return [{
+    id: `fact:${fact.factKey}`,
     family: fact.family,
     signalId: fact.signalId,
     polarity: fact.polarity,
-    sourceObservationId: source.observationId,
-    sourceUrl: source.sourceUrl,
+    sourceObservationId: primarySource.observationId,
+    sourceUrl: primarySource.sourceUrl,
+    sourceObservations: sources,
     explanation: fact.explanation,
     factKey: fact.factKey,
     provenance: [...fact.provenance],
     deduplicationKey: `fact:${fact.factKey}`,
-  }));
+  }];
 }
 
 function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | null {
