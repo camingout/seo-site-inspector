@@ -36,6 +36,28 @@ describe('parseHtmlPage', () => {
     expect(parsed.pageTemplateSignal.type).toBe('article');
     expect(parsed.pageTemplateSignal.type).not.toBe('product');
   });
+  it('extracts repeated priced product cards without relying on CSS classes or IDs', () => {
+    const card = (slug: string, name: string, price: string) =>
+      '<div><a href="/' + slug + '">' + name + '</a><p>Visible product description for ' + name + '</p>' +
+      '<span>' + price + ' грн</span><a href="/' + slug + '">' + name + '</a></div>';
+    const result = parseHtmlPage(
+      '<html><body><main><h1>Сумки-чохли</h1><select><option>За замовчуванням</option></select>' +
+      '<div>' + card('case-one', 'Сумка чохол 130 см', '4500.00') +
+      card('case-two', 'Сумка чохол 90 см', '4500.00') +
+      card('case-three', 'Сумка-чохол піксель', '4500.00') +
+      '</div><p>Показано з 1 по 3 із 3 (1 сторінок)</p></main></body></html>',
+      'https://example.com/gun-cases/',
+    );
+    expect(result.mainContent?.listingItems).toEqual([
+      { name: 'Сумка чохол 130 см', url: 'https://example.com/case-one', priceText: '4500.00 грн' },
+      { name: 'Сумка чохол 90 см', url: 'https://example.com/case-two', priceText: '4500.00 грн' },
+      { name: 'Сумка-чохол піксель', url: 'https://example.com/case-three', priceText: '4500.00 грн' },
+    ]);
+    expect(result.mainContent?.hasListingControls).toBe(true);
+    expect(result.pageTemplateSignal.type).toBe('product_listing');
+    expect(result.pageTemplateSignal.evidence).toContain('Виявлено повторювані картки товарів');
+  });
+
   it('does not mistake generic editorial cards for a product listing', () => {
     const parsed = parseHtmlPage(
       '<html><body><main><article class="card"><h2>News one</h2></article>' +
