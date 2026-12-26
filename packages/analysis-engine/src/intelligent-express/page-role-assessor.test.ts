@@ -143,7 +143,7 @@ describe('assessIeaPageRoleCandidates', () => {
       scoredCandidates: scores('product_detail', [
         { deduplicationKey: 'main-heading', contribution: 25 },
         { deduplicationKey: 'visible-product-fact', contribution: 20 },
-        { deduplicationKey: 'breadcrumb', contribution: 10 },
+        { deduplicationKey: 'breadcrumb', contribution: 5 },
         { deduplicationKey: 'in-main-link', contribution: 10 },
         { deduplicationKey: 'path-context', contribution: 5 },
       ]),
