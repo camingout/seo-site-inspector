@@ -112,6 +112,10 @@ function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | n
     sourceUrl: signal.sourceUrl,
     explanation: signal.explanation,
     sourceSpanIds: [...signal.sourceSpanIds],
+    // Text classifier signals are extracted from the visible main-content snapshot.
+    // Keep that provenance explicit so the shared assessor can distinguish it
+    // from structured markup even when both describe the same page fact.
+    provenance: ['main_content'],
     deduplicationKey: `text:${signal.deduplicationKey}`,
   };
 }
