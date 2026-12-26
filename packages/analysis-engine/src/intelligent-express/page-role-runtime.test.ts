@@ -156,44 +156,31 @@ describe('IEA shadow page-role runtime', () => {
     ]);
   });
 
-  it('does not require Service schema when generic WebPage markup corroborates strong main-content service evidence', () => {
-    const snapshot = serviceSnapshot();
-    snapshot.facts = [
-      makeFact({
-        factKey: 'page:schema_type:webpage',
-        family: 'structured_semantic_data',
-        signalId: 'schema_type:webpage',
-        predicate: 'schema_type',
-        value: 'webpage',
-        provenance: ['json_ld'],
-        pageUrl: 'https://example.test/carpet-cleaning',
-      }),
-      makeFact({
-        factKey: 'page:main_landmark:present',
-        family: 'main_content_semantics',
-        signalId: 'main_landmark_present',
-        predicate: 'main_landmark',
-        value: 'present',
-        provenance: ['main_content'],
-        pageUrl: 'https://example.test/carpet-cleaning',
-      }),
-      makeFact({
-        factKey: 'page:main_heading_h1:Carpet cleaning service',
-        family: 'main_content_semantics',
-        signalId: 'main_heading_h1',
-        predicate: 'main_heading_h1',
-        value: 'Carpet cleaning service',
-        provenance: ['main_content'],
-        pageUrl: 'https://example.test/carpet-cleaning',
-      }),
-    ];
-
+  it('classifies service content without Service schema when generic WebPage markup is present', () => {
+    const html = uberemServicePageSource.html.replace(
+      /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+      `<script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"WebPage","@id":"${uberemServicePageSource.url}#webpage"}
+      </script>`,
+    );
+    const parsed = parseHtmlPage(html, uberemServicePageSource.url);
+    const snapshot = extractIeaPageSnapshot({
+      observationId: 'uberem-service-webpage-only',
+      page: parsed,
+    });
     const result = assessIeaPageRoleSnapshot({
-      observationId: 'snapshot-service-webpage-only',
-      htmlLang: 'en',
+      observationId: 'uberem-service-webpage-only',
+      htmlLang: parsed.htmlLang,
       snapshot,
     });
 
+    expect(parsed.structuredData.primaryTypes).toContain('webpage');
+    expect(snapshot.facts.some((fact) =>
+      fact.family === 'structured_semantic_data' && fact.value === 'webpage',
+    )).toBe(true);
+    expect(snapshot.facts.some((fact) =>
+      fact.family === 'main_content_semantics' && fact.predicate === 'main_heading_h1',
+    )).toBe(true);
     expect(result.evidenceBundle.candidates.map((candidate) => candidate.role)).toContain('service_detail');
     expect(result.assessment.selectedRole).toBe('service_detail');
     expect(result.assessment.hardGatesPassed).toBe(true);
