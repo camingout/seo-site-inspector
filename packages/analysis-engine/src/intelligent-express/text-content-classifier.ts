@@ -21,6 +21,9 @@ export interface IeaTextSignal {
   id: string;
   role: Exclude<IeaPageRole, 'unknown' | 'other'>;
   status: 'candidate' | 'context_only';
+  polarity: 'supports' | 'context_only';
+  evidenceFamily: 'main_content_semantics' | 'role_specific_content_facts' | null;
+  extractionCompleteness: 'complete' | 'partial' | 'unknown';
   signalId: string;
   patternId: string;
   contextRuleId: string;
@@ -51,6 +54,7 @@ interface TextRule {
   patternId: string;
   contextRuleId: string;
   status: IeaTextSignal['status'];
+  evidenceFamily: 'main_content_semantics' | 'role_specific_content_facts';
   explanation: string;
   matches: (spans: readonly IeaTextContentSpan[]) => string[];
 }
@@ -155,7 +159,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
   return [
     {
       role: 'service_detail', patternId: 'service.specific_proposition', contextRuleId: 'service.single_offer_with_delivery',
-      status: 'candidate', explanation: 'Основний вміст описує конкретну послугу, а не лише згадує її.',
+      status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Основний вміст описує конкретну послугу, а не лише згадує її.',
       matches: (spans) => {
         const headingIds = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, serviceTerms[language]));
         const bodyIds = spanIds(spans, (span, text) => span.kind !== 'h1' && hasAny(text, serviceTerms[language]));
@@ -165,7 +169,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'service_detail', patternId: 'service.process_or_outcome', contextRuleId: 'service.single_offer_with_delivery',
-      status: 'candidate', explanation: 'Є опис виконання послуги, процесу або результату.',
+      status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Є опис виконання послуги, процесу або результату.',
       matches: (spans) => {
         const ids = spanIds(spans, (span, text) => hasAny(text, serviceDelivery[language]));
         const serviceIds = spanIds(spans, (_span, text) => hasAny(text, serviceTerms[language]));
@@ -174,12 +178,12 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'service_detail', patternId: 'service.booking_intent', contextRuleId: 'service.cta_corroborates_offer',
-      status: 'context_only', explanation: 'Знайдено дію запису або замовлення; сама по собі вона не доводить сервісну сторінку.',
+      status: 'context_only', evidenceFamily: 'role_specific_content_facts', explanation: 'Знайдено дію запису або замовлення; сама по собі вона не доводить сервісну сторінку.',
       matches: (spans) => spanIds(spans, (_span, text) => hasAny(text, bookingTerms[language])),
     },
     {
       role: 'product_detail', patternId: 'product.single_item_identity', contextRuleId: 'product.single_focus_with_attributes',
-      status: 'candidate', explanation: 'Заголовок і основний текст послідовно описують один конкретний товар.',
+      status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Заголовок і основний текст послідовно описують один конкретний товар.',
       matches: (spans) => {
         const headings = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, productTerms[language]) && !hasAny(text, editorialHeadings[language]));
         const descriptions = spanIds(spans, (span, text) => span.kind !== 'h1' && hasAny(text, productTerms[language]));
@@ -189,7 +193,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'product_detail', patternId: 'product.price_or_availability', contextRuleId: 'product.single_focus_with_attributes',
-      status: 'candidate', explanation: 'Комерційні дані стосуються сторінки з підтвердженим фокусом на одному товарі.',
+      status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Комерційні дані стосуються сторінки з підтвердженим фокусом на одному товарі.',
       matches: (spans) => {
         const identity = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, productTerms[language]) && !hasAny(text, editorialHeadings[language]));
         if (!identity.length) return [];
@@ -199,12 +203,12 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'product_detail', patternId: 'product.purchase_action', contextRuleId: 'product.cta_corroborates_item',
-      status: 'context_only', explanation: 'Знайдено дію купівлі; вона є лише контекстом і не класифікує сторінку самостійно.',
+      status: 'context_only', evidenceFamily: 'role_specific_content_facts', explanation: 'Знайдено дію купівлі; вона є лише контекстом і не класифікує сторінку самостійно.',
       matches: (spans) => spanIds(spans, (_span, text) => hasAny(text, purchaseTerms[language])),
     },
     {
       role: 'article', patternId: 'article.sustained_explanatory_body', contextRuleId: 'article.editorial_sequence',
-      status: 'candidate', explanation: 'Заголовок задає редакційний намір, а кілька фрагментів основного тексту утворюють пояснювальний матеріал.',
+      status: 'candidate', evidenceFamily: 'main_content_semantics', explanation: 'Заголовок задає редакційний намір, а кілька фрагментів основного тексту утворюють пояснювальний матеріал.',
       matches: (spans) => {
         const headings = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, editorialHeadings[language]));
         const body = spanIds(spans, (span, text) => span.kind === 'paragraph' && hasAny(text, editorialBody[language]));
@@ -215,7 +219,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'about_organization', patternId: 'about.organization_history_or_identity', contextRuleId: 'about.primary_organization_purpose',
-      status: 'candidate', explanation: 'Основний вміст пояснює ідентичність, історію або команду організації.',
+      status: 'candidate', evidenceFamily: 'main_content_semantics', explanation: 'Основний вміст пояснює ідентичність, історію або команду організації.',
       matches: (spans) => {
         const identity = spanIds(spans, (_span, text) => hasAny(text, aboutTerms[language]));
         const context = spanIds(spans, (span, text) => span.kind === 'paragraph' && text.length >= 45);
@@ -224,7 +228,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'contact', patternId: 'contact.primary_contact_purpose', contextRuleId: 'contact.main_content_contact_intent',
-      status: 'candidate', explanation: 'Основний вміст організований навколо способів зв’язку, а не випадкових контактів у футері.',
+      status: 'candidate', evidenceFamily: 'main_content_semantics', explanation: 'Основний вміст організований навколо способів зв’язку, а не випадкових контактів у футері.',
       matches: (spans) => {
         const intent = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, contactTerms[language]));
         const details = spanIds(spans, (span, text) => span.kind === 'paragraph' && (/@/.test(text) || /\+?\d[\d\s().-]{6,}/.test(text) || hasAny(text, contactTerms[language])));
@@ -253,6 +257,9 @@ export function assessIeaTextContent(input: AssessIeaTextContentInput): IeaTextC
       id: `${input.observationId}:${rule.role}:${rule.patternId}`,
       role: rule.role,
       status,
+      polarity: status === 'candidate' ? 'supports' : 'context_only',
+      evidenceFamily: status === 'candidate' ? rule.evidenceFamily : null,
+      extractionCompleteness: input.completeness,
       signalId: rule.patternId,
       patternId: rule.patternId,
       contextRuleId: rule.contextRuleId,
