@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyProbeResult,
+  compareProbeResults,
+  createClientSummary,
+  recordProbeResult,
+} from './compare-http-transports.mjs';
+import {
   buildCurlResolveEntry,
   getRedirectTarget,
   isAllowedHost,
@@ -53,4 +59,56 @@ test('pins cURL to a validated DNS answer', async () => {
     { address: '2606:2800:220:1:248:1893:25c8:1946', family: 6 },
   ]);
   assert.deepEqual(result, { address: '93.184.216.34', family: 4 });
+});
+
+
+test('classifies HTTP responses with incomplete bodies as body-limit failures', () => {
+  assert.equal(classifyProbeResult({
+    status: 200, complete: false,
+    error: 'curl: (63) Exceeded the maximum allowed file size (262144) with 262144 bytes',
+  }), 'body_limit_exceeded');
+  assert.equal(classifyProbeResult({
+    status: 200, complete: false, error: 'body_limit_exceeded',
+  }), 'body_limit_exceeded');
+});
+
+test('does not count HTTP error statuses as transport failures when the body completed', () => {
+  assert.equal(classifyProbeResult({ status: 404, complete: true }), 'completed');
+});
+
+test('classifies redirect loops separately from transport errors', () => {
+  assert.equal(classifyProbeResult({ status: 302, complete: false, error: 'redirect_loop' }), 'redirect_error');
+});
+
+test('records response receipt separately from completed response bodies', () => {
+  const summary = createClientSummary();
+  recordProbeResult(summary, {
+    status: 200, complete: false,
+    error: 'curl: (63) Exceeded the maximum allowed file size',
+  });
+  recordProbeResult(summary, { status: 404, complete: true });
+  recordProbeResult(summary, { status: null, complete: false, error: 'ECONNRESET' });
+
+  assert.deepEqual(summary, {
+    requests: 3,
+    responsesReceived: 2,
+    completedResponses: 1,
+    bodyLimitExceeded: 1,
+    redirectErrors: 0,
+    transportErrors: 1,
+    httpStatusCounts: { '200': 1, '404': 1 },
+  });
+});
+
+test('compares status, final URL, redirect chain, and terminal outcome independently', () => {
+  const fetchResult = {
+    status: 302, finalUrl: 'https://example.com/next',
+    redirects: [{ from: 'https://example.com/', to: 'https://example.com/next', status: 302 }],
+    complete: false, error: 'redirect_loop',
+  };
+  const curlResult = { ...fetchResult, redirects: [...fetchResult.redirects] };
+  assert.deepEqual(compareProbeResults(fetchResult, curlResult), {
+    sameStatus: true, sameFinalUrl: true, sameRedirectChain: true,
+    sameOutcome: true, exactMatch: true,
+  });
 });
