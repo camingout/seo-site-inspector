@@ -394,4 +394,58 @@ describe('assessIeaPageRoleEvidence', () => {
     expect(product?.evidence.some((item) => item.signalId === 'jsonld_product_name')).toBe(true);
   });
 
+
+  it('retains distinct conflicting values for one role-specific predicate and their source observations', () => {
+    const pageUrl = 'https://example.com/item';
+    const result = assessIeaPageRoleEvidence({
+      observationId: 'obs-current',
+      htmlLang: 'en',
+      snapshot: snapshot({
+        facts: [
+          fact({ value: 'Product' }),
+          fact({
+            factKey: 'page:offer_price:100',
+            contradictionKey: 'page:offer_price',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_offer_price',
+            predicate: 'offer_price',
+            polarity: 'supports',
+            value: '100',
+            sourceObservations: [
+              { observationId: 'obs-home', sourceUrl: pageUrl },
+              { observationId: 'obs-product', sourceUrl: pageUrl },
+            ],
+            provenance: ['json_ld', 'microdata'],
+          }),
+          fact({
+            factKey: 'page:offer_price:120',
+            contradictionKey: 'page:offer_price',
+            family: 'role_specific_content_facts',
+            signalId: 'jsonld_offer_price_conflict',
+            predicate: 'offer_price',
+            polarity: 'contradicts',
+            value: '120',
+            sourceObservationId: 'obs-conflict',
+            sourceUrl: pageUrl,
+            sourceObservations: [
+              { observationId: 'obs-conflict', sourceUrl: pageUrl },
+            ],
+          }),
+        ],
+      }),
+    });
+    const product = result.candidates.find((candidate) => candidate.role === 'product_detail');
+    const prices = product?.evidence.filter((item) => item.family === 'role_specific_content_facts');
+
+    expect(prices).toHaveLength(2);
+    expect(prices?.map((item) => item.polarity).sort()).toEqual(['contradicts', 'supports']);
+    expect(prices?.find((item) => item.factKey === 'page:offer_price:100')).toMatchObject({
+      provenance: ['json_ld', 'microdata'],
+      sourceObservations: [
+        { observationId: 'obs-home', sourceUrl: pageUrl },
+        { observationId: 'obs-product', sourceUrl: pageUrl },
+      ],
+    });
+    expect(new Set(prices?.map((item) => item.deduplicationKey)).size).toBe(2);
+  });
 });
