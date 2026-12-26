@@ -136,9 +136,18 @@ const purchaseTerms: Record<IeaTextLanguage, readonly RegExp[]> = {
   en: [/\badd .* to (?:your )?basket\b/iu, /\badd .* to (?:your )?cart\b/iu, /\bchoose your size\b/iu],
 };
 const editorialHeadings: Record<IeaTextLanguage, readonly RegExp[]> = {
-  uk: [/\bяк (?:обрати|підготувати|вибрати|зробити)\b/iu, /\bпоради\b/iu, /\bгайд\b/iu, /\bогляд\b/iu],
-  ru: [/\bкак (?:выбрать|подготовить|сделать)\b/iu, /\bсоветы\b/iu, /\bруководство\b/iu, /\bобзор\b/iu],
-  en: [/\bhow to\b/iu, /\bguide\b/iu, /\btips\b/iu, /\bcomparison\b/iu, /\breview\b/iu],
+  uk: [
+    /\bяк (?:обрати|підготувати|вибрати|зробити|позбутися|уникнути|запобігти|усунути)\b/iu,
+    /\bщо робити\b/iu, /\bпоради\b/iu, /\bгайд\b/iu, /\bогляд\b/iu,
+  ],
+  ru: [
+    /\bкак (?:выбрать|подготовить|сделать|избавиться|предотвратить|устранить)\b/iu,
+    /\bчто делать\b/iu, /\bсоветы\b/iu, /\bруководство\b/iu, /\bобзор\b/iu,
+  ],
+  en: [
+    /\bhow to\b/iu, /\bhow (?:to )?(?:get rid of|prevent|remove)\b/iu,
+    /\bguide\b/iu, /\btips\b/iu, /\bcomparison\b/iu, /\breview\b/iu,
+  ],
 };
 const editorialBody: Record<IeaTextLanguage, readonly RegExp[]> = {
   uk: [/\bважливо\b/iu, /\bпочніть\b/iu, /\bпорівняйте\b/iu, /\bперед поїздкою\b/iu, /\bзверніть увагу\b/iu],
@@ -220,7 +229,7 @@ function buildRules(language: IeaTextLanguage): TextRule[] {
     },
     {
       role: 'article', patternId: 'article.sustained_explanatory_body', contextRuleId: 'article.editorial_sequence',
-      status: 'candidate', evidenceFamily: 'main_content_semantics', explanation: 'Заголовок задає редакційний намір, а кілька фрагментів основного тексту утворюють пояснювальний матеріал.',
+      status: 'candidate', evidenceFamily: 'role_specific_content_facts', explanation: 'Заголовок задає редакційний намір, а кілька фрагментів основного тексту утворюють пояснювальний матеріал.',
       matches: (spans) => {
         const headings = spanIds(spans, (span, text) => span.kind === 'h1' && hasAny(text, editorialHeadings[language]));
         const body = spanIds(spans, (span, text) => span.kind === 'paragraph' && hasAny(text, editorialBody[language]));
