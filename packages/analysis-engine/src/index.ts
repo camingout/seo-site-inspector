@@ -26,6 +26,8 @@ export type { IeaFactCardinality, IeaFactOwnership, IeaFactScope } from './intel
 
 export { assessIeaStructuralPage } from './intelligent-express/structural-classifier.js';
 export { assessIeaTextContent } from './intelligent-express/text-content-classifier.js';
+export { assessIeaPageRoleEvidence } from './intelligent-express/page-role-evidence.js';
+export type { IeaPageRoleEvidenceBundle, IeaPageRoleEvidenceCandidate, IeaPageRoleEvidenceObservation } from './intelligent-express/page-role-evidence.js';
 export type { AssessIeaTextContentInput, IeaTextContentSpan, IeaTextSignal, IeaTextContentAssessment, IeaTextAssessmentDisposition, IeaTextLanguage } from './intelligent-express/text-content-classifier.js';
 export type { IeaStructuralRoleHint, IeaStructuralAssessmentStatus, IeaStructuralPageAssessment } from './intelligent-express/structural-classifier.js';
 

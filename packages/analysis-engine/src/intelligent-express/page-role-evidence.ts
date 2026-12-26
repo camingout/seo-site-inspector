@@ -1,0 +1,161 @@
+import type { IeaEvidenceFamily, IeaFactSource, IeaPageRole } from '@seo-inspector/shared';
+import type { IeaExtractedFact } from './fact-extractor.js';
+import type { IeaExtractedPageSnapshot } from './snapshot-extractor.js';
+import { assessIeaStructuralPage } from './structural-classifier.js';
+import { assessIeaTextContent, type IeaTextSignal } from './text-content-classifier.js';
+
+export interface IeaPageRoleEvidenceObservation {
+  id: string;
+  family: IeaEvidenceFamily;
+  signalId: string;
+  polarity: 'supports' | 'contradicts';
+  sourceObservationId: string;
+  sourceUrl: string;
+  sourceObservations?: Array<{ observationId: string; sourceUrl: string }>;
+  explanation: string;
+  factKey?: string;
+  provenance?: IeaFactSource[];
+  sourceSpanIds?: string[];
+  deduplicationKey: string;
+}
+
+export interface IeaPageRoleEvidenceCandidate {
+  role: Exclude<IeaPageRole, 'unknown' | 'other'>;
+  structuralHint: boolean;
+  evidence: IeaPageRoleEvidenceObservation[];
+  evidenceFamilies: IeaEvidenceFamily[];
+}
+
+export interface IeaPageRoleEvidenceBundle {
+  pageUrl: string;
+  layer: 'combined_page_role_evidence_v1';
+  structuralStatus: ReturnType<typeof assessIeaStructuralPage>['status'];
+  textDisposition: ReturnType<typeof assessIeaTextContent>['disposition'];
+  candidates: IeaPageRoleEvidenceCandidate[];
+  contextualSignals: IeaTextSignal[];
+  unresolvedStructuralConflicts: Array<{
+    signalId: string;
+    factKey: string;
+    sourceObservationId: string;
+    sourceUrl: string;
+    explanation: string;
+  }>;
+  requiresCalibratedSharedAssessment: true;
+}
+
+function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] {
+  const sources = fact.sourceObservations?.length
+    ? [...fact.sourceObservations].sort((left, right) =>
+        left.observationId.localeCompare(right.observationId) || left.sourceUrl.localeCompare(right.sourceUrl),
+      )
+    : [{ observationId: fact.sourceObservationId, sourceUrl: fact.sourceUrl }];
+  const primarySource = sources[0]!;
+  return [{
+    id: `fact:${fact.factKey}`,
+    family: fact.family,
+    signalId: fact.signalId,
+    polarity: fact.polarity,
+    sourceObservationId: primarySource.observationId,
+    sourceUrl: primarySource.sourceUrl,
+    sourceObservations: sources,
+    explanation: fact.explanation,
+    factKey: fact.factKey,
+    provenance: [...fact.provenance],
+    deduplicationKey: `fact:${fact.factKey}`,
+  }];
+}
+
+function textEvidence(signal: IeaTextSignal): IeaPageRoleEvidenceObservation | null {
+  if (signal.status !== 'candidate' || signal.evidenceFamily === null) return null;
+  return {
+    id: signal.id,
+    family: signal.evidenceFamily,
+    signalId: signal.signalId,
+    polarity: 'supports',
+    sourceObservationId: signal.sourceObservationId,
+    sourceUrl: signal.sourceUrl,
+    explanation: signal.explanation,
+    sourceSpanIds: [...signal.sourceSpanIds],
+    deduplicationKey: `text:${signal.deduplicationKey}`,
+  };
+}
+
+/**
+ * Combines attributable Layer 1 facts and Layer 2 content signals into one
+ * evidence bundle. It deliberately does not score, rank, or select a role.
+ */
+export function assessIeaPageRoleEvidence(input: {
+  observationId: string;
+  htmlLang: string | null;
+  snapshot: IeaExtractedPageSnapshot;
+}): IeaPageRoleEvidenceBundle {
+  const structural = assessIeaStructuralPage(input.snapshot);
+  const text = assessIeaTextContent({
+    pageUrl: input.snapshot.pageUrl,
+    observationId: input.observationId,
+    htmlLang: input.htmlLang,
+    spans: input.snapshot.mainContentSpans ?? [],
+    completeness: input.snapshot.completeness.mainContent,
+  });
+
+  const candidates = new Map<IeaPageRoleEvidenceCandidate['role'], IeaPageRoleEvidenceCandidate>();
+  for (const hint of structural.candidates) {
+    const evidence = input.snapshot.facts
+      .filter((fact) => hint.factKeys.includes(fact.factKey))
+      .flatMap(factEvidence);
+    candidates.set(hint.role, {
+      role: hint.role,
+      structuralHint: true,
+      evidence,
+      evidenceFamilies: [...new Set(evidence.map((item) => item.family))].sort(),
+    });
+  }
+
+  const contextualSignals: IeaTextSignal[] = [];
+  for (const signal of text.signals) {
+    if (signal.status !== 'candidate' || signal.evidenceFamily === null) {
+      contextualSignals.push(signal);
+      continue;
+    }
+    const evidence = textEvidence(signal);
+    if (!evidence) continue;
+    const existing = candidates.get(signal.role);
+    const merged = [...(existing?.evidence ?? []), evidence];
+    const unique = new Map(merged.map((item) => [item.deduplicationKey, item]));
+    const orderedEvidence = [...unique.values()].sort((left, right) =>
+      left.family.localeCompare(right.family)
+      || left.signalId.localeCompare(right.signalId)
+      || left.deduplicationKey.localeCompare(right.deduplicationKey),
+    );
+    candidates.set(signal.role, {
+      role: signal.role,
+      structuralHint: existing?.structuralHint ?? false,
+      evidence: orderedEvidence,
+      evidenceFamilies: [...new Set(orderedEvidence.map((item) => item.family))].sort(),
+    });
+  }
+
+  const unresolvedStructuralConflicts = input.snapshot.facts
+    .filter((fact) => fact.predicate === 'primary_entity_type_conflict' && fact.polarity === 'contradicts')
+    .map((fact) => ({
+      signalId: fact.signalId,
+      factKey: fact.factKey,
+      sourceObservationId: fact.sourceObservationId,
+      sourceUrl: fact.sourceUrl,
+      explanation: fact.explanation,
+    }))
+    .sort((left, right) => left.factKey.localeCompare(right.factKey));
+
+  return {
+    pageUrl: input.snapshot.pageUrl,
+    layer: 'combined_page_role_evidence_v1',
+    structuralStatus: structural.status,
+    textDisposition: text.disposition,
+    candidates: [...candidates.values()].sort((left, right) => left.role.localeCompare(right.role)),
+    contextualSignals: contextualSignals.sort((left, right) =>
+      left.role.localeCompare(right.role) || left.patternId.localeCompare(right.patternId),
+    ),
+    unresolvedStructuralConflicts,
+    requiresCalibratedSharedAssessment: true,
+  };
+}
