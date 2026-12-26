@@ -454,15 +454,22 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       <h5 className="mt-2 font-semibold text-slate-100">{issue.title}</h5>
                       <p className="mt-1 text-sm leading-6 text-slate-300">{issue.explanation}</p>
                       {issue.recommendedAction ? <p className="mt-2 text-sm text-sky-200"><strong>Що зробити:</strong> {issue.recommendedAction}</p> : null}
-                      {issue.causeNote ? <p className="mt-1 text-xs text-slate-500">Причина: {issue.causeNote}</p> : null}
-                      <details className="mt-3 border-t border-border pt-3">
-                        <summary className="cursor-pointer text-sm font-medium text-slate-400">Докази та сторінки ({issue.affectedUrlCount})</summary>
-                        <div className="mt-2 space-y-2">
-                          {issue.representativeUrl ? <p className="break-all text-xs text-sky-300"><span className="text-slate-500">Приклад: </span><a href={issue.representativeUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{issue.representativeUrl}</a></p> : null}
-                          {issue.similarUrls.length > 0 ? <ul className="max-h-40 space-y-1 overflow-y-auto">{issue.similarUrls.map((url) => <li key={url} className="break-all text-xs text-sky-300"><a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{url}</a></li>)}</ul> : null}
-                          {issue.evidence.length > 0 ? <ul className="max-h-40 space-y-1 overflow-y-auto border-t border-slate-800 pt-2">{issue.evidence.slice(0, 20).map((item, index) => <li key={item.url + ':' + index} className="break-all text-xs text-slate-400"><span className="text-slate-500">{item.url}</span><pre className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-500">{JSON.stringify(item.evidence, null, 2)}</pre></li>)}</ul> : null}
-                          <p className="text-xs text-slate-500">Перевірки: {issue.checks.join(', ')}</p>
-                        </div>
+                      <details className="mt-3 border-t border-border pt-3" open={issue.title.toLowerCase().includes('canonical') && issue.title.toLowerCase().includes('sitemap')}>
+                        <summary className="cursor-pointer text-sm font-medium text-slate-300">
+                          {issue.title.toLowerCase().includes('canonical') && issue.title.toLowerCase().includes('sitemap')
+                            ? `URL, яких немає в sitemap (${issue.affectedUrlCount})`
+                            : `Сторінки проблеми (${issue.affectedUrlCount})`}
+                        </summary>
+                        <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+                          {Array.from(new Set([issue.representativeUrl, ...issue.similarUrls].filter(Boolean))).map((url) => (
+                            <li key={url} className="break-all text-xs text-sky-300">
+                              <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-sky-200">{url}</a>
+                            </li>
+                          ))}
+                        </ul>
+                        {issue.evidence.length > 0 ? (
+                          <p className="mt-2 text-xs text-slate-500">Деталі перевірки доступні у відповідному пункті технічного звіту.</p>
+                        ) : null}
                       </details>
                     </article>
                   ))}
@@ -940,78 +947,6 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
             </details>
           ) : null}
 
-          {(report.relationshipRootCauses?.length ?? 0) > 0 ? (
-            <section aria-labelledby="relationship-root-causes-heading" className="mt-8 w-full min-w-0 max-w-full">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-[0.15em] text-violet-300">SEO-залежності</p>
-                  <h4 id="relationship-root-causes-heading" className="mt-1 text-lg font-semibold text-slate-100">Спільні першопричини</h4>
-                  <p className="mt-1 text-sm leading-5 text-slate-400">Групи формуються лише за явним ідентифікатором першопричини з аналізатора, а не за простим збігом URL.</p>
-                </div>
-                <span className="rounded-full bg-violet-950/60 px-2.5 py-1 text-xs text-violet-200">{report.relationshipRootCauses?.length ?? 0} груп</span>
-              </div>
-              <div className="mt-4 grid min-w-0 gap-0">
-                {report.relationshipRootCauses?.map((group) => (
-                  <article key={group.id} className="min-w-0 border-t border-violet-900/40 py-4 first:border-t-0 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h5 className="min-w-0 flex-1 text-sm font-semibold text-slate-100">Першопричина · {group.findingCount} типи проблем</h5>
-                      <span className={'rounded-full border px-2 py-0.5 text-xs ' + (group.confidence === 'confirmed'
-                        ? 'border-emerald-800 bg-emerald-950/40 text-emerald-200'
-                        : group.confidence === 'probable'
-                          ? 'border-amber-800 bg-amber-950/40 text-amber-200'
-                          : 'border-slate-700 bg-slate-900 text-slate-300')}>
-                        {group.confidence === 'confirmed' ? 'Підтверджена' : group.confidence === 'probable' ? 'Ймовірна' : 'Невизначена'}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">Зачеплено URL: {group.affectedUrls.length}</p>
-                    <div className="mt-3 space-y-3">
-                      {group.findings.map((finding) => (
-                        <div key={finding.check + ':' + finding.message} className="min-w-0 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
-                          <p className="break-words text-sm font-medium text-slate-200">{finding.message}</p>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <p className="break-words text-xs text-slate-500">{finding.check}</p>
-                            <a
-                              href={'#finding-' + encodeURIComponent(finding.check + ':' + finding.message)}
-                              className="text-xs font-medium text-sky-300 underline decoration-sky-900 underline-offset-2 hover:text-sky-200"
-                            >
-                              Перейти до проблеми у звіті
-                            </a>
-                          </div>
-                          {finding.relationshipRoles.length > 0 ? (
-                            <p className="mt-1 text-xs text-violet-200">Роль: {finding.relationshipRoles.map((role) =>
-                              role === 'cause' ? 'першопричина' : role === 'consequence' ? 'наслідок' : role === 'adjacent' ? 'суміжна проблема' : role === 'uncertain' ? 'не визначено' : role
-                            ).join(', ')}</p>
-                          ) : null}
-                          <ul className="mt-2 max-h-36 space-y-1 overflow-y-auto overscroll-contain">
-                            {finding.affectedUrls.map((url) => (
-                              <li key={url} className="break-all text-xs text-sky-300">
-                                <a href={url} target="_blank" rel="noreferrer" className="underline decoration-sky-900 underline-offset-2 hover:text-sky-200">{url}</a>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                    {group.affectedUrls.length > 0 ? (
-                      <details className="mt-3 border-t border-slate-800 pt-2">
-                        <summary className="cursor-pointer text-xs font-medium text-slate-400">Усі зачеплені URL ({group.affectedUrls.length})</summary>
-                        <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto overscroll-contain">
-                          {group.affectedUrls.map((url) => (
-                            <li key={url} className="break-all text-xs text-sky-300">
-                              <a href={url} target="_blank" rel="noreferrer" className="underline decoration-sky-900 underline-offset-2 hover:text-sky-200">{url}</a>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    ) : null}
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-
-
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h4 className="text-xl font-semibold">Що потрібно виправити</h4>
@@ -1155,91 +1090,6 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     {(finding.sitemapWarningDetailsTotal ?? 0) > (finding.sitemapWarningDetails?.length ?? 0) ? (
                       <p className="text-xs text-slate-500">Показано {finding.sitemapWarningDetails?.length ?? 0} із {finding.sitemapWarningDetailsTotal} попереджень.</p>
                     ) : null}
-                  </div>
-                ) : null}
-                {finding.relationshipDetails && finding.relationshipDetails.length > 0 && finding.check !== 'seo_relationship_redirected_url' ? (
-                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-                    <p className="text-xs font-semibold text-slate-300">Зв&apos;язок між SEO-сигналами</p>
-                    {finding.relationshipDetails.map((detail, detailIndex) => {
-                      const evidence = detail.evidence;
-                      const rows: Array<[string, unknown]> = [
-                        ['Сторінка-джерело', evidence.sourceUrl],
-                        ['Canonical', evidence.canonicalUrl],
-                        ['Hreflang URL', evidence.hreflangUrl],
-                        ['Цільова URL', evidence.targetUrl ?? evidence.targetFinalUrl],
-                        ['Canonical цільової сторінки', evidence.targetCanonical],
-                        ['Мова в hreflang', evidence.hreflangLanguage ?? evidence.selfHreflangLanguage],
-                        ['HTML lang', evidence.targetHtmlLang ?? evidence.htmlLang],
-                        ['Директива noindex', Array.isArray(evidence.noindexSources) ? evidence.noindexSources.join(', ') : null],
-                        ['Meta robots', evidence.metaRobots],
-                        ['X-Robots-Tag', evidence.xRobotsTag],
-                        ['Статус robots.txt', evidence.robotsStatus],
-                        ['Правило robots.txt', evidence.robotsMatchedRule],
-                      ].filter((entry): entry is [string, unknown] => entry[1] !== null && entry[1] !== undefined && entry[1] !== '');
-                      return (
-                        <div key={String(evidence.issueType ?? detail.url) + ':' + detailIndex} className="space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
-                          {rows.map(([label, value]) => (
-                            <div key={label} className="space-y-0.5">
-                              <p className="text-xs text-slate-500">{label}</p>
-                              <p className="break-all text-xs text-slate-200">{String(value)}</p>
-                            </div>
-                          ))}
-                          <p className="text-xs text-slate-500">Підтвердження: {String(evidence.confidence ?? 'не визначено')}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                {finding.relationshipDetails && finding.relationshipDetails.length > 0 ? (
-                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-                    <p className="text-xs font-semibold text-slate-300">Пов&apos;язані SEO-сигнали та першопричина</p>
-                    {finding.relationshipDetails.map((detail, detailIndex) => {
-                      const evidence = detail.evidence;
-                      const chain = Array.isArray(evidence.redirectChain)
-                        ? evidence.redirectChain as Array<{ from: string; to: string; status: number }>
-                        : [];
-                      const references = Array.isArray(evidence.references)
-                        ? evidence.references as Array<{ sourceUrl: string; signalType: string; declaredUrl: string; language?: string }>
-                        : [];
-                      const signalLabel = (value: string) => value === 'canonical' ? 'Canonical'
-                        : value === 'hreflang' ? 'Hreflang'
-                          : value === 'sitemap' ? 'Sitemap'
-                            : value === 'internal-link' ? 'Внутрішнє посилання' : value;
-                      return (
-                        <div key={String(evidence.rootCauseId ?? detail.url) + ':' + detailIndex} className="space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
-                          <p className="text-xs font-semibold text-amber-300">URL, що перенаправляється</p>
-                          <p className="break-all text-xs text-slate-200">{String(evidence.redirectedUrl ?? detail.url)}</p>
-                          {typeof evidence.requestedUrl === 'string' && evidence.requestedUrl !== evidence.redirectedUrl ? (
-                            <p className="break-all text-xs text-slate-500">Початковий URL обходу: {evidence.requestedUrl}</p>
-                          ) : null}
-                          <p className="text-xs font-semibold text-emerald-300">Кінцева URL</p>
-                          <p className="break-all text-xs text-slate-200">{String(evidence.finalUrl ?? 'Не визначена')}</p>
-                          {chain.length > 0 ? (
-                            <div className="space-y-1">
-                              <p className="text-xs font-medium text-slate-400">Ланцюжок редиректів</p>
-                              {chain.map((hop, hopIndex) => (
-                                <p key={hop.from + ':' + hopIndex} className="break-all text-xs text-amber-200">
-                                  HTTP {hop.status}: {hop.from} → {hop.to}
-                                </p>
-                              ))}
-                            </div>
-                          ) : null}
-                          <div className="space-y-2 border-t border-slate-800 pt-2">
-                            <p className="text-xs font-medium text-slate-300">Де використано цю адресу ({references.length})</p>
-                            {references.map((reference, referenceIndex) => (
-                              <div key={reference.sourceUrl + ':' + reference.signalType + ':' + referenceIndex} className="space-y-1">
-                                <p className="text-xs font-semibold text-sky-300">
-                                  {signalLabel(reference.signalType)}{reference.language ? ' · ' + reference.language : ''}
-                                </p>
-                                <p className="break-all text-xs text-slate-400">Джерело: {reference.sourceUrl}</p>
-                                <p className="break-all text-xs text-slate-200">Задекларовано: {reference.declaredUrl}</p>
-                              </div>
-                            ))}
-                          </div>
-                          <p className="text-xs text-slate-500">Рівень підтвердження: {String(evidence.confidence ?? 'не визначено')}</p>
-                        </div>
-                      );
-                    })}
                   </div>
                 ) : null}
                 {finding.linkDetails && (finding.linkDetails.length > 0 || (finding.linkDetailsTotal ?? 0) > 0) ? (
