@@ -128,6 +128,8 @@ describe('assessIeaPageRoleCandidates', () => {
     expect(result.candidates[0]?.normalizedScore).toBe(72);
     expect(result.candidates[0]?.independentEvidenceGroups).toEqual(['structured_markup']);
     expect(result.selectedRole).toBe('unknown');
+    expect(result.candidates[0]?.confidence).toBe('medium');
+    expect(result.confidence).toBe('unsupported');
     expect(result.abstentionReason).toBe('insufficient_independent_families');
   });
 
