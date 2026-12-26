@@ -4,48 +4,53 @@
   color-scheme: dark;
 
   /* Semantic product palette — see repository-root DESIGN.md. */
-  --color-canvas: #0b1020;
-  --color-surface-1: #0f172a;
-  --color-surface-2: #111c32;
-  --color-surface-3: #1e293b;
-  --color-border: #334155;
-  --color-border-strong: #475569;
-  --color-text-primary: #e8edf7;
-  --color-text-secondary: #a8b4c7;
-  --color-text-muted: #718096;
-  --color-accent: #38bdf8;
-  --color-accent-strong: #0ea5e9;
-  --color-accent-contrast: #071521;
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-danger: #f87171;
-  --color-info: #60a5fa;
+  --si-color-canvas: #0b1020;
+  --si-color-surface-1: #0f172a;
+  --si-color-surface-2: #111c32;
+  --si-color-surface-3: #1e293b;
+  --si-color-border: #334155;
+  --si-color-border-strong: #475569;
+  --si-color-text-primary: #e8edf7;
+  --si-color-text-secondary: #a8b4c7;
+  --si-color-text-muted: #718096;
+  --si-color-accent: #38bdf8;
+  --si-color-accent-strong: #0ea5e9;
+  --si-color-accent-contrast: #071521;
+  --si-color-success: #34d399;
+  --si-color-warning: #fbbf24;
+  --si-color-danger: #f87171;
+  --si-color-info: #60a5fa;
 
   /* Backward-compatible aliases used by the current application. */
-  --background: var(--color-canvas);
-  --foreground: var(--color-text-primary);
+  --background: var(--si-color-canvas);
+  --foreground: var(--si-color-text-primary);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-canvas: var(--color-canvas);
-  --color-surface-1: var(--color-surface-1);
-  --color-surface-2: var(--color-surface-2);
-  --color-surface-3: var(--color-surface-3);
-  --color-border: var(--color-border);
-  --color-border-strong: var(--color-border-strong);
-  --color-text-primary: var(--color-text-primary);
-  --color-text-secondary: var(--color-text-secondary);
-  --color-text-muted: var(--color-text-muted);
-  --color-accent: var(--color-accent);
-  --color-accent-strong: var(--color-accent-strong);
-  --color-accent-contrast: var(--color-accent-contrast);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-danger: var(--color-danger);
-  --color-info: var(--color-info);
+  --si-color-canvas: var(--si-color-canvas);
+  --si-color-surface-1: var(--si-color-surface-1);
+  --si-color-surface-2: var(--si-color-surface-2);
+  --si-color-surface-3: var(--si-color-surface-3);
+  --si-color-border: var(--si-color-border);
+  --si-color-border-strong: var(--si-color-border-strong);
+  --si-color-text-primary: var(--si-color-text-primary);
+  --si-color-text-secondary: var(--si-color-text-secondary);
+  --si-color-text-muted: var(--si-color-text-muted);
+  --si-color-accent: var(--si-color-accent);
+  --si-color-accent-strong: var(--si-color-accent-strong);
+  --si-color-accent-contrast: var(--si-color-accent-contrast);
+  --si-color-success: var(--si-color-success);
+  --si-color-warning: var(--si-color-warning);
+  --si-color-danger: var(--si-color-danger);
+  --si-color-info: var(--si-color-info);
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-header: 0 8px 24px rgb(0 0 0 / 0.16);
 }
 
 * {
@@ -63,20 +68,20 @@ body {
   min-height: 100vh;
   margin: 0;
   overflow-x: clip;
-  background: var(--color-canvas);
-  color: var(--color-text-primary);
+  background: var(--si-color-canvas);
+  color: var(--si-color-text-primary);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   text-rendering: optimizeLegibility;
 }
 
 :where(a, button, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--si-color-accent);
   outline-offset: 3px;
 }
 
 ::selection {
   background: rgb(56 189 248 / 0.28);
-  color: var(--color-text-primary);
+  color: var(--si-color-text-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
