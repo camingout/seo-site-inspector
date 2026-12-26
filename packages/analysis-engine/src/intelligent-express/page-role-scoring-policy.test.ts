@@ -16,7 +16,7 @@ import {
 function makeObservation(
   id: string,
   family: IeaEvidenceFamily,
-  provenance: IeaPageRoleEvidenceObservation['provenance'],
+  provenance: NonNullable<IeaPageRoleEvidenceObservation['provenance']>,
 ): IeaPageRoleEvidenceObservation {
   return {
     id,
@@ -95,11 +95,12 @@ describe('fixture-backed IEA page-role scoring policy', () => {
       });
 
       expect(result.selectedRole).toBe(role);
-      expect(result.rawScore).toBe(65);
-      expect(result.normalizedScore).toBe(72);
-      expect(result.confidence).toBe('medium');
+      const assessedCandidate = result.candidates.find((candidate) => candidate.role === role);
+      expect(assessedCandidate?.rawScore).toBe(65);
+      expect(assessedCandidate?.normalizedScore).toBe(72);
+      expect(assessedCandidate?.confidence).toBe('medium');
       expect(result.hardGatesPassed).toBe(true);
-      expect(result.candidates[0]?.independentEvidenceGroups).toEqual([
+      expect(assessedCandidate?.independentEvidenceGroups).toEqual([
         'structured_markup',
         'visible_main_content',
       ]);
