@@ -566,9 +566,11 @@ export function parseHtmlPage(
       if (!insideSiteChrome && !insideDocumentHead) {
         templateElementCounts[tag] = (templateElementCounts[tag] ?? 0) + 1;
       }
+      const controlText = tag === 'select' ? accessibleTextContent(node).toLowerCase() : '';
+      const listingSelect = /за замовчуванням|сортува|назва|ціна|рейтинг|показати|sort|price|name|rating|items per page|per page/iu.test(controlText);
       if (!insideSiteChrome && !insideDocumentHead
         && !current.ancestors.some((ancestor) => ['aside', 'dialog'].includes(ancestor))
-        && (tag === 'select' || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
+        && (listingSelect || (tag === 'input' && ['range', 'checkbox'].includes((attrs.get('type') ?? '').toLowerCase())))) {
         hasFilterControls = true;
       }
       if (tag === 'script') {
