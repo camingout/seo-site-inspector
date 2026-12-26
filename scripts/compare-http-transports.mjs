@@ -144,22 +144,22 @@ export async function probeWithCurl(startUrl, domain, dependencies = {}) {
       bytesReceived += response.bytesReceived ?? 0;
 
       if (response.error) {
-        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, error: response.error };
+        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, complete: false, error: response.error };
       }
       if (!REDIRECT_STATUSES.has(response.status) || !response.location) {
         return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, complete: true };
       }
       if (hop === MAX_REDIRECTS) {
-        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, error: 'too_many_redirects' };
+        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, complete: false, error: 'too_many_redirects' };
       }
 
       const next = getRedirectTarget(response.location, current, domain);
       if (!next.ok) {
-        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, error: next.reason };
+        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, complete: false, error: next.reason };
       }
       const nextUrl = next.url.toString();
       if (visited.has(nextUrl)) {
-        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, error: 'redirect_loop' };
+        return { client: 'curl', status: response.status, finalUrl: current, redirects, bytesReceived, complete: false, error: 'redirect_loop' };
       }
       redirects.push({ from: current, to: nextUrl, status: response.status });
       visited.add(nextUrl);
@@ -172,10 +172,11 @@ export async function probeWithCurl(startUrl, domain, dependencies = {}) {
       finalUrl: current,
       redirects,
       bytesReceived,
+      complete: false,
       error: error instanceof Error ? error.message : String(error),
     };
   }
-  return { client: 'curl', status: null, finalUrl: current, redirects, bytesReceived, error: 'unexpected_exit' };
+  return { client: 'curl', status: null, finalUrl: current, redirects, bytesReceived, complete: false, error: 'unexpected_exit' };
 }
 
 async function probeWithFetch(startUrl, domain) {
@@ -250,10 +251,76 @@ async function probeWithFetch(startUrl, domain) {
   return { client: 'fetch/undici', status, finalUrl: current, redirects, bytesReceived, error: 'unexpected_exit' };
 }
 
+
+export function classifyProbeResult(result) {
+  if (result.complete === true && !result.error) return 'completed';
+  const error = String(result.error ?? '');
+  if (result.error === 'body_limit_exceeded' || /curl:\\s*\\(63\\)|maximum allowed file size/i.test(error)) {
+    return 'body_limit_exceeded';
+  }
+  if (/redirect_loop|too_many_redirects|redirect_outside_test_allowlist|https_downgrade_blocked|invalid_redirect_location/.test(error)) {
+    return 'redirect_error';
+  }
+  return 'transport_error';
+}
+
+export function createClientSummary() {
+  return {
+    requests: 0,
+    responsesReceived: 0,
+    completedResponses: 0,
+    bodyLimitExceeded: 0,
+    redirectErrors: 0,
+    transportErrors: 0,
+    httpStatusCounts: {},
+  };
+}
+
+export function recordProbeResult(summary, result) {
+  summary.requests += 1;
+  if (result.status !== null && result.status !== undefined) {
+    summary.responsesReceived += 1;
+    const key = String(result.status);
+    summary.httpStatusCounts[key] = (summary.httpStatusCounts[key] ?? 0) + 1;
+  }
+  const outcome = classifyProbeResult(result);
+  if (outcome === 'completed') summary.completedResponses += 1;
+  else if (outcome === 'body_limit_exceeded') summary.bodyLimitExceeded += 1;
+  else if (outcome === 'redirect_error') summary.redirectErrors += 1;
+  else summary.transportErrors += 1;
+}
+
+export function compareProbeResults(fetchResult, curlResult) {
+  const fetchOutcome = classifyProbeResult(fetchResult);
+  const curlOutcome = classifyProbeResult(curlResult);
+  const sameStatus = fetchResult.status === curlResult.status;
+  const sameFinalUrl = fetchResult.finalUrl === curlResult.finalUrl;
+  const sameRedirectChain = JSON.stringify(fetchResult.redirects) === JSON.stringify(curlResult.redirects);
+  const sameOutcome = fetchOutcome === curlOutcome;
+  return {
+    sameStatus,
+    sameFinalUrl,
+    sameRedirectChain,
+    sameOutcome,
+    exactMatch: sameStatus && sameFinalUrl && sameRedirectChain && sameOutcome,
+  };
+}
+
 async function main() {
   const summary = {};
   for (const domain of DOMAINS) {
-    summary[domain] = { fetchSuccess: 0, curlSuccess: 0, fetchErrors: 0, curlErrors: 0, comparisons: 0 };
+    summary[domain] = {
+      fetch: createClientSummary(),
+      curl: createClientSummary(),
+      comparisons: {
+        total: 0,
+        exactMatches: 0,
+        statusMismatches: 0,
+        finalUrlMismatches: 0,
+        redirectChainMismatches: 0,
+        outcomeMismatches: 0,
+      },
+    };
     const bases = [
       `http://${domain}/`, `https://${domain}/`,
       `http://www.${domain}/`, `https://www.${domain}/`,
@@ -262,12 +329,16 @@ async function main() {
     for (const requestedUrl of urls) {
       const fetchResult = await probeWithFetch(requestedUrl, domain);
       const curlResult = await probeWithCurl(requestedUrl, domain);
-      console.log(JSON.stringify({ domain, requestedUrl, fetch: fetchResult, curl: curlResult }));
-      if (fetchResult.status !== null && fetchResult.complete !== false) summary[domain].fetchSuccess += 1;
-      if (curlResult.status !== null && curlResult.complete !== false) summary[domain].curlSuccess += 1;
-      if (fetchResult.error) summary[domain].fetchErrors += 1;
-      if (curlResult.error) summary[domain].curlErrors += 1;
-      summary[domain].comparisons += 1;
+      const comparison = compareProbeResults(fetchResult, curlResult);
+      console.log(JSON.stringify({ domain, requestedUrl, fetch: fetchResult, curl: curlResult, comparison }));
+      recordProbeResult(summary[domain].fetch, fetchResult);
+      recordProbeResult(summary[domain].curl, curlResult);
+      summary[domain].comparisons.total += 1;
+      if (comparison.exactMatch) summary[domain].comparisons.exactMatches += 1;
+      if (!comparison.sameStatus) summary[domain].comparisons.statusMismatches += 1;
+      if (!comparison.sameFinalUrl) summary[domain].comparisons.finalUrlMismatches += 1;
+      if (!comparison.sameRedirectChain) summary[domain].comparisons.redirectChainMismatches += 1;
+      if (!comparison.sameOutcome) summary[domain].comparisons.outcomeMismatches += 1;
     }
   }
   console.log('SUMMARY ' + JSON.stringify(summary, null, 2));
