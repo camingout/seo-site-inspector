@@ -14,6 +14,7 @@ export interface IeaPageRoleEvidenceObservation {
   sourceObservations?: Array<{ observationId: string; sourceUrl: string }>;
   explanation: string;
   factKey?: string;
+  contradictionKey?: string | null;
   provenance?: IeaFactSource[];
   sourceSpanIds?: string[];
   deduplicationKey: string;
@@ -67,6 +68,7 @@ function factEvidence(fact: IeaExtractedFact): IeaPageRoleEvidenceObservation[] 
     sourceObservations: sources,
     explanation: fact.explanation,
     factKey: fact.factKey,
+    contradictionKey: fact.contradictionKey,
     provenance: [...fact.provenance],
     deduplicationKey: `fact:${fact.factKey}`,
   }];
