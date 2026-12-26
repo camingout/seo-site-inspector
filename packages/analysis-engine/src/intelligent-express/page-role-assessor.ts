@@ -72,15 +72,19 @@ export function assessIeaPageRoleCandidates(input: {
   const runnerUp = candidates[1];
   const normalizedScore = leader?.normalizedScore ?? 0;
   const confidence = confidenceFor(normalizedScore);
-  const independentGroups = leader
-    ? getIndependentGroups(bundleCandidates.get(leader.role)!, input.scoredCandidates
-      .find((candidate) => candidate.role === leader.role)!)
+  const leaderSource = leader && leader.role !== 'other'
+    ? {
+        bundleCandidate: bundleCandidates.get(leader.role)!,
+        scoredCandidate: input.scoredCandidates.find((candidate) => candidate.role === leader.role)!,
+      }
+    : null;
+  const independentGroups = leaderSource
+    ? getIndependentGroups(leaderSource.bundleCandidate, leaderSource.scoredCandidate)
     : [];
-  const hasQualifyingFamily = leader
-    ? bundleCandidates.get(leader.role)!.evidence.some((observation) => {
-        const contribution = input.scoredCandidates
-          .find((candidate) => candidate.role === leader.role)!
-          .evidence.find((item) => item.deduplicationKey === observation.deduplicationKey);
+  const hasQualifyingFamily = leaderSource
+    ? leaderSource.bundleCandidate.evidence.some((observation) => {
+        const contribution = leaderSource.scoredCandidate.evidence
+          .find((item) => item.deduplicationKey === observation.deduplicationKey);
         return (contribution?.contribution ?? 0) > 0 && isIeaQualifyingEvidenceFamily(observation.family);
       })
     : false;
