@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fetchRobotsTxt } from './robots-fetcher.js';
+import { HttpFetcherError } from './http-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
 function response(url: string, status: number, text = ''): HttpFetchResult {
@@ -59,5 +60,28 @@ describe('fetchRobotsTxt', () => {
     const result = await fetchRobotsTxt({ startUrl: 'https://example.com/' }, async () => { throw new Error('network down'); });
     expect(result.status).toBe('unreachable');
     expect(result.failureReason).toBe('network down');
+  });
+
+  it('propagates cancellation instead of converting it to an unreachable robots result', async () => {
+    const controller = new AbortController();
+    const reason = new Error('Cancelled during robots discovery');
+
+    const pending = fetchRobotsTxt(
+      { startUrl: 'https://example.com/', signal: controller.signal },
+      async (url, options) => {
+        expect(options.signal).toBe(controller.signal);
+        controller.abort(reason);
+        throw new HttpFetcherError('HTTP request aborted', 'request_aborted', url);
+      },
+    );
+
+    await expect(pending).rejects.toBe(reason);
+  });
+
+  it('propagates a request_aborted fetch error even when the signal has no reason', async () => {
+    await expect(fetchRobotsTxt(
+      { startUrl: 'https://example.com/' },
+      async (url) => { throw new HttpFetcherError('HTTP request aborted', 'request_aborted', url); },
+    )).rejects.toMatchObject({ code: 'request_aborted' });
   });
 });
