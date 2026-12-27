@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createPostgresClient, PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
 import { isSameOriginRequest } from '@/lib/audit-request';
 
@@ -29,9 +29,24 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'submittedUrl must be a valid HTTP(S) URL without credentials' }, { status: 400 });
   }
 
+  const clientAddress = request.headers.get('x-real-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+  if (!clientAddress) {
+    return Response.json({ error: 'Unable to determine the request network for abuse protection' }, { status: 503 });
+  }
+
   const client = createPostgresClient();
   try {
-    const analysis = await new PostgresProRouteAnalysisRepository(client).create({
+    const repository = new PostgresProRouteAnalysisRepository(client);
+    const ipHash = createHash('sha256').update(clientAddress).digest('hex');
+    const quota = await repository.consumeEnqueueQuota({ ipHash, limit: 10, windowMs: 900_000 });
+    if (!quota.allowed) {
+      return Response.json(
+        { error: 'Too many Pro analyses requested. Try again after the rate limit window resets.' },
+        { status: 429, headers: { 'Retry-After': String(quota.retryAfterSeconds) } },
+      );
+    }
+    const analysis = await repository.create({
       id: randomUUID(), submittedUrl, engineVersion: ENGINE_VERSION,
     });
     return Response.json({ analysis }, { status: 202 });
