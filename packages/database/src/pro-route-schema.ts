@@ -33,7 +33,7 @@ export const proRouteAnalyses = pgTable(
     summary: jsonb('summary').$type<Record<string, unknown>>().notNull().default({}),
     errorMessage: text('error_message'),
     attempts: integer('attempts').notNull().default(0),
-    maxAttempts: integer('max_attempts').notNull().default(3),
+    maxAttempts: integer('max_attempts').notNull().default(10),
     availableAt: timestamp('available_at', { withTimezone: true }).notNull().defaultNow(),
     leaseToken: uuid('lease_token'),
     leaseOwner: text('lease_owner'),
