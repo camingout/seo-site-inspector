@@ -265,6 +265,7 @@ export async function initializeCrawl(
   const sitemap = await fetchSitemapTree({
     startUrl,
     includeSubdomains,
+    templateDeepAudit: input.templateDeepAudit ?? false,
     // Sitemap inventory must be independent from the crawl queue cap: inspect enough
     // entries to detect sites that exceed the product-wide 500-URL limit.
     maxEntries: 50_000,
