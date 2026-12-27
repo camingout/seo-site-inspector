@@ -73,14 +73,16 @@ function makeSliceResult(
     edges: [],
     findings: [],
     queue: resumable
-      ? [{
-          url: primaryOrigin + '/catalog',
-          kind: 'parent',
-          from: submittedUrl,
-          relation: 'breadcrumb_parent',
-          source: 'breadcrumb',
-          depth: 1,
-        }]
+      ? [
+          {
+            url: primaryOrigin + '/catalog',
+            kind: 'parent',
+            from: submittedUrl,
+            relation: 'breadcrumb_parent',
+            source: 'breadcrumb',
+            depth: 1,
+          },
+        ]
       : [],
     fetchedUrls: [submittedUrl],
     fetchedPages: [terminalPage],
