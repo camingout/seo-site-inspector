@@ -224,6 +224,19 @@ importers:
         specifier: ^4.0.8
         version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
+  packages/pro-analysis:
+    dependencies:
+      '@seo-inspector/crawler':
+        specifier: workspace:*
+        version: link:../crawler
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.0.8
+        version: 4.1.12(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
   packages/shared:
     dependencies:
       zod:
