@@ -73,9 +73,9 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
     const id = randomUUID();
     const domain = id + '.example';
     const submittedUrl = 'https://' + domain + '/';
-    const firstNow = new Date().toISOString();
     try {
       await repository!.create({ id, submittedUrl, engineVersion: 'test-engine', maxAttempts: 3 });
+      const firstNow = new Date().toISOString();
       const claims = await Promise.all([
         repository!.claimNext({ workerId: 'worker-a', leaseMs: 60_000, now: firstNow, analysisId: id }),
         repository!.claimNext({ workerId: 'worker-b', leaseMs: 60_000, now: firstNow, analysisId: id }),
