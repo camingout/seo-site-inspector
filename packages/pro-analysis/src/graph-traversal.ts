@@ -330,6 +330,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     if (fetched.size >= maxPages) {
       truncated = true;
       stopReasons.push('Maximum fetched-page limit reached');
+      queue.unshift(item);
       break;
     }
     const remainingMs = deadlineAt - Date.now();
