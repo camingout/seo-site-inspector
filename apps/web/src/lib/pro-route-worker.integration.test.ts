@@ -135,7 +135,9 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
     if (client) await client.end();
   });
 
-  it('persists a partial slice, resumes it in the next worker run and completes the report', async () => {
+  it(
+    'persists a partial slice, resumes it in the next worker run and completes the report',
+    async () => {
     const id = randomUUID();
     const domain = id + '.example';
     const submittedUrl = 'https://' + domain + '/product';
@@ -198,6 +200,6 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
       if (client) {
         await client.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
       }
-    }
-  });
+    },
+  );
 });
