@@ -103,16 +103,36 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       }
       timingsMs.pro_route = elapsedMs(proRouteStartedAt);
 
-      // If no Pro job was waiting, use the otherwise idle slot for ordinary audits.
-      if (proRoute?.status === 'idle') {
+      // If Pro is idle or finishes quickly, spend the remaining slot on ordinary audits.
+      if (proRoute?.status === 'idle' || elapsedMs(proRouteStartedAt) <= 30_000) {
         await runAuditStages();
       } else {
         legacyStatus = 'deferred_fairness_slot';
-        sessionError = 'Express/Full work deferred to the next alternating worker slot';
+        sessionError = 'Express/Full work deferred because Pro used this full-budget priority slot';
       }
     } else {
       await runAuditStages();
-      proRoute = { status: 'deferred_fairness_slot', elapsedMs: 0 };
+      // Checkpointing lets Pro use a shorter safe slice when the audit queues
+      // finish early, rather than requiring a fresh 240-second window.
+      const remainingBudgetMs = 285_000 - elapsedMs(invocationStartedAt);
+      const proBudgetMs = Math.min(180_000, remainingBudgetMs - 15_000);
+      if (proBudgetMs >= 30_000) {
+        stage = 'pro_route';
+        const proRouteStartedAt = performance.now();
+        try {
+          proRoute = await executeProRouteWorkerOnce(client, invocationId, proBudgetMs);
+        } catch (error) {
+          proRouteError =
+            error instanceof Error ? error.message.slice(0, 300) : 'Unknown Pro worker error';
+          console.error('[audit-worker] Pro queue stage failed', {
+            invocationId,
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+          });
+        }
+        timingsMs.pro_route = elapsedMs(proRouteStartedAt);
+      } else {
+        proRoute = { status: 'deferred_no_budget', elapsedMs: 0 };
+      }
     }
 
     stage = 'retention';
