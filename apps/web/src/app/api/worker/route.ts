@@ -53,59 +53,67 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     client = createPostgresClient();
     timingsMs.database_setup = elapsedMs(setupStartedAt);
 
-    // Keep legacy jobs serviceable while the API transitions to independent
-    // Express/Full session queues. Both workers share the same DB connection.
-    stage = 'legacy';
-    const legacyStartedAt = performance.now();
-    try {
-      const legacyOutcome = await executeAuditWorkerOnce(client);
-      legacyStatus = legacyOutcome.status;
-    } catch (error) {
-      legacyStatus = 'error';
-      console.error('[audit-worker] legacy queue stage failed', {
-        invocationId,
-        errorName: error instanceof Error ? error.name : 'UnknownError',
-      });
-    }
-    timingsMs.legacy = elapsedMs(legacyStartedAt);
+    // Alternate the full-budget priority every 15-minute schedule slot.
+    // A busy Pro graph gets a dedicated slot; Express/Full get the next one.
+    // This prevents either queue from being starved by the other queue's runtime.
+    const proPrioritySlot = Math.floor(Date.now() / 900_000) % 2 === 0;
 
-    stage = 'sessions';
-    const sessionsStartedAt = performance.now();
-    try {
-      sessionMetrics = await executeCrawlSessionWorkersOnce(client);
-    } catch (error) {
-      sessionError =
-        error instanceof Error ? error.message.slice(0, 300) : 'Unknown session worker error';
-      console.error('[audit-worker] session queue stage failed', {
-        invocationId,
-        errorName: error instanceof Error ? error.name : 'UnknownError',
-      });
-    }
-    timingsMs.sessions = elapsedMs(sessionsStartedAt);
+    const runAuditStages = async (): Promise<void> => {
+      stage = 'legacy';
+      const legacyStartedAt = performance.now();
+      try {
+        const legacyOutcome = await executeAuditWorkerOnce(client!);
+        legacyStatus = legacyOutcome.status;
+      } catch (error) {
+        legacyStatus = 'error';
+        console.error('[audit-worker] legacy queue stage failed', {
+          invocationId,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
+      timingsMs.legacy = elapsedMs(legacyStartedAt);
 
-    // Pro shares this invocation, database connection, and compute budget with
-    // Express/Full. Claim at most one Pro analysis per scheduled run.
-    stage = 'pro_route';
-    const proRouteStartedAt = performance.now();
-    try {
-      // Keep a safety margin below Vercel's 300-second function ceiling.
-      // If Express/Full already consumed the budget, leave Pro queued for the
-      // next shared Schedule instead of risking a hard function timeout.
-      const remainingBudgetMs = 285_000 - elapsedMs(invocationStartedAt);
-      const proBudgetMs = Math.min(240_000, remainingBudgetMs - 15_000);
-      proRoute =
-        proBudgetMs >= 240_000
-          ? await executeProRouteWorkerOnce(client, invocationId, 240_000)
-          : { status: 'deferred_no_budget', elapsedMs: 0 };
-    } catch (error) {
-      proRouteError =
-        error instanceof Error ? error.message.slice(0, 300) : 'Unknown Pro worker error';
-      console.error('[audit-worker] Pro queue stage failed', {
-        invocationId,
-        errorName: error instanceof Error ? error.name : 'UnknownError',
-      });
+      stage = 'sessions';
+      const sessionsStartedAt = performance.now();
+      try {
+        sessionMetrics = await executeCrawlSessionWorkersOnce(client!);
+      } catch (error) {
+        sessionError =
+          error instanceof Error ? error.message.slice(0, 300) : 'Unknown session worker error';
+        console.error('[audit-worker] session queue stage failed', {
+          invocationId,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
+      timingsMs.sessions = elapsedMs(sessionsStartedAt);
+    };
+
+    if (proPrioritySlot) {
+      stage = 'pro_route';
+      const proRouteStartedAt = performance.now();
+      try {
+        proRoute = await executeProRouteWorkerOnce(client, invocationId, 240_000);
+      } catch (error) {
+        proRouteError =
+          error instanceof Error ? error.message.slice(0, 300) : 'Unknown Pro worker error';
+        console.error('[audit-worker] Pro queue stage failed', {
+          invocationId,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
+      timingsMs.pro_route = elapsedMs(proRouteStartedAt);
+
+      // If no Pro job was waiting, use the otherwise idle slot for ordinary audits.
+      if (proRoute?.status === 'idle') {
+        await runAuditStages();
+      } else {
+        legacyStatus = 'deferred_fairness_slot';
+        sessionError = 'Express/Full work deferred to the next alternating worker slot';
+      }
+    } else {
+      await runAuditStages();
+      proRoute = { status: 'deferred_fairness_slot', elapsedMs: 0 };
     }
-    timingsMs.pro_route = elapsedMs(proRouteStartedAt);
 
     stage = 'retention';
     const retentionStartedAt = performance.now();
@@ -117,6 +125,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     timingsMs.retention = elapsedMs(retentionStartedAt);
 
     response = Response.json({
+      scheduling: { priority: proPrioritySlot ? 'pro' : 'express_full' },
       legacy: legacyStatus,
       sessions: sessionMetrics
         ? {
@@ -126,7 +135,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
             finalReports: sessionMetrics.finalReports,
             timingsMs: sessionMetrics.timingsMs,
           }
-        : { status: 'error', error: sessionError },
+        : { status: legacyStatus === 'deferred_fairness_slot' ? 'deferred_fairness_slot' : 'error', error: sessionError },
       proRoute: proRoute ? { ...proRoute } : { status: 'error', error: proRouteError },
       retention,
       timingsMs: {
@@ -158,8 +167,6 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       timingsMs.database_close = elapsedMs(closeStartedAt);
     }
 
-    // One structured record per authorized invocation makes the full Vercel
-    // Function duration observable, independently of individual crawl batches.
     console.info('[audit-worker] invocation timing', {
       invocationId,
       outcome: response!.status,
