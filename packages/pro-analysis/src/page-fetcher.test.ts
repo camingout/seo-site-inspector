@@ -47,8 +47,8 @@ describe('createProRoutePageFetcher', () => {
       finalUrl: input,
       status: input.endsWith('/robots.txt') ? 200 : 500,
       headers: { 'content-type': 'text/plain' },
-      body: Buffer.from('User-agent: *\\nDisallow: /private'),
-      text: 'User-agent: *\\nDisallow: /private',
+      body: Buffer.from('User-agent: *\nDisallow: /private'),
+      text: 'User-agent: *\nDisallow: /private',
       redirectChain: [],
     }));
     const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://example.com' }, fetchDocument);
