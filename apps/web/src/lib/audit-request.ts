@@ -1,6 +1,9 @@
+// prettier-ignore
 export type RequestedAuditMode = 'combined' | 'sitemap' | 'crawl';
+// prettier-ignore
 export type RequestedAuditType = 'full' | 'template_deep';
 
+// prettier-ignore
 export interface CreateAuditRequest {
   siteUrl: string;
   primaryUrl?: string;
@@ -15,6 +18,7 @@ export interface CreateAuditRequest {
   maxRedirects?: number;
 }
 
+// prettier-ignore
 type ParseResult =
   | { ok: true; value: CreateAuditRequest }
   | { ok: false; error: string };
