@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PostgresProRouteAnalysisRepository } from './pro-route-analysis-repository.js';
@@ -68,6 +68,27 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
     }
   });
 
+
+  it('enforces an atomic IP-scoped enqueue window and resets it after expiry', async () => {
+    const ipHash = createHash('sha256').update(randomUUID()).digest('hex');
+    const start = new Date().toISOString();
+    const input = { ipHash, limit: 2, windowMs: 60_000, now: start };
+
+    const first = await repository!.consumeEnqueueQuota(input);
+    const second = await repository!.consumeEnqueueQuota(input);
+    const third = await repository!.consumeEnqueueQuota(input);
+
+    expect(first).toMatchObject({ allowed: true, remaining: 1 });
+    expect(second).toMatchObject({ allowed: true, remaining: 0 });
+    expect(third.allowed).toBe(false);
+    expect(third.retryAfterSeconds).toBeGreaterThan(0);
+
+    const reset = await repository!.consumeEnqueueQuota({
+      ...input,
+      now: new Date(Date.parse(start) + 61_000).toISOString(),
+    });
+    expect(reset).toMatchObject({ allowed: true, remaining: 1 });
+  });
 
   it('serializes competing workers and reclaims an expired lease without duplicating ownership', async () => {
     const id = randomUUID();
