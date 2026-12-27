@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Client-only countdown to the shared Europe/Kyiv quarter-hour Schedule. */
+// prettier-ignore
 export default function ScheduleCountdown() {
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const waitingForWorkerRef = useRef(false);
