@@ -35,6 +35,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
   let sessionMetrics: Awaited<ReturnType<typeof executeCrawlSessionWorkersOnce>> | undefined;
   let proRoute: Awaited<ReturnType<typeof executeProRouteWorkerOnce>> | null = null;
   let proRouteError: string | null = null;
+  let sessionError: string | null = null;
   let retention: Awaited<ReturnType<typeof pruneAuditHistory>> | null = null;
   let response: Response;
 
@@ -47,13 +48,29 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     // Express/Full session queues. Both workers share the same DB connection.
     stage = 'legacy';
     const legacyStartedAt = performance.now();
-    const legacyOutcome = await executeAuditWorkerOnce(client);
-    legacyStatus = legacyOutcome.status;
+    try {
+      const legacyOutcome = await executeAuditWorkerOnce(client);
+      legacyStatus = legacyOutcome.status;
+    } catch (error) {
+      legacyStatus = 'error';
+      console.error('[audit-worker] legacy queue stage failed', {
+        invocationId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
     timingsMs.legacy = elapsedMs(legacyStartedAt);
 
     stage = 'sessions';
     const sessionsStartedAt = performance.now();
-    sessionMetrics = await executeCrawlSessionWorkersOnce(client);
+    try {
+      sessionMetrics = await executeCrawlSessionWorkersOnce(client);
+    } catch (error) {
+      sessionError = error instanceof Error ? error.message.slice(0, 300) : 'Unknown session worker error';
+      console.error('[audit-worker] session queue stage failed', {
+        invocationId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
     timingsMs.sessions = elapsedMs(sessionsStartedAt);
 
     // Pro shares this invocation, database connection, and compute budget with
@@ -89,17 +106,18 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
 
     response = Response.json({
       legacy: legacyStatus,
-      sessions: {
+      sessions: sessionMetrics ? {
         express: sessionMetrics.express,
         full: sessionMetrics.full,
         provisionalReports: sessionMetrics.provisionalReports,
         finalReports: sessionMetrics.finalReports,
-      },
+        timingsMs: sessionMetrics.timingsMs,
+      } : { status: 'error', error: sessionError },
       proRoute: proRoute ? { ...proRoute } : { status: 'error', error: proRouteError },
       retention,
       timingsMs: {
         ...timingsMs,
-        sessionStages: sessionMetrics.timingsMs,
+        sessionStages: sessionMetrics?.timingsMs ?? null,
         elapsedBeforeClose: elapsedMs(invocationStartedAt),
       },
     });
