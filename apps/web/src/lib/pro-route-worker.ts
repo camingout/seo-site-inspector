@@ -4,7 +4,7 @@ import { toProRouteAnalysisReport, type ProRouteGraphCheckpoint } from '@seo-ins
 import { runSiteProRouteAnalysis } from '@/lib/pro-preflight';
 
 export interface ProRouteWorkerResult {
-  status: 'idle' | 'completed' | 'checkpoint_saved' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
+  status: 'idle' | 'completed' | 'checkpoint_saved' | 'deferred_fairness_slot' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
   analysisId?: string;
   analysisStatus?: string;
   attempts?: number;
