@@ -39,7 +39,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const submittedUrl = (body as { submittedUrl?: unknown } | null)?.submittedUrl;
   if (!validTarget(submittedUrl)) {
-    return Response.json({ error: 'submittedUrl must be a valid HTTP(S) URL without credentials or a fragment' }, { status: 400 });
+    return Response.json({ error: 'submittedUrl must be a valid HTTP(S) URL without credentials' }, { status: 400 });
   }
 
   const client = createPostgresClient();
