@@ -28,6 +28,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
   const invocationStartedAt = performance.now();
   const timingsMs: Partial<Record<WorkerStage, number>> = {};
   let stage: WorkerStage = 'database_setup';
+  let failedStage: WorkerStage | null = null;
   let client: ReturnType<typeof createPostgresClient> | undefined;
   let legacyStatus = 'not_started';
   let sessionMetrics: Awaited<ReturnType<typeof executeCrawlSessionWorkersOnce>> | undefined;
@@ -77,6 +78,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       },
     });
   } catch (error) {
+    failedStage = stage;
     response = Response.json({ error: 'Worker execution failed' }, { status: 500 });
     console.error('[audit-worker] invocation failed', {
       invocationId,
@@ -103,7 +105,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     console.info('[audit-worker] invocation timing', {
       invocationId,
       outcome: response!.status,
-      failedStage: response!.status >= 500 ? stage : null,
+      failedStage,
       timingsMs,
       totalMs: elapsedMs(invocationStartedAt),
       legacyStatus,
