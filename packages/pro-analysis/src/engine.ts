@@ -48,11 +48,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     },
     fetchTerminalPage: async (url, signal) => {
       if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
-      const remainingDurationMs =
-    options.maxDurationMs === undefined
-      ? undefined
-      : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
-  const fetchPage = createProRoutePageFetcher({
+      const fetchPage = createProRoutePageFetcher({
         ...options.fetcher,
         primaryOrigin,
         ...(signal ? { signal } : {}),
@@ -63,6 +59,10 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
 
   if (!preflight.ok) return { preflight, graph: null };
 
+  const remainingDurationMs =
+    options.maxDurationMs === undefined
+      ? undefined
+      : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
   const fetchPage = createProRoutePageFetcher({
     ...options.fetcher,
     primaryOrigin: preflight.primaryOrigin,
