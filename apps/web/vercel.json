@@ -8,7 +8,7 @@
       "requestMethod": "GET"
     },
     "pro-route-worker": {
-      "schedule": "* * * * *",
+      "schedule": "*/15 * * * *",
       "timezone": "Europe/Kyiv",
       "path": "/api/pro/worker",
       "requestMethod": "GET"
