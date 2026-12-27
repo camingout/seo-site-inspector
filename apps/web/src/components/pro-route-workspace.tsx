@@ -296,14 +296,14 @@ export default function ProRouteWorkspace() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
-            Pro · Reverse Route Analysis
+            Аналіз SEO-залежностей
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">
-            Відновити шлях до сторінки
+            Аналіз SEO-залежностей
           </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи кінцеву сторінку товару, послуги або статті. Pro перевірить основний домен,
-            відновить breadcrumbs-маршрут і покаже окремо підтверджені зв’язки, URL-кандидати та
+            Вкажи сторінку сайту. Аналіз побудує граф SEO-залежностей і перевірить
+            breadcrumbs, внутрішні зв’язки, canonical і hreflang, відокремлюючи підтверджені зв’язки, URL-кандидати та
             мовні альтернативи.
           </p>
         </div>
