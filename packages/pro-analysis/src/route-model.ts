@@ -34,9 +34,12 @@ export function deriveUrlHierarchyCandidates(terminalUrl: string): string[] {
 
   const parentSegments = segments.slice(0, -1);
   const candidates: string[] = [];
+  const preserveTrailingSlash = parsed.pathname.endsWith('/');
   for (let depth = parentSegments.length; depth >= 0; depth -= 1) {
     const parent = new URL(parsed.origin);
-    parent.pathname = depth === 0 ? '/' : '/' + parentSegments.slice(0, depth).join('/') + '/';
+    parent.pathname = depth === 0
+      ? '/'
+      : '/' + parentSegments.slice(0, depth).join('/') + (preserveTrailingSlash ? '/' : '');
     parent.search = '';
     parent.hash = '';
     const normalized = safeNormalize(parent.toString());
