@@ -167,7 +167,7 @@ export function createProRoutePageFetcher(
         indexable: null,
         robotsAllowed: true,
         robotsStatus: robots.status,
-        robotsMatchedRule: null,
+        robotsMatchedRule,
         canonicalUrl: null,
         redirectChain: result.redirectChain,
         failureReason: result.status !== 200
@@ -190,7 +190,7 @@ export function createProRoutePageFetcher(
       indexable: isIndexable(parsed.metaRobots, xRobots),
       robotsAllowed: true,
       robotsStatus: robots.status,
-      robotsMatchedRule: null,
+      robotsMatchedRule,
       canonicalUrl: parsed.canonical,
       redirectChain: result.redirectChain,
       failureReason: null,
