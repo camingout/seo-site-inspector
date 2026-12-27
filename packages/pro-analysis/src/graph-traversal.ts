@@ -26,6 +26,7 @@ export interface ProFetchedRoutePage {
   indexable: boolean | null;
   robotsAllowed?: boolean | null;
   robotsStatus?: string | null;
+  robotsHttpStatus?: number | null;
   robotsMatchedRule?: string | null;
   canonicalUrl: string | null;
   redirectChain: readonly { from: string; to: string; status: number }[];
@@ -46,6 +47,7 @@ export interface ProGraphNode {
   indexable: boolean | null;
   robotsAllowed: boolean | null;
   robotsStatus: string | null;
+  robotsHttpStatus: number | null;
   robotsMatchedRule: string | null;
   canonicalUrl: string | null;
   fetchState: 'verified' | 'unavailable' | 'not_fetched';
@@ -142,6 +144,7 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
     indexable: page.indexable,
     robotsAllowed: page.robotsAllowed ?? null,
     robotsStatus: page.robotsStatus ?? null,
+    robotsHttpStatus: page.robotsHttpStatus ?? null,
     robotsMatchedRule: page.robotsMatchedRule ?? null,
     canonicalUrl: page.canonicalUrl,
     fetchState: successful ? 'verified' : 'unavailable',
@@ -379,7 +382,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         nodes.set(item.url, {
           url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
           status: null, contentType: null, title: null, htmlLang: null, indexable: null,
-          robotsAllowed: null, robotsStatus: null, robotsMatchedRule: null,
+          robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
           canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the execution time budget was reached',
           redirectChain: [],
         });
