@@ -144,12 +144,14 @@ describe('buildProRouteGraph', () => {
     const graph = await buildProRouteGraph({
       preflight,
       terminalPage: terminal,
-      fetchPage: async (url) => page(url, {
-        finalUrl: redirectedUrl,
-        canonicalUrl: redirectedUrl,
-        pageFacts: { sourceUrl: redirectedUrl, canonical: redirectedUrl },
-        redirectChain: [{ from: canonicalUrl, to: redirectedUrl, status: 301 }],
-      }),
+      fetchPage: async (url) => url === canonicalUrl
+        ? page(url, {
+          finalUrl: redirectedUrl,
+          canonicalUrl: redirectedUrl,
+          pageFacts: { sourceUrl: redirectedUrl, canonical: redirectedUrl },
+          redirectChain: [{ from: canonicalUrl, to: redirectedUrl, status: 301 }],
+        })
+        : page(url),
     });
 
     expect(graph.edges).toContainEqual(expect.objectContaining({
