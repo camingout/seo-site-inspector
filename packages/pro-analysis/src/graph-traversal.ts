@@ -348,6 +348,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     options.signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
       page = await options.fetchPage(item.url, fetchController.signal);
+      if (fetchController.signal.aborted) {
+        throw fetchController.signal.reason ?? new Error('Pro route execution time budget reached');
+      }
     } catch (error) {
       if (options.signal?.aborted) throw options.signal.reason ?? error;
       if (Date.now() >= deadlineAt) {
