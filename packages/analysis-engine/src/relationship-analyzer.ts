@@ -383,16 +383,18 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
             href: reverse.href,
             resolvedUrl: resolve(reverse.href, targetFinalUrl),
           }));
-          const hasReciprocalDeclaration = targetReverseDeclarations.some((reverse) =>
-            reverse.resolvedUrl !== null &&
-            urlIdentity.identity(reverse.resolvedUrl) === sourceIdentity &&
-            (!sourceLanguage || primaryLanguage(reverse.lang) === sourceLanguage)
+          const hasReciprocalDeclaration = targetReverseDeclarations.some(
+            (reverse) =>
+              reverse.resolvedUrl !== null &&
+              urlIdentity.identity(reverse.resolvedUrl) === sourceIdentity &&
+              (!sourceLanguage || primaryLanguage(reverse.lang) === sourceLanguage),
           );
           if (!hasReciprocalDeclaration) {
             const sameLanguageDeclarations = sourceLanguage
-              ? targetReverseDeclarations.filter((reverse) =>
-                  primaryLanguage(reverse.lang) === sourceLanguage &&
-                  reverse.resolvedUrl !== null
+              ? targetReverseDeclarations.filter(
+                  (reverse) =>
+                    primaryLanguage(reverse.lang) === sourceLanguage &&
+                    reverse.resolvedUrl !== null,
                 )
               : [];
             const hasUrlMismatch = sameLanguageDeclarations.length > 0;
