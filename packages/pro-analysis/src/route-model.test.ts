@@ -6,8 +6,8 @@ describe('deriveUrlHierarchyCandidates', () => {
     expect(deriveUrlHierarchyCandidates(
       'https://quadparts.com.ua/aksesuary/kofry/kofr-ax75.html',
     )).toEqual([
-      'https://quadparts.com.ua/aksesuary/kofry/',
-      'https://quadparts.com.ua/aksesuary/',
+      'https://quadparts.com.ua/aksesuary/kofry',
+      'https://quadparts.com.ua/aksesuary',
       'https://quadparts.com.ua/',
     ]);
   });
@@ -47,7 +47,7 @@ describe('buildProRouteModel', () => {
       'https://quadparts.com.ua/aksesuary/',
       'https://quadparts.com.ua/aksesuary/kofry/',
     ]);
-    const category = model.candidates.find((item) => item.url === 'https://quadparts.com.ua/aksesuary/kofry/');
+    const category = model.candidates.find((item) => item.url === 'https://quadparts.com.ua/aksesuary/kofry');
     expect(category?.evidence.map((item) => item.source)).toEqual(['breadcrumb', 'url_path']);
     expect(model.terminalLanguageAlternates).toEqual([
       { lang: 'en', url: 'https://quadparts.com.ua/en/accessories/cases/ax75.html' },
