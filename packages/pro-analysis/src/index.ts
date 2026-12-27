@@ -28,3 +28,12 @@ export type {
 
 export { createProRoutePageFetcher } from './page-fetcher.js';
 export type { ProRoutePageFetcherOptions } from './page-fetcher.js';
+
+export { runProPreflight, toProPreflightResult } from './preflight.js';
+export type {
+  ProPreflightExecutionResult,
+  ProPreflightExecutionSuccess,
+  ProPreflightOptions,
+  ProRootVariantOutcome,
+  ProRootVersionResolution,
+} from './preflight.js';
