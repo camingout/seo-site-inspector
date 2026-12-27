@@ -125,6 +125,8 @@ export interface ParsedPage {
 export interface HtmlParserOptions {
   maxNodes?: number;
   maxDepth?: number;
+  /** Opt in to DOM breadcrumb extraction for Pro route analysis; disabled in ordinary audits. */
+  includeDomBreadcrumbs?: boolean;
 }
 
 const SEMANTIC_ELEMENTS = [
@@ -1083,7 +1085,9 @@ export function parseHtmlPage(
     structuralFingerprint,
   });
   const jsonLdRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
-  const domBreadcrumbRelationships = extractDomBreadcrumbRelationships(document, source.toString(), baseUrl);
+  const domBreadcrumbRelationships = options.includeDomBreadcrumbs
+    ? extractDomBreadcrumbRelationships(document, source.toString(), baseUrl)
+    : [];
   const relationshipByKey = new Map<string, StructuredDataRelationship>();
   for (const relationship of [...jsonLdRelationships, ...domBreadcrumbRelationships]) {
     const key = relationship.kind + ':' + relationship.targetUrl;
