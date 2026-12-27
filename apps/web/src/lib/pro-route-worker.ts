@@ -12,6 +12,7 @@ export interface ProRouteWorkerResult {
 }
 
 /** Claims at most one durable Pro job using the caller's shared database client. */
+// prettier-ignore
 export async function executeProRouteWorkerOnce(
   client: ReturnType<typeof createPostgresClient>,
   invocationId: string,
