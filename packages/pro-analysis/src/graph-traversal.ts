@@ -57,12 +57,21 @@ export interface ProGraphEdge {
   details?: string;
 }
 
+export interface ProGraphFinding {
+  code: string;
+  severity: 'warning' | 'error';
+  from: string;
+  to?: string;
+  message: string;
+}
+
 export interface ProRouteGraph {
   primaryOrigin: string;
   requestedTerminalUrl: string;
   terminalUrl: string;
   nodes: ProGraphNode[];
   edges: ProGraphEdge[];
+  findings: ProGraphFinding[];
   limits: { maxPages: number; maxLanguagePages: number };
   stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean };
   stopReasons: string[];
@@ -161,6 +170,12 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   const maxLanguagePages = Math.max(0, Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)));
   const nodes = new Map<string, ProGraphNode>();
   const edges: ProGraphEdge[] = [];
+  const findings: ProGraphFinding[] = [];
+  const addFinding = (finding: ProGraphFinding): void => {
+    if (!findings.some((item) => item.code === finding.code && item.from === finding.from && item.to === finding.to)) {
+      findings.push(finding);
+    }
+  };
   const queued = new Set<string>();
   const fetched = new Set<string>();
   const queue: QueueItem[] = [];
@@ -213,7 +228,21 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     nodes.set(nodeUrl, node);
     if (node.fetchState !== 'verified' || !page.pageFacts) {
       failedPages += 1;
+      addFinding({
+        code: 'route_page_unavailable',
+        severity: 'warning',
+        from: page.requestedUrl,
+        message: node.failureReason ?? 'Route page could not be verified',
+      });
       return;
+    }
+    if (node.indexable === false) {
+      addFinding({
+        code: 'route_page_noindex',
+        severity: 'warning',
+        from: nodeUrl,
+        message: 'The discovered route page is marked noindex',
+      });
     }
 
     const model = buildProRouteModel({ terminalUrl: nodeUrl, terminalPage: page.pageFacts });
@@ -326,11 +355,55 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     if (item.from && item.relation) {
       const target = normalizeHttpUrl(page.finalUrl) ?? item.url;
       const success = page.status === 200 && isHtml(page.contentType) && page.pageFacts !== null;
+      let verification: ProRouteVerification = success ? 'verified' : 'unavailable';
+      let details = page.failureReason ?? undefined;
+      if (success && item.relation === 'canonical') {
+        if (normalizeHttpUrl(page.finalUrl) !== item.url) {
+          verification = 'conflict';
+          details = 'Canonical target redirects to ' + page.finalUrl + ' instead of returning 200 at the declared URL';
+          addFinding({
+            code: 'canonical_target_redirects',
+            severity: 'error',
+            from: item.from,
+            to: target,
+            message: details,
+          });
+        } else if (page.indexable === false) {
+          verification = 'conflict';
+          details = 'Canonical target returns 200 but is marked noindex';
+          addFinding({
+            code: 'canonical_target_noindex',
+            severity: 'error',
+            from: item.from,
+            to: target,
+            message: details,
+          });
+        } else if (page.canonicalUrl && normalizeHttpUrl(page.canonicalUrl) !== normalizeHttpUrl(page.finalUrl)) {
+          verification = 'conflict';
+          details = 'Canonical target declares a different canonical URL';
+          addFinding({
+            code: 'canonical_target_not_self_canonical',
+            severity: 'warning',
+            from: item.from,
+            to: target,
+            message: details,
+          });
+        }
+      }
+      if (!success && item.relation === 'canonical') {
+        addFinding({
+          code: 'canonical_target_unavailable',
+          severity: 'error',
+          from: item.from,
+          to: item.url,
+          message: page.failureReason ?? 'Canonical target did not return a parsed HTML 200 response',
+        });
+      }
       addEdge({
         from: item.from, to: target, relation: item.relation,
-        source: item.source, verification: success ? 'verified' : 'unavailable',
+        source: item.source, verification,
         ...(item.language ? { language: item.language } : {}),
-        ...(page.failureReason ? { details: page.failureReason } : {}),
+        ...(details ? { details } : {}),
       });
     }
   }
@@ -370,7 +443,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       alternate.lang.trim().toLowerCase() === sourceLanguage,
     );
     edge.verification = reciprocal ? 'verified' : 'not_observed';
-    if (!reciprocal) edge.details = 'Target page does not declare a reciprocal hreflang link to the source language';
+    if (!reciprocal) {
+      edge.details = 'Target page does not declare a reciprocal hreflang link to the source language';
+      addFinding({
+        code: 'hreflang_not_reciprocal',
+        severity: 'warning',
+        from: edge.from,
+        to: edge.to,
+        message: edge.details,
+      });
+    }
   }
 
   // Keep candidates that were not fetched visible in the graph when a budget
@@ -391,6 +473,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     terminalUrl,
     nodes: [...nodes.values()],
     edges,
+    findings,
     limits: { maxPages, maxLanguagePages },
     stats: { fetchedPages: fetched.size, failedPages, skippedDuplicates, truncated },
     stopReasons: [...new Set(stopReasons)],
