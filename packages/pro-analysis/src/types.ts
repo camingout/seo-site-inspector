@@ -57,6 +57,7 @@ export interface ProDeclaredBreadcrumb {
   position: number;
   label: string | null;
   source: ProBreadcrumbSource | 'unknown';
+  confidence?: number;
 }
 
 export interface ProRouteModel {
