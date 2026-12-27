@@ -398,7 +398,7 @@ function extractDomBreadcrumbRelationships(root: HtmlNode, sourceUrl: string): S
       const ariaLabel = attrs.get('aria-label')?.trim().toLowerCase() ?? '';
       const itemType = attrs.get('itemtype')?.trim().toLowerCase() ?? '';
       const typeofValue = attrs.get('typeof')?.trim().toLowerCase() ?? '';
-      const classTokens = (attrs.get('class') ?? '').toLowerCase().split(/\\s+/u);
+      const classTokens = (attrs.get('class') ?? '').toLowerCase().split(/\s+/u);
       const id = attrs.get('id')?.trim().toLowerCase() ?? '';
       const semantic = /(?:breadcrumb|хлібн|хлебн)/u.test(ariaLabel) ||
         /breadcrumblist/u.test(itemType) || /breadcrumblist/u.test(typeofValue);
