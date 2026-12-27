@@ -113,6 +113,7 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
       });
       expect(secondClaim?.analysis.checkpoint).toEqual(checkpoint);
       expect(secondClaim?.analysis.attempts).toBe(1);
+      expect((await repository!.get(id))?.checkpoint).toBeNull();
     } finally {
       if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
     }
