@@ -162,12 +162,12 @@ export class PostgresProRouteAnalysisRepository {
     const rows = await this.client.unsafe<AnalysisRow[]>(
       `UPDATE pro_route_analyses SET status=$1::pro_route_analysis_status,
         primary_origin=$2,normalized_terminal_url=$3,report=$4::text::jsonb,
-        summary=$5::text::jsonb,error_message=NULL,lease_token=NULL,lease_owner=NULL,
+        summary=$5::text::jsonb,checkpoint=NULL,error_message=NULL,lease_token=NULL,lease_owner=NULL,
         lease_expires_at=NULL,completed_at=now(),updated_at=now()
        WHERE id=$6::uuid AND status='running' AND lease_token=$7::uuid
        RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
          submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
-         schema_version,engine_version,report,summary,error_message,attempts,max_attempts,
+         schema_version,engine_version,report,checkpoint,summary,error_message,attempts,max_attempts,
          available_at,started_at,completed_at,created_at,updated_at`,
       [status, typeof request?.primaryOrigin === 'string' ? request.primaryOrigin : null,
         typeof request?.normalizedTerminalUrl === 'string' ? request.normalizedTerminalUrl : null,
