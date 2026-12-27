@@ -6,11 +6,12 @@ import { isAuthorizedCronRequest } from '@/lib/cron-auth';
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
 import { executeCrawlSessionWorkersOnce } from '@/lib/session-audit-worker';
 import { pruneAuditHistory } from '@/lib/audit-retention';
+import { executeProRouteWorkerOnce } from '@/lib/pro-route-worker';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
-type WorkerStage = 'database_setup' | 'legacy' | 'sessions' | 'retention' | 'database_close';
+type WorkerStage = 'database_setup' | 'legacy' | 'sessions' | 'pro_route' | 'retention' | 'database_close';
 
 function elapsedMs(startedAt: number): number {
   return Math.round((performance.now() - startedAt) * 100) / 100;
@@ -32,6 +33,8 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
   let client: ReturnType<typeof createPostgresClient> | undefined;
   let legacyStatus = 'not_started';
   let sessionMetrics: Awaited<ReturnType<typeof executeCrawlSessionWorkersOnce>> | undefined;
+  let proRoute: Awaited<ReturnType<typeof executeProRouteWorkerOnce>> | null = null;
+  let proRouteError: string | null = null;
   let retention: Awaited<ReturnType<typeof pruneAuditHistory>> | null = null;
   let response: Response;
 
@@ -52,6 +55,21 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     const sessionsStartedAt = performance.now();
     sessionMetrics = await executeCrawlSessionWorkersOnce(client);
     timingsMs.sessions = elapsedMs(sessionsStartedAt);
+
+    // Pro shares this invocation, database connection, and compute budget with
+    // Express/Full. Claim at most one Pro analysis per scheduled run.
+    stage = 'pro_route';
+    const proRouteStartedAt = performance.now();
+    try {
+      proRoute = await executeProRouteWorkerOnce(client, invocationId);
+    } catch (error) {
+      proRouteError = error instanceof Error ? error.message.slice(0, 300) : 'Unknown Pro worker error';
+      console.error('[audit-worker] Pro queue stage failed', {
+        invocationId,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
+    timingsMs.pro_route = elapsedMs(proRouteStartedAt);
 
     stage = 'retention';
     const retentionStartedAt = performance.now();
@@ -112,7 +130,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       sessionStatuses: sessionMetrics
         ? { express: sessionMetrics.express, full: sessionMetrics.full }
         : null,
-      sessionStagesMs: sessionMetrics?.timingsMs ?? null,
+      sessionStagesMs: sessionMetrics?.timingsMs ?? null,\n      proRouteStatus: proRoute?.status ?? (proRouteError ? 'error' : null),
     });
   }
 
