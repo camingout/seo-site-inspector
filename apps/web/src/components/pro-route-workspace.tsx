@@ -23,6 +23,21 @@ interface ProReport {
   execution: null | { limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number }; stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean }; stopReasons: string[] };
   summary: { nodes: number; verifiedNodes: number; unavailableNodes: number; notFetchedNodes: number; verifiedRelationships: number; declaredRelationships: number; candidateRelationships: number; conflictingRelationships: number; languageRelationships: number; findings: number; errorFindings: number; warningFindings: number };
 }
+interface ProEvent {
+  id: number; invocationId: string; event: string; level: 'info' | 'warning' | 'error';
+  message: string; details: Record<string, unknown>; durationMs: number | null; createdAt: string;
+}
+const eventLabel: Record<string, string> = {
+  worker_claimed: 'Worker забрав завдання',
+  analysis_slice_finished: 'Підсумок ітерації',
+  checkpoint_saved: 'Checkpoint збережено',
+  analysis_completed: 'Аналіз завершено',
+  worker_error: 'Помилка Worker',
+};
+function durationLabel(value: number | null): string {
+  if (value === null) return '';
+  return value >= 60_000 ? (value / 60_000).toFixed(1) + ' хв' : (value / 1000).toFixed(1) + ' с';
+}
 interface ProAnalysis {
   id: string; domain: string; submittedUrl: string; status: ProStatus; schemaVersion: string;
   engineVersion: string; report: ProReport | null; summary: Record<string, number>;
@@ -63,6 +78,7 @@ export default function ProRouteWorkspace() {
   const [submittedUrl, setSubmittedUrl] = useState('');
   const [analysis, setAnalysis] = useState<ProAnalysis | null>(null);
   const [history, setHistory] = useState<ProAnalysis[]>([]);
+  const [events, setEvents] = useState<ProEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,8 +91,9 @@ export default function ProRouteWorkspace() {
 
   const loadAnalysis = useCallback(async (id: string) => {
     const response = await fetch('/api/pro/analyses/' + encodeURIComponent(id), { cache: 'no-store' });
-    const payload = await readPayload<{ analysis: ProAnalysis }>(response);
+    const payload = await readPayload<{ analysis: ProAnalysis; events?: ProEvent[] }>(response);
     setAnalysis(payload.analysis);
+    setEvents(payload.events ?? []);
     return payload.analysis;
   }, []);
 
@@ -87,9 +104,10 @@ export default function ProRouteWorkspace() {
     const poll = async () => {
       try {
         const response = await fetch('/api/pro/analyses/' + encodeURIComponent(analysis.id), { cache: 'no-store' });
-        const payload = await readPayload<{ analysis: ProAnalysis }>(response);
+        const payload = await readPayload<{ analysis: ProAnalysis; events?: ProEvent[] }>(response);
         if (disposed) return;
         setAnalysis(payload.analysis);
+        setEvents(payload.events ?? []);
         if (!active(payload.analysis.status)) {
           await loadHistory(payload.analysis.domain);
           return;
@@ -115,6 +133,7 @@ export default function ProRouteWorkspace() {
       });
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
+      setEvents([]);
       await loadHistory(payload.analysis.domain);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити Pro-аналіз');
@@ -206,6 +225,38 @@ export default function ProRouteWorkspace() {
                 {cancelling ? 'Скасовуємо…' : 'Скасувати'}
               </button>
             ) : null}
+          </div>
+
+          <div className="rounded-xl border border-border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-text-primary">Журнал виконання Pro</h3>
+              <span className="text-xs text-text-muted">{events.length} подій</span>
+            </div>
+            {events.length ? (
+              <ol className="mt-3 space-y-3">
+                {events.map((item) => (
+                  <li key={item.id} className="grid gap-1 border-l-2 border-border pl-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={item.level === 'error' ? 'text-xs font-semibold text-rose-300' : item.level === 'warning' ? 'text-xs font-semibold text-amber-300' : 'text-xs font-semibold text-text-primary'}>
+                        {eventLabel[item.event] ?? item.event}
+                      </span>
+                      <span className="text-[11px] text-text-muted">{dateLabel(item.createdAt)}</span>
+                      {item.durationMs !== null ? <span className="text-[11px] text-text-muted">· {durationLabel(item.durationMs)}</span> : null}
+                    </div>
+                    <p className="text-xs text-text-secondary">{item.message}</p>
+                    {item.event === 'analysis_slice_finished' ? (
+                      <p className="text-[11px] text-text-muted">
+                        Сторінок: {String(item.details.fetchedPages ?? 0)} · Помилок: {String(item.details.failedPages ?? 0)} · Вузлів: {String(item.details.nodes ?? 0)} · Зв’язків: {String(item.details.edges ?? 0)} · У черзі: {String(item.details.remainingQueue ?? 0)}
+                      </p>
+                    ) : null}
+                    {item.event === 'worker_error' && typeof item.details.message === 'string' ? (
+                      <p className="break-words text-xs text-rose-300">{item.details.message}</p>
+                    ) : null}
+                    <p className="text-[10px] text-text-muted">Запуск Worker: {item.invocationId}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="mt-2 text-sm text-text-secondary">Подій поки немає. Журнал наповниться, коли Worker забере завдання.</p>}
           </div>
 
           {report ? (
