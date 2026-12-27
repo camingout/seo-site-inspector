@@ -1,0 +1,105 @@
+import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
+import { afterAll, describe, expect, it } from 'vitest';
+import { PostgresProRouteAnalysisRepository } from './pro-route-analysis-repository.js';
+
+const sql = process.env.DATABASE_URL ? postgres(process.env.DATABASE_URL, { max: 5 }) : null;
+const repository = sql ? new PostgresProRouteAnalysisRepository(sql) : null;
+
+describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
+  afterAll(async () => {
+    if (sql) await sql.end();
+  });
+
+  it('persists a complete versioned graph report and retains each rerun independently', async () => {
+    const id = randomUUID();
+    const domain = id + '.example';
+    const submittedUrl = 'https://' + domain + '/catalog/item?variant=1';
+    const report = {
+      schemaVersion: '1',
+      status: 'completed',
+      request: {
+        submittedUrl,
+        derivedRoot: 'https://' + domain + '/',
+        primaryOrigin: 'https://' + domain,
+        normalizedTerminalUrl: submittedUrl,
+        finalTerminalUrl: submittedUrl,
+      },
+      graph: {
+        nodes: [{ id: 'terminal', url: submittedUrl, fetchState: 'verified' }],
+        edges: [{ from: 'category', to: 'terminal', relation: 'breadcrumb', verification: 'verified' }],
+        findings: [{ code: 'canonical_ok', severity: 'notice' }],
+      },
+      execution: { limits: { maxPages: 100 }, stats: { pagesFetched: 2 }, stopReasons: [] },
+      summary: { nodes: 1, verifiedNodes: 1, verifiedRelationships: 1, findings: 1 },
+    };
+
+    try {
+      const created = await repository!.create({ id, submittedUrl, engineVersion: 'test-engine' });
+      expect(created).toMatchObject({ id, domain, status: 'queued', report: null });
+      await repository!.markRunning(id);
+      const saved = await repository!.complete(id, report);
+
+      expect(saved).toMatchObject({
+        id,
+        domain,
+        status: 'completed',
+        primaryOrigin: 'https://' + domain,
+        normalizedTerminalUrl: submittedUrl,
+        report,
+        summary: report.summary,
+        engineVersion: 'test-engine',
+      });
+
+      const loaded = await repository!.get(id);
+      expect(loaded?.report).toEqual(report);
+      expect((await repository!.list(domain)).map((item) => item.id)).toContain(id);
+
+      const rerunId = randomUUID();
+      await repository!.create({ id: rerunId, submittedUrl, engineVersion: 'test-engine' });
+      expect((await repository!.list(domain)).map((item) => item.id)).toEqual(
+        expect.arrayContaining([id, rerunId]),
+      );
+    } finally {
+      if (sql) {
+        await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+      }
+    }
+  });
+
+  it('persists cancelled and failed terminal states without fabricating a report', async () => {
+    const cancelledId = randomUUID();
+    const failedId = randomUUID();
+    const domain = cancelledId + '.example';
+    const submittedUrl = 'https://' + domain + '/';
+
+    try {
+      await repository!.create({ id: cancelledId, submittedUrl, engineVersion: 'test-engine' });
+      await repository!.markRunning(cancelledId);
+      await repository!.fail(cancelledId, 'Request aborted', 'cancelled');
+
+      const cancelled = await repository!.get(cancelledId);
+      expect(cancelled).toMatchObject({
+        id: cancelledId,
+        status: 'cancelled',
+        errorMessage: 'Request aborted',
+        report: null,
+      });
+      expect(cancelled?.completedAt).not.toBeNull();
+
+      await repository!.create({ id: failedId, submittedUrl, engineVersion: 'test-engine' });
+      await repository!.markRunning(failedId);
+      await repository!.fail(failedId, 'Transport failed');
+
+      const failed = await repository!.get(failedId);
+      expect(failed).toMatchObject({
+        id: failedId,
+        status: 'failed',
+        errorMessage: 'Transport failed',
+        report: null,
+      });
+    } finally {
+      if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+    }
+  });
+});
