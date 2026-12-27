@@ -26,7 +26,12 @@ describe('createProRoutePageFetcher', () => {
     expect(fetchDocument.mock.calls[0]?.[1].allowedRedirectOrigins).toContain('https://www.example.com');
     expect(result.pageFacts?.htmlLang).toBe('uk');
     expect(result.pageFacts?.breadcrumbs?.map((item) => item.targetUrl)).toEqual(['https://example.com/']);
-    expect(result.internalLinks).toEqual(['https://example.com/catalog/item']);
+    expect(result.internalLinks).toEqual(expect.arrayContaining([
+      'https://example.com/',
+      'https://example.com/catalog',
+      'https://example.com/catalog/item',
+    ]));
+    expect(result.internalLinks).not.toContain('https://example.com/private');
     expect(result.indexable).toBe(true);
   });
 
