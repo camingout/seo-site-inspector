@@ -13,9 +13,10 @@ export async function GET(
   if (!validId(analysisId)) return Response.json({ error: 'Invalid analysis ID' }, { status: 400 });
   const client = createPostgresClient();
   try {
-    const analysis = await new PostgresProRouteAnalysisRepository(client).get(analysisId);
+    const repository = new PostgresProRouteAnalysisRepository(client);
+    const analysis = await repository.get(analysisId);
     if (!analysis) return Response.json({ error: 'Pro route analysis not found' }, { status: 404 });
-    const events = await new PostgresProRouteAnalysisRepository(client).listEvents(analysisId);
+    const events = await repository.listEvents(analysisId);
     return Response.json({ analysis, events });
   } catch {
     return Response.json({ error: 'Unable to load Pro route analysis' }, { status: 500 });
