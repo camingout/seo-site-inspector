@@ -779,11 +779,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     targetLanguage: string;
     expectedSourceLanguage: string | null;
     actualReverseLanguages?: string[];
-    actualReverseDeclarations?: Array<{ lang: string; href: string; resolvedUrl: string | null }>;
-    expectedSourceUrl?: string;
     sourceHtmlLang?: string | null;
     sourceSelfHreflangLanguage?: string | null;
-    reason: 'missing_reverse_reference' | 'reverse_language_mismatch' | 'reverse_url_mismatch';
+    reason: 'missing_reverse_reference' | 'reverse_language_mismatch';
   }> = [];
   const hreflangReciprocityUnknown: Array<{
     sourceUrl: string;
@@ -832,47 +830,14 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         [...source.aliases].includes(normalizeHreflangUrl(entry.resolvedUrl) ?? ''),
       );
       if (reverseReferences.length === 0) {
-        const expectedLanguage = sourceLanguage?.toLowerCase() ?? null;
-        const sameLanguageDeclarations = expectedLanguage
-          ? target.parsed.hreflang.filter(
-              (entry) =>
-                entry.lang.trim().toLowerCase().split('-')[0] === expectedLanguage &&
-                entry.resolvedUrl !== null,
-            )
-          : [];
-        if (sameLanguageDeclarations.length > 0) {
-          hreflangReciprocityIssues.push({
-            sourceUrl,
-            targetUrl,
-            targetLanguage: declaration.lang,
-            expectedSourceLanguage: sourceLanguage,
-            expectedSourceUrl: sourceUrl,
-            actualReverseLanguages: sameLanguageDeclarations.map((entry) =>
-              entry.lang.trim().toLowerCase(),
-            ),
-            actualReverseDeclarations: sameLanguageDeclarations.map((entry) => ({
-              lang: entry.lang,
-              href: entry.href,
-              resolvedUrl: entry.resolvedUrl,
-            })),
-            sourceHtmlLang,
-            sourceSelfHreflangLanguage,
-            reason: 'reverse_url_mismatch',
-          });
-        } else {
-          hreflangReciprocityIssues.push({
-            sourceUrl,
-            targetUrl,
-            targetLanguage: declaration.lang,
-            expectedSourceLanguage: sourceLanguage,
-            expectedSourceUrl: sourceUrl,
-            actualReverseLanguages: [],
-            actualReverseDeclarations: [],
-            sourceHtmlLang,
-            sourceSelfHreflangLanguage,
-            reason: 'missing_reverse_reference',
-          });
-        }
+        hreflangReciprocityIssues.push({
+          sourceUrl,
+          targetUrl,
+          targetLanguage: declaration.lang,
+          expectedSourceLanguage: sourceLanguage,
+          actualReverseLanguages: [], sourceHtmlLang, sourceSelfHreflangLanguage,
+          reason: 'missing_reverse_reference',
+        });
         continue;
       }
       if (sourceLanguage) {
@@ -891,15 +856,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             targetUrl,
             targetLanguage: declaration.lang,
             expectedSourceLanguage: sourceLanguage,
-            actualReverseLanguages: reverseReferences.map((entry) =>
-              entry.lang.trim().toLowerCase(),
-            ),
-            actualReverseDeclarations: reverseReferences.map((entry) => ({
-              lang: entry.lang,
-              href: entry.href,
-              resolvedUrl: entry.resolvedUrl,
-            })),
-            expectedSourceUrl: sourceUrl,
+            actualReverseLanguages: reverseReferences.map((entry) => entry.lang.trim().toLowerCase()),
             sourceHtmlLang, sourceSelfHreflangLanguage,
             reason: 'reverse_language_mismatch',
           });
@@ -931,10 +888,6 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       message: hreflangReciprocityIssues.length > 0
         ? (() => {
             const issue = hreflangReciprocityIssues[0]!;
-            if (issue.reason === 'reverse_url_mismatch') {
-              const actual = issue.actualReverseDeclarations?.[0];
-              return `Неправильна URL у зворотному hreflang: ${issue.targetUrl} вказує на ${actual?.resolvedUrl ?? actual?.href ?? 'невідому адресу'} замість ${issue.expectedSourceUrl ?? issue.sourceUrl}`;
-            }
             const actual = issue.actualReverseLanguages?.length
               ? issue.actualReverseLanguages.map((language) => `"${language}"`).join(', ')
               : 'зворотну декларацію не знайдено';
@@ -944,17 +897,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           ? 'Недостатньо завантажених сторінок для повної перевірки взаємності hreflang'
           : 'Взаємні hreflang-посилання між перевіреними сторінками узгоджені',
       recommendation: hreflangReciprocityIssues.length > 0
-        ? (() => {
-            const issue = hreflangReciprocityIssues[0]!;
-            if (issue.reason === 'reverse_url_mismatch') {
-              const declaration = issue.actualReverseDeclarations?.[0];
-              return `На сторінці ${issue.targetUrl} виправте hreflang="${declaration?.lang ?? issue.expectedSourceLanguage ?? 'мова джерела'}": замініть ${declaration?.resolvedUrl ?? declaration?.href ?? 'поточну адресу'} на ${issue.expectedSourceUrl ?? issue.sourceUrl}.`;
-            }
-            if (issue.reason === 'reverse_language_mismatch') {
-              return `На сторінці ${issue.targetUrl} виправте зворотну мовну мітку: вона має відповідати мові вихідної сторінки (${issue.expectedSourceLanguage ?? 'визначте мову джерела'}).`;
-            }
-            return `На сторінці ${issue.targetUrl} додайте зворотне hreflang-посилання на ${issue.sourceUrl} з мовною міткою "${issue.expectedSourceLanguage ?? 'мови вихідної сторінки'}".`;
-          })()
+        ? 'Додайте на кожну цільову мовну сторінку зворотне hreflang-посилання на вихідну сторінку з мовним кодом, що відповідає мові вихідного документа.'
         : reciprocityStatus === 'insufficient_data'
           ? 'Перевірте незавантажені або недоступні URL окремо. Висновок про відсутність зворотного посилання можна робити лише після отримання HTML цільової сторінки.'
           : null,
