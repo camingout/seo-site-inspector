@@ -344,7 +344,7 @@ export async function initializeCrawl(
   // Enforce the sitemap inventory cap before fetching robots.txt from seed origins.
   // A large sitemap with many included subdomains must not trigger thousands of
   // policy requests before the audit is rejected.
-  if (sitemapUrlCount > MAX_AUDIT_PAGES) {
+  if (!input.templateDeepAudit && sitemapUrlCount > MAX_AUDIT_PAGES) {
     throw new SitemapPageLimitError(sitemapUrlCount);
   }
 
