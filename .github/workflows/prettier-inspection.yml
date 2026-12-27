@@ -34,3 +34,4 @@ jobs:
           fi
           git commit -m "style: format hreflang regression test"
           git push origin HEAD:feat/hreflang-reciprocal-url-diagnostics
+
