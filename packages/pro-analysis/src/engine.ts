@@ -1,4 +1,4 @@
-import { buildProRouteGraph, type ProRouteGraph } from './graph-traversal.js';
+import { buildProRouteGraph, type ProRouteGraph, type ProRouteGraphCheckpoint } from './graph-traversal.js';
 import { createProRoutePageFetcher, type ProRouteDocumentFetcher, type ProRoutePageFetcherOptions } from './page-fetcher.js';
 import { runProPreflight, toProPreflightResult, type ProPreflightExecutionResult, type ProPreflightOptions } from './preflight.js';
 
@@ -8,6 +8,7 @@ export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetc
   maxDurationMs?: number;
   fetcher?: Omit<ProRoutePageFetcherOptions, 'primaryOrigin' | 'signal'>;
   fetchDocument?: ProRouteDocumentFetcher;
+  checkpoint?: ProRouteGraphCheckpoint | null;
 }
 
 export interface ProRouteAnalysisResult {
@@ -57,6 +58,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
     ...(options.maxDurationMs !== undefined ? { maxDurationMs: options.maxDurationMs } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
   });
 
   return { preflight, graph };
