@@ -143,6 +143,57 @@ export class PostgresProRouteAnalysisRepository {
     });
   }
 
+  /** Atomically consumes one IP-scoped fixed-window enqueue quota. */
+  async consumeEnqueueQuota(input: {
+    ipHash: string;
+    limit?: number;
+    windowMs?: number;
+    now?: string;
+  }): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number }> {
+    const limit = input.limit ?? 10;
+    const windowMs = input.windowMs ?? 900_000;
+    const now = input.now ?? new Date().toISOString();
+    if (!/^[a-f0-9]{64}$/.test(input.ipHash)) throw new TypeError('ipHash must be a SHA-256 hex digest');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('limit must be between 1 and 100');
+    if (!Number.isInteger(windowMs) || windowMs < 60_000 || windowMs > 86_400_000) {
+      throw new RangeError('windowMs must be between 60000 and 86400000');
+    }
+    const rows = await this.client.unsafe<Array<{ request_count: number; window_started_at: Date | string }>>(
+      `INSERT INTO pro_route_enqueue_limits (ip_hash,window_started_at,request_count,updated_at)
+       VALUES ($1,$2::timestamptz,1,$2::timestamptz)
+       ON CONFLICT (ip_hash) DO UPDATE SET
+         window_started_at=CASE
+           WHEN pro_route_enqueue_limits.window_started_at <= $2::timestamptz - ($3::int * interval '1 millisecond')
+           THEN $2::timestamptz ELSE pro_route_enqueue_limits.window_started_at END,
+         request_count=CASE
+           WHEN pro_route_enqueue_limits.window_started_at <= $2::timestamptz - ($3::int * interval '1 millisecond')
+           THEN 1 ELSE pro_route_enqueue_limits.request_count+1 END,
+         updated_at=$2::timestamptz
+       RETURNING request_count,window_started_at`,
+      [input.ipHash, now, windowMs],
+    );
+    const row = rows[0];
+    if (!row) throw new Error('Unable to consume Pro enqueue quota');
+    const retryAfterSeconds = Math.max(1, Math.ceil(
+      (Date.parse(String(row.window_started_at)) + windowMs - Date.parse(now)) / 1000,
+    ));
+    return {
+      allowed: row.request_count <= limit,
+      remaining: Math.max(0, limit - row.request_count),
+      retryAfterSeconds,
+    };
+  }
+
+  async pruneEnqueueLimits(retentionMs = 86_400_000): Promise<number> {
+    const rows = await this.client.unsafe<Array<{ ip_hash: string }>>(
+      `DELETE FROM pro_route_enqueue_limits
+       WHERE updated_at < now() - ($1::int * interval '1 millisecond')
+       RETURNING ip_hash`,
+      [retentionMs],
+    );
+    return rows.length;
+  }
+
   async isLeaseActive(id: string, leaseToken: string): Promise<boolean> {
     const rows = await this.client.unsafe<Array<{ active: boolean }>>(
       `SELECT EXISTS (SELECT 1 FROM pro_route_analyses
