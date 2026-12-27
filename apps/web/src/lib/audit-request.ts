@@ -116,6 +116,7 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
 /**
  * Rejects cross-origin browser submissions as a CSRF guard. Audit and Pro
  * reports remain public; this check is not an authentication or privacy gate.
+ * Public enqueue endpoints need separate abuse and rate-limit controls.
  */
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
