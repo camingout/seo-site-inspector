@@ -4,7 +4,7 @@ import { toProRouteAnalysisReport } from '@seo-inspector/pro-analysis';
 import { runSiteProRouteAnalysis } from '@/lib/pro-preflight';
 
 export interface ProRouteWorkerResult {
-  status: 'idle' | 'completed' | 'retry_scheduled_or_failed';
+  status: 'idle' | 'completed' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
   analysisId?: string;
   attempts?: number;
   elapsedMs: number;
