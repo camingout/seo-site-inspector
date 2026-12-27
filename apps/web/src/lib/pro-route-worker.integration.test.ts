@@ -24,6 +24,7 @@ import { executeProRouteWorkerOnce } from './pro-route-worker.js';
 const client = process.env.DATABASE_URL ? createPostgresClient() : null;
 const repository = client ? new PostgresProRouteAnalysisRepository(client) : null;
 
+// prettier-ignore
 function makeSliceResult(
   submittedUrl: string,
   primaryOrigin: string,
@@ -135,6 +136,7 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
     if (client) await client.end();
   });
 
+  // prettier-ignore
   it(
     'persists a partial slice, resumes it in the next worker run and completes the report',
     async () => {
