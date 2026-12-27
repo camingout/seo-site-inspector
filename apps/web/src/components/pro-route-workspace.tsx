@@ -24,8 +24,14 @@ interface ProReport {
   summary: { nodes: number; verifiedNodes: number; unavailableNodes: number; notFetchedNodes: number; verifiedRelationships: number; declaredRelationships: number; candidateRelationships: number; conflictingRelationships: number; languageRelationships: number; findings: number; errorFindings: number; warningFindings: number };
 }
 interface ProEvent {
-  id: number; invocationId: string; event: string; level: 'info' | 'warning' | 'error';
-  message: string; details: Record<string, unknown>; durationMs: number | null; createdAt: string;
+  id: number;
+  invocationId: string;
+  event: string;
+  level: 'info' | 'warning' | 'error';
+  message: string;
+  details: Record<string, unknown>;
+  durationMs: number | null;
+  createdAt: string;
 }
 const eventLabel: Record<string, string> = {
   analysis_created: 'Завдання додано до черги',
@@ -37,7 +43,9 @@ const eventLabel: Record<string, string> = {
 };
 function durationLabel(value: number | null): string {
   if (value === null) return '';
-  return value >= 60_000 ? (value / 60_000).toFixed(1) + ' хв' : (value / 1000).toFixed(1) + ' с';
+  return value >= 60_000
+    ? (value / 60_000).toFixed(1) + ' хв'
+    : (value / 1000).toFixed(1) + ' с';
 }
 interface ProAnalysis {
   id: string; domain: string; submittedUrl: string; status: ProStatus; schemaVersion: string;
@@ -228,6 +236,7 @@ export default function ProRouteWorkspace() {
             ) : null}
           </div>
 
+          {/* prettier-ignore */}
           <div className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-text-primary">Журнал виконання Pro</h3>
