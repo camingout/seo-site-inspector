@@ -88,6 +88,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
         provisionalReports: sessionMetrics.provisionalReports,
         finalReports: sessionMetrics.finalReports,
       },
+      proRoute: proRoute ? { ...proRoute } : { status: 'error', error: proRouteError },
       retention,
       timingsMs: {
         ...timingsMs,
@@ -130,7 +131,8 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       sessionStatuses: sessionMetrics
         ? { express: sessionMetrics.express, full: sessionMetrics.full }
         : null,
-      sessionStagesMs: sessionMetrics?.timingsMs ?? null,\n      proRouteStatus: proRoute?.status ?? (proRouteError ? 'error' : null),
+      sessionStagesMs: sessionMetrics?.timingsMs ?? null,
+      proRouteStatus: proRoute?.status ?? (proRouteError ? 'error' : null),
     });
   }
 
