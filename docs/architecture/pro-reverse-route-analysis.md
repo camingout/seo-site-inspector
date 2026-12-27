@@ -16,16 +16,28 @@ Every relationship keeps its provenance. The engine must never collapse a hypoth
 4. **hreflang** identifies language alternatives, not parent/child relationships. Never manufacture translated URLs by replacing path segments or prefixes.
 5. **HTTP, redirects, canonical, robots/indexability, page-role signals, and HTML facts** are checked on each fetched page and retained as page-level evidence.
 
+## Mandatory preflight (before reverse discovery)
+
+Pro must not start breadcrumb parsing or route expansion until preflight succeeds.
+
+1. Parse and validate the user-supplied URL as HTTP(S), reject credentials, malformed hosts, unsupported ports, and unsafe targets.
+2. Derive the site root from the submitted hostname (scheme + host, path `/`). Do not treat the submitted deep path as the site root.
+3. Run the root-version check across the HTTP/HTTPS and apex/www variants using the existing safe crawler transport and redirect validation. Record every tested variant, HTTP status, full redirect chain, and final URL.
+4. Resolve the primary site origin from the observed redirects. Multiple variants that converge to the same final HTTPS origin are one canonical host choice. If independent apex and www variants both return 200 without converging, stop and report the ambiguous host configuration rather than choosing one. If redirects loop, exceed limits, or fail transport validation, stop with the corresponding diagnostic.
+5. Rebuild the submitted terminal path on the resolved primary origin, preserving its path and query but dropping its fragment. Fetch that exact URL and require HTTP 200 before any route analysis. A 3xx is followed by the safe transport; the final response must be 200. A 404, 403, 5xx, non-HTML response, timeout, or transport error stops the run with a clear preflight result. Do not silently replace a missing terminal page with the root page.
+6. Use the terminal fetch's final URL as the route leaf and page-analysis source. Retain the original submitted URL and all redirects for diagnostics.
+
+Preflight output is part of the Pro report: submitted URL, derived root, tested root variants, chosen primary origin, redirect chains, normalized terminal URL, final status, and a stop reason when unsuccessful. This stage is mandatory even if the input URL itself appears to return 200; the site-root host configuration must still be checked.
+
 ## Reverse discovery flow
 
-1. Validate and normalize the terminal URL; fetch it through the existing safe crawler transport.
-2. Parse the page once and extract breadcrumbs, URL facts, hreflang, canonical, links, metadata, structured data, and semantic/page-role signals.
-3. Build the declared breadcrumb chain in its published order (homepage to immediate parent). Keep the terminal page separate as the leaf.
-4. Independently derive URL-path parent candidates, nearest parent first. Do not append these to the declared route unless corroborated by breadcrumb evidence or later verification.
-5. Union and deduplicate fetch candidates while preserving every evidence source.
-6. Fetch in-scope parent candidates and verify HTTP status, redirects, canonical identity, indexability, page role, and parent-to-child links.
-7. For every fetched route page, discover hreflang targets and inspect their pages. Build parallel language branches from actual alternate declarations; do not infer localized slugs.
-8. Compare the declared breadcrumb route, URL hierarchy, internal links, canonical relationships, and language branches. Report agreement, conflict, missing evidence, and unverified candidates separately.
+1. After preflight succeeds, parse the terminal page once and extract breadcrumbs, URL facts, hreflang, canonical, links, metadata, structured data, and semantic/page-role signals.
+2. Build the declared breadcrumb chain in its published order (homepage to immediate parent). Keep the terminal page separate as the leaf.
+3. Independently derive URL-path parent candidates from the resolved primary origin, nearest parent first. Do not append these to the declared route unless corroborated by breadcrumb evidence or later verification.
+4. Union and deduplicate fetch candidates while preserving every evidence source.
+5. Fetch in-scope parent candidates and verify HTTP status, redirects, canonical identity, indexability, page role, and parent-to-child links.
+6. For every fetched route page, discover hreflang targets and inspect their pages. Build parallel language branches from actual alternate declarations; do not infer localized slugs.
+7. Compare the declared breadcrumb route, URL hierarchy, internal links, canonical relationships, and language branches. Report agreement, conflict, missing evidence, and unverified candidates separately.
 
 ## Missing breadcrumbs
 
@@ -51,7 +63,7 @@ Canonical-to-another-page is not automatically an error. Assess the target's HTT
 
 ## Scope and safety
 
-- Use existing crawler URL normalization, apex/www scope rules, DNS/IP validation, redirect validation, timeouts, cancellation, and response-size limits.
+- Use existing crawler URL normalization, apex/www scope rules, DNS/IP validation, redirect validation, timeouts, cancellation, and response-size limits for preflight and all subsequent fetches.
 - Do not fetch arbitrary subdomains or external breadcrumb targets as part of the route. A cross-domain hreflang target is an explicit language declaration and may be inspected as a separate safely validated origin.
 - Bound total page fetches, redirects, DOM parsing, and language expansion. Exact Pro budgets are a separate product decision and must be visible in the report.
 - Deduplicate normalized URLs and stop cycles.
