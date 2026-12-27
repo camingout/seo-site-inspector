@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
 
 export type ProRouteAnalysisStatus =
-  | 'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'partial'
+  | 'blocked'
+  | 'failed'
+  | 'cancelled';
 
 export interface ProRouteAnalysisRecord {
   id: string;
@@ -32,6 +38,7 @@ export interface ClaimedProRouteAnalysis {
 }
 type Sql = ReturnType<typeof postgres>;
 
+// prettier-ignore
 interface AnalysisRow {
   id: string; project_id: string; domain: string; submitted_url: string;
   primary_origin: string | null; normalized_terminal_url: string | null;
@@ -43,6 +50,7 @@ interface AnalysisRow {
 }
 interface ClaimedRow extends AnalysisRow { lease_token: string }
 
+// prettier-ignore
 function mapRow(row: AnalysisRow): ProRouteAnalysisRecord {
   return {
     id: row.id, projectId: row.project_id, domain: row.domain,
@@ -68,12 +76,12 @@ const REPORT_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_ori
   a.report,NULL::jsonb AS checkpoint,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
   a.started_at,a.completed_at,a.created_at,a.updated_at`;
 
-
 function projectDomain(submittedUrl: string): string {
   const hostname = new URL(submittedUrl).hostname.toLowerCase();
   return hostname.startsWith('www.') ? hostname.slice(4) : hostname;
 }
 
+// prettier-ignore
 export class PostgresProRouteAnalysisRepository {
   constructor(private readonly client: Sql) {}
 
