@@ -7,6 +7,7 @@ import { describePathProbe, shouldShowPathProbe } from '@/lib/domain-path-probe-
 import AuditReportPanel from './audit-report-panel';
 import MainAuditResult from './main-audit-result';
 import AuditUrlInventory from './audit-url-inventory';
+import ScheduleCountdown from './schedule-countdown';
 
 type AuditStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -171,32 +172,6 @@ export default function AuditWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const domainCheckRequestId = useRef(0);
 
-  const [scheduleCountdown, setScheduleCountdown] = useState<number | null>(null);
-  const scheduleWaitingRef = useRef(false);
-
-  useEffect(() => {
-    const updateCountdown = () => {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Europe/Kyiv',
-        minute: '2-digit',
-        second: '2-digit',
-        hour: '2-digit',
-        hourCycle: 'h23',
-      }).formatToParts(new Date());
-      const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
-      const second = Number(parts.find((part) => part.type === 'second')?.value ?? 0);
-      const minuteRemainder = minute % 15;
-      const remaining = minuteRemainder === 0
-        ? (second === 0 ? 0 : 900 - second)
-        : (15 - minuteRemainder) * 60 - second;
-      if (minuteRemainder === 0 || remaining <= 0) scheduleWaitingRef.current = true;
-      setScheduleCountdown(scheduleWaitingRef.current ? 0 : remaining);
-    };
-
-    updateCountdown();
-    const timer = window.setInterval(updateCountdown, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const refreshHistory = useCallback(async (page: number) => {
     const requestId = ++historyRequestId.current;
@@ -777,17 +752,7 @@ export default function AuditWorkspace() {
               <Metric label="Пропущено" value={audit.urls.skipped} />
               <Metric label="Помилки URL" value={audit.urls.failed} />
               <div className="relative rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-                <span
-                  className="absolute right-3 top-3 text-[10px] tabular-nums text-slate-500"
-                  title="До наступного спільного запуску worker за розкладом Europe/Kyiv; час орієнтовний"
-                  aria-label={scheduleCountdown === 0 || scheduleCountdown === null
-                    ? 'Очікуємо запуск worker за розкладом'
-                    : 'До наступного планового запуску worker'}
-                >
-                  ◷ {scheduleCountdown === null || scheduleCountdown === 0
-                    ? 'Очікуємо запуск'
-                    : String(Math.floor(scheduleCountdown / 60)).padStart(2, '0') + ':' + String(scheduleCountdown % 60).padStart(2, '0')}
-                </span>
+                <ScheduleCountdown />
                 <p className="pr-24 text-sm text-slate-400">Пакети</p>
                 <p className="mt-2 text-2xl font-semibold tabular-nums">{audit.batches.completed.toLocaleString('uk-UA')}</p>
                 <p className="mt-1 text-xs text-slate-500">із {audit.batches.total.toLocaleString('uk-UA')} завершено</p>
