@@ -1092,6 +1092,81 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     })}
                   </div>
                 ) : null}
+                {finding.check === 'seo_relationship_hreflang_reciprocity' &&
+                finding.relationshipDetails &&
+                finding.relationshipDetails.length > 0 ? (
+                  <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+                    <p className="text-xs font-semibold text-slate-300">Деталі зворотного hreflang</p>
+                    {finding.relationshipDetails.map((detail, detailIndex) => {
+                      const evidence = detail.evidence;
+                      const declarations = Array.isArray(evidence.actualReverseDeclarations)
+                        ? (evidence.actualReverseDeclarations as Array<{
+                            lang: string;
+                            href: string;
+                            resolvedUrl: string | null;
+                          }>)
+                        : [];
+                      const targetDeclarations = Array.isArray(evidence.targetHreflangDeclarations)
+                        ? (evidence.targetHreflangDeclarations as Array<{
+                            lang: string;
+                            href: string;
+                            resolvedUrl?: string | null;
+                          }>)
+                        : [];
+                      const urlMismatch = evidence.issueType === 'hreflang_reciprocity_url_mismatch';
+                      return (
+                        <div
+                          key={detail.url + ':' + detailIndex}
+                          className="space-y-2 border-t border-slate-800 pt-2 first:border-0 first:pt-0"
+                        >
+                          <p className="break-all text-xs text-slate-300">
+                            Вихідна сторінка: {String(evidence.sourceUrl ?? detail.url)}
+                          </p>
+                          <p className="break-all text-xs text-slate-300">
+                            Цільова сторінка: {String(evidence.targetUrl ?? 'невідома')}
+                          </p>
+                          {urlMismatch ? (
+                            <div className="space-y-1 rounded-md border border-amber-900/70 bg-amber-950/20 p-3 text-xs">
+                              <p className="font-medium text-amber-300">
+                                Мовна декларація є, але вказує на іншу адресу.
+                              </p>
+                              <p className="break-all text-slate-200">
+                                Очікується: {String(evidence.expectedSourceUrl ?? evidence.sourceUrl ?? detail.url)}
+                              </p>
+                              {declarations.map((declaration, declarationIndex) => (
+                                <p
+                                  key={declaration.lang + ':' + declarationIndex}
+                                  className="break-all text-slate-200"
+                                >
+                                  Фактично: hreflang=&quot;{declaration.lang}&quot; →{' '}
+                                  {declaration.resolvedUrl ?? declaration.href}
+                                </p>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-amber-300">
+                              На цільовій сторінці не знайдено зворотного hreflang-посилання.
+                            </p>
+                          )}
+                          {targetDeclarations.length > 0 ? (
+                            <div className="space-y-1">
+                              <p className="text-xs text-slate-400">Декларації цільової сторінки:</p>
+                              {targetDeclarations.map((declaration, declarationIndex) => (
+                                <p
+                                  key={declaration.lang + ':' + declarationIndex}
+                                  className="break-all text-xs text-slate-300"
+                                >
+                                  hreflang=&quot;{declaration.lang}&quot; →{' '}
+                                  {declaration.resolvedUrl ?? declaration.href}
+                                </p>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {finding.sitemapDetails && finding.sitemapDetails.length > 0 ? (
                   <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
                     <p className="text-xs font-semibold text-slate-300">Деталі sitemap ({finding.sitemapDetailsTotal ?? finding.sitemapDetails.length})</p>
