@@ -29,6 +29,7 @@ export const proRouteAnalyses = pgTable(
     schemaVersion: text('schema_version').notNull().default('1'),
     engineVersion: text('engine_version').notNull(),
     report: jsonb('report').$type<Record<string, unknown>>(),
+    checkpoint: jsonb('checkpoint').$type<Record<string, unknown>>(),
     summary: jsonb('summary').$type<Record<string, unknown>>().notNull().default({}),
     errorMessage: text('error_message'),
     attempts: integer('attempts').notNull().default(0),
