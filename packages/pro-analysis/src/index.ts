@@ -27,7 +27,7 @@ export type {
 } from './graph-traversal.js';
 
 export { createProRoutePageFetcher } from './page-fetcher.js';
-export type { ProRoutePageFetcherOptions } from './page-fetcher.js';
+export type { ProRoutePageFetcherOptions, ProRouteDocumentFetcher } from './page-fetcher.js';
 
 export { runProPreflight, toProPreflightResult } from './preflight.js';
 export type {
