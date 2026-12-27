@@ -25,6 +25,8 @@ export type {
   ProGraphNodeKind,
   ProRouteGraph,
   ProRouteGraphOptions,
+  ProRouteGraphCheckpoint,
+  ProRouteQueueItem,
 } from './graph-traversal.js';
 
 export { createProRoutePageFetcher } from './page-fetcher.js';
