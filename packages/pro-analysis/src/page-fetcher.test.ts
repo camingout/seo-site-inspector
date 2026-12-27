@@ -55,8 +55,10 @@ describe('createProRoutePageFetcher', () => {
     const result = await fetchPage(url);
 
     expect(fetchDocument).toHaveBeenCalledOnce();
+    expect(result.status).toBe(0);
     expect(result.robotsAllowed).toBe(false);
     expect(result.robotsStatus).toBe('disallowed');
+    expect(result.robotsHttpStatus).toBe(200);
     expect(result.robotsMatchedRule).toBe('Disallow: /private');
     expect(result.failureReason).toContain('Blocked by robots.txt');
   });
