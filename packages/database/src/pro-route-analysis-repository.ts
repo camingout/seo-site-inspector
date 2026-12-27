@@ -58,6 +58,10 @@ const SELECT_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_ori
   a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
   a.report,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
   a.started_at,a.completed_at,a.created_at,a.updated_at`;
+const HISTORY_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_origin,
+  a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
+  NULL::jsonb AS report,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
+  a.started_at,a.completed_at,a.created_at,a.updated_at`;
 
 function projectDomain(submittedUrl: string): string {
   const hostname = new URL(submittedUrl).hostname.toLowerCase();
@@ -207,7 +211,7 @@ export class PostgresProRouteAnalysisRepository {
   async list(domain: string, limit = 50): Promise<ProRouteAnalysisRecord[]> {
     const normalizedDomain = domain.toLowerCase().replace(/^www\\./, '');
     const rows = await this.client.unsafe<AnalysisRow[]>(
-      `SELECT ${SELECT_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
+      `SELECT ${HISTORY_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
        WHERE p.domain=$1 ORDER BY a.created_at DESC,a.id DESC LIMIT $2`,
       [normalizedDomain, Math.max(1, Math.min(100, Math.trunc(limit)))],
     );
