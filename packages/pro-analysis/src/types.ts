@@ -20,6 +20,7 @@ export interface ProBreadcrumbFact {
   position: number | null;
   label: string | null;
   source?: ProBreadcrumbSource;
+  confidence?: number;
 }
 
 export interface ProHreflangFact {
@@ -39,7 +40,7 @@ export interface ProPageFacts {
 export interface ProRouteEvidence {
   source: ProRouteEvidenceSource;
   verification: ProRouteVerification;
-  confidence: number;
+  confidence?: number;
   position?: number | null;
   label?: string | null;
   language?: string | null;
