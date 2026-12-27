@@ -118,7 +118,7 @@ describe('toProRouteAnalysisReport', () => {
       ],
       edges: [
         {
-            from: 'https://www.example.com/product',
+          from: 'https://www.example.com/product',
           to: 'https://www.example.com/catalog',
           relation: 'breadcrumb_parent',
           source: 'breadcrumb',
@@ -133,7 +133,7 @@ describe('toProRouteAnalysisReport', () => {
         },
         {
           from: 'https://www.example.com/product',
-            to: 'https://en.example.com/product',
+          to: 'https://en.example.com/product',
           relation: 'hreflang',
           source: 'hreflang',
           verification: 'conflict',
@@ -144,8 +144,8 @@ describe('toProRouteAnalysisReport', () => {
         {
           code: 'hreflang_not_reciprocal',
           severity: 'warning',
-        from: 'https://www.example.com/product',
-        to: 'https://en.example.com/product',
+          from: 'https://www.example.com/product',
+          to: 'https://en.example.com/product',
           message: 'Missing reciprocal alternate',
         },
       ],
