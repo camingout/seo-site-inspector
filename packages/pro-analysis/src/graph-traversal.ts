@@ -101,7 +101,7 @@ export interface ProRouteGraph {
   limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number };
   stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean };
   stopReasons: string[];
-  checkpoint?: ProRouteGraphCheckpoint;
+  checkpoint: ProRouteGraphCheckpoint;
 }
 
 export interface ProRouteGraphOptions {
