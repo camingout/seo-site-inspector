@@ -12,3 +12,16 @@ export type {
   ProRouteModel,
   ProRouteVerification,
 } from './types.js';
+
+export { buildProRouteGraph } from './graph-traversal.js';
+export type {
+  ProPreflightFailure,
+  ProPreflightResult,
+  ProPreflightSuccess,
+  ProFetchedRoutePage,
+  ProGraphEdge,
+  ProGraphNode,
+  ProGraphNodeKind,
+  ProRouteGraph,
+  ProRouteGraphOptions,
+} from './graph-traversal.js';
