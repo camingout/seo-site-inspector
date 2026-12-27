@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
 
 export type ProRouteAnalysisStatus =
@@ -97,7 +98,7 @@ export class PostgresProRouteAnalysisRepository {
   }
 
   /** Atomically leases one queued or expired run; concurrent workers cannot claim the same run. */
-  async claimNext(input: { workerId: string; leaseMs: number; now?: string }): Promise<ClaimedProRouteAnalysis | null> {
+  async claimNext(input: { workerId: string; leaseMs: number; now?: string; analysisId?: string }): Promise<ClaimedProRouteAnalysis | null> {
     const now = input.now ?? new Date().toISOString();
     if (!input.workerId.trim()) throw new TypeError('workerId must be non-empty');
     if (!Number.isInteger(input.leaseMs) || input.leaseMs < 30_000 || input.leaseMs > 300_000) {
@@ -118,6 +119,7 @@ export class PostgresProRouteAnalysisRepository {
             (status='queued' AND available_at <= $1::timestamptz)
             OR (status='running' AND lease_expires_at <= $1::timestamptz)
           )
+          AND ($5::uuid IS NULL OR id=$5::uuid)
           ORDER BY available_at,created_at,id
           LIMIT 1 FOR UPDATE SKIP LOCKED
         )
@@ -127,11 +129,21 @@ export class PostgresProRouteAnalysisRepository {
         FROM candidate c,projects p
         WHERE a.id=c.id AND p.id=a.project_id
         RETURNING ${SELECT_COLUMNS},a.lease_token`,
-        [now, crypto.randomUUID(), input.workerId, expiresAt],
+        [now, randomUUID(), input.workerId, expiresAt, input.analysisId ?? null],
       );
       if (!rows[0]) return null;
       return { analysis: mapRow(rows[0]), leaseToken: rows[0].lease_token };
     });
+  }
+
+  async isLeaseActive(id: string, leaseToken: string): Promise<boolean> {
+    const rows = await this.client.unsafe<Array<{ active: boolean }>>(
+      `SELECT EXISTS (SELECT 1 FROM pro_route_analyses
+        WHERE id=$1::uuid AND status='running' AND lease_token=$2::uuid
+          AND lease_expires_at > now()) AS active`,
+      [id, leaseToken],
+    );
+    return rows[0]?.active === true;
   }
 
   async complete(id: string, leaseToken: string, report: Record<string, unknown>): Promise<ProRouteAnalysisRecord> {
