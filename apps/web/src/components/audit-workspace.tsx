@@ -189,7 +189,7 @@ export default function AuditWorkspace() {
       const remaining = minuteRemainder === 0
         ? (second === 0 ? 0 : 900 - second)
         : (15 - minuteRemainder) * 60 - second;
-      if (remaining <= 0) scheduleWaitingRef.current = true;
+      if (minuteRemainder === 0 || remaining <= 0) scheduleWaitingRef.current = true;
       setScheduleCountdown(scheduleWaitingRef.current ? 0 : remaining);
     };
 
