@@ -63,6 +63,11 @@ const HISTORY_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_or
   a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
   NULL::jsonb AS report,NULL::jsonb AS checkpoint,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
   a.started_at,a.completed_at,a.created_at,a.updated_at`;
+const REPORT_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_origin,
+  a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
+  a.report,NULL::jsonb AS checkpoint,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
+  a.started_at,a.completed_at,a.created_at,a.updated_at`;
+
 
 function projectDomain(submittedUrl: string): string {
   const hostname = new URL(submittedUrl).hostname.toLowerCase();
@@ -264,7 +269,8 @@ export class PostgresProRouteAnalysisRepository {
       `UPDATE pro_route_analyses SET
         status=CASE WHEN attempts < max_attempts THEN 'queued'::pro_route_analysis_status ELSE 'failed'::pro_route_analysis_status END,
         available_at=CASE WHEN attempts < max_attempts THEN now()+($1::int * interval '1 millisecond') ELSE available_at END,
-        error_message=$2,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,
+        error_message=$2,checkpoint=CASE WHEN attempts < max_attempts THEN checkpoint ELSE NULL END,
+        lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,
         completed_at=CASE WHEN attempts < max_attempts THEN NULL ELSE now() END,updated_at=now()
        WHERE id=$3::uuid AND status='running' AND lease_token=$4::uuid`,
       [retryDelayMs, error.slice(0, 1000), id, leaseToken],
@@ -273,7 +279,7 @@ export class PostgresProRouteAnalysisRepository {
 
   async cancel(id: string): Promise<boolean> {
     const rows = await this.client.unsafe<Array<{ id: string }>>(
-      `UPDATE pro_route_analyses SET status='cancelled',error_message='Cancelled by user',
+      `UPDATE pro_route_analyses SET status='cancelled',error_message='Cancelled by user',checkpoint=NULL,
         lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,completed_at=now(),updated_at=now()
        WHERE id=$1::uuid AND status IN ('queued','running') RETURNING id`, [id],
     );
@@ -282,7 +288,7 @@ export class PostgresProRouteAnalysisRepository {
 
   async get(id: string): Promise<ProRouteAnalysisRecord | null> {
     const rows = await this.client.unsafe<AnalysisRow[]>(
-      `SELECT ${SELECT_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
+      `SELECT ${REPORT_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
        WHERE a.id=$1::uuid LIMIT 1`, [id],
     );
     return rows[0] ? mapRow(rows[0]) : null;
