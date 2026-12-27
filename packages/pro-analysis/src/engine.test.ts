@@ -47,6 +47,12 @@ describe('runProRouteAnalysis', () => {
       [origin + '/']: '<html lang="uk"><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>',
     };
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
+      if (url.endsWith('/robots.txt')) {
+        return {
+          requestedUrl: url, finalUrl: url, status: 404,
+          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '', redirectChain: [],
+        };
+      }
       const html = pages[url];
       if (!html) throw new Error('Unexpected URL: ' + url);
       return htmlResponse(url, html);
