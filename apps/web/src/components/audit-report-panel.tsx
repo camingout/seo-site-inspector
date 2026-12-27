@@ -1022,24 +1022,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       const evidence = detail.evidence;
                       const declarations = Array.isArray(evidence.declarations) ? evidence.declarations as Array<{ lang: string; href: string; resolvedUrl: string | null }> : [];
                       const candidates = Array.isArray(evidence.selfReferenceCandidates) ? evidence.selfReferenceCandidates as Array<{ lang: string; href: string; resolvedUrl: string; pageUrl: string; reason: string }> : [];
-                      const issues = Array.isArray(evidence.issues)
-                        ? (evidence.issues as Array<{
-                            sourceUrl: string;
-                            targetUrl: string;
-                            targetLanguage: string;
-                            expectedSourceLanguage: string | null;
-                            expectedSourceUrl?: string;
-                            actualReverseLanguages?: string[];
-                            actualReverseDeclarations?: Array<{
-                              lang: string;
-                              href: string;
-                              resolvedUrl: string | null;
-                            }>;
-                            sourceHtmlLang?: string | null;
-                            sourceSelfHreflangLanguage?: string | null;
-                            reason: string;
-                          }>)
-                        : [];
+                      const issues = Array.isArray(evidence.issues) ? evidence.issues as Array<{ sourceUrl: string; targetUrl: string; targetLanguage: string; expectedSourceLanguage: string | null; actualReverseLanguages?: string[]; sourceHtmlLang?: string | null; sourceSelfHreflangLanguage?: string | null; reason: string }> : [];
                       const invalid = Array.isArray(evidence.invalidTargets) ? evidence.invalidTargets as Array<{ lang: string; href: string }> : [];
                       const duplicates = Array.isArray(evidence.duplicateLanguages) ? evidence.duplicateLanguages as Array<{ lang: string; count: number }> : [];
                       return (
@@ -1067,25 +1050,8 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                             <p className="break-all text-slate-300">Джерело: {item.sourceUrl}</p>
                             <p className="break-all text-slate-300">Ціль: {item.targetUrl} · декларація &quot;{item.targetLanguage}&quot;</p>
                             <p className="text-amber-300">Очікувана зворотна мітка: &quot;{item.expectedSourceLanguage ?? 'невідома'}&quot;; фактично: {item.actualReverseLanguages?.length ? item.actualReverseLanguages.map((language) => '"' + language + '"').join(', ') : 'відсутня'}.</p>
-                            {item.reason === 'reverse_url_mismatch' ? (
-                              <div className="space-y-1 rounded-md border border-amber-900/70 bg-amber-950/20 p-2">
-                                <p className="font-medium text-amber-300">Зворотна мовна декларація є, але її URL не збігається з вихідною сторінкою.</p>
-                                <p className="break-all text-slate-300">Очікується: {item.expectedSourceUrl ?? item.sourceUrl}</p>
-                                {item.actualReverseDeclarations?.map(
-                                  (declaration, declarationIndex) => (
-                                    <p
-                                      key={declaration.lang + ':' + declarationIndex}
-                                      className="break-all text-slate-300"
-                                    >
-                                      Фактично: hreflang=&quot;{declaration.lang}&quot; →{' '}
-                                      {declaration.resolvedUrl ?? declaration.href}
-                                    </p>
-                                  ),
-                                )}
-                              </div>
-                            ) : null}
                             {item.sourceHtmlLang || item.sourceSelfHreflangLanguage ? <p className="text-slate-400">Мова HTML джерела: {item.sourceHtmlLang ?? 'не задана'} · мова self hreflang: {item.sourceSelfHreflangLanguage ?? 'не визначена'}</p> : null}
-                            <p className="text-slate-500">Причина: {item.reason === 'reverse_url_mismatch' ? 'URL зворотного hreflang не збігається' : item.reason === 'reverse_language_mismatch' ? 'Мовна мітка зворотного hreflang не збігається' : 'Зворотне hreflang-посилання відсутнє'}</p>
+                            <p className="text-slate-500">Причина: {item.reason}</p>
                           </div>)}
                         </div>
                       );
@@ -1110,7 +1076,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                         ? (evidence.targetHreflangDeclarations as Array<{
                             lang: string;
                             href: string;
-                            resolvedUrl?: string | null;
+                            resolvedUrl: string | null;
                           }>)
                         : [];
                       const urlMismatch = evidence.issueType === 'hreflang_reciprocity_url_mismatch';
