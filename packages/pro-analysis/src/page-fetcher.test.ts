@@ -8,15 +8,19 @@ describe('createProRoutePageFetcher', () => {
     const html = `<html lang="uk"><head><title>Catalog</title><link rel="canonical" href="${url}"></head>
       <body><nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li></ol></nav>
       <main><a href="/catalog/item">Item</a><a href="/private" rel="nofollow">Private</a></main></body></html>`;
-    const fetchDocument = vi.fn(async (input: string, _options: HttpFetcherOptions): Promise<HttpFetchResult> => ({
-      requestedUrl: input,
-      finalUrl: input,
-      status: 200,
-      headers: { 'content-type': 'text/html; charset=utf-8' },
-      body: Buffer.from(html),
-      text: html,
-      redirectChain: [],
-    }));
+    const fetchDocument = vi.fn(async (input: string, _options: HttpFetcherOptions): Promise<HttpFetchResult> => {
+      if (input.endsWith('/robots.txt')) {
+        return {
+          requestedUrl: input, finalUrl: input, status: 404,
+          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '', redirectChain: [],
+        };
+      }
+      return {
+        requestedUrl: input, finalUrl: input, status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+        body: Buffer.from(html), text: html, redirectChain: [],
+      };
+    });
 
     const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://www.example.com' }, fetchDocument);
     const result = await fetchPage(url);
@@ -35,14 +39,35 @@ describe('createProRoutePageFetcher', () => {
     expect(result.indexable).toBe(true);
   });
 
+  it('does not fetch a URL disallowed by robots.txt', async () => {
+    const url = 'https://example.com/private/item';
+    const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => ({
+      requestedUrl: input,
+      finalUrl: input,
+      status: input.endsWith('/robots.txt') ? 200 : 500,
+      headers: { 'content-type': 'text/plain' },
+      body: Buffer.from('User-agent: *\\nDisallow: /private'),
+      text: 'User-agent: *\\nDisallow: /private',
+      redirectChain: [],
+    }));
+    const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://example.com' }, fetchDocument);
+    const result = await fetchPage(url);
+
+    expect(fetchDocument).toHaveBeenCalledOnce();
+    expect(result.robotsAllowed).toBe(false);
+    expect(result.robotsStatus).toBe('disallowed');
+    expect(result.robotsMatchedRule).toBe('Disallow: /private');
+    expect(result.failureReason).toContain('Blocked by robots.txt');
+  });
+
   it('does not parse non-HTML responses as route pages', async () => {
     const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => ({
       requestedUrl: input,
       finalUrl: input,
-      status: 200,
-      headers: { 'content-type': 'application/pdf' },
-      body: Buffer.from('%PDF'),
-      text: '%PDF',
+      status: input.endsWith('/robots.txt') ? 404 : 200,
+      headers: { 'content-type': input.endsWith('/robots.txt') ? 'text/plain' : 'application/pdf' },
+      body: Buffer.from(input.endsWith('/robots.txt') ? '' : '%PDF'),
+      text: input.endsWith('/robots.txt') ? '' : '%PDF',
       redirectChain: [],
     }));
     const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://example.com' }, fetchDocument);
