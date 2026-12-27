@@ -86,4 +86,6 @@ describe('hreflang reciprocal URL mismatch', () => {
           ],
         },
       });
+    },
+  );
 });
