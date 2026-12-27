@@ -1,11 +1,14 @@
 import {
+  evaluateRobotsAccess,
   fetchHttpPage,
+  fetchRobotsTxt,
   parseHtmlPage,
   type HttpFetchResult,
   type HttpFetcherOptions,
 } from '@seo-inspector/crawler';
 import { toProPageFacts } from './route-model.js';
 import type { ProFetchedRoutePage } from './graph-traversal.js';
+import type { RobotsFetchResult } from '@seo-inspector/crawler';
 
 export interface ProRoutePageFetcherOptions {
   primaryOrigin: string;
@@ -65,6 +68,20 @@ export function createProRoutePageFetcher(
 ): (url: string, signal?: AbortSignal) => Promise<ProFetchedRoutePage> {
   const primaryOrigin = normalizedOrigin(options.primaryOrigin);
   const siteOrigins = allowedSiteOrigins(primaryOrigin);
+  const robotsCache = new Map<string, Promise<RobotsFetchResult>>();
+
+  const getRobotsPolicy = (origin: string, signal?: AbortSignal): Promise<RobotsFetchResult> => {
+    const cached = robotsCache.get(origin);
+    if (cached) return cached;
+    const pending = fetchRobotsTxt({
+      startUrl: origin,
+      timeoutMs: options.timeoutMs ?? 15_000,
+      userAgent: options.userAgent ?? 'SEO-Site-Inspector',
+      ...(signal ? { signal } : {}),
+    }, fetchDocument);
+    robotsCache.set(origin, pending);
+    return pending;
+  };
 
   return async (inputUrl, signal) => {
     const target = new URL(inputUrl);
@@ -81,6 +98,35 @@ export function createProRoutePageFetcher(
     const allowedRedirectOrigins = sameSite
       ? siteOrigins
       : [target.origin, alternateScheme.origin];
+
+    const robots = await getRobotsPolicy(target.origin, signal);
+    let robotsAllowed = robots.status === 'not_found';
+    let robotsMatchedRule: string | null = null;
+    if (robots.status === 'available' && robots.parsed) {
+      const decision = evaluateRobotsAccess(robots.parsed, inputUrl, options.userAgent ?? 'SEO-Site-Inspector');
+      robotsAllowed = decision.allowed;
+      robotsMatchedRule = decision.matchedRule;
+    }
+    if (!robotsAllowed) {
+      const reason = robots.status === 'available'
+        ? 'Blocked by robots.txt' + (robotsMatchedRule ? ': ' + robotsMatchedRule : '')
+        : 'Robots policy is ' + robots.status + (robots.httpStatus ? ' (HTTP ' + robots.httpStatus + ')' : '');
+      return {
+        requestedUrl: inputUrl,
+        finalUrl: inputUrl,
+        status: robots.httpStatus ?? 0,
+        contentType: null,
+        pageFacts: null,
+        internalLinks: [],
+        indexable: null,
+        robotsAllowed: false,
+        robotsStatus: robots.status === 'available' ? 'disallowed' : robots.status,
+        robotsMatchedRule,
+        canonicalUrl: null,
+        redirectChain: [],
+        failureReason: reason,
+      };
+    }
 
     const result = await fetchDocument(inputUrl, {
       startUrl,
@@ -103,6 +149,9 @@ export function createProRoutePageFetcher(
         pageFacts: null,
         internalLinks: [],
         indexable: null,
+        robotsAllowed: true,
+        robotsStatus: robots.status,
+        robotsMatchedRule: null,
         canonicalUrl: null,
         redirectChain: result.redirectChain,
         failureReason: result.status !== 200
@@ -123,6 +172,9 @@ export function createProRoutePageFetcher(
         .filter((link) => link.isInternal === true && link.resolvedUrl !== null && !link.rel.includes('nofollow'))
         .map((link) => link.resolvedUrl as string),
       indexable: isIndexable(parsed.metaRobots, xRobots),
+      robotsAllowed: true,
+      robotsStatus: robots.status,
+      robotsMatchedRule: null,
       canonicalUrl: parsed.canonical,
       redirectChain: result.redirectChain,
       failureReason: null,
