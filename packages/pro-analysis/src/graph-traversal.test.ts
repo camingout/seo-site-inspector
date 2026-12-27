@@ -237,8 +237,8 @@ describe('buildProRouteGraph', () => {
     }
 
     expect(firstSlice.stats.truncated).toBe(true);
-    expect(firstSlice.checkpoint.resumable).toBe(true);
-    expect(firstSlice.checkpoint.queue.map((item) => item.url)).toContain(origin + '/catalog');
+    expect(firstSlice.checkpoint!.resumable).toBe(true);
+    expect(firstSlice.checkpoint!.queue.map((item) => item.url)).toContain(origin + '/catalog');
 
     const fetchPage = vi.fn(async (url: string) => page(url));
     const resumed = await buildProRouteGraph({
@@ -250,7 +250,7 @@ describe('buildProRouteGraph', () => {
 
     expect(fetchPage).toHaveBeenCalledWith(origin + '/catalog', expect.any(AbortSignal));
     expect(resumed.stats.truncated).toBe(false);
-    expect(resumed.checkpoint.queue).toHaveLength(0);
+    expect(resumed.checkpoint!.queue).toHaveLength(0);
     expect(resumed.stats.fetchedPages).toBe(3);
     expect(resumed.nodes.map((node) => node.url)).toContain(origin + '/');
   });
