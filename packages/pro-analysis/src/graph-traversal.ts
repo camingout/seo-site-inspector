@@ -72,7 +72,7 @@ export interface ProRouteGraph {
   nodes: ProGraphNode[];
   edges: ProGraphEdge[];
   findings: ProGraphFinding[];
-  limits: { maxPages: number; maxLanguagePages: number };
+  limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number };
   stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean };
   stopReasons: string[];
 }
@@ -84,6 +84,8 @@ export interface ProRouteGraphOptions {
   fetchPage: (url: string, signal?: AbortSignal) => Promise<ProFetchedRoutePage>;
   maxPages?: number;
   maxLanguagePages?: number;
+  /** Overall execution budget; defaults below the Vercel 300-second function ceiling. */
+  maxDurationMs?: number;
   signal?: AbortSignal;
 }
 
@@ -168,6 +170,8 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
   const maxPages = Math.max(1, Math.min(500, Math.floor(options.maxPages ?? 100)));
   const maxLanguagePages = Math.max(0, Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)));
+  const maxDurationMs = Math.max(1_000, Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)));
+  const deadlineAt = Date.now() + maxDurationMs;
   const nodes = new Map<string, ProGraphNode>();
   const edges: ProGraphEdge[] = [];
   const findings: ProGraphFinding[] = [];
@@ -328,12 +332,35 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       stopReasons.push('Maximum fetched-page limit reached');
       break;
     }
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      truncated = true;
+      stopReasons.push('Execution time budget reached');
+      queue.unshift(item);
+      break;
+    }
 
     fetched.add(item.url);
     let page: ProFetchedRoutePage;
+    const fetchController = new AbortController();
+    const timeout = setTimeout(() => fetchController.abort(new Error('Pro route execution time budget reached')), remainingMs);
+    const forwardAbort = () => fetchController.abort(options.signal?.reason);
+    options.signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
-      page = await options.fetchPage(item.url, options.signal);
+      page = await options.fetchPage(item.url, fetchController.signal);
     } catch (error) {
+      if (options.signal?.aborted) throw options.signal.reason ?? error;
+      if (Date.now() >= deadlineAt) {
+        truncated = true;
+        stopReasons.push('Execution time budget reached');
+        nodes.set(item.url, {
+          url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
+          status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+          canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the execution time budget was reached',
+          redirectChain: [],
+        });
+        break;
+      }
       const reason = error instanceof Error ? error.message : 'Unknown fetch error';
       nodes.set(item.url, {
         url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
@@ -347,6 +374,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         ...(item.language ? { language: item.language } : {}),
       });
       continue;
+    } finally {
+      clearTimeout(timeout);
+      options.signal?.removeEventListener('abort', forwardAbort);
     }
 
     fetchedPages.set(normalizeHttpUrl(page.finalUrl) ?? item.url, page);
@@ -474,7 +504,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     nodes: [...nodes.values()],
     edges,
     findings,
-    limits: { maxPages, maxLanguagePages },
+    limits: { maxPages, maxLanguagePages, maxDurationMs },
     stats: { fetchedPages: fetched.size, failedPages, skippedDuplicates, truncated },
     stopReasons: [...new Set(stopReasons)],
   };
