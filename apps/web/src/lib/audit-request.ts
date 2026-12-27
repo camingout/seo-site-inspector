@@ -103,8 +103,8 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
 }
 
 /**
- * Rejects cross-origin browser submissions. This is a CSRF guard, not user
- * authentication; production deployments must also enable Vercel Deployment Protection.
+ * Rejects cross-origin browser submissions as a CSRF guard. Audit and Pro
+ * reports remain public; this check is not an authentication or privacy gate.
  */
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
