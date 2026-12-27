@@ -11,6 +11,7 @@ import { executeProRouteWorkerOnce } from '@/lib/pro-route-worker';
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
+// prettier-ignore
 type WorkerStage =
   | 'database_setup'
   | 'legacy'
@@ -19,6 +20,7 @@ type WorkerStage =
   | 'retention'
   | 'database_close';
 
+// prettier-ignore
 function elapsedMs(startedAt: number): number {
   return Math.round((performance.now() - startedAt) * 100) / 100;
 }
@@ -177,11 +179,13 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
 }
 
 /** Vercel Cron invokes this endpoint with Authorization: Bearer CRON_SECRET. */
+// prettier-ignore
 export async function GET(request: Request): Promise<Response> {
   return handleWorkerRequest(request);
 }
 
 /** Also allow authenticated manual invocations from operational tooling. */
+// prettier-ignore
 export async function POST(request: Request): Promise<Response> {
   return handleWorkerRequest(request);
 }
