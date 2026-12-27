@@ -8,6 +8,8 @@ export interface StructuredDataRelationship {
   itemType: string | null;
   listType: 'ItemList' | 'BreadcrumbList';
   confidence: number;
+  /** Extraction provenance; absent on legacy JSON-LD relationships. */
+  source?: 'json_ld' | 'microdata' | 'rdfa' | 'dom';
 }
 
 type JsonRecord = Record<string, unknown>;
