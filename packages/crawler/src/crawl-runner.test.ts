@@ -1729,7 +1729,7 @@ describe('iterative structured-data relationship discovery', () => {
     const sitemapUrls = [
       'https://example.com/',
       ...productUrls,
-      ...Array.from({ length: 30 }, (_, index) => `https://example.com/z-unrelated-${String(index).padStart(2, '0')}`),
+      ...Array.from({ length: 30 }, (_, index) => `https://example.com/z-unrelated-${String(index).padStart(2, '0')}/page`),
     ];
     const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls
       .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
