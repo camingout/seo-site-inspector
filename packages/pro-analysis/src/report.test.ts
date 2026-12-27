@@ -20,7 +20,6 @@ const terminalPage: ProFetchedRoutePage = {
   failureReason: null,
 };
 
-// prettier-ignore
 function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRouteAnalysisResult {
   return {
     preflight: {
@@ -63,23 +62,6 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
       limits: { maxPages: 100, maxLanguagePages: 30, maxDurationMs: 240000 },
       stats: { fetchedPages: 1, failedPages: 0, skippedDuplicates: 0, truncated: false },
       stopReasons: [],
-      checkpoint: {
-        version: 1,
-        primaryOrigin: 'https://www.example.com',
-        requestedTerminalUrl: 'https://www.example.com/product',
-        terminalUrl: 'https://www.example.com/product',
-        nodes: [],
-        edges: [],
-        findings: [],
-        queue: [],
-        fetchedUrls: ['https://www.example.com/product'],
-        fetchedPages: [terminalPage],
-        failedPages: 0,
-        skippedDuplicates: 0,
-        languagePages: 0,
-        stopReasons: [],
-        resumable: false,
-      },
       ...graphOverrides,
     },
   };
