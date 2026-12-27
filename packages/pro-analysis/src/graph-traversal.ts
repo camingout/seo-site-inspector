@@ -73,6 +73,23 @@ export interface ProGraphFinding {
   message: string;
 }
 
+export interface ProRouteGraphCheckpoint {
+  version: 1;
+  primaryOrigin: string;
+  requestedTerminalUrl: string;
+  terminalUrl: string;
+  nodes: ProGraphNode[];
+  edges: ProGraphEdge[];
+  findings: ProGraphFinding[];
+  queue: ProRouteProRouteQueueItem[];
+  fetchedUrls: string[];
+  fetchedPages: ProFetchedRoutePage[];
+  failedPages: number;
+  skippedDuplicates: number;
+  languagePages: number;
+  stopReasons: string[];
+}
+
 export interface ProRouteGraph {
   primaryOrigin: string;
   requestedTerminalUrl: string;
@@ -83,6 +100,7 @@ export interface ProRouteGraph {
   limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number };
   stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean };
   stopReasons: string[];
+  checkpoint: ProRouteGraphCheckpoint;
 }
 
 export interface ProRouteGraphOptions {
@@ -95,9 +113,10 @@ export interface ProRouteGraphOptions {
   /** Overall execution budget; defaults below the Vercel 300-second function ceiling. */
   maxDurationMs?: number;
   signal?: AbortSignal;
+  checkpoint?: ProRouteGraphCheckpoint | null;
 }
 
-interface QueueItem {
+export interface ProRouteProRouteQueueItem {
   url: string;
   kind: ProGraphNodeKind;
   from: string | null;
@@ -184,29 +203,37 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   const maxLanguagePages = Math.max(0, Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)));
   const maxDurationMs = Math.max(1_000, Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)));
   const deadlineAt = Date.now() + maxDurationMs;
-  const nodes = new Map<string, ProGraphNode>();
-  const edges: ProGraphEdge[] = [];
-  const findings: ProGraphFinding[] = [];
+  const saved = options.checkpoint?.version === 1 &&
+    options.checkpoint.primaryOrigin === primaryOrigin &&
+    options.checkpoint.requestedTerminalUrl === requestedTerminalUrl &&
+    options.checkpoint.terminalUrl === terminalUrl
+    ? options.checkpoint
+    : null;
+  const nodes = new Map<string, ProGraphNode>((saved?.nodes ?? []).map((node) => [node.url, node]));
+  const edges: ProGraphEdge[] = [...(saved?.edges ?? [])];
+  const findings: ProGraphFinding[] = [...(saved?.findings ?? [])];
   const addFinding = (finding: ProGraphFinding): void => {
     if (!findings.some((item) => item.code === finding.code && item.from === finding.from && item.to === finding.to)) {
       findings.push(finding);
     }
   };
-  const queued = new Set<string>();
-  const fetched = new Set<string>();
-  const queue: QueueItem[] = [];
-  const stopReasons: string[] = [];
-  let failedPages = 0;
-  let skippedDuplicates = 0;
-  let languagePages = 0;
-  let truncated = false;
+  const queue: ProRouteQueueItem[] = [...(saved?.queue ?? [])];
+  const queued = new Set<string>(queue.map((item) => item.url));
+  const fetched = new Set<string>(saved?.fetchedUrls ?? []);
+  const stopReasons: string[] = [...(saved?.stopReasons ?? [])];
+  let failedPages = saved?.failedPages ?? 0;
+  let skippedDuplicates = saved?.skippedDuplicates ?? 0;
+  let languagePages = saved?.languagePages ?? 0;
+  let truncated = queue.length > 0 || stopReasons.length > 0;
 
   const terminal = pageNode(options.terminalPage, 'terminal');
   terminal.kind = 'terminal';
-  nodes.set(terminal.url, terminal);
-  fetched.add(terminal.url);
+  if (!saved) {
+    nodes.set(terminal.url, terminal);
+    fetched.add(terminal.url);
+  }
 
-  const enqueue = (item: QueueItem): void => {
+  const enqueue = (item: ProRouteQueueItem): void => {
     const normalized = normalizeHttpUrl(item.url);
     if (!normalized) {
       if (item.from) edges.push({
@@ -340,8 +367,13 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
   };
 
-  const fetchedPages = new Map<string, ProFetchedRoutePage>();
-  inspectPage(options.terminalPage, 'terminal', 0);
+  const fetchedPages = new Map<string, ProFetchedRoutePage>(
+    (saved?.fetchedPages ?? []).map((page) => [normalizeHttpUrl(page.finalUrl) ?? page.requestedUrl, page]),
+  );
+  if (!saved) {
+    fetchedPages.set(terminal.url, options.terminalPage);
+    inspectPage(options.terminalPage, 'terminal', 0);
+  }
 
   while (queue.length > 0) {
     options.signal?.throwIfAborted();
@@ -363,7 +395,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       break;
     }
 
-    fetched.add(item.url);
+    nodes.delete(item.url);
     let page: ProFetchedRoutePage;
     const fetchController = new AbortController();
     const timeout = setTimeout(() => fetchController.abort(new Error('Pro route execution time budget reached')), remainingMs);
@@ -379,6 +411,8 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       if (Date.now() >= deadlineAt) {
         truncated = true;
         stopReasons.push('Execution time budget reached');
+        queue.unshift(item);
+        queued.add(item.url);
         nodes.set(item.url, {
           url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
           status: null, contentType: null, title: null, htmlLang: null, indexable: null,
@@ -388,6 +422,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         });
         break;
       }
+      fetched.add(item.url);
       const reason = error instanceof Error ? error.message : 'Unknown fetch error';
       nodes.set(item.url, {
         url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
@@ -407,7 +442,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       options.signal?.removeEventListener('abort', forwardAbort);
     }
 
-    fetchedPages.set(normalizeHttpUrl(page.finalUrl) ?? item.url, page);
+    fetched.add(item.url);
+    const fetchedNodeUrl = normalizeHttpUrl(page.finalUrl) ?? item.url;
+    fetched.add(fetchedNodeUrl);
+    fetchedPages.set(fetchedNodeUrl, page);
     inspectPage(page, item.kind, item.depth);
 
     if (item.from && item.relation) {
@@ -526,6 +564,24 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     });
   }
 
+  const resumableStopReasons = stopReasons.filter((reason) => reason !== 'Execution time budget reached');
+  const checkpoint: ProRouteGraphCheckpoint = {
+    version: 1,
+    primaryOrigin,
+    requestedTerminalUrl,
+    terminalUrl,
+    nodes: [...nodes.values()],
+    edges,
+    findings,
+    queue: [...queue],
+    fetchedUrls: [...fetched],
+    fetchedPages: [...fetchedPages.values()],
+    failedPages,
+    skippedDuplicates,
+    languagePages,
+    stopReasons: resumableStopReasons,
+  };
+
   return {
     primaryOrigin,
     requestedTerminalUrl,
@@ -534,7 +590,8 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     edges,
     findings,
     limits: { maxPages, maxLanguagePages, maxDurationMs },
-    stats: { fetchedPages: fetched.size, failedPages, skippedDuplicates, truncated },
+    stats: { fetchedPages: fetched.size, failedPages, skippedDuplicates, truncated: queue.length > 0 || stopReasons.length > 0 },
     stopReasons: [...new Set(stopReasons)],
+    checkpoint,
   };
 }
