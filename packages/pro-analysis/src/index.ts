@@ -37,3 +37,6 @@ export type {
   ProRootVariantOutcome,
   ProRootVersionResolution,
 } from './preflight.js';
+
+export { runProRouteAnalysis } from './engine.js';
+export type { ProRouteAnalysisOptions, ProRouteAnalysisResult } from './engine.js';
