@@ -99,7 +99,7 @@ export function createProRoutePageFetcher(
       ? siteOrigins
       : [target.origin, alternateScheme.origin];
 
-    const robots = await getRobotsPolicy(target.origin, signal);
+    const robots = await getRobotsPolicy(target.origin, signal ?? options.signal);
     let robotsAllowed = robots.status === 'not_found';
     let robotsMatchedRule: string | null = null;
     if (robots.status === 'available' && robots.parsed) {
