@@ -1,5 +1,4 @@
-import AuditWorkspace from '@/components/audit-workspace';
-import ProRouteWorkspace from '@/components/pro-route-workspace';
+import AnalysisWorkspace from '@/components/analysis-workspace';
 
 export default function HomePage() {
   return (
@@ -11,11 +10,8 @@ export default function HomePage() {
             <span className="truncate text-sm font-semibold tracking-tight text-text-primary sm:text-base">SEO Site Inspector</span>
           </a>
           <nav className="flex shrink-0 items-center gap-2">
-            <a href="#pro-route-analysis" className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-border px-3 text-center text-sm font-medium text-text-secondary transition hover:border-accent hover:text-text-primary">
-              Pro маршрут
-            </a>
-            <a href="#new-audit-form" className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-accent px-4 text-center text-sm font-semibold leading-5 text-accent-contrast transition hover:bg-accent-strong">
-              Новий аудит
+            <a href="#analysis-workspace" className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-accent px-4 text-center text-sm font-semibold leading-5 text-accent-contrast transition hover:bg-accent-strong">
+              Новий аналіз
             </a>
           </nav>
         </div>
@@ -32,8 +28,7 @@ export default function HomePage() {
           </p>
         </div>
 
-        <AuditWorkspace />
-        <ProRouteWorkspace />
+        <div id="analysis-workspace" className="scroll-mt-24"><AnalysisWorkspace /></div>
 
         <footer className="mt-auto pt-12 text-xs text-text-muted">
           Private workspace · Foundation build
