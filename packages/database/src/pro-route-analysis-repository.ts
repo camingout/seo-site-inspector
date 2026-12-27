@@ -326,10 +326,16 @@ export class PostgresProRouteAnalysisRepository {
     details: Record<string, unknown>; durationMs: number | null; createdAt: Date | string;
   }>> {
     return this.client.unsafe(
-      `SELECT id, invocation_id AS "invocationId", event, level, message, details,
-        duration_ms AS "durationMs", created_at AS "createdAt"
-       FROM pro_route_analysis_events WHERE analysis_id=$1::uuid
-       ORDER BY id ASC LIMIT $2`,
+      `SELECT id, "invocationId", event, level, message, details, "durationMs", "createdAt"
+       FROM (
+         SELECT id, invocation_id AS "invocationId", event, level, message, details,
+           duration_ms AS "durationMs", created_at AS "createdAt"
+         FROM pro_route_analysis_events
+         WHERE analysis_id=$1::uuid
+         ORDER BY id DESC
+         LIMIT $2
+       ) recent_events
+       ORDER BY id ASC`,
       [analysisId, Math.max(1, Math.min(500, Math.trunc(limit)))],
     );
   }
