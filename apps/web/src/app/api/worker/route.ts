@@ -23,6 +23,7 @@ function elapsedMs(startedAt: number): number {
   return Math.round((performance.now() - startedAt) * 100) / 100;
 }
 
+// prettier-ignore
 async function handleWorkerRequest(request: Request): Promise<Response> {
   if (!isAuthorizedCronRequest(request, process.env.CRON_SECRET)) {
     return Response.json(
