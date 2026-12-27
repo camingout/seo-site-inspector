@@ -1022,7 +1022,24 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       const evidence = detail.evidence;
                       const declarations = Array.isArray(evidence.declarations) ? evidence.declarations as Array<{ lang: string; href: string; resolvedUrl: string | null }> : [];
                       const candidates = Array.isArray(evidence.selfReferenceCandidates) ? evidence.selfReferenceCandidates as Array<{ lang: string; href: string; resolvedUrl: string; pageUrl: string; reason: string }> : [];
-                      const issues = Array.isArray(evidence.issues) ? evidence.issues as Array<{ sourceUrl: string; targetUrl: string; targetLanguage: string; expectedSourceLanguage: string | null; expectedSourceUrl?: string; actualReverseLanguages?: string[]; actualReverseDeclarations?: Array<{ lang: string; href: string; resolvedUrl: string | null }>; sourceHtmlLang?: string | null; sourceSelfHreflangLanguage?: string | null; reason: string }> : [];
+                      const issues = Array.isArray(evidence.issues)
+                        ? (evidence.issues as Array<{
+                            sourceUrl: string;
+                            targetUrl: string;
+                            targetLanguage: string;
+                            expectedSourceLanguage: string | null;
+                            expectedSourceUrl?: string;
+                            actualReverseLanguages?: string[];
+                            actualReverseDeclarations?: Array<{
+                              lang: string;
+                              href: string;
+                              resolvedUrl: string | null;
+                            }>;
+                            sourceHtmlLang?: string | null;
+                            sourceSelfHreflangLanguage?: string | null;
+                            reason: string;
+                          }>)
+                        : [];
                       const invalid = Array.isArray(evidence.invalidTargets) ? evidence.invalidTargets as Array<{ lang: string; href: string }> : [];
                       const duplicates = Array.isArray(evidence.duplicateLanguages) ? evidence.duplicateLanguages as Array<{ lang: string; count: number }> : [];
                       return (
@@ -1054,11 +1071,17 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                               <div className="space-y-1 rounded-md border border-amber-900/70 bg-amber-950/20 p-2">
                                 <p className="font-medium text-amber-300">Зворотна мовна декларація є, але її URL не збігається з вихідною сторінкою.</p>
                                 <p className="break-all text-slate-300">Очікується: {item.expectedSourceUrl ?? item.sourceUrl}</p>
-                                {item.actualReverseDeclarations?.map((declaration, declarationIndex) => (
-                                  <p key={declaration.lang + ':' + declarationIndex} className="break-all text-slate-300">
-                                    Фактично: hreflang=&quot;{declaration.lang}&quot; → {declaration.resolvedUrl ?? declaration.href}
-                                  </p>
-                                ))}
+                                {item.actualReverseDeclarations?.map(
+                                  (declaration, declarationIndex) => (
+                                    <p
+                                      key={declaration.lang + ':' + declarationIndex}
+                                      className="break-all text-slate-300"
+                                    >
+                                      Фактично: hreflang=&quot;{declaration.lang}&quot; →{' '}
+                                      {declaration.resolvedUrl ?? declaration.href}
+                                    </p>
+                                  ),
+                                )}
                               </div>
                             ) : null}
                             {item.sourceHtmlLang || item.sourceSelfHreflangLanguage ? <p className="text-slate-400">Мова HTML джерела: {item.sourceHtmlLang ?? 'не задана'} · мова self hreflang: {item.sourceSelfHreflangLanguage ?? 'не визначена'}</p> : null}
