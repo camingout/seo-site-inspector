@@ -176,7 +176,17 @@ export async function runProPreflight(options: ProPreflightOptions): Promise<Pro
     );
   }
 
-  const finalTerminalUrl = new URL(terminalPage.finalUrl);
+  let finalTerminalUrl: URL;
+  try {
+    finalTerminalUrl = new URL(terminalPage.finalUrl);
+  } catch {
+    return failure(
+      options.submittedUrl,
+      'terminal_final_url_invalid',
+      derivedRoot,
+      resolution.variants,
+    );
+  }
   if (finalTerminalUrl.origin !== primaryOrigin) {
     return failure(
       options.submittedUrl,
