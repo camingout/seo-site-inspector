@@ -138,68 +138,68 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
   it(
     'persists a partial slice, resumes it in the next worker run and completes the report',
     async () => {
-    const id = randomUUID();
-    const domain = id + '.example';
-    const submittedUrl = 'https://' + domain + '/product';
-    const primaryOrigin = 'https://' + domain;
-    const partialResult = makeSliceResult(submittedUrl, primaryOrigin, true);
-    const completedResult = makeSliceResult(submittedUrl, primaryOrigin, false);
+      const id = randomUUID();
+      const domain = id + '.example';
+      const submittedUrl = 'https://' + domain + '/product';
+      const primaryOrigin = 'https://' + domain;
+      const partialResult = makeSliceResult(submittedUrl, primaryOrigin, true);
+      const completedResult = makeSliceResult(submittedUrl, primaryOrigin, false);
 
-    mocks.runSiteProRouteAnalysis
-      .mockResolvedValueOnce(partialResult)
-      .mockResolvedValueOnce(completedResult);
+      mocks.runSiteProRouteAnalysis
+        .mockResolvedValueOnce(partialResult)
+        .mockResolvedValueOnce(completedResult);
 
-    try {
-      await repository!.create({
-        id,
-        submittedUrl,
-        engineVersion: 'worker-integration-test',
-      });
+      try {
+        await repository!.create({
+          id,
+          submittedUrl,
+          engineVersion: 'worker-integration-test',
+        });
 
-      const firstSlice = await executeProRouteWorkerOnce(client!, 'integration-slice-1', 60_000);
-      expect(firstSlice).toMatchObject({
-        status: 'checkpoint_saved',
-        analysisId: id,
-        analysisStatus: 'queued',
-        attempts: 0,
-      });
+        const firstSlice = await executeProRouteWorkerOnce(client!, 'integration-slice-1', 60_000);
+        expect(firstSlice).toMatchObject({
+          status: 'checkpoint_saved',
+          analysisId: id,
+          analysisStatus: 'queued',
+          attempts: 0,
+        });
 
-      const queued = await repository!.get(id);
-      expect(queued).toMatchObject({
-        id,
-        status: 'queued',
-        report: { status: 'partial' },
-      });
-      expect(queued?.checkpoint).toBeNull();
+        const queued = await repository!.get(id);
+        expect(queued).toMatchObject({
+          id,
+          status: 'queued',
+          report: { status: 'partial' },
+        });
+        expect(queued?.checkpoint).toBeNull();
 
-      const secondSlice = await executeProRouteWorkerOnce(client!, 'integration-slice-2', 60_000);
-      expect(secondSlice).toMatchObject({
-        status: 'completed',
-        analysisId: id,
-        analysisStatus: 'completed',
-      });
-      expect(mocks.runSiteProRouteAnalysis).toHaveBeenNthCalledWith(
-        2,
-        submittedUrl,
-        expect.objectContaining({
-          checkpoint: expect.objectContaining({
-            resumable: true,
-            queue: [expect.objectContaining({ url: primaryOrigin + '/catalog' })],
+        const secondSlice = await executeProRouteWorkerOnce(client!, 'integration-slice-2', 60_000);
+        expect(secondSlice).toMatchObject({
+          status: 'completed',
+          analysisId: id,
+          analysisStatus: 'completed',
+        });
+        expect(mocks.runSiteProRouteAnalysis).toHaveBeenNthCalledWith(
+          2,
+          submittedUrl,
+          expect.objectContaining({
+            checkpoint: expect.objectContaining({
+              resumable: true,
+              queue: [expect.objectContaining({ url: primaryOrigin + '/catalog' })],
+            }),
           }),
-        }),
-      );
+        );
 
-      const completed = await repository!.get(id);
-      expect(completed).toMatchObject({
-        id,
-        status: 'completed',
-        report: { status: 'completed' },
-      });
-      expect(completed?.checkpoint).toBeNull();
-    } finally {
-      if (client) {
-        await client.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
-      }
+        const completed = await repository!.get(id);
+        expect(completed).toMatchObject({
+          id,
+          status: 'completed',
+          report: { status: 'completed' },
+        });
+        expect(completed?.checkpoint).toBeNull();
+      } finally {
+        if (client) {
+          await client.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+        }
     },
   );
 });
