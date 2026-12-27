@@ -10,7 +10,9 @@ import type {
 
 function safeNormalize(value: string): string | null {
   try {
-    return normalizeUrl(value);
+    const parsed = new URL(value);
+    if (parsed.username || parsed.password) return null;
+    return normalizeUrl(parsed.toString());
   } catch {
     return null;
   }
@@ -22,12 +24,9 @@ function safeNormalize(value: string): string | null {
  * directory structure (for example, index.php?route=product/product).
  */
 export function deriveUrlHierarchyCandidates(terminalUrl: string): string[] {
-  let parsed: URL;
-  try {
-    parsed = new URL(normalizeUrl(terminalUrl));
-  } catch {
-    return [];
-  }
+  const normalizedTerminal = safeNormalize(terminalUrl);
+  if (!normalizedTerminal) return [];
+  const parsed = new URL(normalizedTerminal);
 
   const segments = parsed.pathname.split('/').filter(Boolean);
   if (segments.length === 0) return [];
@@ -100,7 +99,8 @@ export function buildProRouteModel(input: {
   terminalUrl: string;
   terminalPage: ProPageFacts;
 }): ProRouteModel {
-  const terminalUrl = normalizeUrl(input.terminalUrl);
+  const terminalUrl = safeNormalize(input.terminalUrl);
+  if (!terminalUrl) throw new TypeError('terminalUrl must be an HTTP(S) URL without credentials');
   const pageUrl = safeNormalize(input.terminalPage.sourceUrl) ?? terminalUrl;
   const breadcrumbFacts = input.terminalPage.breadcrumbs ?? [];
   const declaredRoute = normalizeBreadcrumbs(breadcrumbFacts, pageUrl);
@@ -145,7 +145,7 @@ export function buildProRouteModel(input: {
 
   return {
     terminalUrl: pageUrl,
-    requestedTerminalUrl: normalizeUrl(input.terminalUrl),
+    requestedTerminalUrl: terminalUrl,
     breadcrumbStatus: declaredRoute.length === 0
       ? 'not_found'
       : declaredRoute.some((item) => new URL(item.url).pathname === '/') ? 'found' : 'partial',
