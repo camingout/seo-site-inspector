@@ -236,82 +236,37 @@ export default function ProRouteWorkspace() {
             ) : null}
           </div>
 
+          {/* prettier-ignore */}
           <div className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-text-primary">Журнал виконання Pro</h3>
-              <span className="text-xs text-text-muted">
-                Останні {events.length} подій (максимум 200)
-              </span>
+              <span className="text-xs text-text-muted">Останні {events.length} подій (максимум 200)</span>
             </div>
             {events.length ? (
               <ol className="mt-3 space-y-3">
                 {events.map((item) => (
                   <li key={item.id} className="grid gap-1 border-l-2 border-border pl-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={
-                          item.level === 'error'
-                            ? 'text-xs font-semibold text-rose-300'
-                            : item.level === 'warning'
-                              ? 'text-xs font-semibold text-amber-300'
-                              : 'text-xs font-semibold text-text-primary'
-                        }
-                      >
+                      <span className={item.level === 'error' ? 'text-xs font-semibold text-rose-300' : item.level === 'warning' ? 'text-xs font-semibold text-amber-300' : 'text-xs font-semibold text-text-primary'}>
                         {eventLabel[item.event] ?? item.event}
                       </span>
                       <span className="text-[11px] text-text-muted">{dateLabel(item.createdAt)}</span>
-                      {item.durationMs !== null ? (
-                        <span className="text-[11px] text-text-muted">
-                          · {durationLabel(item.durationMs)}
-                        </span>
-                      ) : null}
+                      {item.durationMs !== null ? <span className="text-[11px] text-text-muted">· {durationLabel(item.durationMs)}</span> : null}
                     </div>
                     <p className="text-xs text-text-secondary">{item.message}</p>
                     {item.event === 'analysis_slice_finished' ? (
-                      <>
-                        <p className="text-[11px] text-text-muted">
-                          Preflight:{' '}
-                          {item.details.preflightPassed === true
-                            ? 'OK'
-                            : item.details.preflightPassed === false
-                              ? 'зупинено'
-                              : '—'}
-                          {' '}· Сторінок: {String(item.details.fetchedPages ?? 0)}
-                          {' '}· Помилок: {String(item.details.failedPages ?? 0)}
-                          {' '}· Дублікатів: {String(item.details.skippedDuplicates ?? 0)}
-                          {' '}· Вузлів: {String(item.details.nodes ?? 0)}
-                          {' '}· Зв’язків: {String(item.details.edges ?? 0)}
-                          {' '}· Знахідок: {String(item.details.findings ?? 0)}
-                          {' '}· У черзі: {String(item.details.remainingQueue ?? 0)}
-                          {' '}· Продовження: {item.details.resumable === true ? 'так' : 'ні'}
-                        </p>
-                        {typeof item.details.preflightStopReason === 'string' ? (
-                          <p className="text-[11px] text-amber-300">
-                            Причина зупинки Preflight: {item.details.preflightStopReason}
-                          </p>
-                        ) : null}
-                        {Array.isArray(item.details.stopReasons) && item.details.stopReasons.length > 0 ? (
-                          <p className="text-[11px] text-text-muted">
-                            Обмеження: {item.details.stopReasons.map(String).join(', ')}
-                          </p>
-                        ) : null}
-                      </>
+                      <p className="text-[11px] text-text-muted">
+                        Preflight: {item.details.preflightPassed === true ? 'OK' : item.details.preflightPassed === false ? 'зупинено' : '—'} · Сторінок: {String(item.details.fetchedPages ?? 0)} · Помилок: {String(item.details.failedPages ?? 0)} · Дублікатів: {String(item.details.skippedDuplicates ?? 0)} · Вузлів: {String(item.details.nodes ?? 0)} · Зв’язків: {String(item.details.edges ?? 0)} · Знахідок: {String(item.details.findings ?? 0)} · У черзі: {String(item.details.remainingQueue ?? 0)} · Продовження: {item.details.resumable === true ? 'так' : 'ні'} · Обмеження: {Array.isArray(item.details.stopReasons) ? item.details.stopReasons.map(String).join(', ') : '—'}
+                      </p>
                     ) : null}
                     {item.event === 'worker_error' && typeof item.details.message === 'string' ? (
                       <p className="break-words text-xs text-rose-300">{item.details.message}</p>
                     ) : null}
-                    <p className="break-all text-[10px] text-text-muted">
-                      {item.event === 'analysis_created' ? 'Контекст події' : 'Запуск Worker'}:{' '}
-                      {item.invocationId}
-                    </p>
+                    <p className="break-all text-[10px] text-text-muted">{item.event === 'analysis_created' ? 'Контекст події' : 'Запуск Worker'}: {item.invocationId}</p>
                   </li>
                 ))}
               </ol>
-            ) : (
-              <p className="mt-2 text-sm text-text-secondary">
-                Подій поки немає. Журнал наповниться, коли Worker забере завдання.
-              </p>
-            )}
+            ) : <p className="mt-2 text-sm text-text-secondary">Подій поки немає. Журнал наповниться, коли Worker забере завдання.</p>}
           </div>
 
           {report ? (
