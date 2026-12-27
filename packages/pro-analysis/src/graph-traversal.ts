@@ -230,7 +230,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   terminal.kind = 'terminal';
   if (!saved) {
     nodes.set(terminal.url, terminal);
-    fetched.add(terminal.url);
+    fetched.add(requestedTerminalUrl);
   }
 
   const enqueue = (item: ProRouteQueueItem): void => {
@@ -440,7 +440,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
     fetched.add(item.url);
     const fetchedNodeUrl = normalizeHttpUrl(page.finalUrl) ?? item.url;
-    fetched.add(fetchedNodeUrl);
     fetchedPages.set(fetchedNodeUrl, page);
     inspectPage(page, item.kind, item.depth);
 
