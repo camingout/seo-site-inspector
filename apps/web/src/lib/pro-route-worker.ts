@@ -114,13 +114,15 @@ export async function executeProRouteWorkerOnce(
     const errorMessage = (
       error instanceof Error ? error.message : 'Unknown Pro route worker error'
     ).slice(0, 1000);
-    await repository.fail(claim.analysis.id, claim.leaseToken, errorMessage);
+    // Persist the diagnostic before releasing/failing the lease: even if the
+    // state transition itself fails, the original worker error remains visible.
     await repository.appendEvent({
       analysisId: claim.analysis.id, invocationId, event: 'worker_error', level: 'error',
       message: 'Помилка під час ітерації Pro',
       details: { errorName: error instanceof Error ? error.name : 'UnknownError', message: errorMessage },
       durationMs: Math.round(performance.now() - startedAt),
     });
+    await repository.fail(claim.analysis.id, claim.leaseToken, errorMessage);
     console.error('[pro-route-worker] analysis failed', {
       invocationId,
       analysisId: claim.analysis.id,
