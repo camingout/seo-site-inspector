@@ -62,6 +62,7 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
       limits: { maxPages: 100, maxLanguagePages: 30, maxDurationMs: 240000 },
       stats: { fetchedPages: 1, failedPages: 0, skippedDuplicates: 0, truncated: false },
       stopReasons: [],
+      // prettier-ignore
       checkpoint: {
         version: 1,
         primaryOrigin: 'https://www.example.com',
