@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import ScheduleCountdown from './schedule-countdown';
 
 type ProStatus =
   'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
@@ -372,6 +373,19 @@ export default function ProRouteWorkspace() {
                 Створено: {dateLabel(analysis.createdAt)} · Спроба: {analysis.attempts}/
                 {analysis.maxAttempts}
               </p>
+              {analysis.status === 'queued' ? (
+                <>
+                  <ScheduleCountdown
+                    queuedAt={analysis.createdAt}
+                    cadenceMinutes={30}
+                    label="Наступний пріоритетний слот Pro"
+                    className="mt-2 block text-xs font-medium text-text-secondary tabular-nums"
+                  />
+                  <p className="mt-1 text-[11px] text-text-muted">
+                    Pro може стартувати раніше, якщо спільний Worker швидко звільнить поточний слот.
+                  </p>
+                </>
+              ) : null}
               {analysis.errorMessage ? (
                 <p className="mt-2 text-sm text-rose-300">{analysis.errorMessage}</p>
               ) : null}
