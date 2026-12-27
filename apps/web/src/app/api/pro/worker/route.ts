@@ -25,7 +25,10 @@ export async function GET(request: Request): Promise<Response> {
       invocationId,
       errorName: error instanceof Error ? error.name : 'UnknownError',
     });
-    return Response.json({ error: 'Pro route worker execution failed', invocationId }, { status: 500 });
+    return Response.json(
+      { error: 'Pro route worker execution failed', invocationId },
+      { status: 500 },
+    );
   } finally {
     await client.end({ timeout: 5 });
   }
