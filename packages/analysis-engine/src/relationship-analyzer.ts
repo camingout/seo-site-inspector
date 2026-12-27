@@ -350,7 +350,9 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const sourceSelfLanguage = source.parsed.hreflang
         .filter((entry) => {
           const selfTarget = resolve(entry.href, sourceUrl);
-          return selfTarget !== null && urlIdentity.identity(selfTarget) === sourceIdentity;
+          return (
+            selfTarget !== null && urlIdentity.identity(selfTarget) === sourceIdentity
+          );
         })
         .map((entry) => primaryLanguage(entry.lang))
         .find((language): language is string => language !== null);
