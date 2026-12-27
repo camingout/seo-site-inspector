@@ -309,6 +309,40 @@ describe('parseHtmlPage', () => {
     expect(result.pageTemplateSignal.type).toBe('product_listing');
   });
 
+  it('extracts visible OpenCart-style breadcrumb navigation when JSON-LD is absent', () => {
+    const result = parseHtmlPage(
+      `<html><body>
+        <ul class="breadcrumb">
+          <li><a href="/">Головна</a></li>
+          <li><a href="/aksesuary/">Аксесуари</a></li>
+          <li><a href="/aksesuary/kofry/">Кофри</a></li>
+          <li>Кофр передній Tesseract</li>
+        </ul>
+        <main><h1>Кофр передній Tesseract</h1></main>
+      </body></html>`,
+      'https://example.com/aksesuary/kofry/product-name',
+    );
+
+    expect(result.jsonLd).toHaveLength(0);
+    expect(result.structuredDataRelationships.filter((item) => item.kind === 'breadcrumb')).toEqual([
+      expect.objectContaining({
+        targetUrl: 'https://example.com/',
+        label: 'Головна',
+        listType: 'BreadcrumbList',
+      }),
+      expect.objectContaining({
+        targetUrl: 'https://example.com/aksesuary/',
+        label: 'Аксесуари',
+        listType: 'BreadcrumbList',
+      }),
+      expect.objectContaining({
+        targetUrl: 'https://example.com/aksesuary/kofry/',
+        label: 'Кофри',
+        listType: 'BreadcrumbList',
+      }),
+    ]);
+  });
+
   it('uses mainEntity links to identify the primary JSON-LD page entity regardless of graph order', () => {
     const webpage = {
       '@type': 'WebPage',
