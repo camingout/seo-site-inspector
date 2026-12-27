@@ -76,9 +76,11 @@ export function createProRoutePageFetcher(
     // The initial target must share its scheme/port with startUrl. Redirects
     // may then converge to the selected primary origin through the allowlist.
     const startUrl = target.origin;
+    const alternateScheme = new URL(target.origin);
+    alternateScheme.protocol = alternateScheme.protocol === 'https:' ? 'http:' : 'https:';
     const allowedRedirectOrigins = sameSite
       ? siteOrigins
-      : [target.origin, new URL(target.origin.replace(/^https:/u, 'http:')).origin];
+      : [target.origin, alternateScheme.origin];
 
     const result = await fetchDocument(inputUrl, {
       startUrl,
