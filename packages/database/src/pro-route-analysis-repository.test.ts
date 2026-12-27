@@ -37,8 +37,9 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
     try {
       const created = await repository!.create({ id, submittedUrl, engineVersion: 'test-engine' });
       expect(created).toMatchObject({ id, domain, status: 'queued', report: null });
-      await repository!.markRunning(id);
-      const saved = await repository!.complete(id, report);
+      const claimed = await repository!.claimNext({ workerId: 'integration-worker', leaseMs: 270_000 });
+      expect(claimed?.analysis.id).toBe(id);
+      const saved = await repository!.complete(id, claimed!.leaseToken, report);
 
       expect(saved).toMatchObject({
         id,
@@ -75,8 +76,9 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
 
     try {
       await repository!.create({ id: cancelledId, submittedUrl, engineVersion: 'test-engine' });
-      await repository!.markRunning(cancelledId);
-      await repository!.fail(cancelledId, 'Request aborted', 'cancelled');
+      const cancelledClaim = await repository!.claimNext({ workerId: 'integration-worker', leaseMs: 270_000 });
+      expect(cancelledClaim?.analysis.id).toBe(cancelledId);
+      await repository!.cancel(cancelledId);
 
       const cancelled = await repository!.get(cancelledId);
       expect(cancelled).toMatchObject({
@@ -88,8 +90,9 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
       expect(cancelled?.completedAt).not.toBeNull();
 
       await repository!.create({ id: failedId, submittedUrl, engineVersion: 'test-engine' });
-      await repository!.markRunning(failedId);
-      await repository!.fail(failedId, 'Transport failed');
+      const failedClaim = await repository!.claimNext({ workerId: 'integration-worker', leaseMs: 270_000 });
+      expect(failedClaim?.analysis.id).toBe(failedId);
+      await repository!.fail(failedId, failedClaim!.leaseToken, 'Transport failed', 0);
 
       const failed = await repository!.get(failedId);
       expect(failed).toMatchObject({
