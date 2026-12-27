@@ -392,6 +392,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       nodes.set(item.url, {
         url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
         status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+        robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
         canonicalUrl: null, fetchState: 'unavailable', failureReason: reason, redirectChain: [],
       });
       failedPages += 1;
