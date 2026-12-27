@@ -323,7 +323,7 @@ function samePageResource(left: string, right: string): boolean {
     const normalize = (value: string) => {
       const url = new URL(value);
       url.hash = '';
-      url.pathname = url.pathname.replace(/\\/+$/u, '') || '/';
+      url.pathname = url.pathname.replace(/\/+$/u, '') || '/';
       url.searchParams.sort();
       return url.toString();
     };
@@ -356,7 +356,7 @@ function extractDomBreadcrumbRelationships(
       const itemType = attrs.get('itemtype')?.toLowerCase() ?? '';
       const rdfaType = attrs.get('typeof')?.toLowerCase() ?? '';
       const ariaLabel = attrs.get('aria-label')?.trim().toLowerCase() ?? '';
-      const classTokens = (attrs.get('class') ?? '').toLowerCase().split(/\\s+/u);
+      const classTokens = (attrs.get('class') ?? '').toLowerCase().split(/\s+/u);
       const id = attrs.get('id')?.trim().toLowerCase() ?? '';
       const microdata = /(?:^|[/#])breadcrumblist$/u.test(itemType);
       const rdfa = /(?:^|[/#])breadcrumblist$/u.test(rdfaType);
@@ -427,8 +427,8 @@ function extractDomBreadcrumbRelationships(
         const tag = node.tagName?.toLowerCase();
         const attrs = tag ? attributes(node) : null;
         if (!attrs) continue;
-        const properties = (attrs.get('itemprop') ?? '').toLowerCase().split(/\\s+/u);
-        const rdfaProperties = (attrs.get('property') ?? '').toLowerCase().split(/\\s+/u);
+        const properties = (attrs.get('itemprop') ?? '').toLowerCase().split(/\s+/u);
+        const rdfaProperties = (attrs.get('property') ?? '').toLowerCase().split(/\s+/u);
         if (tag === 'a' && !anchorNode) anchorNode = node;
         if (!nameNode && (properties.includes('name') || rdfaProperties.includes('name'))) nameNode = node;
         if (!positionNode && (properties.includes('position') || rdfaProperties.includes('position'))) positionNode = node;
