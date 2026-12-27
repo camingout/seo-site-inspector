@@ -175,7 +175,8 @@ describe('analyzeCrawlResult', () => {
       audit: { id: 'audit-hreflang-reciprocal', siteUrl: 'https://example.com/uk/',
         startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
         totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
-      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
     });
     expect(requested).toContain('https://example.com/ru/');
     expect(result.checkResults.find((item) => item.check === 'hreflang_reciprocity'))
@@ -227,7 +228,9 @@ describe('analyzeCrawlResult', () => {
         issues: [expect.objectContaining({ reason: 'missing_reverse_reference' })] } });
   });
 
-  it('reports the exact reciprocal hreflang URL mismatch when the target points to another language URL', async () => {
+  it(
+    'reports the exact reciprocal hreflang URL mismatch when the target points to another language URL',
+    async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
       async (url) => {
@@ -240,9 +243,15 @@ describe('analyzeCrawlResult', () => {
       },
     );
     const result = analyzeCrawlResult({
-      audit: { id: 'audit-hreflang-reverse-url-mismatch', siteUrl: 'https://example.com/uk/',
-        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
-        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      audit: {
+        id: 'audit-hreflang-reverse-url-mismatch',
+        siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z',
+        completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
       generatedAt: '2026-12-18T00:02:00.000Z', crawl,
     });
     const finding = result.checkResults.find((item) => item.check === 'hreflang_reciprocity');
@@ -265,7 +274,8 @@ describe('analyzeCrawlResult', () => {
     expect(finding?.message).toContain('https://example.com/ua/');
     expect(finding?.message).toContain('https://example.com/uk/');
     expect(finding?.recommendation).toContain('https://example.com/uk/');
-  });
+    },
+  );
 
   it('does not fail hreflang reciprocity when a target page was not crawled', async () => {
     const crawl = await runCrawl(
