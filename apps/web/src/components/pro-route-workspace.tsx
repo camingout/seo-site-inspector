@@ -392,7 +392,7 @@ export default function ProRouteWorkspace() {
           <div className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-text-primary">Журнал виконання Pro</h3>
-              <span className="text-xs text-text-muted">{events.length} подій</span>
+              <span className="text-xs text-text-muted">Останні {events.length} подій (максимум 200)</span>
             </div>
             {events.length ? (
               <ol className="mt-3 space-y-3">
