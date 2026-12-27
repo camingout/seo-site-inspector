@@ -1739,14 +1739,15 @@ describe('iterative structured-data relationship discovery', () => {
       if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
       htmlCalls.push(url);
       if (url === productUrls[0]) {
-        return response(url, 200, `<html><head><script type="application/ld+json">${JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, item: { '@id': 'https://example.com/accessories/' } },
-            { '@type': 'ListItem', position: 2, item: { '@id': 'https://example.com/accessories/cases/' } },
-          ],
-        })}</script></head><body><h1>Product</h1></body></html>`);
+        return response(url, 200, `<html><body>
+          <ul class="breadcrumb">
+            <li><a href="/">Home</a></li>
+            <li><a href="/accessories/">Accessories</a></li>
+            <li><a href="/accessories/cases/">Cases</a></li>
+            <li>Product</li>
+          </ul>
+          <main><h1>Product</h1></main>
+        </body></html>`);
       }
       return response(url, 200, '<html><body><h1>Page</h1></body></html>');
     };
