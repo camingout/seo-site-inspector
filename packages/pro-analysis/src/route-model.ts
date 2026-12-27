@@ -66,6 +66,7 @@ function normalizeBreadcrumbs(
       position,
       label: fact.label?.trim() || null,
       source: fact.source ?? 'unknown',
+      ...(fact.confidence !== undefined ? { confidence: fact.confidence } : {}),
     };
     const previous = byUrl.get(url);
     if (!previous || candidate.position < previous.position) byUrl.set(url, candidate);
