@@ -99,6 +99,26 @@ describe('buildProRouteModel', () => {
     expect(model.declaredRoute.map((item) => item.url)).toEqual(['https://example.com/category/']);
     expect(model.terminalLanguageAlternates).toEqual([]);
   });
+
+  it('accepts an explicitly declared cross-domain hreflang target as a language branch', () => {
+    const model = buildProRouteModel({
+      terminalUrl: 'https://example.com/product/item',
+      terminalPage: {
+        sourceUrl: 'https://example.com/product/item',
+        hreflang: [
+          { lang: 'de', resolvedUrl: 'https://example.de/produkt/artikel' },
+        ],
+      },
+    });
+
+    expect(model.terminalLanguageAlternates).toEqual([
+      { lang: 'de', url: 'https://example.de/produkt/artikel' },
+    ]);
+    expect(model.candidates).toContainEqual(expect.objectContaining({
+      relation: 'language_alternate',
+      url: 'https://example.de/produkt/artikel',
+    }));
+  });
 });
 
 describe('toProPageFacts', () => {
