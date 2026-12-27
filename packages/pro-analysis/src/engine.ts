@@ -20,7 +20,6 @@ export interface ProRouteAnalysisResult {
  */
 export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Promise<ProRouteAnalysisResult> {
   let primaryOrigin: string | null = null;
-  let fetchPage: ReturnType<typeof createProRoutePageFetcher> | null = null;
 
   const preflight = await runProPreflight({
     submittedUrl: options.submittedUrl,
@@ -32,7 +31,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     },
     fetchTerminalPage: async (url, signal) => {
       if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
-      fetchPage = createProRoutePageFetcher({
+      const fetchPage = createProRoutePageFetcher({
         ...options.fetcher,
         primaryOrigin,
         ...(signal ? { signal } : {}),
@@ -42,8 +41,12 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
   });
 
   if (!preflight.ok) return { preflight, graph: null };
-  if (!fetchPage) throw new Error('Pro preflight succeeded without initializing the safe page fetcher');
 
+  const fetchPage = createProRoutePageFetcher({
+    ...options.fetcher,
+    primaryOrigin: preflight.primaryOrigin,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
   const graph = await buildProRouteGraph({
     preflight: toProPreflightResult(preflight),
     terminalPage: preflight.terminalPage,
