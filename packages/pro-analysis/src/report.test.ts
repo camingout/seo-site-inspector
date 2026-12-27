@@ -67,6 +67,7 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
   };
 }
 
+// prettier-ignore
 describe('toProRouteAnalysisReport', () => {
   it('returns a blocked report when preflight fails without exposing a graph', () => {
     const result: ProRouteAnalysisResult = {
