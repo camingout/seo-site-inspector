@@ -1,27 +1,27 @@
-import { createProRoutePageFetcher, runProPreflight } from '@seo-inspector/pro-analysis';
+import { runProRouteAnalysis, type ProRouteAnalysisResult } from '@seo-inspector/pro-analysis';
 import { checkDomainVersions } from './domain-version-check.js';
 
 /**
- * Wires Pro to the same apex/www + HTTP/HTTPS root diagnostic used by ordinary
- * audits. This deliberately reuses its convergence, duplicate-host, redirect,
- * and path-preservation policy instead of maintaining a second implementation.
+ * Runs the complete Pro route analysis using the same apex/www + HTTP/HTTPS
+ * diagnostic as ordinary audits. This keeps redirect, duplicate-host and
+ * path-preservation policy in one place.
  */
-export async function runSiteProPreflight(
+export async function runSiteProRouteAnalysis(
   submittedUrl: string,
-  signal?: AbortSignal,
-) {
-  let primaryOrigin: string | null = null;
-
-  return runProPreflight({
+  options: { signal?: AbortSignal; maxPages?: number; maxLanguagePages?: number } = {},
+): Promise<ProRouteAnalysisResult> {
+  return runProRouteAnalysis({
     submittedUrl,
-    signal,
-    checkRootVersions: async (variants, checkSignal) => {
+    ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
+    ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
+    checkRootVersions: async (variants, signal) => {
       const seed = variants[0];
       if (!seed) {
         return { ok: false, stopReason: 'root_variants_missing', variants: [] };
       }
 
-      const check = await checkDomainVersions(seed, undefined, undefined, checkSignal);
+      const check = await checkDomainVersions(seed, undefined, undefined, signal);
       const primaryUrl = check.primaryUrl ?? check.suggestedPrimaryUrl;
       const outcomes = check.probes.map((probe) => ({
         variantUrl: probe.url,
@@ -39,13 +39,7 @@ export async function runSiteProPreflight(
         };
       }
 
-      primaryOrigin = new URL(primaryUrl).origin;
-      return { ok: true, primaryOrigin, variants: outcomes };
-    },
-    fetchTerminalPage: async (url, fetchSignal) => {
-      if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
-      const fetchPage = createProRoutePageFetcher({ primaryOrigin, signal: fetchSignal });
-      return fetchPage(url, fetchSignal);
+      return { ok: true, primaryOrigin: new URL(primaryUrl).origin, variants: outcomes };
     },
   });
 }
