@@ -335,8 +335,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           relation: 'hreflang', source: 'hreflang', language: alternate.lang, depth: depth + 1,
         });
       } else {
-        truncated = true;
-        stopReasons.push('Language-branch page limit reached');
+          stopReasons.push('Language-branch page limit reached');
       }
     }
 
@@ -382,14 +381,12 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     queued.delete(item.url);
     if (fetched.has(item.url)) continue;
     if (fetched.size >= maxPages) {
-      truncated = true;
       stopReasons.push('Maximum fetched-page limit reached');
       queue.unshift(item);
       break;
     }
     const remainingMs = deadlineAt - Date.now();
     if (remainingMs <= 0) {
-      truncated = true;
       stopReasons.push('Execution time budget reached');
       queue.unshift(item);
       break;
@@ -409,8 +406,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     } catch (error) {
       if (options.signal?.aborted) throw options.signal.reason ?? error;
       if (Date.now() >= deadlineAt) {
-        truncated = true;
-        stopReasons.push('Execution time budget reached');
+          stopReasons.push('Execution time budget reached');
         queue.unshift(item);
         queued.add(item.url);
         nodes.set(item.url, {
