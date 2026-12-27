@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildProRouteModel, deriveUrlHierarchyCandidates } from './route-model.js';
+import { buildProRouteModel, deriveUrlHierarchyCandidates, toProPageFacts } from './route-model.js';
+import { parseHtmlPage } from '@seo-inspector/crawler';
 
 describe('deriveUrlHierarchyCandidates', () => {
   it('walks path ancestors from the nearest parent to the homepage', () => {
@@ -45,8 +46,8 @@ describe('buildProRouteModel', () => {
     expect(model.breadcrumbStatus).toBe('found');
     expect(model.declaredRoute.map((item) => item.url)).toEqual([
       'https://quadparts.com.ua/',
-      'https://quadparts.com.ua/aksesuary/',
-      'https://quadparts.com.ua/aksesuary/kofry/',
+      'https://quadparts.com.ua/aksesuary',
+      'https://quadparts.com.ua/aksesuary/kofry',
     ]);
     const category = model.candidates.find((item) => item.url === 'https://quadparts.com.ua/aksesuary/kofry');
     expect(category?.evidence.map((item) => item.source)).toEqual(['breadcrumb', 'url_path']);
@@ -69,8 +70,8 @@ describe('buildProRouteModel', () => {
     expect(model.breadcrumbStatus).toBe('not_found');
     expect(model.declaredRoute).toEqual([]);
     expect(model.urlHierarchyCandidates).toEqual([
-      'https://example.com/catalog/category/',
-      'https://example.com/catalog/',
+      'https://example.com/catalog/category',
+      'https://example.com/catalog',
       'https://example.com/',
     ]);
     expect(model.candidates.every((item) =>
@@ -97,5 +98,45 @@ describe('buildProRouteModel', () => {
 
     expect(model.declaredRoute.map((item) => item.url)).toEqual(['https://example.com/category/']);
     expect(model.terminalLanguageAlternates).toEqual([]);
+  });
+});
+
+describe('toProPageFacts', () => {
+  it('passes Microdata breadcrumbs and hreflang into the Pro model', () => {
+    const terminalUrl = 'https://example.com/catalog/category/product';
+    const page = parseHtmlPage(
+      `<html lang="uk"><head>
+        <link rel="alternate" hreflang="en" href="/en/catalog/category/product">
+      </head><body>
+        <ul class="breadcrumb" itemscope itemtype="https://schema.org/BreadcrumbList">
+          <li><a href="/">Головна</a></li>
+          <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+            <a itemprop="item" itemid="/catalog" href="/catalog"><span itemprop="name">Каталог</span></a>
+            <meta itemprop="position" content="1">
+          </li>
+          <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+            <a itemprop="item" itemid="/catalog/category" href="/catalog/category"><span itemprop="name">Категорія</span></a>
+            <meta itemprop="position" content="2">
+          </li>
+          <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+            <span itemprop="item" itemid="/catalog/category/product"><span itemprop="name">Товар</span></span>
+            <meta itemprop="position" content="3">
+          </li>
+        </ul>
+      </body></html>`,
+      terminalUrl,
+      { includeDomBreadcrumbs: true },
+    );
+
+    const model = buildProRouteModel({ terminalUrl, terminalPage: toProPageFacts(page) });
+    expect(model.breadcrumbStatus).toBe('found');
+    expect(model.declaredRoute.map((item) => item.url)).toEqual([
+      'https://example.com/',
+      'https://example.com/catalog',
+      'https://example.com/catalog/category',
+    ]);
+    expect(model.terminalLanguageAlternates).toEqual([
+      { lang: 'en', url: 'https://example.com/en/catalog/category/product' },
+    ]);
   });
 });
