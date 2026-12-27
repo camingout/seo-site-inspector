@@ -453,7 +453,9 @@ export async function fetchSitemapTree(
     try {
       // Keep parsing/validating the whole bounded XML document, but retain only
       // enough entries to prove a >500-page sitemap and a small diagnostic sample.
-      parsed = parseSitemap(xml, { maxRetainedEntries: 501, stopAfterEntries: 501 });
+      parsed = options.templateDeepAudit
+        ? parseSitemap(xml)
+        : parseSitemap(xml, { maxRetainedEntries: 501, stopAfterEntries: 501 });
     } catch (error) {
       recordFailure({
         url: requestedUrl,
