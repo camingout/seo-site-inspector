@@ -134,6 +134,36 @@ describe('buildProRouteGraph', () => {
     }));
   });
 
+  it('flags a canonical target that redirects instead of returning 200 at the declared URL', async () => {
+    const canonicalUrl = origin + '/preferred';
+    const redirectedUrl = origin + '/preferred-final';
+    const terminal = page(terminalUrl, {
+      pageFacts: { sourceUrl: terminalUrl, canonical: canonicalUrl },
+      canonicalUrl,
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) => page(url, {
+        finalUrl: redirectedUrl,
+        canonicalUrl: redirectedUrl,
+        pageFacts: { sourceUrl: redirectedUrl, canonical: redirectedUrl },
+        redirectChain: [{ from: canonicalUrl, to: redirectedUrl, status: 301 }],
+      }),
+    });
+
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl,
+      to: redirectedUrl,
+      relation: 'canonical',
+      verification: 'conflict',
+    }));
+    expect(graph.findings).toContainEqual(expect.objectContaining({
+      code: 'canonical_target_redirects',
+      severity: 'error',
+    }));
+  });
+
   it('stops at the page budget and reports truncation instead of implying a complete graph', async () => {
     const terminal = page(terminalUrl, {
       pageFacts: {
