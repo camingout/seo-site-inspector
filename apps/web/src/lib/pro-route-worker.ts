@@ -63,8 +63,12 @@ export async function executeProRouteWorkerOnce(
     const graph = result.graph;
     await repository.appendEvent({
       analysisId: claim.analysis.id, invocationId, event: 'analysis_slice_finished',
-      level: graph?.checkpoint?.resumable ? 'warning' : 'info',
-      message: graph?.checkpoint?.resumable ? 'Ітерацію завершено: збереження продовження' : 'Обчислення графа завершено',
+      level: result.preflight.ok ? 'info' : 'warning',
+      message: !result.preflight.ok
+        ? 'Preflight завершився без запуску графа'
+        : graph?.checkpoint?.resumable
+          ? 'Ітерацію завершено: збереження продовження'
+          : 'Обчислення графа завершено',
       durationMs: sliceElapsedMs,
       details: {
         preflightPassed: result.preflight.ok,
