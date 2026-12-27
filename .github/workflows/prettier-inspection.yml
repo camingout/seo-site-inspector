@@ -1,0 +1,23 @@
+name: Temporary Prettier output
+
+on:
+  push:
+    branches:
+      - feat/hreflang-reciprocal-url-diagnostics
+
+jobs:
+  prettier-output:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Format and print the exact diff
+        run: |
+          pnpm exec prettier --write packages/analysis-engine/src/relationship-analyzer.ts packages/analysis-engine/src/relationship-analyzer.test.ts apps/web/src/components/audit-report-panel.tsx
+          git diff -- packages/analysis-engine/src/relationship-analyzer.ts packages/analysis-engine/src/relationship-analyzer.test.ts apps/web/src/components/audit-report-panel.tsx
