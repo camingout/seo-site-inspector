@@ -30,7 +30,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const clientAddress = request.headers.get('x-real-ip')?.trim() ||
-    request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+    request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ||
+    (process.env.NODE_ENV !== 'production' ? 'local-development' : null);
   if (!clientAddress) {
     return Response.json({ error: 'Unable to determine the request network for abuse protection' }, { status: 503 });
   }
