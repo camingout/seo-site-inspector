@@ -28,6 +28,7 @@ interface ProEvent {
   message: string; details: Record<string, unknown>; durationMs: number | null; createdAt: string;
 }
 const eventLabel: Record<string, string> = {
+  analysis_created: 'Завдання додано до черги',
   worker_claimed: 'Worker забрав завдання',
   analysis_slice_finished: 'Підсумок ітерації',
   checkpoint_saved: 'Checkpoint збережено',
