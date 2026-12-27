@@ -67,7 +67,9 @@ function projectDomain(submittedUrl: string): string {
 export class PostgresProRouteAnalysisRepository {
   constructor(private readonly client: Sql) {}
 
-  async create(input: { id: string; submittedUrl: string; engineVersion: string }): Promise<ProRouteAnalysisRecord> {
+  async create(input: { id: string; submittedUrl: string; engineVersion: string; maxAttempts?: number }): Promise<ProRouteAnalysisRecord> {
+    const maxAttempts = input.maxAttempts ?? 3;
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) throw new RangeError('maxAttempts must be between 1 and 10');
     const domain = projectDomain(input.submittedUrl);
     return this.client.begin(async (tx) => {
       await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [domain]);
@@ -84,13 +86,13 @@ export class PostgresProRouteAnalysisRepository {
       if (!projectId) throw new Error('Unable to create or locate the site project');
       const rows = await tx.unsafe<AnalysisRow[]>(
         `INSERT INTO pro_route_analyses
-          (id,project_id,submitted_url,engine_version,status,created_at,updated_at)
-         VALUES ($1::uuid,$2::uuid,$3,$4,'queued',now(),now())
+          (id,project_id,submitted_url,engine_version,max_attempts,status,created_at,updated_at)
+         VALUES ($1::uuid,$2::uuid,$3,$4,$5,'queued',now(),now())
          RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
            submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
            schema_version,engine_version,report,summary,error_message,attempts,max_attempts,
            available_at,started_at,completed_at,created_at,updated_at`,
-        [input.id, projectId, input.submittedUrl, input.engineVersion],
+        [input.id, projectId, input.submittedUrl, input.engineVersion, maxAttempts],
       );
       if (!rows[0]) throw new Error('Unable to persist Pro route analysis');
       return mapRow(rows[0]);
