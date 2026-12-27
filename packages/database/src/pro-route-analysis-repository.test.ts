@@ -69,6 +69,54 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
   });
 
 
+  it('persists a traversal checkpoint and requeues the same analysis for the next worker slice', async () => {
+    const id = randomUUID();
+    const domain = id + '.example';
+    const submittedUrl = 'https://' + domain + '/catalog/item';
+    const checkpoint = {
+      version: 1,
+      primaryOrigin: 'https://' + domain,
+      requestedTerminalUrl: submittedUrl,
+      terminalUrl: submittedUrl,
+      queue: [{ url: 'https://' + domain + '/catalog', kind: 'parent' }],
+      fetchedUrls: [submittedUrl],
+      resumable: true,
+    };
+    const report = {
+      schemaVersion: '1',
+      status: 'partial',
+      request: {
+        submittedUrl,
+        primaryOrigin: 'https://' + domain,
+        normalizedTerminalUrl: submittedUrl,
+      },
+      summary: { nodes: 1, notFetchedNodes: 1 },
+    };
+
+    try {
+      await repository!.create({ id, submittedUrl, engineVersion: 'test-engine' });
+      const firstClaim = await repository!.claimNext({
+        workerId: 'slice-worker-1', leaseMs: 60_000, analysisId: id,
+      });
+      expect(firstClaim?.analysis.id).toBe(id);
+
+      const saved = await repository!.saveCheckpoint(
+        id, firstClaim!.leaseToken, checkpoint, report,
+      );
+      expect(saved).toMatchObject({
+        id, status: 'queued', attempts: 0, checkpoint, report, completedAt: null,
+      });
+
+      const secondClaim = await repository!.claimNext({
+        workerId: 'slice-worker-2', leaseMs: 60_000, analysisId: id,
+      });
+      expect(secondClaim?.analysis.checkpoint).toEqual(checkpoint);
+      expect(secondClaim?.analysis.attempts).toBe(1);
+    } finally {
+      if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+    }
+  });
+
   it('enforces an atomic IP-scoped enqueue window and resets it after expiry', async () => {
     const ipHash = createHash('sha256').update(randomUUID()).digest('hex');
     const start = new Date().toISOString();
