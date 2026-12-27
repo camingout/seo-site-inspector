@@ -184,6 +184,9 @@ describe('buildProRouteGraph', () => {
     expect(graph.stats.fetchedPages).toBe(2);
     expect(graph.stats.truncated).toBe(true);
     expect(graph.stopReasons).toContain('Maximum fetched-page limit reached');
+    expect(graph.nodes).toContainEqual(expect.objectContaining({
+      url: origin + '/', fetchState: 'not_fetched',
+    }));
   });
 
   it('keeps queued candidates visible when the overall execution time budget is exhausted', async () => {
