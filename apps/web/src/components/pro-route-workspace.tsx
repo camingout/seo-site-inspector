@@ -2,26 +2,88 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-type ProStatus = 'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
+type ProStatus =
+  'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
 interface ProNode {
-  url: string; kind: string; requestedUrl: string; finalUrl: string | null; status: number | null;
-  title: string | null; htmlLang: string | null; indexable: boolean | null;
-  fetchState: 'verified' | 'unavailable' | 'not_fetched'; failureReason: string | null;
+  url: string;
+  kind: string;
+  requestedUrl: string;
+  finalUrl: string | null;
+  status: number | null;
+  title: string | null;
+  htmlLang: string | null;
+  indexable: boolean | null;
+  fetchState: 'verified' | 'unavailable' | 'not_fetched';
+  failureReason: string | null;
 }
 interface ProEdge {
-  from: string; to: string;
-  relation: 'breadcrumb_parent' | 'url_parent_candidate' | 'internal_parent_child' | 'canonical' | 'hreflang';
-  source: string; verification: 'verified' | 'declared' | 'candidate' | 'conflict' | 'unavailable';
-  language?: string; details?: string;
+  from: string;
+  to: string;
+  relation:
+    | 'breadcrumb_parent'
+    | 'url_parent_candidate'
+    | 'internal_parent_child'
+    | 'canonical'
+    | 'hreflang';
+  source: string;
+  verification: 'verified' | 'declared' | 'candidate' | 'conflict' | 'unavailable';
+  language?: string;
+  details?: string;
 }
-interface ProFinding { code: string; severity: 'warning' | 'error'; from: string; to?: string; message: string }
+interface ProFinding {
+  code: string;
+  severity: 'warning' | 'error';
+  from: string;
+  to?: string;
+  message: string;
+}
 interface ProReport {
-  schemaVersion: '1'; status: 'blocked' | 'completed' | 'partial';
-  request: { submittedUrl: string; derivedRoot: string | null; primaryOrigin: string | null; normalizedTerminalUrl: string | null; finalTerminalUrl: string | null };
-  preflight: { passed: boolean; stopReason: string | null; rootVariants: Array<{ variantUrl: string; finalUrl: string | null; status: number | null; failureReason: string | null; redirectChain: Array<{ from: string; to: string; status: number }> }>; terminalRedirectChain: Array<{ from: string; to: string; status: number }> };
+  schemaVersion: '1';
+  status: 'blocked' | 'completed' | 'partial';
+  request: {
+    submittedUrl: string;
+    derivedRoot: string | null;
+    primaryOrigin: string | null;
+    normalizedTerminalUrl: string | null;
+    finalTerminalUrl: string | null;
+  };
+  preflight: {
+    passed: boolean;
+    stopReason: string | null;
+    rootVariants: Array<{
+      variantUrl: string;
+      finalUrl: string | null;
+      status: number | null;
+      failureReason: string | null;
+      redirectChain: Array<{ from: string; to: string; status: number }>;
+    }>;
+    terminalRedirectChain: Array<{ from: string; to: string; status: number }>;
+  };
   graph: null | { nodes: ProNode[]; edges: ProEdge[]; findings: ProFinding[] };
-  execution: null | { limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number }; stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean }; stopReasons: string[] };
-  summary: { nodes: number; verifiedNodes: number; unavailableNodes: number; notFetchedNodes: number; verifiedRelationships: number; declaredRelationships: number; candidateRelationships: number; conflictingRelationships: number; languageRelationships: number; findings: number; errorFindings: number; warningFindings: number };
+  execution: null | {
+    limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number };
+    stats: {
+      fetchedPages: number;
+      failedPages: number;
+      skippedDuplicates: number;
+      truncated: boolean;
+    };
+    stopReasons: string[];
+  };
+  summary: {
+    nodes: number;
+    verifiedNodes: number;
+    unavailableNodes: number;
+    notFetchedNodes: number;
+    verifiedRelationships: number;
+    declaredRelationships: number;
+    candidateRelationships: number;
+    conflictingRelationships: number;
+    languageRelationships: number;
+    findings: number;
+    errorFindings: number;
+    warningFindings: number;
+  };
 }
 interface ProEvent {
   id: number;
@@ -43,20 +105,32 @@ const eventLabel: Record<string, string> = {
 };
 function durationLabel(value: number | null): string {
   if (value === null) return '';
-  return value >= 60_000
-    ? (value / 60_000).toFixed(1) + ' хв'
-    : (value / 1000).toFixed(1) + ' с';
+  return value >= 60_000 ? (value / 60_000).toFixed(1) + ' хв' : (value / 1000).toFixed(1) + ' с';
 }
 interface ProAnalysis {
-  id: string; domain: string; submittedUrl: string; status: ProStatus; schemaVersion: string;
-  engineVersion: string; report: ProReport | null; summary: Record<string, number>;
-  errorMessage: string | null; attempts: number; maxAttempts: number;
-  createdAt: string; startedAt: string | null; completedAt: string | null;
+  id: string;
+  domain: string;
+  submittedUrl: string;
+  status: ProStatus;
+  schemaVersion: string;
+  engineVersion: string;
+  report: ProReport | null;
+  summary: Record<string, number>;
+  errorMessage: string | null;
+  attempts: number;
+  maxAttempts: number;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
 }
 const statusLabel: Record<ProStatus, string> = {
-  queued: 'У черзі', running: 'Виконується', completed: 'Завершено',
-  partial: 'Частковий результат', blocked: 'Заблоковано Preflight',
-  failed: 'Помилка', cancelled: 'Скасовано',
+  queued: 'У черзі',
+  running: 'Виконується',
+  completed: 'Завершено',
+  partial: 'Частковий результат',
+  blocked: 'Заблоковано Preflight',
+  failed: 'Помилка',
+  cancelled: 'Скасовано',
 };
 const active = (status: ProStatus) => status === 'queued' || status === 'running';
 const relationLabel: Record<ProEdge['relation'], string> = {
@@ -67,18 +141,28 @@ const relationLabel: Record<ProEdge['relation'], string> = {
   hreflang: 'Мовна альтернатива',
 };
 const verificationLabel: Record<ProEdge['verification'], string> = {
-  verified: 'Підтверджено', declared: 'Задекларовано', candidate: 'Кандидат',
-  conflict: 'Конфлікт', unavailable: 'Не перевірено',
+  verified: 'Підтверджено',
+  declared: 'Задекларовано',
+  candidate: 'Кандидат',
+  conflict: 'Конфлікт',
+  unavailable: 'Не перевірено',
 };
 function shortUrl(value: string): string {
-  try { const url = new URL(value); return url.pathname + url.search || '/'; } catch { return value; }
+  try {
+    const url = new URL(value);
+    return url.pathname + url.search || '/';
+  } catch {
+    return value;
+  }
 }
 function dateLabel(value: string | null): string {
   if (!value) return '—';
-  return new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  return new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(value),
+  );
 }
 async function readPayload<T>(response: Response): Promise<T> {
-  const payload = await response.json() as T & { error?: string };
+  const payload = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(payload.error ?? 'Не вдалося виконати запит');
   return payload;
 }
@@ -93,13 +177,17 @@ export default function ProRouteWorkspace() {
   const [error, setError] = useState<string | null>(null);
 
   const loadHistory = useCallback(async (domain: string) => {
-    const response = await fetch('/api/pro/analyses?domain=' + encodeURIComponent(domain), { cache: 'no-store' });
+    const response = await fetch('/api/pro/analyses?domain=' + encodeURIComponent(domain), {
+      cache: 'no-store',
+    });
     const payload = await readPayload<{ analyses: ProAnalysis[] }>(response);
     setHistory(payload.analyses);
   }, []);
 
   const loadAnalysis = useCallback(async (id: string) => {
-    const response = await fetch('/api/pro/analyses/' + encodeURIComponent(id), { cache: 'no-store' });
+    const response = await fetch('/api/pro/analyses/' + encodeURIComponent(id), {
+      cache: 'no-store',
+    });
     const payload = await readPayload<{ analysis: ProAnalysis; events?: ProEvent[] }>(response);
     setAnalysis(payload.analysis);
     setEvents(payload.events ?? []);
@@ -112,7 +200,9 @@ export default function ProRouteWorkspace() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const response = await fetch('/api/pro/analyses/' + encodeURIComponent(analysis.id), { cache: 'no-store' });
+        const response = await fetch('/api/pro/analyses/' + encodeURIComponent(analysis.id), {
+          cache: 'no-store',
+        });
         const payload = await readPayload<{ analysis: ProAnalysis; events?: ProEvent[] }>(response);
         if (disposed) return;
         setAnalysis(payload.analysis);
@@ -122,12 +212,16 @@ export default function ProRouteWorkspace() {
           return;
         }
       } catch (cause) {
-        if (!disposed) setError(cause instanceof Error ? cause.message : 'Не вдалося оновити стан Pro-аналізу');
+        if (!disposed)
+          setError(cause instanceof Error ? cause.message : 'Не вдалося оновити стан Pro-аналізу');
       }
       if (!disposed) timer = setTimeout(poll, 5_000);
     };
     timer = setTimeout(poll, 2_000);
-    return () => { disposed = true; if (timer) clearTimeout(timer); };
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [analysis?.id, analysis?.status, loadHistory]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -146,7 +240,9 @@ export default function ProRouteWorkspace() {
       await loadHistory(payload.analysis.domain);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити Pro-аналіз');
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function cancel() {
@@ -154,13 +250,18 @@ export default function ProRouteWorkspace() {
     setCancelling(true);
     setError(null);
     try {
-      const response = await fetch('/api/pro/analyses/' + encodeURIComponent(analysis.id) + '/cancel', { method: 'POST' });
+      const response = await fetch(
+        '/api/pro/analyses/' + encodeURIComponent(analysis.id) + '/cancel',
+        { method: 'POST' },
+      );
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
       await loadHistory(payload.analysis.domain);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося скасувати Pro-аналіз');
-    } finally { setCancelling(false); }
+    } finally {
+      setCancelling(false);
+    }
   }
 
   async function selectHistory(item: ProAnalysis) {
@@ -178,59 +279,110 @@ export default function ProRouteWorkspace() {
       const url = new URL(submittedUrl.trim());
       const domain = url.hostname.toLowerCase().replace(/^www\./, '');
       await loadHistory(domain);
-    } catch { setHistory([]); }
+    } catch {
+      setHistory([]);
+    }
   }
 
   const report = analysis?.report ?? null;
   const graph = report?.graph ?? null;
 
   return (
-    <section id="pro-route-analysis" className="mt-8 min-w-0 rounded-2xl border border-accent/30 bg-surface-1 p-4 sm:p-6 lg:p-7">
+    <section
+      id="pro-route-analysis"
+      className="mt-8 min-w-0 rounded-2xl border border-accent/30 bg-surface-1 p-4 sm:p-6 lg:p-7"
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Pro · Reverse Route Analysis</p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">Відновити шлях до сторінки</h2>
+          <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
+            Pro · Reverse Route Analysis
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">
+            Відновити шлях до сторінки
+          </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи кінцеву сторінку товару, послуги або статті. Pro перевірить основний домен, відновить breadcrumbs-маршрут і покаже окремо підтверджені зв’язки, URL-кандидати та мовні альтернативи.
+            Вкажи кінцеву сторінку товару, послуги або статті. Pro перевірить основний домен,
+            відновить breadcrumbs-маршрут і покаже окремо підтверджені зв’язки, URL-кандидати та
+            мовні альтернативи.
           </p>
         </div>
-        {analysis ? <span className="rounded-full border border-border bg-surface-2 px-3 py-1 text-xs font-medium text-text-secondary">{statusLabel[analysis.status]}</span> : null}
+        {analysis ? (
+          <span className="rounded-full border border-border bg-surface-2 px-3 py-1 text-xs font-medium text-text-secondary">
+            {statusLabel[analysis.status]}
+          </span>
+        ) : null}
       </div>
 
       <form onSubmit={submit} className="mt-6 flex flex-col gap-3 sm:flex-row">
         <label className="min-w-0 flex-1">
-          <span className="mb-2 block text-sm font-medium text-text-primary">URL кінцевої сторінки</span>
-          <input type="url" required value={submittedUrl} onChange={(event) => setSubmittedUrl(event.target.value)}
+          <span className="mb-2 block text-sm font-medium text-text-primary">
+            URL кінцевої сторінки
+          </span>
+          <input
+            type="url"
+            required
+            value={submittedUrl}
+            onChange={(event) => setSubmittedUrl(event.target.value)}
             placeholder="https://example.com/catalog/product"
-            className="w-full rounded-xl border border-border bg-canvas px-4 py-3 text-sm text-text-primary outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20" />
+            className="w-full rounded-xl border border-border bg-canvas px-4 py-3 text-sm text-text-primary outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+          />
         </label>
         <div className="sm:self-end">
-          <button type="submit" disabled={loading || !submittedUrl.trim()}
-            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-contrast transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
+          <button
+            type="submit"
+            disabled={loading || !submittedUrl.trim()}
+            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-contrast transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          >
             {loading ? 'Додаємо в чергу…' : 'Запустити Pro'}
           </button>
         </div>
       </form>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void refreshHistoryForInput()} disabled={!submittedUrl.trim()}
-          className="text-xs font-medium text-accent underline-offset-4 hover:underline disabled:opacity-40">Завантажити історію цього домену</button>
-        <span className="text-xs text-text-muted">Збереження в Neon · окремий запуск для кожного аналізу</span>
+        <button
+          type="button"
+          onClick={() => void refreshHistoryForInput()}
+          disabled={!submittedUrl.trim()}
+          className="text-xs font-medium text-accent underline-offset-4 hover:underline disabled:opacity-40"
+        >
+          Завантажити історію цього домену
+        </button>
+        <span className="text-xs text-text-muted">
+          Збереження в Neon · окремий запуск для кожного аналізу
+        </span>
       </div>
 
-      {error ? <p role="alert" className="mt-4 rounded-lg border border-rose-900/60 bg-rose-950/20 p-3 text-sm text-rose-300">{error}</p> : null}
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-rose-900/60 bg-rose-950/20 p-3 text-sm text-rose-300"
+        >
+          {error}
+        </p>
+      ) : null}
 
       {analysis ? (
         <div className="mt-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 p-4">
             <div className="min-w-0">
-              <p className="break-all text-sm font-medium text-text-primary">{analysis.submittedUrl}</p>
-              <p className="mt-1 text-xs text-text-muted">Створено: {dateLabel(analysis.createdAt)} · Спроба: {analysis.attempts}/{analysis.maxAttempts}</p>
-              {analysis.errorMessage ? <p className="mt-2 text-sm text-rose-300">{analysis.errorMessage}</p> : null}
+              <p className="break-all text-sm font-medium text-text-primary">
+                {analysis.submittedUrl}
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                Створено: {dateLabel(analysis.createdAt)} · Спроба: {analysis.attempts}/
+                {analysis.maxAttempts}
+              </p>
+              {analysis.errorMessage ? (
+                <p className="mt-2 text-sm text-rose-300">{analysis.errorMessage}</p>
+              ) : null}
             </div>
             {active(analysis.status) ? (
-              <button type="button" onClick={() => void cancel()} disabled={cancelling}
-                className="rounded-lg border border-rose-800 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-950/30 disabled:opacity-50">
+              <button
+                type="button"
+                onClick={() => void cancel()}
+                disabled={cancelling}
+                className="rounded-lg border border-rose-800 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-950/30 disabled:opacity-50"
+              >
                 {cancelling ? 'Скасовуємо…' : 'Скасувати'}
               </button>
             ) : null}
@@ -280,7 +432,9 @@ export default function ProRouteWorkspace() {
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-border bg-canvas p-4">
                     <p className="text-xs text-text-muted">{label}</p>
-                    <p className="mt-2 text-2xl font-semibold tabular-nums text-text-primary">{value}</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums text-text-primary">
+                      {value}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -288,15 +442,29 @@ export default function ProRouteWorkspace() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="rounded-xl border border-border p-4">
                   <h3 className="font-semibold text-text-primary">Preflight домену</h3>
-                  <p className="mt-2 text-sm text-text-secondary">Основний origin: {report.request.primaryOrigin ?? 'не визначено'}</p>
-                  <p className="mt-1 break-all text-xs text-text-muted">Кінцева URL: {report.request.normalizedTerminalUrl ?? report.request.submittedUrl}</p>
-                  {report.preflight.stopReason ? <p className="mt-2 text-sm text-rose-300">Причина зупинки: {report.preflight.stopReason}</p> : null}
+                  <p className="mt-2 text-sm text-text-secondary">
+                    Основний origin: {report.request.primaryOrigin ?? 'не визначено'}
+                  </p>
+                  <p className="mt-1 break-all text-xs text-text-muted">
+                    Кінцева URL:{' '}
+                    {report.request.normalizedTerminalUrl ?? report.request.submittedUrl}
+                  </p>
+                  {report.preflight.stopReason ? (
+                    <p className="mt-2 text-sm text-rose-300">
+                      Причина зупинки: {report.preflight.stopReason}
+                    </p>
+                  ) : null}
                   <div className="mt-3 space-y-2">
                     {report.preflight.rootVariants.map((variant) => (
                       <div key={variant.variantUrl} className="rounded-lg bg-surface-2 p-2 text-xs">
                         <p className="break-all text-text-primary">{variant.variantUrl}</p>
-                        <p className="mt-1 text-text-muted">HTTP {variant.status ?? '—'}{variant.finalUrl ? ' · ' + variant.finalUrl : ''}</p>
-                        {variant.failureReason ? <p className="mt-1 text-rose-300">{variant.failureReason}</p> : null}
+                        <p className="mt-1 text-text-muted">
+                          HTTP {variant.status ?? '—'}
+                          {variant.finalUrl ? ' · ' + variant.finalUrl : ''}
+                        </p>
+                        {variant.failureReason ? (
+                          <p className="mt-1 text-rose-300">{variant.failureReason}</p>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -305,11 +473,26 @@ export default function ProRouteWorkspace() {
                   <h3 className="font-semibold text-text-primary">Обмеження та виконання</h3>
                   {report.execution ? (
                     <>
-                      <p className="mt-2 text-sm text-text-secondary">Завантажено сторінок: {report.execution.stats.fetchedPages} · Помилок: {report.execution.stats.failedPages}</p>
-                      <p className="mt-1 text-xs text-text-muted">Ліміти: {report.execution.limits.maxPages} сторінок · {report.execution.limits.maxLanguagePages} мовних альтернатив · {Math.round(report.execution.limits.maxDurationMs / 1000)} секунд</p>
-                      {report.execution.stopReasons.map((reason) => <p key={reason} className="mt-2 text-xs text-amber-300">{reason}</p>)}
+                      <p className="mt-2 text-sm text-text-secondary">
+                        Завантажено сторінок: {report.execution.stats.fetchedPages} · Помилок:{' '}
+                        {report.execution.stats.failedPages}
+                      </p>
+                      <p className="mt-1 text-xs text-text-muted">
+                        Ліміти: {report.execution.limits.maxPages} сторінок ·{' '}
+                        {report.execution.limits.maxLanguagePages} мовних альтернатив ·{' '}
+                        {Math.round(report.execution.limits.maxDurationMs / 1000)} секунд
+                      </p>
+                      {report.execution.stopReasons.map((reason) => (
+                        <p key={reason} className="mt-2 text-xs text-amber-300">
+                          {reason}
+                        </p>
+                      ))}
                     </>
-                  ) : <p className="mt-2 text-sm text-text-secondary">Граф не запускався, оскільки Preflight не пройшов.</p>}
+                  ) : (
+                    <p className="mt-2 text-sm text-text-secondary">
+                      Граф не запускався, оскільки Preflight не пройшов.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -317,20 +500,42 @@ export default function ProRouteWorkspace() {
                 <>
                   <div className="rounded-xl border border-border p-4">
                     <h3 className="font-semibold text-text-primary">Зв’язки маршруту</h3>
-                    <p className="mt-1 text-xs text-text-muted">Breadcrumbs — задекларована ієрархія; URL-вкладеність — лише кандидат; hreflang — паралельна мовна гілка.</p>
+                    <p className="mt-1 text-xs text-text-muted">
+                      Breadcrumbs — задекларована ієрархія; URL-вкладеність — лише кандидат;
+                      hreflang — паралельна мовна гілка.
+                    </p>
                     <div className="mt-3 space-y-2">
                       {graph.edges.map((edge, index) => (
-                        <div key={edge.from + edge.to + edge.relation + index} className="grid min-w-0 gap-2 rounded-lg bg-surface-2 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+                        <div
+                          key={edge.from + edge.to + edge.relation + index}
+                          className="grid min-w-0 gap-2 rounded-lg bg-surface-2 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]"
+                        >
                           <div className="min-w-0">
-                            <p className="break-all text-xs text-text-secondary">{shortUrl(edge.from)}</p>
-                            <p className="my-1 text-xs text-text-muted">↓ {relationLabel[edge.relation]}</p>
-                            <p className="break-all text-xs font-medium text-text-primary">{shortUrl(edge.to)}</p>
+                            <p className="break-all text-xs text-text-secondary">
+                              {shortUrl(edge.from)}
+                            </p>
+                            <p className="my-1 text-xs text-text-muted">
+                              ↓ {relationLabel[edge.relation]}
+                            </p>
+                            <p className="break-all text-xs font-medium text-text-primary">
+                              {shortUrl(edge.to)}
+                            </p>
                           </div>
                           <div className="flex flex-wrap content-start gap-2">
-                            <span className="h-fit rounded-full border border-border px-2 py-1 text-[11px] text-text-secondary">{verificationLabel[edge.verification]}</span>
-                            <span className="h-fit rounded-full border border-border px-2 py-1 text-[11px] text-text-muted">Джерело: {edge.source}</span>
-                            {edge.language ? <span className="h-fit rounded-full border border-border px-2 py-1 text-[11px] text-text-muted">{edge.language}</span> : null}
-                            {edge.details ? <p className="w-full text-xs text-text-muted">{edge.details}</p> : null}
+                            <span className="h-fit rounded-full border border-border px-2 py-1 text-[11px] text-text-secondary">
+                              {verificationLabel[edge.verification]}
+                            </span>
+                            <span className="h-fit rounded-full border border-border px-2 py-1 text-[11px] text-text-muted">
+                              Джерело: {edge.source}
+                            </span>
+                            {edge.language ? (
+                              <span className="h-fit rounded-full border border-border px-2 py-1 text-[11px] text-text-muted">
+                                {edge.language}
+                              </span>
+                            ) : null}
+                            {edge.details ? (
+                              <p className="w-full text-xs text-text-muted">{edge.details}</p>
+                            ) : null}
                           </div>
                         </div>
                       ))}
@@ -343,14 +548,29 @@ export default function ProRouteWorkspace() {
                       {graph.nodes.map((node) => (
                         <div key={node.url} className="min-w-0 rounded-lg bg-surface-2 p-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-full border border-border px-2 py-1 text-[11px] text-text-muted">{node.kind}</span>
-                            <span className="rounded-full border border-border px-2 py-1 text-[11px] text-text-secondary">{node.fetchState}</span>
-                            <span className="text-[11px] text-text-muted">HTTP {node.status ?? '—'}</span>
+                            <span className="rounded-full border border-border px-2 py-1 text-[11px] text-text-muted">
+                              {node.kind}
+                            </span>
+                            <span className="rounded-full border border-border px-2 py-1 text-[11px] text-text-secondary">
+                              {node.fetchState}
+                            </span>
+                            <span className="text-[11px] text-text-muted">
+                              HTTP {node.status ?? '—'}
+                            </span>
                           </div>
-                          <p className="mt-2 break-all text-xs font-medium text-text-primary">{node.url}</p>
-                          {node.title ? <p className="mt-1 text-xs text-text-secondary">{node.title}</p> : null}
-                          <p className="mt-1 text-[11px] text-text-muted">lang: {node.htmlLang ?? '—'} · indexable: {node.indexable === null ? '—' : node.indexable ? 'так' : 'ні'}</p>
-                          {node.failureReason ? <p className="mt-1 text-xs text-rose-300">{node.failureReason}</p> : null}
+                          <p className="mt-2 break-all text-xs font-medium text-text-primary">
+                            {node.url}
+                          </p>
+                          {node.title ? (
+                            <p className="mt-1 text-xs text-text-secondary">{node.title}</p>
+                          ) : null}
+                          <p className="mt-1 text-[11px] text-text-muted">
+                            lang: {node.htmlLang ?? '—'} · indexable:{' '}
+                            {node.indexable === null ? '—' : node.indexable ? 'так' : 'ні'}
+                          </p>
+                          {node.failureReason ? (
+                            <p className="mt-1 text-xs text-rose-300">{node.failureReason}</p>
+                          ) : null}
                         </div>
                       ))}
                     </div>
@@ -363,10 +583,24 @@ export default function ProRouteWorkspace() {
                   <h3 className="font-semibold text-text-primary">Виявлені проблеми</h3>
                   <div className="mt-3 space-y-2">
                     {graph.findings.map((finding, index) => (
-                      <div key={finding.code + finding.from + index} className="rounded-lg bg-surface-2 p-3">
-                        <p className={finding.severity === 'error' ? 'text-xs font-semibold text-rose-300' : 'text-xs font-semibold text-amber-300'}>{finding.severity.toUpperCase()} · {finding.code}</p>
+                      <div
+                        key={finding.code + finding.from + index}
+                        className="rounded-lg bg-surface-2 p-3"
+                      >
+                        <p
+                          className={
+                            finding.severity === 'error'
+                              ? 'text-xs font-semibold text-rose-300'
+                              : 'text-xs font-semibold text-amber-300'
+                          }
+                        >
+                          {finding.severity.toUpperCase()} · {finding.code}
+                        </p>
                         <p className="mt-1 text-sm text-text-secondary">{finding.message}</p>
-                        <p className="mt-1 break-all text-xs text-text-muted">{finding.from}{finding.to ? ' → ' + finding.to : ''}</p>
+                        <p className="mt-1 break-all text-xs text-text-muted">
+                          {finding.from}
+                          {finding.to ? ' → ' + finding.to : ''}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -380,19 +614,35 @@ export default function ProRouteWorkspace() {
       {history.length ? (
         <div className="mt-7 border-t border-border pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-text-primary">Історія Pro-аналізів · {history[0]?.domain}</h3>
+            <h3 className="font-semibold text-text-primary">
+              Історія Pro-аналізів · {history[0]?.domain}
+            </h3>
             <span className="text-xs text-text-muted">{history.length} останніх запусків</span>
           </div>
           <div className="mt-3 grid gap-2 md:grid-cols-2">
             {history.map((item) => (
-              <button key={item.id} type="button" onClick={() => void selectHistory(item)}
-                className={analysis?.id === item.id ? 'min-w-0 rounded-xl border border-accent bg-surface-2 p-3 text-left' : 'min-w-0 rounded-xl border border-border bg-canvas p-3 text-left transition hover:border-accent/60'}>
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => void selectHistory(item)}
+                className={
+                  analysis?.id === item.id
+                    ? 'min-w-0 rounded-xl border border-accent bg-surface-2 p-3 text-left'
+                    : 'min-w-0 rounded-xl border border-border bg-canvas p-3 text-left transition hover:border-accent/60'
+                }
+              >
                 <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-text-primary">{statusLabel[item.status]}</span>
+                  <span className="text-xs font-semibold text-text-primary">
+                    {statusLabel[item.status]}
+                  </span>
                   <span className="text-[11px] text-text-muted">{dateLabel(item.createdAt)}</span>
                 </span>
-                <span className="mt-2 block break-all text-xs text-text-secondary">{item.submittedUrl}</span>
-                <span className="mt-2 block text-[11px] text-text-muted">Спроба {item.attempts}/{item.maxAttempts} · {item.summary?.nodes ?? 0} вузлів</span>
+                <span className="mt-2 block break-all text-xs text-text-secondary">
+                  {item.submittedUrl}
+                </span>
+                <span className="mt-2 block text-[11px] text-text-muted">
+                  Спроба {item.attempts}/{item.maxAttempts} · {item.summary?.nodes ?? 0} вузлів
+                </span>
               </button>
             ))}
           </div>
