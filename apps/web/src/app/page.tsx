@@ -1,4 +1,5 @@
 import AuditWorkspace from '@/components/audit-workspace';
+import ProRouteWorkspace from '@/components/pro-route-workspace';
 
 export default function HomePage() {
   return (
@@ -27,6 +28,7 @@ export default function HomePage() {
         </div>
 
         <AuditWorkspace />
+        <ProRouteWorkspace />
 
         <footer className="mt-auto pt-12 text-xs text-text-muted">
           Private workspace · Foundation build
