@@ -14,6 +14,7 @@ export interface ProRouteWorkerResult {
 export async function executeProRouteWorkerOnce(
   client: ReturnType<typeof createPostgresClient>,
   invocationId: string,
+  maxDurationMs = 240_000,
 ): Promise<ProRouteWorkerResult> {
   const startedAt = performance.now();
   const repository = new PostgresProRouteAnalysisRepository(client);
@@ -33,7 +34,7 @@ export async function executeProRouteWorkerOnce(
   }, 5_000);
 
   try {
-    const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl, { signal: controller.signal });
+    const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl, { signal: controller.signal, maxDurationMs });
     const report = toProRouteAnalysisReport(result);
     const saved = await repository.complete(
       claim.analysis.id,
