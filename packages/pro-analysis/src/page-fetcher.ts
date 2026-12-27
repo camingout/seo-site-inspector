@@ -135,6 +135,22 @@ export function createProRoutePageFetcher(
       maxRedirects: options.maxRedirects ?? 5,
       userAgent: options.userAgent ?? 'SEO-Site-Inspector',
       allowedRedirectOrigins,
+      validateRedirect: async (redirectUrl) => {
+        const redirectOrigin = new URL(redirectUrl).origin;
+        const redirectRobots = await getRobotsPolicy(redirectOrigin, signal ?? options.signal);
+        if (redirectRobots.status === 'not_found') return null;
+        if (redirectRobots.status === 'available' && redirectRobots.parsed) {
+          const decision = evaluateRobotsAccess(
+            redirectRobots.parsed,
+            redirectUrl,
+            options.userAgent ?? 'SEO-Site-Inspector',
+          );
+          return decision.allowed
+            ? null
+            : 'Robots policy blocks redirect target' + (decision.matchedRule ? ': ' + decision.matchedRule : '');
+        }
+        return 'Robots policy is ' + redirectRobots.status;
+      },
       ...(signal ?? options.signal ? { signal: signal ?? options.signal } : {}),
     });
 
