@@ -6,6 +6,7 @@ import { runSiteProRouteAnalysis } from '@/lib/pro-preflight';
 export interface ProRouteWorkerResult {
   status: 'idle' | 'completed' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
   analysisId?: string;
+  analysisStatus?: string;
   attempts?: number;
   elapsedMs: number;
 }
@@ -42,8 +43,9 @@ export async function executeProRouteWorkerOnce(
       report as unknown as Record<string, unknown>,
     );
     return {
-      status: saved.status === 'completed' ? 'completed' : 'retry_scheduled_or_failed',
+      status: 'completed',
       analysisId: saved.id,
+      analysisStatus: saved.status,
       attempts: saved.attempts,
       elapsedMs: Math.round(performance.now() - startedAt),
     };
