@@ -242,12 +242,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
       return;
     }
-    const existingNode = nodes.get(normalized);
-    if (
-      queued.has(normalized) ||
-      fetched.has(normalized) ||
-      (existingNode !== undefined && existingNode.fetchState !== 'not_fetched')
-    ) {
+    if (queued.has(normalized) || fetched.has(normalized)) {
       skippedDuplicates += 1;
       return;
     }
