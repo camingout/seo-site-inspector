@@ -8,13 +8,14 @@ import { checkDomainVersions } from './domain-version-check.js';
  */
 export async function runSiteProRouteAnalysis(
   submittedUrl: string,
-  options: { signal?: AbortSignal; maxPages?: number; maxLanguagePages?: number } = {},
+  options: { signal?: AbortSignal; maxPages?: number; maxLanguagePages?: number; maxDurationMs?: number } = {},
 ): Promise<ProRouteAnalysisResult> {
   return runProRouteAnalysis({
     submittedUrl,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
     ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
+    ...(options.maxDurationMs !== undefined ? { maxDurationMs: options.maxDurationMs } : {}),
     checkRootVersions: async (variants, signal) => {
       const seed = variants[0];
       if (!seed) {
