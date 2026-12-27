@@ -109,6 +109,9 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
       const cancelledClaim = await repository!.claimNext({ workerId: 'integration-worker', leaseMs: 270_000, analysisId: cancelledId });
       expect(cancelledClaim?.analysis.id).toBe(cancelledId);
       await repository!.cancel(cancelledId);
+      expect(await repository!.isLeaseActive(cancelledId, cancelledClaim!.leaseToken)).toBe(false);
+      await expect(repository!.complete(cancelledId, cancelledClaim!.leaseToken, { status: 'completed' }))
+        .rejects.toThrow('lease is no longer valid');
 
       const cancelled = await repository!.get(cancelledId);
       expect(cancelled).toMatchObject({
