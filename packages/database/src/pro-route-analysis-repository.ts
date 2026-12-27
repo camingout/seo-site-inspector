@@ -111,37 +111,41 @@ export class PostgresProRouteAnalysisRepository {
 
   /** Atomically leases one queued or expired run; concurrent workers cannot claim the same run. */
   async claimNext(input: { workerId: string; leaseMs: number; now?: string; analysisId?: string }): Promise<ClaimedProRouteAnalysis | null> {
-    const now = input.now ?? new Date().toISOString();
+    const now = input.now ?? null;
     if (!input.workerId.trim()) throw new TypeError('workerId must be non-empty');
     if (!Number.isInteger(input.leaseMs) || input.leaseMs < 30_000 || input.leaseMs > 300_000) {
       throw new RangeError('leaseMs must be between 30000 and 300000');
     }
-    const expiresAt = new Date(Date.parse(now) + input.leaseMs).toISOString();
+    const expiresAt = input.now
+      ? new Date(Date.parse(input.now) + input.leaseMs).toISOString()
+      : null;
     return this.client.begin(async (tx) => {
       await tx.unsafe(
         `UPDATE pro_route_analyses SET status='failed',error_message=COALESCE(error_message,'Worker lease expired after maximum attempts'),
-          lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,completed_at=$1::timestamptz,updated_at=$1::timestamptz
-         WHERE status='running' AND lease_expires_at <= $1::timestamptz AND attempts >= max_attempts`,
+          lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,completed_at=COALESCE($1::timestamptz,now()),updated_at=COALESCE($1::timestamptz,now())
+         WHERE status='running' AND lease_expires_at <= COALESCE($1::timestamptz,now()) AND attempts >= max_attempts`,
         [now],
       );
       const rows = await tx.unsafe<ClaimedRow[]>(
         `WITH candidate AS (
           SELECT id FROM pro_route_analyses
           WHERE attempts < max_attempts AND (
-            (status='queued' AND available_at <= $1::timestamptz)
-            OR (status='running' AND lease_expires_at <= $1::timestamptz)
+            (status='queued' AND available_at <= COALESCE($1::timestamptz,now()))
+            OR (status='running' AND lease_expires_at <= COALESCE($1::timestamptz,now()))
           )
           AND ($5::uuid IS NULL OR id=$5::uuid)
           ORDER BY available_at,created_at,id
           LIMIT 1 FOR UPDATE SKIP LOCKED
         )
         UPDATE pro_route_analyses a SET status='running',attempts=a.attempts+1,
-          lease_token=$2::uuid,lease_owner=$3,lease_expires_at=$4::timestamptz,
-          started_at=COALESCE(a.started_at,$1::timestamptz),updated_at=$1::timestamptz
+          lease_token=$2::uuid,lease_owner=$3,
+          lease_expires_at=COALESCE($4::timestamptz,COALESCE($1::timestamptz,now())+($6::int*interval '1 millisecond')),
+          started_at=COALESCE(a.started_at,COALESCE($1::timestamptz,now())),
+          updated_at=COALESCE($1::timestamptz,now())
         FROM candidate c,projects p
         WHERE a.id=c.id AND p.id=a.project_id
         RETURNING ${SELECT_COLUMNS},a.lease_token`,
-        [now, randomUUID(), input.workerId, expiresAt, input.analysisId ?? null],
+        [now, randomUUID(), input.workerId, expiresAt, input.analysisId ?? null, input.leaseMs],
       );
       if (!rows[0]) return null;
       return { analysis: mapRow(rows[0]), leaseToken: rows[0].lease_token };
