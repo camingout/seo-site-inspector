@@ -6,6 +6,8 @@ import { normalizeUrl } from './url-normalizer.js';
 
 export interface SitemapFetchOptions {
   startUrl: string;
+  /** Retain the full bounded inventory for representative template selection. */
+  templateDeepAudit?: boolean;
   sitemapUrl?: string;
   sitemapUrls?: string[];
   includeSubdomains?: boolean;
@@ -453,7 +455,9 @@ export async function fetchSitemapTree(
     try {
       // Keep parsing/validating the whole bounded XML document, but retain only
       // enough entries to prove a >500-page sitemap and a small diagnostic sample.
-      parsed = parseSitemap(xml, { maxRetainedEntries: 501, stopAfterEntries: 501 });
+      parsed = options.templateDeepAudit
+        ? parseSitemap(xml)
+        : parseSitemap(xml, { maxRetainedEntries: 501, stopAfterEntries: 501 });
     } catch (error) {
       recordFailure({
         url: requestedUrl,
