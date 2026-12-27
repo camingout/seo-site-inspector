@@ -13,6 +13,7 @@ import type { CrawlPersistenceOutput } from '@seo-inspector/audit-orchestrator';
 import type { CrawlBatchResult, CrawlSessionState, HttpFetcherOptions, HttpFetchResult } from '@seo-inspector/crawler';
 import { processCrawlBatch } from '@seo-inspector/crawler';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { resolveSafeCrawlBatchSize } from './crawl-batch-config.js';
 
 export interface CrawlSessionWorkerOptions {
@@ -39,7 +40,20 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
 export async function executeCrawlSessionWorkersOnce(
   client: ReturnType<typeof createPostgresClient>,
   options: CrawlSessionWorkerOptions = {},
-): Promise<{ express: string; full: string; provisionalReports: number; finalReports: number }> {
+): Promise<{
+  express: string;
+  full: string;
+  provisionalReports: number;
+  finalReports: number;
+  timingsMs: {
+    expressQueue: number;
+    expressFinalization: number;
+    fullQueue: number;
+    fullFinalization: number;
+    total: number;
+  };
+}> {
+  const workerStartedAt = performance.now();
   const sessions = createPostgresCrawlSessionRepository(client);
   const repositories = createPostgresCrawlSessionJobRepositories(sessions);
   const observations = new PostgresPageObservationRepository(client);
@@ -77,16 +91,19 @@ export async function executeCrawlSessionWorkersOnce(
   const runQueue = async (
     runner: { runNextBatch: () => Promise<{ status: string }> },
     kind: 'express' | 'full',
-  ): Promise<{ status: string }> => {
+  ): Promise<{ status: string; durationMs: number }> => {
+    const startedAt = performance.now();
     try {
-      return await runner.runNextBatch();
+      const outcome = await runner.runNextBatch();
+      return { ...outcome, durationMs: Math.round((performance.now() - startedAt) * 100) / 100 };
     } catch (error) {
       console.error(`Unable to process ${kind} crawl session queue.`, error);
-      return { status: 'deferred' };
+      return { status: 'deferred', durationMs: Math.round((performance.now() - startedAt) * 100) / 100 };
     }
   };
   const expressOutcome = await runQueue(expressRunner, 'express');
 
+  const expressFinalizationStartedAt = performance.now();
   const provisionalFinalizer = new PostgresCrawlSessionFinalizer(client, collectSiteDiagnostics);
   const fullFinalizer = new PostgresAuditFinalizer(client, collectSiteDiagnostics);
   const finalizationLimit = positiveInteger(process.env.AUDIT_FINALIZATION_LIMIT, 2, 2);
@@ -118,9 +135,12 @@ export async function executeCrawlSessionWorkersOnce(
     console.error('Unable to query completed Express sessions for finalization.', error);
   }
 
+  const expressFinalizationMs = Math.round((performance.now() - expressFinalizationStartedAt) * 100) / 100;
+
   // Finalize Express before claiming Full work so the provisional report is
   // durable and visible before the corresponding Full audit starts.
   const fullOutcome = await runQueue(fullRunner, 'full');
+  const fullFinalizationStartedAt = performance.now();
   let finalReports = 0;
   try {
     const readyFull = await client.unsafe<Array<{ id: string; audit_id: string }>>(
@@ -148,10 +168,18 @@ export async function executeCrawlSessionWorkersOnce(
     console.error('Unable to query completed Full sessions for finalization.', error);
   }
 
+  const fullFinalizationMs = Math.round((performance.now() - fullFinalizationStartedAt) * 100) / 100;
   return {
     express: expressOutcome.status,
     full: fullOutcome.status,
     provisionalReports,
     finalReports,
+    timingsMs: {
+      expressQueue: expressOutcome.durationMs,
+      expressFinalization: expressFinalizationMs,
+      fullQueue: fullOutcome.durationMs,
+      fullFinalization: fullFinalizationMs,
+      total: Math.round((performance.now() - workerStartedAt) * 100) / 100,
+    },
   };
 }
