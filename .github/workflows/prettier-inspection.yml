@@ -5,11 +5,16 @@ on:
     branches:
       - feat/hreflang-reciprocal-url-diagnostics
 
+permissions:
+  contents: write
+
 jobs:
   prettier-output:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: feat/hreflang-reciprocal-url-diagnostics
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.10
@@ -17,8 +22,15 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
-      - name: Format and print the exact diff
+      - name: Format and commit the three changed files
         run: |
           pnpm exec prettier --write packages/analysis-engine/src/relationship-analyzer.ts packages/analysis-engine/src/relationship-analyzer.test.ts apps/web/src/components/audit-report-panel.tsx
-          git diff -- packages/analysis-engine/src/relationship-analyzer.ts packages/analysis-engine/src/relationship-analyzer.test.ts apps/web/src/components/audit-report-panel.tsx
-
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/analysis-engine/src/relationship-analyzer.ts packages/analysis-engine/src/relationship-analyzer.test.ts apps/web/src/components/audit-report-panel.tsx
+          if git diff --cached --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git commit -m "style: format hreflang diagnostics"
+          git push origin HEAD:feat/hreflang-reciprocal-url-diagnostics
