@@ -33,7 +33,15 @@ export async function executeProRouteWorkerOnce(
     workerId: 'shared-worker-' + invocationId,
     leaseMs: 285_000,
   });
-  if (!claim) return { status: 'idle', elapsedMs: Math.round(performance.now() - startedAt) };
+  if (!claim) {
+    console.info('[pro-route-worker] no queued Pro analysis', { invocationId });
+    return { status: 'idle', elapsedMs: Math.round(performance.now() - startedAt) };
+  }
+  await repository.appendEvent({
+    analysisId: claim.analysis.id, invocationId, event: 'worker_claimed',
+    message: 'Worker забрав аналіз у роботу',
+    details: { attempt: claim.analysis.attempts, maxAttempts: claim.analysis.maxAttempts },
+  });
 
   const controller = new AbortController();
   const leaseMonitor = setInterval(() => {
@@ -50,7 +58,32 @@ export async function executeProRouteWorkerOnce(
       maxDurationMs,
       checkpoint: claim.analysis.checkpoint as unknown as ProRouteGraphCheckpoint | null,
     });
+    const sliceElapsedMs = Math.round(performance.now() - startedAt);
     const report = toProRouteAnalysisReport(result);
+    const graph = result.graph;
+    await repository.appendEvent({
+      analysisId: claim.analysis.id, invocationId, event: 'analysis_slice_finished',
+      level: result.preflight.ok ? 'info' : 'warning',
+      message: !result.preflight.ok
+        ? 'Preflight завершився без запуску графа'
+        : graph?.checkpoint?.resumable
+          ? 'Ітерацію завершено: збереження продовження'
+          : 'Обчислення графа завершено',
+      durationMs: sliceElapsedMs,
+      details: {
+        preflightPassed: result.preflight.ok,
+        preflightStopReason: result.preflight.ok ? null : result.preflight.stopReason,
+        fetchedPages: graph?.stats.fetchedPages ?? 0,
+        failedPages: graph?.stats.failedPages ?? 0,
+        skippedDuplicates: graph?.stats.skippedDuplicates ?? 0,
+        nodes: graph?.nodes.length ?? 0,
+        edges: graph?.edges.length ?? 0,
+        findings: graph?.findings.length ?? 0,
+        remainingQueue: graph?.checkpoint?.queue.length ?? 0,
+        resumable: graph?.checkpoint?.resumable ?? false,
+        stopReasons: graph?.stopReasons ?? [],
+      },
+    });
     const checkpoint = result.graph?.checkpoint;
     const saved = checkpoint?.resumable
       ? await repository.saveCheckpoint(
@@ -64,6 +97,12 @@ export async function executeProRouteWorkerOnce(
           claim.leaseToken,
           report as unknown as Record<string, unknown>,
         );
+    await repository.appendEvent({
+      analysisId: claim.analysis.id, invocationId,
+      event: checkpoint?.resumable ? 'checkpoint_saved' : 'analysis_completed',
+      message: checkpoint?.resumable ? 'Checkpoint збережено; аналіз продовжиться наступним Worker' : 'Pro-аналіз завершено',
+      details: { status: saved.status, attempts: saved.attempts, nodes: (report.summary as Record<string, unknown> | undefined)?.nodes ?? 0 },
+    });
     return {
       status: checkpoint?.resumable ? 'checkpoint_saved' : 'completed',
       analysisId: saved.id,
@@ -75,6 +114,14 @@ export async function executeProRouteWorkerOnce(
     const errorMessage = (
       error instanceof Error ? error.message : 'Unknown Pro route worker error'
     ).slice(0, 1000);
+    // Persist the diagnostic before releasing/failing the lease: even if the
+    // state transition itself fails, the original worker error remains visible.
+    await repository.appendEvent({
+      analysisId: claim.analysis.id, invocationId, event: 'worker_error', level: 'error',
+      message: 'Помилка під час ітерації Pro',
+      details: { errorName: error instanceof Error ? error.name : 'UnknownError', message: errorMessage },
+      durationMs: Math.round(performance.now() - startedAt),
+    });
     await repository.fail(claim.analysis.id, claim.leaseToken, errorMessage);
     console.error('[pro-route-worker] analysis failed', {
       invocationId,

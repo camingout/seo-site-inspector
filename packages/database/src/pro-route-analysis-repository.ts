@@ -294,6 +294,52 @@ export class PostgresProRouteAnalysisRepository {
     return rows.length > 0;
   }
 
+  async appendEvent(input: {
+    analysisId: string;
+    invocationId: string;
+    event: string;
+    level?: 'info' | 'warning' | 'error';
+    message: string;
+    details?: Record<string, unknown>;
+    durationMs?: number;
+  }): Promise<void> {
+    try {
+      await this.client.unsafe(
+        `INSERT INTO pro_route_analysis_events
+          (analysis_id, invocation_id, event, level, message, details, duration_ms, created_at)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text::jsonb, $7, now())`,
+        [input.analysisId, input.invocationId, input.event, input.level ?? 'info',
+         input.message.slice(0, 500), JSON.stringify(input.details ?? {}),
+         input.durationMs ?? null],
+      );
+    } catch (error) {
+      // Observability must never turn a successful crawl slice into a failed job.
+      console.error('[pro-route-events] unable to persist event', {
+        analysisId: input.analysisId, invocationId: input.invocationId,
+        event: input.event, errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
+  }
+
+  async listEvents(analysisId: string, limit = 200): Promise<Array<{
+    id: number; invocationId: string; event: string; level: string; message: string;
+    details: Record<string, unknown>; durationMs: number | null; createdAt: Date | string;
+  }>> {
+    return this.client.unsafe(
+      `SELECT id, "invocationId", event, level, message, details, "durationMs", "createdAt"
+       FROM (
+         SELECT id, invocation_id AS "invocationId", event, level, message, details,
+           duration_ms AS "durationMs", created_at AS "createdAt"
+         FROM pro_route_analysis_events
+         WHERE analysis_id=$1::uuid
+         ORDER BY id DESC
+         LIMIT $2
+       ) recent_events
+       ORDER BY id ASC`,
+      [analysisId, Math.max(1, Math.min(500, Math.trunc(limit)))],
+    );
+  }
+
   async get(id: string): Promise<ProRouteAnalysisRecord | null> {
     const rows = await this.client.unsafe<AnalysisRow[]>(
       `SELECT ${REPORT_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id

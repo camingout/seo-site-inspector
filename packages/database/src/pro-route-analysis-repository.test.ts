@@ -39,6 +39,21 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
     try {
       const created = await repository!.create({ id, submittedUrl, engineVersion: 'test-engine' });
       expect(created).toMatchObject({ id, domain, status: 'queued', report: null });
+      await repository!.appendEvent({
+        analysisId: id,
+        invocationId: 'integration-invocation',
+        event: 'analysis_created',
+        message: 'Analysis queued',
+        details: { source: 'integration-test' },
+      });
+      expect(await repository!.listEvents(id)).toMatchObject([
+        {
+          invocationId: 'integration-invocation',
+          event: 'analysis_created',
+          message: 'Analysis queued',
+          details: { source: 'integration-test' },
+        },
+      ]);
       const claimed = await repository!.claimNext({
         workerId: 'integration-worker',
         leaseMs: 270_000,
