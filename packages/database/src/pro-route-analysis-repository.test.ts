@@ -84,12 +84,12 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
       expect(cancelled).toMatchObject({
         id: cancelledId,
         status: 'cancelled',
-        errorMessage: 'Request aborted',
+        errorMessage: 'Cancelled by user',
         report: null,
       });
       expect(cancelled?.completedAt).not.toBeNull();
 
-      await repository!.create({ id: failedId, submittedUrl, engineVersion: 'test-engine' });
+      await repository!.create({ id: failedId, submittedUrl, engineVersion: 'test-engine', maxAttempts: 1 });
       const failedClaim = await repository!.claimNext({ workerId: 'integration-worker', leaseMs: 270_000, analysisId: failedId });
       expect(failedClaim?.analysis.id).toBe(failedId);
       await repository!.fail(failedId, failedClaim!.leaseToken, 'Transport failed', 0);
