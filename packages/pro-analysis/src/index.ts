@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@seo-inspector/pro-analysis';
 
-export { buildProRouteModel, deriveUrlHierarchyCandidates } from './route-model.js';
+export { buildProRouteModel, deriveUrlHierarchyCandidates, toProPageFacts } from './route-model.js';
 export type {
   ProBreadcrumbFact,
   ProBreadcrumbSource,
