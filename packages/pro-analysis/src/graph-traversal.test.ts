@@ -1,0 +1,154 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildProRouteGraph, type ProFetchedRoutePage } from './graph-traversal.js';
+
+const origin = 'https://www.example.com';
+const terminalUrl = origin + '/catalog/product';
+
+function page(url: string, input: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
+  return {
+    requestedUrl: url,
+    finalUrl: url,
+    status: 200,
+    contentType: 'text/html; charset=utf-8',
+    pageFacts: { sourceUrl: url, title: url },
+    internalLinks: [],
+    indexable: true,
+    canonicalUrl: url,
+    redirectChain: [],
+    ...input,
+  };
+}
+
+const preflight = {
+  ok: true as const,
+  primaryOrigin: origin,
+  normalizedTerminalUrl: terminalUrl,
+  terminalStatus: 200 as const,
+};
+
+describe('buildProRouteGraph', () => {
+  it('requires successful preflight before any route fetch', async () => {
+    const fetchPage = vi.fn();
+    await expect(buildProRouteGraph({
+      preflight: { ok: false, submittedUrl: terminalUrl, stopReason: 'ambiguous_host' },
+      terminalPage: page(terminalUrl),
+      fetchPage,
+    })).rejects.toThrow(/preflight failed/i);
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it('walks verified breadcrumb parents and independent URL candidates on the www primary origin', async () => {
+    const categoryUrl = origin + '/catalog';
+    const rootUrl = origin + '/';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [{ targetUrl: categoryUrl, position: 1, label: 'Catalog', source: 'microdata' }],
+      },
+    });
+    const category = page(categoryUrl, {
+      pageFacts: {
+        sourceUrl: categoryUrl,
+        breadcrumbs: [{ targetUrl: rootUrl, position: 0, label: 'Home', source: 'microdata' }],
+      },
+      internalLinks: [terminalUrl],
+    });
+    const root = page(rootUrl, { pageFacts: { sourceUrl: rootUrl } });
+    const fetchPage = vi.fn(async (url: string) => {
+      if (url === categoryUrl) return category;
+      if (url === rootUrl) return root;
+      throw new Error('Unexpected URL ' + url);
+    });
+
+    const graph = await buildProRouteGraph({
+      preflight, terminalPage: terminal, fetchPage,
+    });
+
+    expect(graph.primaryOrigin).toBe(origin);
+    expect(graph.terminalUrl).toBe(terminalUrl);
+    expect(fetchPage).toHaveBeenCalledWith(categoryUrl, undefined);
+    expect(fetchPage).toHaveBeenCalledWith(rootUrl, undefined);
+    expect(graph.nodes.map((node) => node.url)).toContain(categoryUrl);
+    expect(graph.nodes.map((node) => node.url)).toContain(rootUrl);
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: categoryUrl,
+      to: terminalUrl,
+      relation: 'internal_parent_child',
+      verification: 'verified',
+    }));
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl,
+      to: categoryUrl,
+      relation: 'breadcrumb_parent',
+      verification: 'verified',
+    }));
+    expect(graph.stats.fetchedPages).toBe(3);
+  });
+
+  it('keeps hreflang as a parallel branch and does not treat it as a parent', async () => {
+    const alternateUrl = 'https://example.de/produkt';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        hreflang: [{ lang: 'de', resolvedUrl: alternateUrl }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) => page(url),
+    });
+
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl, to: alternateUrl, relation: 'hreflang',
+      source: 'hreflang', verification: 'declared', language: 'de',
+    }));
+    expect(graph.nodes).toContainEqual(expect.objectContaining({
+      url: alternateUrl, kind: 'language_alternate', fetchState: 'verified',
+    }));
+    expect(graph.edges.some((edge) => edge.to === alternateUrl && edge.relation === 'breadcrumb_parent')).toBe(false);
+  });
+
+  it('stops at the page budget and reports truncation instead of implying a complete graph', async () => {
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [
+          { targetUrl: origin + '/catalog', position: 1, label: 'Catalog' },
+          { targetUrl: origin + '/shop', position: 2, label: 'Shop' },
+        ],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight, terminalPage: terminal, maxPages: 2,
+      fetchPage: async (url) => page(url),
+    });
+
+    expect(graph.stats.fetchedPages).toBe(2);
+    expect(graph.stats.truncated).toBe(true);
+    expect(graph.stopReasons).toContain('Maximum fetched-page limit reached');
+  });
+
+  it('records non-HTML and failed pages as unavailable, not verified route nodes', async () => {
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [{ targetUrl: origin + '/missing', position: 1, label: 'Missing' }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight, terminalPage: terminal,
+      fetchPage: async (url) => page(url, {
+        status: 404, contentType: 'text/html', pageFacts: null, failureReason: 'HTTP 404',
+      }),
+    });
+
+    expect(graph.nodes).toContainEqual(expect.objectContaining({
+      url: origin + '/missing', fetchState: 'unavailable', status: 404,
+    }));
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      to: origin + '/missing', relation: 'breadcrumb_parent', verification: 'unavailable',
+    }));
+    expect(graph.stats.failedPages).toBeGreaterThan(0);
+  });
+});
