@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { createPostgresClient } from '@seo-inspector/database';
 
 import { isAuthorizedCronRequest } from '@/lib/cron-auth';
@@ -8,6 +10,12 @@ import { pruneAuditHistory } from '@/lib/audit-retention';
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
+type WorkerStage = 'database_setup' | 'legacy' | 'sessions' | 'retention' | 'database_close';
+
+function elapsedMs(startedAt: number): number {
+  return Math.round((performance.now() - startedAt) * 100) / 100;
+}
+
 async function handleWorkerRequest(request: Request): Promise<Response> {
   if (!isAuthorizedCronRequest(request, process.env.CRON_SECRET)) {
     return Response.json(
@@ -16,29 +24,97 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     );
   }
 
+  const invocationId = randomUUID();
+  const invocationStartedAt = performance.now();
+  const timingsMs: Partial<Record<WorkerStage, number>> = {};
+  let stage: WorkerStage = 'database_setup';
   let client: ReturnType<typeof createPostgresClient> | undefined;
+  let legacyStatus = 'not_started';
+  let sessionMetrics: Awaited<ReturnType<typeof executeCrawlSessionWorkersOnce>> | undefined;
+  let retention: Awaited<ReturnType<typeof pruneAuditHistory>> | null = null;
+  let response: Response;
+
   try {
+    const setupStartedAt = performance.now();
     client = createPostgresClient();
+    timingsMs.database_setup = elapsedMs(setupStartedAt);
+
     // Keep legacy jobs serviceable while the API transitions to independent
     // Express/Full session queues. Both workers share the same DB connection.
+    stage = 'legacy';
+    const legacyStartedAt = performance.now();
     const legacyOutcome = await executeAuditWorkerOnce(client);
-    const sessionOutcome = await executeCrawlSessionWorkersOnce(client);
-    let retention = null;
+    legacyStatus = legacyOutcome.status;
+    timingsMs.legacy = elapsedMs(legacyStartedAt);
+
+    stage = 'sessions';
+    const sessionsStartedAt = performance.now();
+    sessionMetrics = await executeCrawlSessionWorkersOnce(client);
+    timingsMs.sessions = elapsedMs(sessionsStartedAt);
+
+    stage = 'retention';
+    const retentionStartedAt = performance.now();
     try {
       retention = await pruneAuditHistory(client);
     } catch {
       // Cleanup is retried on the next scheduled worker run; completed audits stay valid.
     }
-    return Response.json({
-      legacy: legacyOutcome.status,
-      sessions: sessionOutcome,
+    timingsMs.retention = elapsedMs(retentionStartedAt);
+
+    response = Response.json({
+      legacy: legacyStatus,
+      sessions: {
+        express: sessionMetrics.express,
+        full: sessionMetrics.full,
+        provisionalReports: sessionMetrics.provisionalReports,
+        finalReports: sessionMetrics.finalReports,
+      },
       retention,
+      timingsMs: {
+        ...timingsMs,
+        sessionStages: sessionMetrics.timingsMs,
+        elapsedBeforeClose: elapsedMs(invocationStartedAt),
+      },
     });
-  } catch {
-    return Response.json({ error: 'Worker execution failed' }, { status: 500 });
+  } catch (error) {
+    response = Response.json({ error: 'Worker execution failed' }, { status: 500 });
+    console.error('[audit-worker] invocation failed', {
+      invocationId,
+      stage,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
   } finally {
-    if (client) await client.end({ timeout: 5 });
+    if (client) {
+      stage = 'database_close';
+      const closeStartedAt = performance.now();
+      try {
+        await client.end({ timeout: 5 });
+      } catch (error) {
+        console.error('[audit-worker] database close failed', {
+          invocationId,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
+      timingsMs.database_close = elapsedMs(closeStartedAt);
+    }
+
+    // One structured record per authorized invocation makes the full Vercel
+    // Function duration observable, independently of individual crawl batches.
+    console.info('[audit-worker] invocation timing', {
+      invocationId,
+      outcome: response!.status,
+      failedStage: response!.status >= 500 ? stage : null,
+      timingsMs,
+      totalMs: elapsedMs(invocationStartedAt),
+      legacyStatus,
+      sessionStatuses: sessionMetrics
+        ? { express: sessionMetrics.express, full: sessionMetrics.full }
+        : null,
+      sessionStagesMs: sessionMetrics?.timingsMs ?? null,
+    });
   }
+
+  return response!;
 }
 
 /** Vercel Cron invokes this endpoint with Authorization: Bearer CRON_SECRET. */
