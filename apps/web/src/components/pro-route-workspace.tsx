@@ -240,7 +240,7 @@ export default function ProRouteWorkspace() {
           <div className="rounded-xl border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-text-primary">Журнал виконання Pro</h3>
-              <span className="text-xs text-text-muted">Останні {events.length} подій (максимум 200)</span>
+              <span className="text-xs text-text-muted">{events.length} подій</span>
             </div>
             {events.length ? (
               <ol className="mt-3 space-y-3">
@@ -256,13 +256,13 @@ export default function ProRouteWorkspace() {
                     <p className="text-xs text-text-secondary">{item.message}</p>
                     {item.event === 'analysis_slice_finished' ? (
                       <p className="text-[11px] text-text-muted">
-                        Preflight: {item.details.preflightPassed === true ? 'OK' : item.details.preflightPassed === false ? 'зупинено' : '—'} · Сторінок: {String(item.details.fetchedPages ?? 0)} · Помилок: {String(item.details.failedPages ?? 0)} · Дублікатів: {String(item.details.skippedDuplicates ?? 0)} · Вузлів: {String(item.details.nodes ?? 0)} · Зв’язків: {String(item.details.edges ?? 0)} · Знахідок: {String(item.details.findings ?? 0)} · У черзі: {String(item.details.remainingQueue ?? 0)} · Продовження: {item.details.resumable === true ? 'так' : 'ні'} · Обмеження: {Array.isArray(item.details.stopReasons) ? item.details.stopReasons.map(String).join(', ') : '—'}
+                        Сторінок: {String(item.details.fetchedPages ?? 0)} · Помилок: {String(item.details.failedPages ?? 0)} · Вузлів: {String(item.details.nodes ?? 0)} · Зв’язків: {String(item.details.edges ?? 0)} · У черзі: {String(item.details.remainingQueue ?? 0)}
                       </p>
                     ) : null}
                     {item.event === 'worker_error' && typeof item.details.message === 'string' ? (
                       <p className="break-words text-xs text-rose-300">{item.details.message}</p>
                     ) : null}
-                    <p className="break-all text-[10px] text-text-muted">{item.event === 'analysis_created' ? 'Контекст події' : 'Запуск Worker'}: {item.invocationId}</p>
+                    <p className="text-[10px] text-text-muted">Запуск Worker: {item.invocationId}</p>
                   </li>
                 ))}
               </ol>
