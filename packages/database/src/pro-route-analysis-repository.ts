@@ -100,10 +100,10 @@ export class PostgresProRouteAnalysisRepository {
         `INSERT INTO pro_route_analyses
           (id,project_id,submitted_url,engine_version,status,created_at,updated_at)
          VALUES ($1::uuid,$2::uuid,$3,$4,'queued',now(),now())
-         RETURNING id,project_id,$5::text AS domain,submitted_url,primary_origin,
+         RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,submitted_url,primary_origin,
            normalized_terminal_url,status::text AS status,schema_version,engine_version,
            report,summary,error_message,started_at,completed_at,created_at,updated_at`,
-        [input.id, projectId, input.submittedUrl, input.engineVersion, domain],
+        [input.id, projectId, input.submittedUrl, input.engineVersion],
       );
       if (!rows[0]) throw new Error('Unable to persist Pro route analysis');
       return mapRow(rows[0]);
