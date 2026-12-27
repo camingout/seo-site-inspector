@@ -20,6 +20,7 @@ export type {
   ProPreflightSuccess,
   ProFetchedRoutePage,
   ProGraphEdge,
+  ProGraphFinding,
   ProGraphNode,
   ProGraphNodeKind,
   ProRouteGraph,
