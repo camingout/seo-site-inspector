@@ -72,6 +72,13 @@ export async function POST(request: Request): Promise<Response> {
       submittedUrl,
       engineVersion: ENGINE_VERSION,
     });
+    await repository.appendEvent({
+      analysisId: analysis.id,
+      invocationId: 'enqueue-' + analysis.id,
+      event: 'analysis_created',
+      message: 'Pro-аналіз створено та додано до черги',
+      details: { domain: analysis.domain, engineVersion: analysis.engineVersion },
+    });
     return Response.json({ analysis }, { status: 202 });
   } catch (error) {
     return Response.json({ error: message(error) }, { status: 500 });
