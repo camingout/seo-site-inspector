@@ -41,6 +41,7 @@ describe('buildProRouteModel', () => {
       },
     });
 
+    expect(model.requestedTerminalUrl).toBe('https://quadparts.com.ua/aksesuary/kofry/kofr-ax75.html');
     expect(model.breadcrumbStatus).toBe('found');
     expect(model.declaredRoute.map((item) => item.url)).toEqual([
       'https://quadparts.com.ua/',
