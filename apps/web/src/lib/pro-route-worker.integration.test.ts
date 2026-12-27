@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  createPostgresClient,
-  PostgresProRouteAnalysisRepository,
-} from '@seo-inspector/database';
+import { createPostgresClient, PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
 import type {
   ProFetchedRoutePage,
   ProGraphNode,
