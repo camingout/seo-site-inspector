@@ -1,53 +1,53 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getWorkerScheduleState } from '@/lib/worker-schedule';
 
-/** Client-only countdown to the shared Europe/Kyiv quarter-hour Schedule. */
-// prettier-ignore
-export default function ScheduleCountdown() {
-  const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
-  const waitingForWorkerRef = useRef(false);
+interface ScheduleCountdownProps {
+  queuedAt: string;
+  cadenceMinutes?: 15 | 30;
+  label?: string;
+  className?: string;
+}
+
+function formatDuration(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+}
+
+/** Shows the next scheduled worker slot, then elapsed wait until the job is claimed. */
+export default function ScheduleCountdown({
+  queuedAt,
+  cadenceMinutes = 15,
+  label = 'Наступний запуск Worker',
+  className = 'absolute right-3 top-3 text-[10px] tabular-nums text-slate-500',
+}: ScheduleCountdownProps) {
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    const update = () => {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Europe/Kyiv',
-        minute: '2-digit',
-        second: '2-digit',
-        hour: '2-digit',
-        hourCycle: 'h23',
-      }).formatToParts(new Date());
-      const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
-      const second = Number(parts.find((part) => part.type === 'second')?.value ?? 0);
-      const minuteRemainder = minute % 15;
-      const remaining = (15 - minuteRemainder) * 60 - second;
-
-      // Once the planned boundary is reached, don't pretend the worker has
-      // started. The schedule can be delayed by Vercel; refresh to re-arm it.
-      if (minuteRemainder === 0 || remaining <= 0) waitingForWorkerRef.current = true;
-      setSecondsRemaining(waitingForWorkerRef.current ? 0 : remaining);
-    };
-
+    const update = () => setNow(Date.now());
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  const waiting = secondsRemaining === null || secondsRemaining === 0;
-  const label = waiting
-    ? 'Очікуємо запуск'
-    : String(Math.floor(secondsRemaining / 60)).padStart(2, '0') + ':' +
-      String(secondsRemaining % 60).padStart(2, '0');
+  const schedule = now === null
+    ? null
+    : getWorkerScheduleState(now, queuedAt, cadenceMinutes);
+
+  const text = schedule === null
+    ? 'Розраховуємо час…'
+    : schedule.phase === 'countdown'
+      ? label + ' орієнтовно через ' + formatDuration(schedule.seconds)
+      : 'Очікуємо запуск Worker · +' + formatDuration(schedule.seconds);
 
   return (
     <span
-      className="absolute right-3 top-3 text-[10px] tabular-nums text-slate-500"
-      title="До наступного спільного запуску worker за розкладом Europe/Kyiv; час орієнтовний"
-      aria-label={
-        waiting ? 'Очікуємо запуск worker за розкладом' : 'До наступного планового запуску worker'
-      }
+      className={className}
+      title="Розклад є орієнтиром: фактичний запуск може затриматися через Vercel або завантаженість черг."
     >
-      ◷ {label}
+      ◷ {text}
     </span>
   );
 }
