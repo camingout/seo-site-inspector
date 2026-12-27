@@ -1,0 +1,23 @@
+name: Temporary Prettier formatter
+on:
+  push:
+    branches:
+      - feat/pro-execution-logs
+jobs:
+  format-output:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Print formatted source as base64
+        run: |
+          printf 'FORMATTED_BASE64='
+          pnpm exec prettier apps/web/src/components/pro-route-workspace.tsx | base64 -w0
+          printf '\n'
