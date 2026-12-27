@@ -294,6 +294,38 @@ export class PostgresProRouteAnalysisRepository {
     return rows.length > 0;
   }
 
+  async appendEvent(input: {
+    analysisId: string;
+    invocationId: string;
+    event: string;
+    level?: 'info' | 'warning' | 'error';
+    message: string;
+    details?: Record<string, unknown>;
+    durationMs?: number;
+  }): Promise<void> {
+    await this.client.unsafe(
+      `INSERT INTO pro_route_analysis_events
+        (analysis_id, invocation_id, event, level, message, details, duration_ms, created_at)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6::text::jsonb, $7, now())`,
+      [input.analysisId, input.invocationId, input.event, input.level ?? 'info',
+       input.message.slice(0, 500), JSON.stringify(input.details ?? {}),
+       input.durationMs ?? null],
+    );
+  }
+
+  async listEvents(analysisId: string, limit = 200): Promise<Array<{
+    id: number; invocationId: string; event: string; level: string; message: string;
+    details: Record<string, unknown>; durationMs: number | null; createdAt: Date | string;
+  }>> {
+    return this.client.unsafe(
+      `SELECT id, invocation_id AS "invocationId", event, level, message, details,
+        duration_ms AS "durationMs", created_at AS "createdAt"
+       FROM pro_route_analysis_events WHERE analysis_id=$1::uuid
+       ORDER BY id ASC LIMIT $2`,
+      [analysisId, Math.max(1, Math.min(500, Math.trunc(limit)))],
+    );
+  }
+
   async get(id: string): Promise<ProRouteAnalysisRecord | null> {
     const rows = await this.client.unsafe<AnalysisRow[]>(
       `SELECT ${REPORT_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
