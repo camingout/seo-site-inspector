@@ -61,7 +61,14 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     stage = 'pro_route';
     const proRouteStartedAt = performance.now();
     try {
-      proRoute = await executeProRouteWorkerOnce(client, invocationId);
+      // Keep a safety margin below Vercel's 300-second function ceiling.
+      // If Express/Full already consumed the budget, leave Pro queued for the
+      // next shared Schedule instead of risking a hard function timeout.
+      const remainingBudgetMs = 285_000 - elapsedMs(invocationStartedAt);
+      const proBudgetMs = Math.min(240_000, remainingBudgetMs - 15_000);
+      proRoute = proBudgetMs >= 60_000
+        ? await executeProRouteWorkerOnce(client, invocationId, proBudgetMs)
+        : { status: 'deferred_no_budget', elapsedMs: 0 };
     } catch (error) {
       proRouteError = error instanceof Error ? error.message.slice(0, 300) : 'Unknown Pro worker error';
       console.error('[audit-worker] Pro queue stage failed', {
