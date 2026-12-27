@@ -347,6 +347,14 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
       const targetFinalUrl = target.finalUrl ?? target.requestedUrl;
       const sourceIdentity = urlIdentity.identity(sourceUrl);
       const targetUrlIdentity = urlIdentity.identity(hreflangTarget, observedTarget);
+      const sourceSelfLanguage = source.parsed.hreflang
+        .filter((entry) => {
+          const selfTarget = resolve(entry.href, sourceUrl);
+          return selfTarget !== null && urlIdentity.identity(selfTarget) === sourceIdentity;
+        })
+        .map((entry) => primaryLanguage(entry.lang))
+        .find((language): language is string => language !== null);
+      const sourceLanguage = primaryLanguage(source.parsed.htmlLang) ?? sourceSelfLanguage;
 
       // Self-reference is handled by the page-level rule. Reciprocity is only
       // asserted when both counterpart HTML documents are present in this snapshot.
@@ -370,23 +378,47 @@ export function analyzeSeoRelationshipDependencies(input: AnalyzeUrlRelationship
             'insufficient_data',
           ));
         } else {
-          const hasReciprocalDeclaration = target.parsed.hreflang.some((reverse) => {
-            const reverseTarget = resolve(reverse.href, targetFinalUrl);
-            return reverseTarget !== null && urlIdentity.identity(reverseTarget) === sourceIdentity;
-          });
+          const targetReverseDeclarations = target.parsed.hreflang.map((reverse) => ({
+            lang: reverse.lang,
+            href: reverse.href,
+            resolvedUrl: resolve(reverse.href, targetFinalUrl),
+          }));
+          const hasReciprocalDeclaration = targetReverseDeclarations.some(
+            (reverse) =>
+              reverse.resolvedUrl !== null &&
+              urlIdentity.identity(reverse.resolvedUrl) === sourceIdentity,
+          );
           if (!hasReciprocalDeclaration) {
+            const sameLanguageDeclarations = sourceLanguage
+              ? targetReverseDeclarations.filter(
+                  (reverse) =>
+                    primaryLanguage(reverse.lang) === sourceLanguage &&
+                    reverse.resolvedUrl !== null,
+                )
+              : [];
+            const hasUrlMismatch = sameLanguageDeclarations.length > 0;
+            const actualReverseDeclaration = sameLanguageDeclarations[0];
             findings.push(relationshipFinding(
               'seo_relationship_hreflang_reciprocity', sourceUrl,
-              `Hreflang ${alternate.lang} не має зворотної декларації з цільової сторінки`,
-              'Додайте на цільову мовну сторінку hreflang-посилання назад на цю сторінку. Переконайтеся, що обидві мовні версії посилаються одна на одну.',
+              hasUrlMismatch
+                ? `Зворотний hreflang на сторінці ${targetFinalUrl} вказує на ${actualReverseDeclaration?.resolvedUrl ?? actualReverseDeclaration?.href}, але очікується ${sourceUrl}`
+                : `Hreflang ${alternate.lang} не має зворотної декларації з цільової сторінки`,
+              hasUrlMismatch
+                ? `На сторінці ${targetFinalUrl} виправте hreflang="${actualReverseDeclaration?.lang}": замініть ${actualReverseDeclaration?.resolvedUrl ?? actualReverseDeclaration?.href} на ${sourceUrl}.`
+                : `Додайте на цільову сторінку ${targetFinalUrl} зворотне hreflang-посилання на ${sourceUrl} з мовною міткою "${sourceLanguage ?? 'мови вихідної сторінки'}".`,
               {
-                issueType: 'hreflang_reciprocity_missing',
+                issueType: hasUrlMismatch
+                  ? 'hreflang_reciprocity_url_mismatch'
+                  : 'hreflang_reciprocity_missing',
                 rootCauseId: reciprocityRootCauseId,
                 relationshipRole: 'cause',
                 sourceUrl,
                 targetUrl: targetFinalUrl,
                 hreflangLanguage: alternate.lang,
-                targetHreflangDeclarations: target.parsed.hreflang.map(({ lang, href }) => ({ lang, href })),
+                expectedSourceLanguage: sourceLanguage,
+                expectedSourceUrl: sourceUrl,
+                actualReverseDeclarations: sameLanguageDeclarations,
+                targetHreflangDeclarations: targetReverseDeclarations,
               },
             ));
           }
