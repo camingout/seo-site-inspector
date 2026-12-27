@@ -90,9 +90,10 @@ describe('toProRouteAnalysisReport', () => {
   });
 
   it('preserves the graph, execution limits, findings and relationship counts', () => {
+    const baseNodes = successfulResult().graph?.nodes ?? [];
     const result = successfulResult({
       nodes: [
-        ...successfulResult().graph!.nodes,
+        ...baseNodes,
         {
           url: 'https://www.example.com/catalog',
           kind: 'parent',
