@@ -899,6 +899,31 @@ describe('resumable crawl batches', () => {
     expect(state.queueSnapshot.items.filter((item) => item.status === 'queued')).toHaveLength(2);
   });
 
+  it('allows Template Deep Audit when the sitemap inventory exceeds the Full Audit limit', async () => {
+    const urls = Array.from({ length: 682 }, (_, index) =>
+      `https://example.com/page-${index}`,
+    );
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const state = await initializeCrawl(
+      {
+        startUrl: 'https://example.com/',
+        mode: 'sitemap',
+        templateDeepAudit: true,
+        allowExpressFallback: false,
+      },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+        throw new Error(`Unexpected request during initialization: ${url}`);
+      },
+    );
+
+    expect(state.templateAudit?.plan.inventoryUrlCount).toBe(683);
+    expect(state.templateAudit?.plan.selectedUrlCount).toBeLessThanOrEqual(25);
+    expect(state.templateAudit?.plan.selectedUrlCount).toBeGreaterThan(0);
+  });
+
   it('persists page analysis and budget snapshots in the Template Discovery diagnostic timeline', async () => {
     const urls = ['https://example.com/', 'https://example.com/service', 'https://example.com/article'];
     const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls
