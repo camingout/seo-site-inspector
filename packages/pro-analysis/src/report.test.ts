@@ -38,25 +38,27 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
       primaryOrigin: 'https://www.example.com',
       requestedTerminalUrl: 'https://www.example.com/product',
       terminalUrl: 'https://www.example.com/product',
-      nodes: [{
-        url: 'https://www.example.com/product',
-        kind: 'terminal',
-        requestedUrl: 'https://www.example.com/product',
-        finalUrl: 'https://www.example.com/product',
-        status: 200,
-        contentType: 'text/html',
-        title: 'Product',
-        htmlLang: 'uk',
-        indexable: true,
-        robotsAllowed: true,
-        robotsStatus: 'not_found',
-        robotsHttpStatus: 404,
-        robotsMatchedRule: null,
-        canonicalUrl: 'https://www.example.com/product',
-        fetchState: 'verified',
-        failureReason: null,
-        redirectChain: [],
-      }],
+      nodes: [
+        {
+          url: 'https://www.example.com/product',
+          kind: 'terminal',
+          requestedUrl: 'https://www.example.com/product',
+          finalUrl: 'https://www.example.com/product',
+          status: 200,
+          contentType: 'text/html',
+          title: 'Product',
+          htmlLang: 'uk',
+          indexable: true,
+          robotsAllowed: true,
+          robotsStatus: 'not_found',
+          robotsHttpStatus: 404,
+          robotsMatchedRule: null,
+          canonicalUrl: 'https://www.example.com/product',
+          fetchState: 'verified',
+          failureReason: null,
+          redirectChain: [],
+        },
+      ],
       edges: [],
       findings: [],
       limits: { maxPages: 100, maxLanguagePages: 30, maxDurationMs: 240000 },
@@ -67,7 +69,6 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
   };
 }
 
-// prettier-ignore
 describe('toProRouteAnalysisReport', () => {
   it('returns a blocked report when preflight fails without exposing a graph', () => {
     const result: ProRouteAnalysisResult = {
@@ -117,7 +118,7 @@ describe('toProRouteAnalysisReport', () => {
       ],
       edges: [
         {
-          from: 'https://www.example.com/product',
+            from: 'https://www.example.com/product',
           to: 'https://www.example.com/catalog',
           relation: 'breadcrumb_parent',
           source: 'breadcrumb',
@@ -132,20 +133,22 @@ describe('toProRouteAnalysisReport', () => {
         },
         {
           from: 'https://www.example.com/product',
-          to: 'https://en.example.com/product',
+            to: 'https://en.example.com/product',
           relation: 'hreflang',
           source: 'hreflang',
           verification: 'conflict',
           language: 'en',
         },
       ],
-      findings: [{
-        code: 'hreflang_not_reciprocal',
-        severity: 'warning',
+      findings: [
+        {
+          code: 'hreflang_not_reciprocal',
+          severity: 'warning',
         from: 'https://www.example.com/product',
         to: 'https://en.example.com/product',
-        message: 'Missing reciprocal alternate',
-      }],
+          message: 'Missing reciprocal alternate',
+        },
+      ],
       stats: { fetchedPages: 2, failedPages: 0, skippedDuplicates: 1, truncated: false },
     });
 
@@ -166,10 +169,12 @@ describe('toProRouteAnalysisReport', () => {
   });
 
   it('marks a report partial when traversal was truncated', () => {
-    const report = toProRouteAnalysisReport(successfulResult({
-      stats: { fetchedPages: 100, failedPages: 0, skippedDuplicates: 0, truncated: true },
-      stopReasons: ['Maximum fetched-page limit reached'],
-    }));
+    const report = toProRouteAnalysisReport(
+      successfulResult({
+        stats: { fetchedPages: 100, failedPages: 0, skippedDuplicates: 0, truncated: true },
+        stopReasons: ['Maximum fetched-page limit reached'],
+      }),
+    );
 
     expect(report.status).toBe('partial');
     expect(report.execution?.stopReasons).toEqual(['Maximum fetched-page limit reached']);
