@@ -40,7 +40,11 @@ function boundedInteger(
 export function parseCreateAuditRequest(value: unknown): ParseResult {
   if (!isRecord(value)) return { ok: false, error: 'Request body must be a JSON object' };
 
-  if (typeof value.siteUrl !== 'string' || value.siteUrl.trim().length === 0 || value.siteUrl.length > 2_048) {
+  if (
+    typeof value.siteUrl !== 'string' ||
+    value.siteUrl.trim().length === 0 ||
+    value.siteUrl.length > 2_048
+  ) {
     return { ok: false, error: 'siteUrl must be a non-empty URL no longer than 2048 characters' };
   }
 
@@ -50,11 +54,18 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
   } catch {
     return { ok: false, error: 'siteUrl must be a valid absolute URL' };
   }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+  if (
+    !['http:', 'https:'].includes(parsedUrl.protocol) ||
+    parsedUrl.username ||
+    parsedUrl.password
+  ) {
     return { ok: false, error: 'siteUrl must use HTTP or HTTPS and must not contain credentials' };
   }
 
-  if (value.primaryUrl !== undefined && (typeof value.primaryUrl !== 'string' || value.primaryUrl.length > 2_048)) {
+  if (
+    value.primaryUrl !== undefined &&
+    (typeof value.primaryUrl !== 'string' || value.primaryUrl.length > 2_048)
+  ) {
     return { ok: false, error: 'primaryUrl must be a URL no longer than 2048 characters' };
   }
 
