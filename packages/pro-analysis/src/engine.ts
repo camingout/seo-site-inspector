@@ -25,7 +25,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
 
   const preflight = await runProPreflight({
     submittedUrl: options.submittedUrl,
-    signal: options.signal,
+    ...(options.signal ? { signal: options.signal } : {}),
     checkRootVersions: async (variants, signal) => {
       const result = await options.checkRootVersions(variants, signal);
       if (result.ok) primaryOrigin = result.primaryOrigin;
