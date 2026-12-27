@@ -37,6 +37,7 @@ function boundedInteger(
 }
 
 /** Validates the small, public contract accepted by POST /api/audits. */
+// prettier-ignore
 export function parseCreateAuditRequest(value: unknown): ParseResult {
   if (!isRecord(value)) return { ok: false, error: 'Request body must be a JSON object' };
 
