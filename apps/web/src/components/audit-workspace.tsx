@@ -151,6 +151,7 @@ function htaccessSnippet(primaryUrl: string, domain: string): string {
   ].join('\n');
 }
 
+// prettier-ignore
 export default function AuditWorkspace() {
   const [siteUrl, setSiteUrl] = useState('');
   const [mode, setMode] = useState<'combined' | 'sitemap' | 'crawl'>('combined');
