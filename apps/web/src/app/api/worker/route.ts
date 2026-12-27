@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { createPostgresClient } from '@seo-inspector/database';
+import { createPostgresClient, PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
 
 import { isAuthorizedCronRequest } from '@/lib/cron-auth';
 import { executeAuditWorkerOnce } from '@/lib/audit-worker';
@@ -119,6 +119,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
     const retentionStartedAt = performance.now();
     try {
       retention = await pruneAuditHistory(client);
+      await new PostgresProRouteAnalysisRepository(client).pruneEnqueueLimits();
     } catch {
       // Cleanup is retried on the next scheduled worker run; completed audits stay valid.
     }
