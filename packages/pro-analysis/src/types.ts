@@ -59,8 +59,9 @@ export interface ProDeclaredBreadcrumb {
 }
 
 export interface ProRouteModel {
+  requestedTerminalUrl: string;
   terminalUrl: string;
-  breadcrumbStatus: 'found' | 'not_found';
+  breadcrumbStatus: 'found' | 'partial' | 'not_found';
   /** Only the breadcrumb-declared chain. URL-derived candidates are never inserted here. */
   declaredRoute: ProDeclaredBreadcrumb[];
   /** Possible parent URLs derived from path segments, nearest parent first. */
