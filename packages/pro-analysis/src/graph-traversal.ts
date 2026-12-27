@@ -88,6 +88,7 @@ export interface ProRouteGraphCheckpoint {
   skippedDuplicates: number;
   languagePages: number;
   stopReasons: string[];
+  resumable: boolean;
 }
 
 export interface ProRouteGraph {
@@ -224,7 +225,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   let failedPages = saved?.failedPages ?? 0;
   let skippedDuplicates = saved?.skippedDuplicates ?? 0;
   let languagePages = saved?.languagePages ?? 0;
-  let truncated = queue.length > 0 || stopReasons.length > 0;
 
   const terminal = pageNode(options.terminalPage, 'terminal');
   terminal.kind = 'terminal';
@@ -580,6 +580,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     skippedDuplicates,
     languagePages,
     stopReasons: resumableStopReasons,
+    resumable: queue.length > 0 && fetched.size < maxPages,
   };
 
   return {
