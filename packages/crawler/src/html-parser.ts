@@ -385,7 +385,7 @@ function extractDomBreadcrumbRelationships(
   const candidates = containers.sort((a, b) => b.score - a.score || a.depth - b.depth);
   for (const candidate of candidates) {
     const listItems: HtmlNode[] = [];
-    const itemStack = [...(candidate.node.childNodes ?? [])];
+    const itemStack = [...(candidate.node.childNodes ?? [])].reverse();
     let itemVisits = 0;
     while (itemStack.length > 0 && itemVisits < 5_000) {
       const node = itemStack.pop()!;
