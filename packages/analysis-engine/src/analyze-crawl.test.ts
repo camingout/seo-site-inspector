@@ -227,6 +227,46 @@ describe('analyzeCrawlResult', () => {
         issues: [expect.objectContaining({ reason: 'missing_reverse_reference' })] } });
   });
 
+  it('reports the exact reciprocal hreflang URL mismatch when the target points to another language URL', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/uk/', mode: 'crawl', concurrency: 1 },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url === 'https://example.com/uk/') return response(url, 200,
+          '<html lang="uk"><head><link rel="alternate" hreflang="uk-ua" href="/uk/"><link rel="alternate" hreflang="ru-ua" href="/ru/"></head><body><h1>Українська</h1></body></html>');
+        if (url === 'https://example.com/ru/') return response(url, 200,
+          '<html lang="ru"><head><link rel="alternate" hreflang="ru-ua" href="/ru/"><link rel="alternate" hreflang="uk-ua" href="/ua/"></head><body><h1>Русский</h1></body></html>');
+        throw new Error('Unexpected URL: ' + url);
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: { id: 'audit-hreflang-reverse-url-mismatch', siteUrl: 'https://example.com/uk/',
+        startedAt: '2026-12-18T00:00:00.000Z', completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0, discoveredUrls: 0, crawledPages: 0 },
+      generatedAt: '2026-12-18T00:02:00.000Z', crawl,
+    });
+    const finding = result.checkResults.find((item) => item.check === 'hreflang_reciprocity');
+    expect(finding).toMatchObject({
+      status: 'failed',
+      evidence: {
+        issueCount: 1,
+        issues: [expect.objectContaining({
+          reason: 'reverse_url_mismatch',
+          sourceUrl: 'https://example.com/uk/',
+          targetUrl: 'https://example.com/ru/',
+          expectedSourceUrl: 'https://example.com/uk/',
+          actualReverseDeclarations: [expect.objectContaining({
+            lang: 'uk-ua',
+            resolvedUrl: 'https://example.com/ua/',
+          })],
+        })],
+      },
+    });
+    expect(finding?.message).toContain('https://example.com/ua/');
+    expect(finding?.message).toContain('https://example.com/uk/');
+    expect(finding?.recommendation).toContain('https://example.com/uk/');
+  });
+
   it('does not fail hreflang reciprocity when a target page was not crawled', async () => {
     const crawl = await runCrawl(
       { startUrl: 'https://example.com/uk/', mode: 'crawl', maxPages: 1 },
