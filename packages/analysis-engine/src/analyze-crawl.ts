@@ -834,9 +834,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       if (reverseReferences.length === 0) {
         const expectedLanguage = sourceLanguage?.toLowerCase() ?? null;
         const sameLanguageDeclarations = expectedLanguage
-          ? target.parsed.hreflang.filter((entry) =>
-              entry.lang.trim().toLowerCase().split('-')[0] === expectedLanguage &&
-              entry.resolvedUrl !== null,
+          ? target.parsed.hreflang.filter(
+              (entry) =>
+                entry.lang.trim().toLowerCase().split('-')[0] === expectedLanguage &&
+                entry.resolvedUrl !== null,
             )
           : [];
         if (sameLanguageDeclarations.length > 0) {
@@ -846,7 +847,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             targetLanguage: declaration.lang,
             expectedSourceLanguage: sourceLanguage,
             expectedSourceUrl: sourceUrl,
-            actualReverseLanguages: sameLanguageDeclarations.map((entry) => entry.lang.trim().toLowerCase()),
+            actualReverseLanguages: sameLanguageDeclarations.map((entry) =>
+              entry.lang.trim().toLowerCase(),
+            ),
             actualReverseDeclarations: sameLanguageDeclarations.map((entry) => ({
               lang: entry.lang,
               href: entry.href,
@@ -888,7 +891,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
             targetUrl,
             targetLanguage: declaration.lang,
             expectedSourceLanguage: sourceLanguage,
-            actualReverseLanguages: reverseReferences.map((entry) => entry.lang.trim().toLowerCase()),
+            actualReverseLanguages: reverseReferences.map((entry) =>
+              entry.lang.trim().toLowerCase(),
+            ),
             actualReverseDeclarations: reverseReferences.map((entry) => ({
               lang: entry.lang,
               href: entry.href,
