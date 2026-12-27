@@ -1,5 +1,6 @@
 import { check, index, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { projects } from './schema';
 
 export const proRouteAnalysisStatusEnum = pgEnum('pro_route_analysis_status', [
   'queued',
@@ -20,7 +21,7 @@ export const proRouteAnalyses = pgTable(
   'pro_route_analyses',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    projectId: uuid('project_id').notNull().references(() => import('./schema').then((m) => m.projects.id), { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
     submittedUrl: text('submitted_url').notNull(),
     primaryOrigin: text('primary_origin'),
     normalizedTerminalUrl: text('normalized_terminal_url'),
