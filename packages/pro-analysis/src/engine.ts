@@ -1,11 +1,12 @@
 import { buildProRouteGraph, type ProRouteGraph } from './graph-traversal.js';
-import { createProRoutePageFetcher, type ProRoutePageFetcherOptions } from './page-fetcher.js';
+import { createProRoutePageFetcher, type ProRouteDocumentFetcher, type ProRoutePageFetcherOptions } from './page-fetcher.js';
 import { runProPreflight, toProPreflightResult, type ProPreflightExecutionResult, type ProPreflightOptions } from './preflight.js';
 
 export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetchTerminalPage'> {
   maxPages?: number;
   maxLanguagePages?: number;
   fetcher?: Omit<ProRoutePageFetcherOptions, 'primaryOrigin' | 'signal'>;
+  fetchDocument?: ProRouteDocumentFetcher;
 }
 
 export interface ProRouteAnalysisResult {
@@ -35,7 +36,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
         ...options.fetcher,
         primaryOrigin,
         ...(signal ? { signal } : {}),
-      });
+      }, options.fetchDocument);
       return fetchPage(url, signal);
     },
   });
@@ -46,7 +47,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     ...options.fetcher,
     primaryOrigin: preflight.primaryOrigin,
     ...(options.signal ? { signal: options.signal } : {}),
-  });
+  }, options.fetchDocument);
   const graph = await buildProRouteGraph({
     preflight: toProPreflightResult(preflight),
     terminalPage: preflight.terminalPage,
