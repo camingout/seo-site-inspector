@@ -160,3 +160,21 @@ describe('toProPageFacts', () => {
     ]);
   });
 });
+
+  it('rejects relationship URLs containing credentials', () => {
+    const model = buildProRouteModel({
+      terminalUrl: 'https://example.com/product/item',
+      terminalPage: {
+        sourceUrl: 'https://example.com/product/item',
+        breadcrumbs: [
+          { targetUrl: 'https://user:secret@example.com/category', position: 1, label: 'Category' },
+        ],
+        hreflang: [
+          { lang: 'fr', resolvedUrl: 'https://user:secret@example.fr/produit' },
+        ],
+      },
+    });
+
+    expect(model.declaredRoute).toEqual([]);
+    expect(model.terminalLanguageAlternates).toEqual([]);
+  });
