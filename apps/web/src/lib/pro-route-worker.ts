@@ -1,10 +1,10 @@
 import { performance } from 'node:perf_hooks';
 import { createPostgresClient, PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
-import { toProRouteAnalysisReport } from '@seo-inspector/pro-analysis';
+import { toProRouteAnalysisReport, type ProRouteGraphCheckpoint } from '@seo-inspector/pro-analysis';
 import { runSiteProRouteAnalysis } from '@/lib/pro-preflight';
 
 export interface ProRouteWorkerResult {
-  status: 'idle' | 'completed' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
+  status: 'idle' | 'completed' | 'checkpoint_saved' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
   analysisId?: string;
   analysisStatus?: string;
   attempts?: number;
@@ -39,15 +39,24 @@ export async function executeProRouteWorkerOnce(
     const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl, {
       signal: controller.signal,
       maxDurationMs,
+      checkpoint: claim.analysis.checkpoint as unknown as ProRouteGraphCheckpoint | null,
     });
     const report = toProRouteAnalysisReport(result);
-    const saved = await repository.complete(
-      claim.analysis.id,
-      claim.leaseToken,
-      report as unknown as Record<string, unknown>,
-    );
+    const checkpoint = result.graph?.checkpoint;
+    const saved = checkpoint?.resumable
+      ? await repository.saveCheckpoint(
+          claim.analysis.id,
+          claim.leaseToken,
+          checkpoint as unknown as Record<string, unknown>,
+          report as unknown as Record<string, unknown>,
+        )
+      : await repository.complete(
+          claim.analysis.id,
+          claim.leaseToken,
+          report as unknown as Record<string, unknown>,
+        );
     return {
-      status: 'completed',
+      status: checkpoint?.resumable ? 'checkpoint_saved' : 'completed',
       analysisId: saved.id,
       analysisStatus: saved.status,
       attempts: saved.attempts,
