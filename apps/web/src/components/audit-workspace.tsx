@@ -172,6 +172,7 @@ export default function AuditWorkspace() {
   const domainCheckRequestId = useRef(0);
 
   const [scheduleCountdown, setScheduleCountdown] = useState<number | null>(null);
+  const scheduleWaitingRef = useRef(false);
 
   useEffect(() => {
     const updateCountdown = () => {
@@ -188,7 +189,8 @@ export default function AuditWorkspace() {
       const remaining = minuteRemainder === 0
         ? (second === 0 ? 0 : 900 - second)
         : (15 - minuteRemainder) * 60 - second;
-      setScheduleCountdown(remaining > 0 ? remaining : 0);
+      if (remaining <= 0) scheduleWaitingRef.current = true;
+      setScheduleCountdown(scheduleWaitingRef.current ? 0 : remaining);
     };
 
     updateCountdown();
