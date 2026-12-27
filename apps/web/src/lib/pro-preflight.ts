@@ -21,7 +21,19 @@ export async function runSiteProRouteAnalysis(
         return { ok: false, stopReason: 'root_variants_missing', variants: [] };
       }
 
-      const check = await checkDomainVersions(seed, undefined, undefined, signal);
+      let check = await checkDomainVersions(seed, undefined, undefined, signal);
+      // If only one HTTPS host independently answers 200, the submitted host
+      // may be selected as primary. The existing checker still blocks this
+      // fallback whenever apex and www both independently answer 200.
+      if (!check.ready && !check.duplicateHosts) {
+        const submittedHost = new URL(submittedUrl).hostname.toLowerCase();
+        const submittedHttpsUrl = 'https://' + submittedHost + '/';
+        const submittedProbe = check.probes.find((probe) => probe.url === submittedHttpsUrl);
+        if (submittedProbe?.status === 200 && submittedProbe.finalUrl &&
+            new URL(submittedProbe.finalUrl).origin === new URL(submittedHttpsUrl).origin) {
+          check = await checkDomainVersions(seed, submittedHttpsUrl, undefined, signal);
+        }
+      }
       const primaryUrl = check.primaryUrl ?? check.suggestedPrimaryUrl;
       const outcomes = check.probes.map((probe) => ({
         variantUrl: probe.url,
