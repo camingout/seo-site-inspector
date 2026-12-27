@@ -184,7 +184,10 @@ export default function AuditWorkspace() {
       }).formatToParts(new Date());
       const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
       const second = Number(parts.find((part) => part.type === 'second')?.value ?? 0);
-      const remaining = ((15 - (minute % 15)) % 15) * 60 - second;
+      const minuteRemainder = minute % 15;
+      const remaining = minuteRemainder === 0
+        ? (second === 0 ? 0 : 900 - second)
+        : (15 - minuteRemainder) * 60 - second;
       setScheduleCountdown(remaining > 0 ? remaining : 0);
     };
 
