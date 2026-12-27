@@ -37,12 +37,7 @@ jobs:
         if: matrix.check == 'format:check'
         shell: bash
         run: |
-          mapfile -d '' files < <(
-            git diff --name-only -z HEAD^ HEAD -- \\
-              '*.js' '*.jsx' '*.ts' '*.tsx' '*.json' '*.jsonc' \\
-              '*.md' '*.mdx' '*.yml' '*.yaml' '*.mjs' '*.cjs' \\
-              '*.css' '*.scss' '*.html' '*.toml'
-          )
+          mapfile -d '' files < <(git diff --name-only -z HEAD^ HEAD -- '*.js' '*.jsx' '*.ts' '*.tsx' '*.json' '*.jsonc' '*.md' '*.mdx' '*.yml' '*.yaml' '*.mjs' '*.cjs' '*.css' '*.scss' '*.html' '*.toml')
           if (( ${#files[@]} == 0 )); then
             echo "No supported files changed; formatting check is not applicable."
             exit 0
@@ -79,7 +74,7 @@ jobs:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install --yes postgresql-client
       - run: pnpm install --frozen-lockfile
-      - name: Generate the existing 19-table schema as an ephemeral baseline
+      - name: Generate the existing database schema as an ephemeral baseline
         run: |
           rm -rf packages/database/drizzle-baseline
           pnpm --filter @seo-inspector/database db:generate:baseline
@@ -107,12 +102,12 @@ jobs:
           ]
           foreign_keys = [
               statement for statement in statements
-              if re.match(r"ALTER\\s+TABLE\\s+.*?ADD\\s+CONSTRAINT\\s+.*?FOREIGN\\s+KEY",
+              if re.match(r"ALTER\s+TABLE\s+.*?ADD\s+CONSTRAINT\s+.*?FOREIGN\s+KEY",
                           statement, flags=re.IGNORECASE | re.DOTALL)
           ]
           schema_statements = [statement for statement in statements if statement not in foreign_keys]
           Path("/tmp/ordered-baseline.sql").write_text(
-              "\\n--> statement-breakpoint\\n".join(schema_statements + foreign_keys) + "\\n"
+              "\n--> statement-breakpoint\n".join(schema_statements + foreign_keys) + "\n"
           )
           PY
             psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file /tmp/ordered-baseline.sql
