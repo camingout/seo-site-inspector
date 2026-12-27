@@ -24,6 +24,9 @@ export interface ProFetchedRoutePage {
   pageFacts: ProPageFacts | null;
   internalLinks: readonly string[];
   indexable: boolean | null;
+  robotsAllowed?: boolean | null;
+  robotsStatus?: string | null;
+  robotsMatchedRule?: string | null;
   canonicalUrl: string | null;
   redirectChain: readonly { from: string; to: string; status: number }[];
   failureReason?: string | null;
@@ -41,6 +44,9 @@ export interface ProGraphNode {
   title: string | null;
   htmlLang: string | null;
   indexable: boolean | null;
+  robotsAllowed: boolean | null;
+  robotsStatus: string | null;
+  robotsMatchedRule: string | null;
   canonicalUrl: string | null;
   fetchState: 'verified' | 'unavailable' | 'not_fetched';
   failureReason: string | null;
@@ -134,6 +140,9 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
     title: page.pageFacts?.title ?? null,
     htmlLang: page.pageFacts?.htmlLang ?? null,
     indexable: page.indexable,
+    robotsAllowed: page.robotsAllowed ?? null,
+    robotsStatus: page.robotsStatus ?? null,
+    robotsMatchedRule: page.robotsMatchedRule ?? null,
     canonicalUrl: page.canonicalUrl,
     fetchState: successful ? 'verified' : 'unavailable',
     failureReason: successful ? null : page.failureReason ?? (
@@ -239,6 +248,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         message: node.failureReason ?? 'Route page could not be verified',
       });
       return;
+    }
+    if (node.robotsAllowed === false) {
+      addFinding({
+        code: node.robotsStatus === 'disallowed' ? 'robots_disallowed' : 'robots_policy_unavailable',
+        severity: 'warning',
+        from: nodeUrl,
+        message: node.robotsMatchedRule
+          ? 'Robots policy blocks this URL: ' + node.robotsMatchedRule
+          : 'Robots policy could not be verified; the page was not fetched',
+      });
     }
     if (node.indexable === false) {
       addFinding({
@@ -360,6 +379,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         nodes.set(item.url, {
           url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
           status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+          robotsAllowed: null, robotsStatus: null, robotsMatchedRule: null,
           canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the execution time budget was reached',
           redirectChain: [],
         });
@@ -496,6 +516,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     nodes.set(item.url, {
       url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
       status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+      robotsAllowed: null, robotsStatus: null, robotsMatchedRule: null,
       canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the traversal budget was reached',
       redirectChain: [],
     });
