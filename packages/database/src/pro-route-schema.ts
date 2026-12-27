@@ -66,3 +66,16 @@ export const proRouteAnalyses = pgTable(
     ),
   ],
 );
+
+export const proRouteEnqueueLimits = pgTable(
+  'pro_route_enqueue_limits',
+  {
+    ipHash: text('ip_hash').primaryKey(),
+    windowStartedAt: timestamp('window_started_at', { withTimezone: true }).notNull().defaultNow(),
+    requestCount: integer('request_count').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('pro_route_enqueue_limits_count_valid', sql`${table.requestCount} >= 0`),
+  ],
+);
