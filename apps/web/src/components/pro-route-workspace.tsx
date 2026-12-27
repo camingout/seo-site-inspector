@@ -301,9 +301,9 @@ export default function ProRouteWorkspace() {
             Аналіз SEO-залежностей
           </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи URL сторінки, яку потрібно дослідити. Pro перевірить основний домен і побудує граф її
-            SEO-залежностей: breadcrumbs та внутрішні зв’язки, canonical і hreflang. Підтверджені
-            зв’язки, URL-кандидати й конфлікти будуть показані окремо.
+            Вкажи URL сторінки, яку потрібно дослідити. Pro перевірить основний домен і побудує
+            граф її SEO-залежностей: breadcrumbs та внутрішні зв’язки, canonical і hreflang.
+            Підтверджені зв’язки, URL-кандидати й конфлікти будуть показані окремо.
           </p>
         </div>
         {analysis ? (
@@ -501,8 +501,8 @@ export default function ProRouteWorkspace() {
                   <div className="rounded-xl border border-border p-4">
                     <h3 className="font-semibold text-text-primary">SEO-залежності сторінки</h3>
                     <p className="mt-1 text-xs text-text-muted">
-                      Breadcrumbs показують задекларовану ієрархію; URL-вкладеність — лише кандидат на зв’язок;
-                      canonical визначає основну версію, а hreflang — мовні альтернативи.
+                      Breadcrumbs показують задекларовану ієрархію; URL-вкладеність — лише кандидат
+                      на зв’язок; canonical визначає основну версію, а hreflang — мовні альтернативи.
                     </p>
                     <div className="mt-3 space-y-2">
                       {graph.edges.map((edge, index) => (
