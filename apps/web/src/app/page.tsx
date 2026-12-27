@@ -12,7 +12,7 @@ export default function HomePage() {
           </a>
           <nav className="flex shrink-0 items-center gap-2">
             <a href="#pro-route-analysis" className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-border px-3 text-center text-sm font-medium text-text-secondary transition hover:border-accent hover:text-text-primary">
-              Pro маршрут
+              Аналіз SEO-залежностей
             </a>
             <a href="#new-audit-form" className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-accent px-4 text-center text-sm font-semibold leading-5 text-accent-contrast transition hover:bg-accent-strong">
               Новий аудит
