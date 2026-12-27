@@ -99,6 +99,7 @@ describe('buildProRouteModel', () => {
     expect(model.declaredRoute.map((item) => item.url)).toEqual(['https://example.com/category/']);
     expect(model.terminalLanguageAlternates).toEqual([]);
   });
+});
 
   it('accepts an explicitly declared cross-domain hreflang target as a language branch', () => {
     const model = buildProRouteModel({
@@ -159,7 +160,6 @@ describe('toProPageFacts', () => {
       { lang: 'en', url: 'https://example.com/en/catalog/category/product' },
     ]);
   });
-});
 
   it('rejects relationship URLs containing credentials', () => {
     const model = buildProRouteModel({
