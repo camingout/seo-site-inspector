@@ -295,15 +295,15 @@ export default function ProRouteWorkspace() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
-            Pro · Reverse Route Analysis
+            Pro · Аналіз SEO-залежностей
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">
-            Відновити шлях до сторінки
+            Аналіз SEO-залежностей
           </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи кінцеву сторінку товару, послуги або статті. Pro перевірить основний домен,
-            відновить breadcrumbs-маршрут і покаже окремо підтверджені зв’язки, URL-кандидати та
-            мовні альтернативи.
+            Вкажи URL сторінки, яку потрібно дослідити. Pro перевірить основний домен і побудує граф її
+            SEO-залежностей: breadcrumbs та внутрішні зв’язки, canonical і hreflang. Підтверджені
+            зв’язки, URL-кандидати й конфлікти будуть показані окремо.
           </p>
         </div>
         {analysis ? (
@@ -316,7 +316,7 @@ export default function ProRouteWorkspace() {
       <form onSubmit={submit} className="mt-6 flex flex-col gap-3 sm:flex-row">
         <label className="min-w-0 flex-1">
           <span className="mb-2 block text-sm font-medium text-text-primary">
-            URL кінцевої сторінки
+            URL сторінки для аналізу
           </span>
           <input
             type="url"
@@ -333,7 +333,7 @@ export default function ProRouteWorkspace() {
             disabled={loading || !submittedUrl.trim()}
             className="flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-contrast transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
-            {loading ? 'Додаємо в чергу…' : 'Запустити Pro'}
+            {loading ? 'Додаємо в чергу…' : 'Запустити аналіз'}
           </button>
         </div>
       </form>
@@ -499,10 +499,10 @@ export default function ProRouteWorkspace() {
               {graph ? (
                 <>
                   <div className="rounded-xl border border-border p-4">
-                    <h3 className="font-semibold text-text-primary">Зв’язки маршруту</h3>
+                    <h3 className="font-semibold text-text-primary">SEO-залежності сторінки</h3>
                     <p className="mt-1 text-xs text-text-muted">
-                      Breadcrumbs — задекларована ієрархія; URL-вкладеність — лише кандидат;
-                      hreflang — паралельна мовна гілка.
+                      Breadcrumbs показують задекларовану ієрархію; URL-вкладеність — лише кандидат на зв’язок;
+                      canonical визначає основну версію, а hreflang — мовні альтернативи.
                     </p>
                     <div className="mt-3 space-y-2">
                       {graph.edges.map((edge, index) => (
