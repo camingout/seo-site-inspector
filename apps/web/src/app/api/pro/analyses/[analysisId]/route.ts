@@ -5,7 +5,10 @@ export const runtime = 'nodejs';
 function validId(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
-export async function GET(_request: Request, context: { params: Promise<{ analysisId: string }> }): Promise<Response> {
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ analysisId: string }> },
+): Promise<Response> {
   const { analysisId } = await context.params;
   if (!validId(analysisId)) return Response.json({ error: 'Invalid analysis ID' }, { status: 400 });
   const client = createPostgresClient();
