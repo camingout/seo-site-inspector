@@ -115,7 +115,7 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       // Checkpointing lets Pro use a shorter safe slice when the audit queues
       // finish early, rather than requiring a fresh 240-second window.
       const remainingBudgetMs = 285_000 - elapsedMs(invocationStartedAt);
-      const proBudgetMs = Math.min(180_000, remainingBudgetMs - 15_000);
+      const proBudgetMs = Math.min(240_000, remainingBudgetMs - 15_000);
       if (proBudgetMs >= 30_000) {
         stage = 'pro_route';
         const proRouteStartedAt = performance.now();
