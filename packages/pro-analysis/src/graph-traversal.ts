@@ -148,6 +148,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   }
   if (options.preflight.terminalStatus !== 200 || options.terminalPage.status !== 200 ||
       normalizeHttpUrl(options.terminalPage.finalUrl) === null ||
+      !isSameOrigin(options.terminalPage.finalUrl, primaryOrigin) ||
       !isHtml(options.terminalPage.contentType) || !options.terminalPage.pageFacts) {
     throw new Error('Pro route graph requires a successful HTML terminal response from preflight');
   }
@@ -188,9 +189,18 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   };
 
   const addEdge = (edge: ProGraphEdge): void => {
-    if (!edges.some((existing) => existing.from === edge.from && existing.to === edge.to &&
-      existing.relation === edge.relation && existing.source === edge.source &&
-      existing.language === edge.language)) edges.push(edge);
+    const existing = edges.find((item) => item.from === edge.from && item.to === edge.to &&
+      item.relation === edge.relation && item.source === edge.source &&
+      item.language === edge.language);
+    if (!existing) {
+      edges.push(edge);
+      return;
+    }
+    if (edge.verification === 'verified' || edge.verification === 'unavailable' ||
+        (existing.verification === 'candidate' && edge.verification === 'declared')) {
+      existing.verification = edge.verification;
+    }
+    if (edge.details) existing.details = edge.details;
   };
 
   const inspectPage = (page: ProFetchedRoutePage, kind: ProGraphNodeKind, depth: number): void => {
@@ -207,7 +217,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       addEdge({
         from: nodeUrl, to: breadcrumb.url, relation: 'breadcrumb_parent',
         source: 'breadcrumb', verification: 'declared',
-        details: breadcrumb.label ?? undefined,
+        ...(breadcrumb.label ? { details: breadcrumb.label } : {}),
       });
       enqueue({
         url: breadcrumb.url, kind: 'parent', from: nodeUrl,
