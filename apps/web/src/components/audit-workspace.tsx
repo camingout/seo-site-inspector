@@ -798,7 +798,13 @@ export default function AuditWorkspace() {
               <Metric label="Пропущено" value={audit.urls.skipped} />
               <Metric label="Помилки URL" value={audit.urls.failed} />
               <div className="relative rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-                <ScheduleCountdown />
+                {isActive ? (
+                  <ScheduleCountdown
+                    queuedAt={audit.audit.createdAt}
+                    cadenceMinutes={15}
+                    label="Наступний запуск Worker"
+                  />
+                ) : null}
                 <p className="pr-24 text-sm text-slate-400">Пакети</p>
                 <p className="mt-2 text-2xl font-semibold tabular-nums">{audit.batches.completed.toLocaleString('uk-UA')}</p>
                 <p className="mt-1 text-xs text-slate-500">із {audit.batches.total.toLocaleString('uk-UA')} завершено</p>
