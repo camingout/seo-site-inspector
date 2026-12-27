@@ -217,6 +217,44 @@ describe('buildProRouteGraph', () => {
     }
   });
 
+  it('resumes a time-sliced traversal from its persisted checkpoint without refetching completed pages', async () => {
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValueOnce(0).mockReturnValue(1_001);
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [{ targetUrl: origin + '/catalog', position: 1, label: 'Catalog' }],
+      },
+    });
+    let firstSlice: Awaited<ReturnType<typeof buildProRouteGraph>>;
+    try {
+      firstSlice = await buildProRouteGraph({
+        preflight, terminalPage: terminal, maxDurationMs: 1_000,
+        fetchPage: vi.fn(),
+      });
+    } finally {
+      now.mockRestore();
+    }
+
+    expect(firstSlice.stats.truncated).toBe(true);
+    expect(firstSlice.checkpoint.resumable).toBe(true);
+    expect(firstSlice.checkpoint.queue.map((item) => item.url)).toContain(origin + '/catalog');
+
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const resumed = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      checkpoint: JSON.parse(JSON.stringify(firstSlice.checkpoint)),
+      fetchPage,
+    });
+
+    expect(fetchPage).toHaveBeenCalledWith(origin + '/catalog', expect.any(AbortSignal));
+    expect(resumed.stats.truncated).toBe(false);
+    expect(resumed.checkpoint.queue).toHaveLength(0);
+    expect(resumed.stats.fetchedPages).toBe(3);
+    expect(resumed.nodes.map((node) => node.url)).toContain(origin + '/');
+  });
+
   it('records non-HTML and failed pages as unavailable, not verified route nodes', async () => {
     const terminal = page(terminalUrl, {
       pageFacts: {
