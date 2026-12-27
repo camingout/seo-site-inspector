@@ -38,12 +38,12 @@ function htmlResponse(url: string, html: string): HttpFetchResult {
 describe('runProRouteAnalysis', () => {
   it('runs root preflight, fetches the exact www terminal URL, then traverses the route graph', async () => {
     const pages: Record<string, string> = {
-      [terminalUrl]: `<html lang="uk"><head><title>Product</title></head><body>
+      [terminalUrl + '?variant=blue']: `<html lang="uk"><head><title>Product</title></head><body>
         <nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/catalog">Catalog</a></li><li>Product</li></ol></nav>
         <main><h1>Product</h1></main></body></html>`,
       [origin + '/catalog']: `<html lang="uk"><head><title>Catalog</title></head><body>
         <nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li>Catalog</li></ol></nav>
-        <main><a href="/catalog/product">Product</a></main></body></html>`,
+        <main><a href="/catalog/product?variant=blue">Product</a></main></body></html>`,
       [origin + '/']: '<html lang="uk"><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>',
     };
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
