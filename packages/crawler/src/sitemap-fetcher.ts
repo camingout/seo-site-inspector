@@ -6,6 +6,8 @@ import { normalizeUrl } from './url-normalizer.js';
 
 export interface SitemapFetchOptions {
   startUrl: string;
+  /** Retain the full bounded inventory for representative template selection. */
+  templateDeepAudit?: boolean;
   sitemapUrl?: string;
   sitemapUrls?: string[];
   includeSubdomains?: boolean;
