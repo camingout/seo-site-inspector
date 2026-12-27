@@ -81,12 +81,13 @@ function addEvidence(
   relation: ProRouteCandidate['relation'],
   evidence: ProRouteEvidence,
 ): void {
-  const existing = candidates.get(url);
+  const key = relation + ':' + url;
+  const existing = candidates.get(key);
   if (existing) {
-    if (existing.relation === relation) existing.evidence.push(evidence);
+    existing.evidence.push(evidence);
     return;
   }
-  candidates.set(url, { url, relation, evidence: [evidence] });
+  candidates.set(key, { url, relation, evidence: [evidence] });
 }
 
 /**
@@ -110,7 +111,7 @@ export function buildProRouteModel(input: {
     addEvidence(candidates, breadcrumb.url, 'parent_page', {
       source: 'breadcrumb',
       verification: 'declared',
-      confidence: breadcrumb.source === 'json_ld' ? 0.98 : 0.94,
+      ...(breadcrumb.confidence !== undefined ? { confidence: breadcrumb.confidence } : {}),
       position: breadcrumb.position,
       label: breadcrumb.label,
     });
@@ -120,7 +121,6 @@ export function buildProRouteModel(input: {
     addEvidence(candidates, url, 'parent_page', {
       source: 'url_path',
       verification: 'candidate',
-      confidence: 0.72,
       position: index + 1,
     });
   }
@@ -129,14 +129,16 @@ export function buildProRouteModel(input: {
   for (const alternate of input.terminalPage.hreflang ?? []) {
     if (!alternate.resolvedUrl) continue;
     const url = safeNormalize(alternate.resolvedUrl);
-    if (!url || url === pageUrl || !isWithinCrawlScope(url, pageUrl)) continue;
+    // hreflang is an explicit cross-language declaration and may legitimately
+    // point to another registrable domain. Safe fetching validates each target
+    // independently; breadcrumb parents remain restricted to this site. 
+    if (!url || url === pageUrl) continue;
     if (!terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)) {
       terminalLanguageAlternates.push({ lang: alternate.lang.trim(), url });
     }
     addEvidence(candidates, url, 'language_alternate', {
       source: 'hreflang',
       verification: 'declared',
-      confidence: 0.98,
       language: alternate.lang.trim(),
     });
   }
@@ -168,6 +170,7 @@ export function toProPageFacts(page: ParsedPage): ProPageFacts {
         position: relationship.position,
         label: relationship.label,
         source: relationship.source ?? 'json_ld',
+        confidence: relationship.confidence,
       })),
     hreflang: page.hreflang.map((alternate) => ({
       lang: alternate.lang,
