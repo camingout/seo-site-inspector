@@ -25,7 +25,7 @@ function crawledPage(overrides: Partial<CrawledPageResult> = {}): CrawledPageRes
 }
 
 describe('hreflang reciprocal URL mismatch', () => {
-  it('explains when the reciprocal hreflang declares the source language with a different URL', () => {
+  it('reports the actual reciprocal hreflang URL mismatch with both URLs', () => {
     const sourceUrl = 'https://example.com/uk/page';
     const targetUrl = 'https://example.com/ru/page';
     const incorrectUrl = 'https://example.com/ua/page';
