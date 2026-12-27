@@ -76,7 +76,7 @@ export async function executeProRouteWorkerOnce(
         edges: graph?.edges.length ?? 0,
         findings: graph?.findings.length ?? 0,
         remainingQueue: graph?.checkpoint?.queue.length ?? 0,
-        resumable: graph?.checkpoint.resumable ?? false,
+        resumable: graph?.checkpoint?.resumable ?? false,
         stopReasons: graph?.stopReasons ?? [],
       },
     });
