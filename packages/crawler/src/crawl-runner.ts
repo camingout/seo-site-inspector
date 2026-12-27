@@ -7,7 +7,7 @@ import { isWithinCrawlScope } from './url-scope.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { UrlQueue, type UrlQueueItem, type UrlQueueSnapshot } from './url-queue.js';
 import type { DiscoverySource } from './discovery.js';
-import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHreflangGroup, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateBreadcrumbGroup, includeTemplateHreflangGroup, MAX_TEMPLATE_AUDIT_PAGES, TEMPLATE_AUDIT_UNSELECTED_REASON, type TemplateAuditPlan } from './template-audit.js';
 
 export const MAX_AUDIT_PAGES = 500;
 export const EXPRESS_AUDIT_MAX_PAGES = 25;
@@ -709,18 +709,44 @@ export async function processCrawlBatch(
         const pageDisallowsFollowing = hasNoFollowDirective(parsed.metaRobots) ||
           hasNoFollowDirective(responseXRobotsTag);
 
-        if (options.followRelationshipTargets && item.depth === 0 && !pageDisallowsFollowing) {
+        if (options.followRelationshipTargets &&
+            (item.depth === 0 || state.templateAudit?.phase === 'discovery') &&
+            !pageDisallowsFollowing) {
           const relationshipTargets = new Set<string>();
-          const relationshipUrls = state.templateAudit?.phase === 'discovery'
+          const hreflangTargets = new Set<string>();
+          const breadcrumbTargets = new Set<string>();
+          const discovery = state.templateAudit?.phase === 'discovery';
+          const relationshipUrls = discovery
             ? parsed.hreflang.map((alternate) => alternate.resolvedUrl)
             : [parsed.canonical, ...parsed.hreflang.map((alternate) => alternate.resolvedUrl)];
           for (const rawTarget of relationshipUrls) {
             if (!rawTarget) continue;
             try {
               const target = normalizeUrl(new URL(rawTarget, response.finalUrl).toString());
-              if (isWithinCrawlScope(target, startUrl, includeSubdomains)) relationshipTargets.add(target);
+              if (isWithinCrawlScope(target, startUrl, includeSubdomains)) {
+                relationshipTargets.add(target);
+                hreflangTargets.add(target);
+              }
             } catch {
               // Invalid canonical/hreflang targets remain visible to the SEO checks.
+            }
+          }
+          // In Template Deep Audit, follow only BreadcrumbList ancestors during
+          // discovery. ItemList is intentionally deferred: following it would
+          // expand a category into many products and consume the sample budget.
+          if (discovery) {
+            for (const relationship of parsed.structuredDataRelationships ?? []) {
+              if (relationship.kind !== 'breadcrumb') continue;
+              try {
+                const target = normalizeUrl(new URL(relationship.targetUrl, response.finalUrl).toString());
+                if (target !== normalizeUrl(response.finalUrl) &&
+                    isWithinCrawlScope(target, startUrl, includeSubdomains)) {
+                  relationshipTargets.add(target);
+                  breadcrumbTargets.add(target);
+                }
+              } catch {
+                // Invalid or out-of-scope breadcrumb targets remain page evidence only.
+              }
             }
           }
           const eligibleTargets: string[] = [];
@@ -778,12 +804,22 @@ export async function processCrawlBatch(
               const replacedUrls = groupsToReplace.flat();
               for (const url of replacedUrls) queue.skip(url, TEMPLATE_AUDIT_UNSELECTED_REASON);
               for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
-              nextTemplateAuditPlan = includeTemplateHreflangGroup(
-                nextTemplateAuditPlan ?? state.templateAudit.plan,
-                item.url,
-                [...relationshipTargets],
-                replacedUrls,
-              );
+              if (hreflangTargets.size > 0) {
+                nextTemplateAuditPlan = includeTemplateHreflangGroup(
+                  nextTemplateAuditPlan ?? state.templateAudit.plan,
+                  item.url,
+                  [...hreflangTargets],
+                  replacedUrls,
+                );
+              }
+              if (breadcrumbTargets.size > 0) {
+                nextTemplateAuditPlan = includeTemplateBreadcrumbGroup(
+                  nextTemplateAuditPlan ?? state.templateAudit.plan,
+                  item.url,
+                  [...breadcrumbTargets],
+                  replacedUrls,
+                );
+              }
             }
           } else {
             for (const target of eligibleTargets) queue.enqueue(target, item.depth + 1, 'internal_link');
