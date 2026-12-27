@@ -12,7 +12,8 @@ export async function GET(_request: Request, context: { params: Promise<{ analys
   try {
     const analysis = await new PostgresProRouteAnalysisRepository(client).get(analysisId);
     if (!analysis) return Response.json({ error: 'Pro route analysis not found' }, { status: 404 });
-    return Response.json({ analysis });
+    const events = await new PostgresProRouteAnalysisRepository(client).listEvents(analysisId);
+    return Response.json({ analysis, events });
   } catch {
     return Response.json({ error: 'Unable to load Pro route analysis' }, { status: 500 });
   } finally {
