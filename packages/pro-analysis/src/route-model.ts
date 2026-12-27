@@ -131,7 +131,7 @@ export function buildProRouteModel(input: {
     const url = safeNormalize(alternate.resolvedUrl);
     // hreflang is an explicit cross-language declaration and may legitimately
     // point to another registrable domain. Safe fetching validates each target
-    // independently; breadcrumb parents remain restricted to this site. 
+    // independently; breadcrumb parents remain restricted to this site.
     if (!url || url === pageUrl) continue;
     if (!terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)) {
       terminalLanguageAlternates.push({ lang: alternate.lang.trim(), url });
