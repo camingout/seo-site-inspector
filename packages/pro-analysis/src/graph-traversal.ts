@@ -59,6 +59,7 @@ export interface ProGraphEdge {
 
 export interface ProRouteGraph {
   primaryOrigin: string;
+  requestedTerminalUrl: string;
   terminalUrl: string;
   nodes: ProGraphNode[];
   edges: ProGraphEdge[];
@@ -142,13 +143,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   }
 
   const primaryOrigin = new URL(options.preflight.primaryOrigin).origin;
-  const terminalUrl = normalizeHttpUrl(options.preflight.normalizedTerminalUrl);
-  if (!terminalUrl || !isSameOrigin(terminalUrl, primaryOrigin)) {
+  const requestedTerminalUrl = normalizeHttpUrl(options.preflight.normalizedTerminalUrl);
+  const terminalUrl = normalizeHttpUrl(options.terminalPage.finalUrl);
+  if (!requestedTerminalUrl || !isSameOrigin(requestedTerminalUrl, primaryOrigin)) {
     throw new TypeError('Preflight terminal URL must belong to the resolved primary origin');
   }
-  if (options.preflight.terminalStatus !== 200 || options.terminalPage.status !== 200 ||
-      normalizeHttpUrl(options.terminalPage.finalUrl) === null ||
-      !isSameOrigin(options.terminalPage.finalUrl, primaryOrigin) ||
+  if (!terminalUrl || !isSameOrigin(terminalUrl, primaryOrigin)) {
+    throw new TypeError('Final terminal URL must remain on the resolved primary origin');
+  }
+  if (normalizeHttpUrl(options.terminalPage.requestedUrl) !== requestedTerminalUrl ||
+      options.preflight.terminalStatus !== 200 || options.terminalPage.status !== 200 ||
       !isHtml(options.terminalPage.contentType) || !options.terminalPage.pageFacts) {
     throw new Error('Pro route graph requires a successful HTML terminal response from preflight');
   }
@@ -383,6 +387,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
   return {
     primaryOrigin,
+    requestedTerminalUrl,
     terminalUrl,
     nodes: [...nodes.values()],
     edges,
