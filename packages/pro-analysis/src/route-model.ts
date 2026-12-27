@@ -1,0 +1,149 @@
+import { isWithinCrawlScope, normalizeUrl } from '@seo-inspector/crawler';
+import type {
+  ProBreadcrumbFact,
+  ProDeclaredBreadcrumb,
+  ProPageFacts,
+  ProRouteCandidate,
+  ProRouteEvidence,
+  ProRouteModel,
+} from './types.js';
+
+function safeNormalize(value: string): string | null {
+  try {
+    return normalizeUrl(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Derives URL-path ancestors as hypotheses. The last path segment is treated as
+ * the terminal resource; query parameters are deliberately not interpreted as
+ * directory structure (for example, index.php?route=product/product).
+ */
+export function deriveUrlHierarchyCandidates(terminalUrl: string): string[] {
+  let parsed: URL;
+  try {
+    parsed = new URL(normalizeUrl(terminalUrl));
+  } catch {
+    return [];
+  }
+
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  if (segments.length === 0) return [];
+
+  const parentSegments = segments.slice(0, -1);
+  const candidates: string[] = [];
+  for (let depth = parentSegments.length; depth >= 0; depth -= 1) {
+    const parent = new URL(parsed.origin);
+    parent.pathname = depth === 0 ? '/' : '/' + parentSegments.slice(0, depth).join('/') + '/';
+    parent.search = '';
+    parent.hash = '';
+    const normalized = safeNormalize(parent.toString());
+    if (normalized && normalized !== safeNormalize(terminalUrl) && !candidates.includes(normalized)) {
+      candidates.push(normalized);
+    }
+  }
+  return candidates;
+}
+
+function normalizeBreadcrumbs(
+  facts: readonly ProBreadcrumbFact[],
+  terminalUrl: string,
+): ProDeclaredBreadcrumb[] {
+  const byUrl = new Map<string, ProDeclaredBreadcrumb>();
+  facts.forEach((fact, index) => {
+    const url = safeNormalize(fact.targetUrl);
+    if (!url || url === terminalUrl || !isWithinCrawlScope(url, terminalUrl)) return;
+
+    const position = Number.isFinite(fact.position) && fact.position !== null && fact.position > 0
+      ? Math.floor(fact.position)
+      : index + 1;
+    const candidate: ProDeclaredBreadcrumb = {
+      url,
+      position,
+      label: fact.label?.trim() || null,
+      source: fact.source ?? 'unknown',
+    };
+    const previous = byUrl.get(url);
+    if (!previous || candidate.position < previous.position) byUrl.set(url, candidate);
+  });
+
+  return [...byUrl.values()].sort((a, b) => a.position - b.position || a.url.localeCompare(b.url));
+}
+
+function addEvidence(
+  candidates: Map<string, ProRouteCandidate>,
+  url: string,
+  relation: ProRouteCandidate['relation'],
+  evidence: ProRouteEvidence,
+): void {
+  const existing = candidates.get(url);
+  if (existing) {
+    if (existing.relation === relation) existing.evidence.push(evidence);
+    return;
+  }
+  candidates.set(url, { url, relation, evidence: [evidence] });
+}
+
+/**
+ * Builds the first-stage Pro route model from one parsed terminal page.
+ *
+ * Breadcrumbs describe the declared route. URL path ancestors are kept as
+ * independent candidates and never silently fill a missing breadcrumb chain.
+ */
+export function buildProRouteModel(input: {
+  terminalUrl: string;
+  terminalPage: ProPageFacts;
+}): ProRouteModel {
+  const terminalUrl = normalizeUrl(input.terminalUrl);
+  const pageUrl = safeNormalize(input.terminalPage.sourceUrl) ?? terminalUrl;
+  const breadcrumbFacts = input.terminalPage.breadcrumbs ?? [];
+  const declaredRoute = normalizeBreadcrumbs(breadcrumbFacts, pageUrl);
+  const urlHierarchyCandidates = deriveUrlHierarchyCandidates(pageUrl);
+  const candidates = new Map<string, ProRouteCandidate>();
+
+  for (const breadcrumb of declaredRoute) {
+    addEvidence(candidates, breadcrumb.url, 'parent_page', {
+      source: 'breadcrumb',
+      verification: 'declared',
+      confidence: breadcrumb.source === 'json_ld' ? 0.98 : 0.94,
+      position: breadcrumb.position,
+      label: breadcrumb.label,
+    });
+  }
+
+  for (const [index, url] of urlHierarchyCandidates.entries()) {
+    addEvidence(candidates, url, 'parent_page', {
+      source: 'url_path',
+      verification: 'candidate',
+      confidence: 0.72,
+      position: index + 1,
+    });
+  }
+
+  const terminalLanguageAlternates: ProRouteModel['terminalLanguageAlternates'] = [];
+  for (const alternate of input.terminalPage.hreflang ?? []) {
+    if (!alternate.resolvedUrl) continue;
+    const url = safeNormalize(alternate.resolvedUrl);
+    if (!url || url === pageUrl || !isWithinCrawlScope(url, pageUrl)) continue;
+    if (!terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)) {
+      terminalLanguageAlternates.push({ lang: alternate.lang.trim(), url });
+    }
+    addEvidence(candidates, url, 'language_alternate', {
+      source: 'hreflang',
+      verification: 'declared',
+      confidence: 0.98,
+      language: alternate.lang.trim(),
+    });
+  }
+
+  return {
+    terminalUrl: pageUrl,
+    breadcrumbStatus: declaredRoute.length > 0 ? 'found' : 'not_found',
+    declaredRoute,
+    urlHierarchyCandidates,
+    candidates: [...candidates.values()],
+    terminalLanguageAlternates,
+  };
+}
