@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import ScheduleCountdown from './schedule-countdown';
 
 type ProStatus =
   'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
@@ -363,7 +364,8 @@ export default function ProRouteWorkspace() {
 
       {analysis ? (
         <div className="mt-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 p-4">
+          <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 p-4">
+            {analysis.status === 'queued' ? <ScheduleCountdown /> : null}
             <div className="min-w-0">
               <p className="break-all text-sm font-medium text-text-primary">
                 {analysis.submittedUrl}
