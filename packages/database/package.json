@@ -8,10 +8,10 @@
     "./schema": "./src/schema.ts"
   },
   "scripts": {
-    "lint": "eslint src drizzle.config.ts",
+    "lint": "eslint src drizzle.config.ts drizzle.baseline.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests --no-file-parallelism",
-    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:generate:baseline": "drizzle-kit generate --config=drizzle.baseline.config.ts",
     "db:migrate": "drizzle-kit migrate --config=drizzle.config.ts",
     "db:check": "drizzle-kit check --config=drizzle.config.ts",
     "clean": "rimraf dist"
