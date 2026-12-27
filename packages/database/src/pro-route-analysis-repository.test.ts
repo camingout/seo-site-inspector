@@ -68,6 +68,36 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
     }
   });
 
+
+  it('serializes competing workers and reclaims an expired lease without duplicating ownership', async () => {
+    const id = randomUUID();
+    const domain = id + '.example';
+    const submittedUrl = 'https://' + domain + '/';
+    const firstNow = '2026-12-27T12:00:00.000Z';
+    try {
+      await repository!.create({ id, submittedUrl, engineVersion: 'test-engine', maxAttempts: 3 });
+      const claims = await Promise.all([
+        repository!.claimNext({ workerId: 'worker-a', leaseMs: 60_000, now: firstNow, analysisId: id }),
+        repository!.claimNext({ workerId: 'worker-b', leaseMs: 60_000, now: firstNow, analysisId: id }),
+      ]);
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      const first = claims.find(Boolean)!;
+      expect(first.analysis.attempts).toBe(1);
+
+      const reclaimed = await repository!.claimNext({
+        workerId: 'worker-c', leaseMs: 60_000,
+        now: '2026-12-27T12:01:01.000Z', analysisId: id,
+      });
+      expect(reclaimed?.analysis.id).toBe(id);
+      expect(reclaimed?.analysis.attempts).toBe(2);
+      expect(reclaimed?.leaseToken).not.toBe(first.leaseToken);
+      expect(await repository!.isLeaseActive(id, first.leaseToken)).toBe(false);
+      expect(await repository!.isLeaseActive(id, reclaimed!.leaseToken)).toBe(true);
+    } finally {
+      if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+    }
+  });
+
   it('persists cancelled and failed terminal states without fabricating a report', async () => {
     const cancelledId = randomUUID();
     const failedId = randomUUID();
