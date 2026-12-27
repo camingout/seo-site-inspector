@@ -16,7 +16,7 @@ export interface ProRoutePageFetcherOptions {
   signal?: AbortSignal;
 }
 
-type FetchDocument = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
+export type ProRouteDocumentFetcher = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
 
 function normalizedOrigin(value: string): string {
   const url = new URL(value);
@@ -61,7 +61,7 @@ function isIndexable(metaRobots: string | null, xRobotsHeader: string | string[]
  */
 export function createProRoutePageFetcher(
   options: ProRoutePageFetcherOptions,
-  fetchDocument: FetchDocument = fetchHttpPage,
+  fetchDocument: ProRouteDocumentFetcher = fetchHttpPage,
 ): (url: string, signal?: AbortSignal) => Promise<ProFetchedRoutePage> {
   const primaryOrigin = normalizedOrigin(options.primaryOrigin);
   const siteOrigins = allowedSiteOrigins(primaryOrigin);
