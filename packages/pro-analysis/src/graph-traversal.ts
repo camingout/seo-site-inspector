@@ -81,7 +81,7 @@ export interface ProRouteGraphCheckpoint {
   nodes: ProGraphNode[];
   edges: ProGraphEdge[];
   findings: ProGraphFinding[];
-  queue: ProRouteProRouteQueueItem[];
+  queue: ProRouteQueueItem[];
   fetchedUrls: string[];
   fetchedPages: ProFetchedRoutePage[];
   failedPages: number;
@@ -116,7 +116,7 @@ export interface ProRouteGraphOptions {
   checkpoint?: ProRouteGraphCheckpoint | null;
 }
 
-export interface ProRouteProRouteQueueItem {
+export interface ProRouteQueueItem {
   url: string;
   kind: ProGraphNodeKind;
   from: string | null;
