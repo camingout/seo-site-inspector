@@ -5,6 +5,7 @@ import { runProPreflight, toProPreflightResult, type ProPreflightExecutionResult
 export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetchTerminalPage'> {
   maxPages?: number;
   maxLanguagePages?: number;
+  maxDurationMs?: number;
   fetcher?: Omit<ProRoutePageFetcherOptions, 'primaryOrigin' | 'signal'>;
   fetchDocument?: ProRouteDocumentFetcher;
 }
@@ -54,6 +55,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     fetchPage,
     ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
     ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
+    ...(options.maxDurationMs !== undefined ? { maxDurationMs: options.maxDurationMs } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   });
 
