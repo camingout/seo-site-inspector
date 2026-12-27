@@ -19,6 +19,7 @@ The generated baseline is a test fixture only. It is not a production migration 
 ## Production safety
 
 Before applying a migration to Neon:
+
 1. Review the exact SQL diff and confirm it is additive.
 2. Confirm the target project, branch, and database.
 3. Take or verify an available recovery point.
