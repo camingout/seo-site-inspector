@@ -66,8 +66,8 @@ describe('buildProRouteGraph', () => {
 
     expect(graph.primaryOrigin).toBe(origin);
     expect(graph.terminalUrl).toBe(terminalUrl);
-    expect(fetchPage).toHaveBeenCalledWith(categoryUrl, undefined);
-    expect(fetchPage).toHaveBeenCalledWith(rootUrl, undefined);
+    expect(fetchPage).toHaveBeenCalledWith(categoryUrl, expect.any(AbortSignal));
+    expect(fetchPage).toHaveBeenCalledWith(rootUrl, expect.any(AbortSignal));
     expect(graph.nodes.map((node) => node.url)).toContain(categoryUrl);
     expect(graph.nodes.map((node) => node.url)).toContain(rootUrl);
     expect(graph.edges).toContainEqual(expect.objectContaining({
@@ -184,6 +184,34 @@ describe('buildProRouteGraph', () => {
     expect(graph.stats.fetchedPages).toBe(2);
     expect(graph.stats.truncated).toBe(true);
     expect(graph.stopReasons).toContain('Maximum fetched-page limit reached');
+  });
+
+  it('keeps queued candidates visible when the overall execution time budget is exhausted', async () => {
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValueOnce(0).mockReturnValue(1_001);
+    const fetchPage = vi.fn();
+    try {
+      const graph = await buildProRouteGraph({
+        preflight,
+        terminalPage: page(terminalUrl, {
+          pageFacts: {
+            sourceUrl: terminalUrl,
+            breadcrumbs: [{ targetUrl: origin + '/catalog', position: 1, label: 'Catalog' }],
+          },
+        }),
+        fetchPage,
+        maxDurationMs: 1_000,
+      });
+
+      expect(fetchPage).not.toHaveBeenCalled();
+      expect(graph.stats.truncated).toBe(true);
+      expect(graph.stopReasons).toContain('Execution time budget reached');
+      expect(graph.nodes).toContainEqual(expect.objectContaining({
+        url: origin + '/catalog', fetchState: 'not_fetched',
+      }));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('records non-HTML and failed pages as unavailable, not verified route nodes', async () => {
