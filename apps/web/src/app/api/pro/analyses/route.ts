@@ -19,7 +19,7 @@ function validTarget(value: unknown): value is string {
   try {
     const url = new URL(value);
     return (url.protocol === 'http:' || url.protocol === 'https:') &&
-      !url.username && !url.password && !url.hash;
+      !url.username && !url.password;
   } catch {
     return false;
   }
@@ -46,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
   const repository = new PostgresProRouteAnalysisRepository(client);
   const id = randomUUID();
   try {
-    const created = await repository.create({ id, submittedUrl, engineVersion: ENGINE_VERSION });
+    await repository.create({ id, submittedUrl, engineVersion: ENGINE_VERSION });
     await repository.markRunning(id);
 
     try {
