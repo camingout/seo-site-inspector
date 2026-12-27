@@ -15,6 +15,7 @@ export interface ProRouteAnalysisRecord {
   schemaVersion: string;
   engineVersion: string;
   report: Record<string, unknown> | null;
+  checkpoint: Record<string, unknown> | null;
   summary: Record<string, unknown>;
   errorMessage: string | null;
   attempts: number;
@@ -35,7 +36,7 @@ interface AnalysisRow {
   id: string; project_id: string; domain: string; submitted_url: string;
   primary_origin: string | null; normalized_terminal_url: string | null;
   status: ProRouteAnalysisStatus; schema_version: string; engine_version: string;
-  report: Record<string, unknown> | null; summary: Record<string, unknown>;
+  report: Record<string, unknown> | null; checkpoint: Record<string, unknown> | null; summary: Record<string, unknown>;
   error_message: string | null; attempts: number; max_attempts: number;
   available_at: Date | string; started_at: Date | string | null;
   completed_at: Date | string | null; created_at: Date | string; updated_at: Date | string;
@@ -48,7 +49,7 @@ function mapRow(row: AnalysisRow): ProRouteAnalysisRecord {
     submittedUrl: row.submitted_url, primaryOrigin: row.primary_origin,
     normalizedTerminalUrl: row.normalized_terminal_url, status: row.status,
     schemaVersion: row.schema_version, engineVersion: row.engine_version,
-    report: row.report, summary: row.summary ?? {}, errorMessage: row.error_message,
+    report: row.report, checkpoint: row.checkpoint, summary: row.summary ?? {}, errorMessage: row.error_message,
     attempts: row.attempts, maxAttempts: row.max_attempts, availableAt: row.available_at,
     startedAt: row.started_at, completedAt: row.completed_at,
     createdAt: row.created_at, updatedAt: row.updated_at,
@@ -56,11 +57,11 @@ function mapRow(row: AnalysisRow): ProRouteAnalysisRecord {
 }
 const SELECT_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_origin,
   a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
-  a.report,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
+  a.report,a.checkpoint,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
   a.started_at,a.completed_at,a.created_at,a.updated_at`;
 const HISTORY_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_origin,
   a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
-  NULL::jsonb AS report,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
+  NULL::jsonb AS report,NULL::jsonb AS checkpoint,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
   a.started_at,a.completed_at,a.created_at,a.updated_at`;
 
 function projectDomain(submittedUrl: string): string {
@@ -72,7 +73,7 @@ export class PostgresProRouteAnalysisRepository {
   constructor(private readonly client: Sql) {}
 
   async create(input: { id: string; submittedUrl: string; engineVersion: string; maxAttempts?: number }): Promise<ProRouteAnalysisRecord> {
-    const maxAttempts = input.maxAttempts ?? 3;
+    const maxAttempts = input.maxAttempts ?? 10;
     if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) throw new RangeError('maxAttempts must be between 1 and 10');
     const domain = projectDomain(input.submittedUrl);
     return this.client.begin(async (tx) => {
@@ -94,7 +95,7 @@ export class PostgresProRouteAnalysisRepository {
          VALUES ($1::uuid,$2::uuid,$3,$4,$5,'queued',now(),now())
          RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
            submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
-           schema_version,engine_version,report,summary,error_message,attempts,max_attempts,
+           schema_version,engine_version,report,checkpoint,summary,error_message,attempts,max_attempts,
            available_at,started_at,completed_at,created_at,updated_at`,
         [input.id, projectId, input.submittedUrl, input.engineVersion, maxAttempts],
       );
@@ -171,6 +172,34 @@ export class PostgresProRouteAnalysisRepository {
       [status, typeof request?.primaryOrigin === 'string' ? request.primaryOrigin : null,
         typeof request?.normalizedTerminalUrl === 'string' ? request.normalizedTerminalUrl : null,
         JSON.stringify(report), JSON.stringify(summary ?? {}), id, leaseToken],
+    );
+    if (!rows[0]) throw new Error('Pro route analysis lease is no longer valid');
+    return mapRow(rows[0]);
+  }
+
+  /** Saves a bounded traversal slice and releases the lease for the next scheduled invocation. */
+  async saveCheckpoint(
+    id: string,
+    leaseToken: string,
+    checkpoint: Record<string, unknown>,
+    report: Record<string, unknown>,
+  ): Promise<ProRouteAnalysisRecord> {
+    const request = report.request as Record<string, unknown> | undefined;
+    const summary = report.summary as Record<string, unknown> | undefined;
+    const rows = await this.client.unsafe<AnalysisRow[]>(
+      `UPDATE pro_route_analyses SET status='queued',
+        primary_origin=$1,normalized_terminal_url=$2,checkpoint=$3::text::jsonb,
+        report=$4::text::jsonb,summary=$5::text::jsonb,error_message=NULL,
+        attempts=0,available_at=now(),lease_token=NULL,lease_owner=NULL,
+        lease_expires_at=NULL,completed_at=NULL,updated_at=now()
+       WHERE id=$6::uuid AND status='running' AND lease_token=$7::uuid
+       RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
+         submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
+         schema_version,engine_version,report,checkpoint,summary,error_message,attempts,max_attempts,
+         available_at,started_at,completed_at,created_at,updated_at`,
+      [typeof request?.primaryOrigin === 'string' ? request.primaryOrigin : null,
+        typeof request?.normalizedTerminalUrl === 'string' ? request.normalizedTerminalUrl : null,
+        JSON.stringify(checkpoint), JSON.stringify(report), JSON.stringify(summary ?? {}), id, leaseToken],
     );
     if (!rows[0]) throw new Error('Pro route analysis lease is no longer valid');
     return mapRow(rows[0]);
