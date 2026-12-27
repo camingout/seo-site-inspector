@@ -52,7 +52,7 @@ Canonical-to-another-page is not automatically an error. Assess the target's HTT
 ## Scope and safety
 
 - Use existing crawler URL normalization, apex/www scope rules, DNS/IP validation, redirect validation, timeouts, cancellation, and response-size limits.
-- Do not fetch arbitrary subdomains or external breadcrumb targets as part of the route.
+- Do not fetch arbitrary subdomains or external breadcrumb targets as part of the route. A cross-domain hreflang target is an explicit language declaration and may be inspected as a separate safely validated origin.
 - Bound total page fetches, redirects, DOM parsing, and language expansion. Exact Pro budgets are a separate product decision and must be visible in the report.
 - Deduplicate normalized URLs and stop cycles.
 - Respect robots policy and nofollow signals according to the existing crawler contract.
