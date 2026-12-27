@@ -35,7 +35,10 @@ export async function executeProRouteWorkerOnce(
   }, 5_000);
 
   try {
-    const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl, { signal: controller.signal, maxDurationMs });
+    const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl, {
+      signal: controller.signal,
+      maxDurationMs,
+    });
     const report = toProRouteAnalysisReport(result);
     const saved = await repository.complete(
       claim.analysis.id,
@@ -50,7 +53,9 @@ export async function executeProRouteWorkerOnce(
       elapsedMs: Math.round(performance.now() - startedAt),
     };
   } catch (error) {
-    const errorMessage = (error instanceof Error ? error.message : 'Unknown Pro route worker error').slice(0, 1000);
+    const errorMessage = (
+      error instanceof Error ? error.message : 'Unknown Pro route worker error'
+    ).slice(0, 1000);
     await repository.fail(claim.analysis.id, claim.leaseToken, errorMessage);
     console.error('[pro-route-worker] analysis failed', {
       invocationId,
