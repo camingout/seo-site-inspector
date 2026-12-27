@@ -504,7 +504,8 @@ export function analyzeSeoRelationshipDependencies(
           const hasReciprocalDeclaration = targetReverseDeclarations.some(
             (reverse) =>
               reverse.resolvedUrl !== null &&
-              urlIdentity.identity(reverse.resolvedUrl) === sourceIdentity,
+              urlIdentity.identity(reverse.resolvedUrl) === sourceIdentity &&
+              (!sourceLanguage || primaryLanguage(reverse.lang) === sourceLanguage),
           );
           if (!hasReciprocalDeclaration) {
             const sameLanguageDeclarations = sourceLanguage
