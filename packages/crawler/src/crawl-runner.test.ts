@@ -1721,6 +1721,68 @@ describe('iterative structured-data relationship discovery', () => {
   });
 
 
+  it('uses product breadcrumbs to promote category ancestors during Template Deep Audit discovery', async () => {
+    const productUrls = [
+      'https://example.com/accessories/cases/item-one.html',
+      'https://example.com/accessories/cases/item-two.html',
+    ];
+    const sitemapUrls = [
+      'https://example.com/',
+      ...productUrls,
+      ...Array.from({ length: 30 }, (_, index) => `https://example.com/z-unrelated-${String(index).padStart(2, '0')}`),
+    ];
+    const xml = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls
+      .map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+    const htmlCalls: string[] = [];
+    const fetcher = async (url: string) => {
+      if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+      if (url === 'https://example.com/sitemap.xml') return response(url, 200, xml, 'application/xml');
+      htmlCalls.push(url);
+      if (url === productUrls[0]) {
+        return response(url, 200, `<html><head><script type="application/ld+json">${JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, item: { '@id': 'https://example.com/accessories/' } },
+            { '@type': 'ListItem', position: 2, item: { '@id': 'https://example.com/accessories/cases/' } },
+          ],
+        })}</script></head><body><h1>Product</h1></body></html>`);
+      }
+      return response(url, 200, '<html><body><h1>Page</h1></body></html>');
+    };
+
+    let state = await initializeCrawl({
+      startUrl: 'https://example.com/',
+      mode: 'combined',
+      allowExpressFallback: false,
+      templateDeepAudit: true,
+    }, fetcher);
+    expect(state.templateAudit?.plan.selectedUrlCount).toBe(25);
+    const selectedProducts = state.templateAudit?.plan.templates
+      .flatMap((template) => template.selectedUrls)
+      .filter((url) => url.startsWith('https://example.com/accessories/cases/item-'));
+    expect(selectedProducts).toHaveLength(1);
+
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    expect(htmlCalls).toEqual(['https://example.com/']);
+    state = (await processCrawlBatch(state, 1, fetcher)).state;
+    expect(htmlCalls).toContain(productUrls[0]);
+
+    const selected = state.templateAudit?.plan.templates.flatMap((template) => template.selectedUrls) ?? [];
+    const ancestors = [
+      'https://example.com/accessories/',
+      'https://example.com/accessories/cases/',
+    ];
+    expect(selected).toEqual(expect.arrayContaining(ancestors));
+    for (const ancestor of ancestors) {
+      expect(state.queueSnapshot.items.find((item) => item.url === ancestor)).toMatchObject({ status: 'queued' });
+    }
+    expect(state.templateAudit?.plan.selectedUrlCount).toBeLessThanOrEqual(25);
+    expect(state.queueSnapshot.items.filter((item) =>
+      ['queued', 'processing', 'completed', 'failed'].includes(item.status),
+    )).toHaveLength(25);
+  });
+
   it('aborts an active page fetch without recording a failed page result', async () => {
     const fetcher = async (url: string, options?: { signal?: AbortSignal }) => {
       if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
