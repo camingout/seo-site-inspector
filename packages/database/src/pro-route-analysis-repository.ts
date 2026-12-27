@@ -303,14 +303,22 @@ export class PostgresProRouteAnalysisRepository {
     details?: Record<string, unknown>;
     durationMs?: number;
   }): Promise<void> {
-    await this.client.unsafe(
-      `INSERT INTO pro_route_analysis_events
-        (analysis_id, invocation_id, event, level, message, details, duration_ms, created_at)
-       VALUES ($1::uuid, $2, $3, $4, $5, $6::text::jsonb, $7, now())`,
-      [input.analysisId, input.invocationId, input.event, input.level ?? 'info',
-       input.message.slice(0, 500), JSON.stringify(input.details ?? {}),
-       input.durationMs ?? null],
-    );
+    try {
+      await this.client.unsafe(
+        `INSERT INTO pro_route_analysis_events
+          (analysis_id, invocation_id, event, level, message, details, duration_ms, created_at)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text::jsonb, $7, now())`,
+        [input.analysisId, input.invocationId, input.event, input.level ?? 'info',
+         input.message.slice(0, 500), JSON.stringify(input.details ?? {}),
+         input.durationMs ?? null],
+      );
+    } catch (error) {
+      // Observability must never turn a successful crawl slice into a failed job.
+      console.error('[pro-route-events] unable to persist event', {
+        analysisId: input.analysisId, invocationId: input.invocationId,
+        event: input.event, errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
   }
 
   async listEvents(analysisId: string, limit = 200): Promise<Array<{
