@@ -101,12 +101,37 @@ describe('buildProRouteGraph', () => {
 
     expect(graph.edges).toContainEqual(expect.objectContaining({
       from: terminalUrl, to: alternateUrl, relation: 'hreflang',
-      source: 'hreflang', verification: 'declared', language: 'de',
+      source: 'hreflang', verification: 'not_observed', language: 'de',
     }));
     expect(graph.nodes).toContainEqual(expect.objectContaining({
       url: alternateUrl, kind: 'language_alternate', fetchState: 'verified',
     }));
     expect(graph.edges.some((edge) => edge.to === alternateUrl && edge.relation === 'breadcrumb_parent')).toBe(false);
+  });
+
+  it('confirms hreflang reciprocity only when the target points back with the source language', async () => {
+    const alternateUrl = 'https://example.de/produkt';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl, htmlLang: 'uk',
+        hreflang: [{ lang: 'de', resolvedUrl: alternateUrl }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) => page(url, {
+        pageFacts: {
+          sourceUrl: url, htmlLang: 'de',
+          hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
+        },
+      }),
+    });
+
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl, to: alternateUrl, relation: 'hreflang',
+      verification: 'verified', language: 'de',
+    }));
   });
 
   it('stops at the page budget and reports truncation instead of implying a complete graph', async () => {
