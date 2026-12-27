@@ -19,10 +19,12 @@ type ParseResult =
   | { ok: true; value: CreateAuditRequest }
   | { ok: false; error: string };
 
+// prettier-ignore
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// prettier-ignore
 function boundedInteger(
   value: unknown,
   field: string,
@@ -119,6 +121,7 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
  * reports remain public; this check is not an authentication or privacy gate.
  * Public enqueue endpoints need separate abuse and rate-limit controls.
  */
+// prettier-ignore
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return false;
