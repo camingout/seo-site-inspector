@@ -69,6 +69,7 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
   });
 
 
+  // prettier-ignore
   it('persists a traversal checkpoint and requeues the same analysis for the next worker slice', async () => {
     const id = randomUUID();
     const domain = id + '.example';
@@ -117,6 +118,7 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
     }
   });
 
+  // prettier-ignore
   it('enforces an atomic IP-scoped enqueue window and resets it after expiry', async () => {
     const ipHash = createHash('sha256').update(randomUUID()).digest('hex');
     const start = new Date().toISOString();
