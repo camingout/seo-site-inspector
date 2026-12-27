@@ -17,10 +17,10 @@ describe('createTemplateAuditPlan', () => {
   it('samples one deep product-like URL bucket per top-level hierarchy instead of every category slug bucket', () => {
     const entries = [
       { loc: 'https://example.com/' },
-      ...Array.from({ length: 40 }, (_, index) => ({ loc: `https://example.com/accessories/cases/item-${index}.html` })),
-      ...Array.from({ length: 30 }, (_, index) => ({ loc: `https://example.com/accessories/covers/item-${index}.html` })),
-      ...Array.from({ length: 20 }, (_, index) => ({ loc: `https://example.com/helmets/arai/item-${index}.html` })),
-      ...Array.from({ length: 15 }, (_, index) => ({ loc: `https://example.com/blog/article-${index}.html` })),
+      ...Array.from({ length: 40 }, (_, index) => ({ loc: `https://example.com/accessories/cases/touring-case-model-${index}.html` })),
+      ...Array.from({ length: 30 }, (_, index) => ({ loc: `https://example.com/accessories/covers/cover-model-${index}.html` })),
+      ...Array.from({ length: 20 }, (_, index) => ({ loc: `https://example.com/helmets/arai/helmet-model-${index}.html` })),
+      ...Array.from({ length: 15 }, (_, index) => ({ loc: `https://example.com/blog/article-title-${index}.html` })),
     ];
     const plan = createTemplateAuditPlan(entries, 'https://example.com/');
     const selected = plan.templates.filter((group) => group.selectedUrls.length > 0);
