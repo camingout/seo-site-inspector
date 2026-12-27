@@ -1,0 +1,349 @@
+import { buildProRouteModel } from './route-model.js';
+import type { ProPageFacts, ProRouteEvidenceSource, ProRouteVerification } from './types.js';
+
+export interface ProPreflightSuccess {
+  ok: true;
+  primaryOrigin: string;
+  normalizedTerminalUrl: string;
+  terminalStatus: 200;
+}
+
+export interface ProPreflightFailure {
+  ok: false;
+  stopReason: string;
+  submittedUrl: string;
+}
+
+export type ProPreflightResult = ProPreflightSuccess | ProPreflightFailure;
+
+export interface ProFetchedRoutePage {
+  requestedUrl: string;
+  finalUrl: string;
+  status: number;
+  contentType: string | null;
+  pageFacts: ProPageFacts | null;
+  internalLinks: readonly string[];
+  indexable: boolean | null;
+  canonicalUrl: string | null;
+  redirectChain: readonly { from: string; to: string; status: number }[];
+  failureReason?: string | null;
+}
+
+export type ProGraphNodeKind = 'terminal' | 'parent' | 'language_alternate' | 'canonical_target';
+
+export interface ProGraphNode {
+  url: string;
+  kind: ProGraphNodeKind;
+  requestedUrl: string;
+  finalUrl: string | null;
+  status: number | null;
+  contentType: string | null;
+  title: string | null;
+  htmlLang: string | null;
+  indexable: boolean | null;
+  canonicalUrl: string | null;
+  fetchState: 'verified' | 'unavailable' | 'not_fetched';
+  failureReason: string | null;
+  redirectChain: readonly { from: string; to: string; status: number }[];
+}
+
+export interface ProGraphEdge {
+  from: string;
+  to: string;
+  relation: 'breadcrumb_parent' | 'url_parent_candidate' | 'internal_parent_child' | 'canonical' | 'hreflang';
+  source: ProRouteEvidenceSource | 'http';
+  verification: ProRouteVerification;
+  language?: string;
+  details?: string;
+}
+
+export interface ProRouteGraph {
+  primaryOrigin: string;
+  terminalUrl: string;
+  nodes: ProGraphNode[];
+  edges: ProGraphEdge[];
+  limits: { maxPages: number; maxLanguagePages: number };
+  stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean };
+  stopReasons: string[];
+}
+
+export interface ProRouteGraphOptions {
+  preflight: ProPreflightResult;
+  /** Must be the successful terminal response fetched during preflight; it is not fetched twice. */
+  terminalPage: ProFetchedRoutePage;
+  fetchPage: (url: string, signal?: AbortSignal) => Promise<ProFetchedRoutePage>;
+  maxPages?: number;
+  maxLanguagePages?: number;
+  signal?: AbortSignal;
+}
+
+interface QueueItem {
+  url: string;
+  kind: ProGraphNodeKind;
+  from: string | null;
+  relation: ProGraphEdge['relation'] | null;
+  source: ProGraphEdge['source'];
+  language?: string;
+  depth: number;
+}
+
+function normalizeHttpUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function isHtml(contentType: string | null): boolean {
+  return contentType !== null && /(?:text\/html|application\/xhtml\+xml)/i.test(contentType);
+}
+
+function isSameOrigin(url: string, origin: string): boolean {
+  try {
+    return new URL(url).origin === new URL(origin).origin;
+  } catch {
+    return false;
+  }
+}
+
+function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
+  const successful = page.status === 200 && page.pageFacts !== null && isHtml(page.contentType);
+  return {
+    url: normalizeHttpUrl(page.finalUrl) ?? normalizeHttpUrl(page.requestedUrl) ?? page.requestedUrl,
+    kind,
+    requestedUrl: page.requestedUrl,
+    finalUrl: page.finalUrl || null,
+    status: page.status,
+    contentType: page.contentType,
+    title: page.pageFacts?.title ?? null,
+    htmlLang: page.pageFacts?.htmlLang ?? null,
+    indexable: page.indexable,
+    canonicalUrl: page.canonicalUrl,
+    fetchState: successful ? 'verified' : 'unavailable',
+    failureReason: successful ? null : page.failureReason ?? (
+      page.status !== 200 ? 'HTTP status ' + page.status : 'Response is not a parsed HTML page'
+    ),
+    redirectChain: page.redirectChain,
+  };
+}
+
+/**
+ * Traverses the reverse route graph from a preflight-verified terminal page.
+ * Parent candidates stay distinct from confirmed breadcrumb relationships;
+ * hreflang URLs form parallel branches and are never treated as ancestors.
+ */
+export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise<ProRouteGraph> {
+  if (!options.preflight.ok) {
+    throw new Error('Pro preflight failed: ' + options.preflight.stopReason);
+  }
+
+  const primaryOrigin = new URL(options.preflight.primaryOrigin).origin;
+  const terminalUrl = normalizeHttpUrl(options.preflight.normalizedTerminalUrl);
+  if (!terminalUrl || !isSameOrigin(terminalUrl, primaryOrigin)) {
+    throw new TypeError('Preflight terminal URL must belong to the resolved primary origin');
+  }
+  if (options.preflight.terminalStatus !== 200 || options.terminalPage.status !== 200 ||
+      normalizeHttpUrl(options.terminalPage.finalUrl) === null ||
+      !isHtml(options.terminalPage.contentType) || !options.terminalPage.pageFacts) {
+    throw new Error('Pro route graph requires a successful HTML terminal response from preflight');
+  }
+
+  const maxPages = Math.max(1, Math.min(500, Math.floor(options.maxPages ?? 100)));
+  const maxLanguagePages = Math.max(0, Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)));
+  const nodes = new Map<string, ProGraphNode>();
+  const edges: ProGraphEdge[] = [];
+  const queued = new Set<string>();
+  const fetched = new Set<string>();
+  const queue: QueueItem[] = [];
+  const stopReasons: string[] = [];
+  let failedPages = 0;
+  let skippedDuplicates = 0;
+  let languagePages = 0;
+  let truncated = false;
+
+  const terminal = pageNode(options.terminalPage, 'terminal');
+  terminal.kind = 'terminal';
+  nodes.set(terminal.url, terminal);
+  fetched.add(terminal.url);
+
+  const enqueue = (item: QueueItem): void => {
+    const normalized = normalizeHttpUrl(item.url);
+    if (!normalized) {
+      if (item.from) edges.push({
+        from: item.from, to: item.url, relation: item.relation ?? 'url_parent_candidate',
+        source: item.source, verification: 'unavailable', details: 'Invalid or credential-bearing URL',
+      });
+      return;
+    }
+    if (queued.has(normalized) || fetched.has(normalized)) {
+      skippedDuplicates += 1;
+      return;
+    }
+    queued.add(normalized);
+    queue.push({ ...item, url: normalized });
+  };
+
+  const addEdge = (edge: ProGraphEdge): void => {
+    if (!edges.some((existing) => existing.from === edge.from && existing.to === edge.to &&
+      existing.relation === edge.relation && existing.source === edge.source &&
+      existing.language === edge.language)) edges.push(edge);
+  };
+
+  const inspectPage = (page: ProFetchedRoutePage, kind: ProGraphNodeKind, depth: number): void => {
+    const node = pageNode(page, kind);
+    const nodeUrl = node.url;
+    nodes.set(nodeUrl, node);
+    if (node.fetchState !== 'verified' || !page.pageFacts) {
+      failedPages += 1;
+      return;
+    }
+
+    const model = buildProRouteModel({ terminalUrl: nodeUrl, terminalPage: page.pageFacts });
+    for (const breadcrumb of model.declaredRoute) {
+      addEdge({
+        from: nodeUrl, to: breadcrumb.url, relation: 'breadcrumb_parent',
+        source: 'breadcrumb', verification: 'declared',
+        details: breadcrumb.label ?? undefined,
+      });
+      enqueue({
+        url: breadcrumb.url, kind: 'parent', from: nodeUrl,
+        relation: 'breadcrumb_parent', source: 'breadcrumb', depth: depth + 1,
+      });
+    }
+
+    for (const candidate of model.urlHierarchyCandidates) {
+      if (!isSameOrigin(candidate, primaryOrigin)) continue;
+      addEdge({
+        from: nodeUrl, to: candidate, relation: 'url_parent_candidate',
+        source: 'url_path', verification: 'candidate',
+      });
+      enqueue({
+        url: candidate, kind: 'parent', from: nodeUrl,
+        relation: 'url_parent_candidate', source: 'url_path', depth: depth + 1,
+      });
+    }
+
+    for (const alternate of model.terminalLanguageAlternates) {
+      addEdge({
+        from: nodeUrl, to: alternate.url, relation: 'hreflang',
+        source: 'hreflang', verification: 'declared', language: alternate.lang,
+      });
+      if (languagePages < maxLanguagePages) {
+        languagePages += 1;
+        enqueue({
+          url: alternate.url, kind: 'language_alternate', from: nodeUrl,
+          relation: 'hreflang', source: 'hreflang', language: alternate.lang, depth: depth + 1,
+        });
+      } else {
+        truncated = true;
+        stopReasons.push('Language-branch page limit reached');
+      }
+    }
+
+    const canonical = normalizeHttpUrl(page.canonicalUrl ?? page.pageFacts.canonical ?? '');
+    if (canonical && canonical !== nodeUrl) {
+      addEdge({
+        from: nodeUrl, to: canonical, relation: 'canonical',
+        source: 'canonical', verification: 'declared',
+      });
+      if (isSameOrigin(canonical, primaryOrigin)) {
+        enqueue({
+          url: canonical, kind: 'canonical_target', from: nodeUrl,
+          relation: 'canonical', source: 'canonical', depth: depth + 1,
+        });
+      }
+    }
+
+    // Parent-to-child links are verified only after both endpoints are fetched.
+    for (const parentNode of nodes.values()) {
+      if (parentNode.kind !== 'parent' || parentNode.fetchState !== 'verified') continue;
+      const parentPage = fetchedPages.get(parentNode.url);
+      if (parentPage?.internalLinks.some((link) => normalizeHttpUrl(link) === nodeUrl)) {
+        addEdge({
+          from: parentNode.url, to: nodeUrl, relation: 'internal_parent_child',
+          source: 'internal_link', verification: 'verified',
+        });
+      }
+    }
+  };
+
+  const fetchedPages = new Map<string, ProFetchedRoutePage>();
+  inspectPage(options.terminalPage, 'terminal', 0);
+
+  while (queue.length > 0) {
+    options.signal?.throwIfAborted();
+    const item = queue.shift();
+    if (!item) continue;
+    queued.delete(item.url);
+    if (fetched.has(item.url)) continue;
+    if (fetched.size >= maxPages) {
+      truncated = true;
+      stopReasons.push('Maximum fetched-page limit reached');
+      break;
+    }
+
+    fetched.add(item.url);
+    let page: ProFetchedRoutePage;
+    try {
+      page = await options.fetchPage(item.url, options.signal);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unknown fetch error';
+      nodes.set(item.url, {
+        url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
+        status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+        canonicalUrl: null, fetchState: 'unavailable', failureReason: reason, redirectChain: [],
+      });
+      failedPages += 1;
+      if (item.from && item.relation) addEdge({
+        from: item.from, to: item.url, relation: item.relation,
+        source: item.source, verification: 'unavailable', details: reason,
+        ...(item.language ? { language: item.language } : {}),
+      });
+      continue;
+    }
+
+    fetchedPages.set(normalizeHttpUrl(page.finalUrl) ?? item.url, page);
+    inspectPage(page, item.kind, item.depth);
+
+    if (item.from && item.relation) {
+      const target = normalizeHttpUrl(page.finalUrl) ?? item.url;
+      const success = page.status === 200 && isHtml(page.contentType) && page.pageFacts !== null;
+      addEdge({
+        from: item.from, to: target, relation: item.relation,
+        source: item.source, verification: success ? 'verified' : 'unavailable',
+        ...(item.language ? { language: item.language } : {}),
+        ...(page.failureReason ? { details: page.failureReason } : {}),
+      });
+    }
+  }
+
+  // Reconcile parent-to-child links after the complete bounded fetch pass.
+  for (const parent of nodes.values()) {
+    if (parent.kind !== 'parent' || parent.fetchState !== 'verified') continue;
+    const page = fetchedPages.get(parent.url);
+    if (!page) continue;
+    for (const child of nodes.values()) {
+      if (child.url === parent.url || child.fetchState !== 'verified') continue;
+      if (page.internalLinks.some((link) => normalizeHttpUrl(link) === child.url)) {
+        addEdge({
+          from: parent.url, to: child.url, relation: 'internal_parent_child',
+          source: 'internal_link', verification: 'verified',
+        });
+      }
+    }
+  }
+
+  return {
+    primaryOrigin,
+    terminalUrl,
+    nodes: [...nodes.values()],
+    edges,
+    limits: { maxPages, maxLanguagePages },
+    stats: { fetchedPages: fetched.size, failedPages, skippedDuplicates, truncated },
+    stopReasons: [...new Set(stopReasons)],
+  };
+}
