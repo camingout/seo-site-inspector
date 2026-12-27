@@ -94,8 +94,8 @@ async function handleWorkerRequest(request: Request): Promise<Response> {
       const remainingBudgetMs = 285_000 - elapsedMs(invocationStartedAt);
       const proBudgetMs = Math.min(240_000, remainingBudgetMs - 15_000);
       proRoute =
-        proBudgetMs >= 60_000
-          ? await executeProRouteWorkerOnce(client, invocationId, proBudgetMs)
+        proBudgetMs >= 240_000
+          ? await executeProRouteWorkerOnce(client, invocationId, 240_000)
           : { status: 'deferred_no_budget', elapsedMs: 0 };
     } catch (error) {
       proRouteError =
