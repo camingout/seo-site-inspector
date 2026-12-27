@@ -347,6 +347,40 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
   }
 
+  // A language alternate is only reciprocal when the target explicitly links back
+  // using the source page's declared language. Missing return declarations remain
+  // unconfirmed rather than being silently treated as valid.
+  for (const edge of edges) {
+    if (edge.relation !== 'hreflang') continue;
+    const sourceNode = nodes.get(edge.from);
+    const targetNode = nodes.get(edge.to);
+    const targetPage = fetchedPages.get(edge.to);
+    if (!targetNode || targetNode.fetchState !== 'verified' || !targetPage?.pageFacts) {
+      if (targetNode?.fetchState === 'unavailable') edge.verification = 'unavailable';
+      continue;
+    }
+    const sourceLanguage = sourceNode?.htmlLang?.trim().toLowerCase();
+    const reciprocal = (targetPage.pageFacts.hreflang ?? []).some((alternate) =>
+      alternate.resolvedUrl !== null &&
+      normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
+      alternate.lang.trim().toLowerCase() === sourceLanguage,
+    );
+    edge.verification = reciprocal ? 'verified' : 'not_observed';
+    if (!reciprocal) edge.details = 'Target page does not declare a reciprocal hreflang link to the source language';
+  }
+
+  // Keep candidates that were not fetched visible in the graph when a budget
+  // or cancellation boundary leaves work in the queue.
+  for (const item of queue) {
+    if (nodes.has(item.url)) continue;
+    nodes.set(item.url, {
+      url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
+      status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+      canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the traversal budget was reached',
+      redirectChain: [],
+    });
+  }
+
   return {
     primaryOrigin,
     terminalUrl,
