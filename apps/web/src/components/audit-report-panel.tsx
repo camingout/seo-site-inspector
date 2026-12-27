@@ -1097,7 +1097,10 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                                 Мовна декларація є, але вказує на іншу адресу.
                               </p>
                               <p className="break-all text-slate-200">
-                                Очікується: {String(evidence.expectedSourceUrl ?? evidence.sourceUrl ?? detail.url)}
+                                Очікується:{' '}
+                                {String(
+                                  evidence.expectedSourceUrl ?? evidence.sourceUrl ?? detail.url,
+                                )}
                               </p>
                               {declarations.map((declaration, declarationIndex) => (
                                 <p
