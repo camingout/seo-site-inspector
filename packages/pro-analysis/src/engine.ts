@@ -22,6 +22,7 @@ export interface ProRouteAnalysisResult {
  * the graph engine.
  */
 export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Promise<ProRouteAnalysisResult> {
+  const startedAt = Date.now();
   let primaryOrigin: string | null = null;
 
   const preflight = await runProPreflight({
@@ -34,7 +35,10 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     },
     fetchTerminalPage: async (url, signal) => {
       if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
-      const fetchPage = createProRoutePageFetcher({
+      const remainingDurationMs = options.maxDurationMs === undefined
+    ? undefined
+    : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
+  const fetchPage = createProRoutePageFetcher({
         ...options.fetcher,
         primaryOrigin,
         ...(signal ? { signal } : {}),
@@ -56,7 +60,7 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     fetchPage,
     ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
     ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
-    ...(options.maxDurationMs !== undefined ? { maxDurationMs: options.maxDurationMs } : {}),
+    ...(remainingDurationMs !== undefined ? { maxDurationMs: remainingDurationMs } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
   });
