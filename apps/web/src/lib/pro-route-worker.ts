@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
+import { createPostgresClient, PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
 import { toProRouteAnalysisReport } from '@seo-inspector/pro-analysis';
 import { runSiteProRouteAnalysis } from '@/lib/pro-preflight';
 
@@ -12,7 +12,7 @@ export interface ProRouteWorkerResult {
 
 /** Claims at most one durable Pro job using the caller's shared database client. */
 export async function executeProRouteWorkerOnce(
-  client: Parameters<typeof PostgresProRouteAnalysisRepository>[0],
+  client: ReturnType<typeof createPostgresClient>,
   invocationId: string,
 ): Promise<ProRouteWorkerResult> {
   const startedAt = performance.now();
