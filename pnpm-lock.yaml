@@ -50,6 +50,9 @@ importers:
       '@seo-inspector/report-engine':
         specifier: workspace:*
         version: link:../../packages/report-engine
+      '@seo-inspector/pro-analysis':
+        specifier: workspace:*
+        version: link:../../packages/pro-analysis
       next:
         specifier: ^16.1.0
         version: 16.5.3(@babel/core@7.29.21)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
