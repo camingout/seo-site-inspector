@@ -25,8 +25,14 @@ export async function GET(request: Request): Promise<Response> {
     });
     if (!claim) return Response.json({ status: 'idle', invocationId });
 
+    const controller = new AbortController();
+    const leaseMonitor = setInterval(() => {
+      void repository.isLeaseActive(claim.analysis.id, claim.leaseToken)
+        .then((active) => { if (!active) controller.abort(new Error('Pro route analysis lease was revoked')); })
+        .catch(() => controller.abort(new Error('Unable to verify Pro route analysis lease')));
+    }, 5_000);
     try {
-      const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl);
+      const result = await runSiteProRouteAnalysis(claim.analysis.submittedUrl, { signal: controller.signal });
       const report = toProRouteAnalysisReport(result);
       const saved = await repository.complete(claim.analysis.id, claim.leaseToken,
         report as unknown as Record<string, unknown>);
@@ -49,6 +55,8 @@ export async function GET(request: Request): Promise<Response> {
         analysisId: claim.analysis.id,
         attempts: claim.analysis.attempts,
       }, { status: 500 });
+    } finally {
+      clearInterval(leaseMonitor);
     }
   } catch (error) {
     console.error('[pro-route-worker] invocation failed', {
