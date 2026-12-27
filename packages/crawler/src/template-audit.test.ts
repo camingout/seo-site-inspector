@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateHreflangGroup } from './template-audit.js';
+import { createTemplateAuditPlan, expandTemplateAuditPlan, includeTemplateBreadcrumbGroup, includeTemplateHreflangGroup } from './template-audit.js';
 
 describe('createTemplateAuditPlan', () => {
   it('groups sibling content URLs and selects a bounded representative sample', () => {
@@ -12,6 +12,51 @@ describe('createTemplateAuditPlan', () => {
     expect(plan.templates).toHaveLength(2);
     expect(plan.templates.find((group) => group.key === '/blog/:slug')?.urlCount).toBe(30);
     expect(plan.templates.find((group) => group.key === '/blog/:slug')?.selectedUrls).toHaveLength(1);
+  });
+
+  it('samples one deep product-like URL bucket per top-level hierarchy instead of every category slug bucket', () => {
+    const entries = [
+      { loc: 'https://example.com/' },
+      ...Array.from({ length: 40 }, (_, index) => ({ loc: `https://example.com/accessories/cases/touring-case-model-${index}.html` })),
+      ...Array.from({ length: 30 }, (_, index) => ({ loc: `https://example.com/accessories/covers/cover-model-${index}.html` })),
+      ...Array.from({ length: 20 }, (_, index) => ({ loc: `https://example.com/helmets/arai/helmet-model-${index}.html` })),
+      ...Array.from({ length: 15 }, (_, index) => ({ loc: `https://example.com/blog/article-title-${index}.html` })),
+    ];
+    const plan = createTemplateAuditPlan(entries, 'https://example.com/');
+    const selected = plan.templates.filter((group) => group.selectedUrls.length > 0);
+    const deepShopGroups = selected.filter((group) =>
+      group.key.startsWith('/accessories/') || group.key.startsWith('/helmets/'),
+    );
+    expect(deepShopGroups).toHaveLength(2);
+    expect(deepShopGroups.map((group) => group.key)).toEqual([
+      '/accessories/cases/:slug.html',
+      '/helmets/arai/:slug.html',
+    ]);
+    expect(selected.find((group) => group.key === '/blog/:slug.html')?.selectedUrls).toHaveLength(1);
+  });
+
+  it('records breadcrumb ancestors as selected URLs without labeling them hreflang', () => {
+    const plan = createTemplateAuditPlan([
+      { loc: 'https://example.com/' },
+      { loc: 'https://example.com/shop/category/item-one.html' },
+      { loc: 'https://example.com/shop/category/item-two.html' },
+    ], 'https://example.com/');
+    const source = 'https://example.com/shop/category/item-one.html';
+    const updated = includeTemplateBreadcrumbGroup(plan, source, [
+      'https://example.com/shop/category/',
+      'https://example.com/shop/',
+    ]);
+    const template = updated.templates.find((group) => group.selectedUrls.includes(source));
+    expect(template?.selectedUrls).toEqual(expect.arrayContaining([
+      source,
+      'https://example.com/shop/category/',
+      'https://example.com/shop/',
+    ]));
+    expect(template?.breadcrumbGroups).toEqual(expect.arrayContaining([
+      expect.arrayContaining([source, 'https://example.com/shop/category/', 'https://example.com/shop/']),
+    ]));
+    expect(template?.hreflangGroups).toBeUndefined();
+    expect(updated.selectedUrlCount).toBe(plan.selectedUrlCount + 2);
   });
 
   it('keeps the homepage and distinct path structures separate', () => {

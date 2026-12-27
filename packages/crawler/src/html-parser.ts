@@ -380,6 +380,94 @@ function extractRepeatedProductListingItems(root: HtmlNode, sourceUrl: string): 
 }
 
 /**
+ * Extracts a visible breadcrumb trail from explicit semantic markers or the
+ * conventional breadcrumb/breadcrumbs container name used by common CMS themes.
+ * This is navigation evidence only; these markers are never used as page-template signals.
+ */
+function extractDomBreadcrumbRelationships(root: HtmlNode, sourceUrl: string): StructuredDataRelationship[] {
+  const candidates: Array<{ node: HtmlNode; score: number; depth: number }> = [];
+  const stack: Array<{ node: HtmlNode; depth: number }> = [{ node: root, depth: 0 }];
+  let visited = 0;
+  while (stack.length > 0 && visited < 25_000) {
+    const current = stack.pop()!;
+    visited += 1;
+    const node = current.node;
+    const tag = node.tagName?.toLowerCase();
+    const attrs = tag ? attributes(node) : null;
+    if (attrs) {
+      const ariaLabel = attrs.get('aria-label')?.trim().toLowerCase() ?? '';
+      const itemType = attrs.get('itemtype')?.trim().toLowerCase() ?? '';
+      const typeofValue = attrs.get('typeof')?.trim().toLowerCase() ?? '';
+      const classTokens = (attrs.get('class') ?? '').toLowerCase().split(/\s+/u);
+      const id = attrs.get('id')?.trim().toLowerCase() ?? '';
+      const semantic = /(?:breadcrumb|хлібн|хлебн)/u.test(ariaLabel) ||
+        /breadcrumblist/u.test(itemType) || /breadcrumblist/u.test(typeofValue);
+      const namedContainer = classTokens.some((token) => /^breadcrumbs?$/u.test(token)) ||
+        /^breadcrumbs?$/u.test(id);
+      if (semantic || namedContainer) {
+        candidates.push({ node, score: semantic ? 2 : 1, depth: current.depth });
+      }
+    }
+    if (current.depth >= 64) continue;
+    const children = node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, depth: current.depth + 1 });
+    }
+  }
+
+  const normalizedSource = resolveWebUrl(sourceUrl, sourceUrl);
+  const relationships = new Map<string, StructuredDataRelationship>();
+  const orderedCandidates = candidates.sort((a, b) => b.score - a.score || a.depth - b.depth);
+  for (const candidate of orderedCandidates) {
+    const anchors: Array<{ targetUrl: string; label: string }> = [];
+    const anchorStack = [candidate.node];
+    let anchorVisits = 0;
+    while (anchorStack.length > 0 && anchorVisits < 5_000) {
+      const node = anchorStack.pop()!;
+      anchorVisits += 1;
+      if (node.tagName?.toLowerCase() === 'a') {
+        const attrs = attributes(node);
+        const targetUrl = resolveWebUrl(attrs.get('href'), sourceUrl);
+        if (targetUrl && isInternalUrl(targetUrl, sourceUrl) === true && targetUrl !== normalizedSource) {
+          anchors.push({ targetUrl, label: anchorTextContent(node) });
+        }
+        continue;
+      }
+      const children = node.childNodes ?? [];
+      for (let index = children.length - 1; index >= 0; index -= 1) {
+        const child = children[index];
+        if (child) anchorStack.push(child);
+      }
+    }
+    const unique = [...new Map(anchors.map((anchor) => [anchor.targetUrl, anchor])).values()];
+    if (unique.length < 2) continue;
+    const confidence = candidate.score === 2 ? 0.94 : 0.88;
+    unique.forEach((anchor, index) => {
+      const relationship: StructuredDataRelationship = {
+        kind: 'breadcrumb',
+        targetUrl: anchor.targetUrl,
+        position: index + 1,
+        label: anchor.label || null,
+        itemType: null,
+        listType: 'BreadcrumbList',
+        confidence,
+      };
+      const existing = relationships.get(anchor.targetUrl);
+      if (!existing || relationship.confidence > existing.confidence) {
+        relationships.set(anchor.targetUrl, relationship);
+      }
+    });
+    // The first credible breadcrumb container is the primary trail. Nested
+    // wrappers may describe the same list and should not add duplicate paths.
+    if (relationships.size >= 2) break;
+  }
+  return [...relationships.values()].sort((a, b) =>
+    (a.position ?? Infinity) - (b.position ?? Infinity) || a.targetUrl.localeCompare(b.targetUrl),
+  );
+}
+
+/**
  * Parses a fetched HTML document without executing scripts or loading subresources.
  * The caller should enforce the HTTP response byte limit before passing the document here.
  */
@@ -911,7 +999,19 @@ export function parseHtmlPage(
     platformHints: [...platformHints],
     structuralFingerprint,
   });
-  const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
+  const jsonLdRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
+  const domBreadcrumbRelationships = extractDomBreadcrumbRelationships(document, source.toString());
+  const relationshipByTarget = new Map<string, StructuredDataRelationship>();
+  for (const relationship of [...domBreadcrumbRelationships, ...jsonLdRelationships]) {
+    const key = `${relationship.kind}:${relationship.targetUrl}`;
+    const existing = relationshipByTarget.get(key);
+    if (!existing || relationship.confidence > existing.confidence) relationshipByTarget.set(key, relationship);
+  }
+  const structuredDataRelationships = [...relationshipByTarget.values()].sort((a, b) =>
+    a.kind.localeCompare(b.kind) ||
+    (a.position ?? Infinity) - (b.position ?? Infinity) ||
+    a.targetUrl.localeCompare(b.targetUrl),
+  );
 
   const hasMainLandmark = (landmarkCounts.main ?? 0) > 0;
   const selectedHeadingIndexes = hasMainLandmark ? mainHeadingIndexes : fallbackHeadingIndexes;

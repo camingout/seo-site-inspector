@@ -21,6 +21,8 @@ export interface TemplateAuditGroup {
   candidateGroups: string[][];
   /** Hreflang locale groups discovered from fetched representative HTML, including URLs absent from sitemap. */
   hreflangGroups?: string[][];
+  /** Ancestor URL chains discovered from fetched representatives' BreadcrumbList data. */
+  breadcrumbGroups?: string[][];
   /** HTML-derived signals observed on selected representatives. */
   detectedSignals?: Array<{ key: string; type: PageTemplateSignal['type']; confidence: number; evidence: string[]; representativeUrls: string[] }>;
   selectionReason: string;
@@ -230,9 +232,19 @@ export function createTemplateAuditPlan(
   const otherTemplates = templates
     .filter((template) => template.key !== '/')
     .sort((a, b) => b.urlCount - a.urlCount || a.key.localeCompare(b.key));
+  const selectedHierarchyRoots = new Set<string>();
   for (const template of otherTemplates) {
+    // Deep slug buckets commonly represent products under a category, not
+    // independent page templates. Sample one leaf per top-level hierarchy;
+    // BreadcrumbList will reveal the actual category path and its ancestors.
+    const segments = template.key.split('/').filter(Boolean);
+    const isNestedSlugBucket = template.key.includes(':slug') && segments.length >= 2;
+    const hierarchyRoot = isNestedSlugBucket ? segments[0] : null;
+    if (hierarchyRoot && selectedHierarchyRoots.has(hierarchyRoot)) continue;
     const first = template.units.find((unit) => unit.candidates.length <= remaining);
-    if (first && remaining > 0) selectUnit(template, first);
+    if (first && remaining > 0 && selectUnit(template, first) && hierarchyRoot) {
+      selectedHierarchyRoots.add(hierarchyRoot);
+    }
   }
 
   // Do not fill the remaining budget with arbitrary extra URLs. One complete
@@ -262,6 +274,55 @@ export function createTemplateAuditPlan(
     inventoryUrlCount: candidates.length,
     selectedUrlCount: plannedTemplates.reduce((sum, item) => sum + item.selectedUrls.length, 0),
     templates: plannedTemplates,
+  };
+}
+
+/**
+ * Attach a BreadcrumbList ancestor chain to the template of its source page.
+ * Breadcrumb targets are selected for deep analysis but are not mislabeled as
+ * hreflang counterparts. Targets may be absent from the sitemap inventory.
+ */
+export function includeTemplateBreadcrumbGroup(
+  plan: TemplateAuditPlan,
+  sourceUrl: string,
+  targetUrls: readonly string[],
+  excludedUrls: readonly string[] = [],
+): TemplateAuditPlan {
+  let source: string;
+  try { source = normalizeUrl(sourceUrl); } catch { return plan; }
+  const templateIndex = plan.templates.findIndex((template) => template.selectedUrls.includes(source));
+  if (templateIndex < 0) return plan;
+  const excluded = new Set(excludedUrls.flatMap((url) => {
+    try { return [normalizeUrl(url)]; } catch { return []; }
+  }));
+  const merged = new Set<string>([source]);
+  for (const rawUrl of targetUrls) {
+    try {
+      const target = normalizeUrl(rawUrl);
+      if (!excluded.has(target)) merged.add(target);
+    } catch { /* Ignore malformed relationship targets. */ }
+  }
+  const template = plan.templates[templateIndex]!;
+  const groups = (template.breadcrumbGroups ?? [])
+    .map((group) => group.filter((url) => !excluded.has(url)))
+    .filter((group) => group.length > 0);
+  for (const group of groups) {
+    if (group.some((url) => merged.has(url))) for (const url of group) merged.add(url);
+  }
+  groups.push([...merged].sort());
+  const templates = plan.templates.map((item, index) => {
+    const selectedUrls = item.selectedUrls.filter((url) => !excluded.has(url));
+    if (index !== templateIndex) return { ...item, selectedUrls };
+    return {
+      ...item,
+      selectedUrls: [...new Set([...selectedUrls, ...merged])],
+      breadcrumbGroups: groups,
+    };
+  });
+  return {
+    ...plan,
+    selectedUrlCount: new Set(templates.flatMap((item) => item.selectedUrls)).size,
+    templates,
   };
 }
 
@@ -393,6 +454,7 @@ export function expandTemplateAuditPlan(
     const selectedUrls = [...new Set([
       ...candidateGroups.filter((group) => group.some((url) => selected.has(url))).flat(),
       ...(template.hreflangGroups ?? []).flat(),
+      ...(template.breadcrumbGroups ?? []).flat(),
     ])];
     for (const url of selectedUrls) selected.add(url);
     // Build the observed signals from every admitted locale URL, including
