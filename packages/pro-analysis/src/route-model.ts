@@ -1,4 +1,4 @@
-import { isWithinCrawlScope, normalizeUrl } from '@seo-inspector/crawler';
+import { isWithinCrawlScope, normalizeUrl, type ParsedPage } from '@seo-inspector/crawler';
 import type {
   ProBreadcrumbFact,
   ProDeclaredBreadcrumb,
@@ -143,10 +143,35 @@ export function buildProRouteModel(input: {
 
   return {
     terminalUrl: pageUrl,
-    breadcrumbStatus: declaredRoute.length > 0 ? 'found' : 'not_found',
+    requestedTerminalUrl: normalizeUrl(input.terminalUrl),
+    breadcrumbStatus: declaredRoute.length === 0
+      ? 'not_found'
+      : declaredRoute.some((item) => new URL(item.url).pathname === '/') ? 'found' : 'partial',
     declaredRoute,
     urlHierarchyCandidates,
     candidates: [...candidates.values()],
     terminalLanguageAlternates,
+  };
+}
+
+/** Adapts the crawler's parsed page facts to the Pro route model without re-parsing HTML. */
+export function toProPageFacts(page: ParsedPage): ProPageFacts {
+  return {
+    sourceUrl: page.sourceUrl,
+    title: page.title,
+    canonical: page.canonical,
+    htmlLang: page.htmlLang,
+    breadcrumbs: page.structuredDataRelationships
+      .filter((relationship) => relationship.kind === 'breadcrumb')
+      .map((relationship) => ({
+        targetUrl: relationship.targetUrl,
+        position: relationship.position,
+        label: relationship.label,
+        source: relationship.source ?? 'json_ld',
+      })),
+    hreflang: page.hreflang.map((alternate) => ({
+      lang: alternate.lang,
+      resolvedUrl: alternate.resolvedUrl,
+    })),
   };
 }
