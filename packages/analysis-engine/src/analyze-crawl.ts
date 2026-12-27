@@ -832,9 +832,6 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         [...source.aliases].includes(normalizeHreflangUrl(entry.resolvedUrl) ?? ''),
       );
       if (reverseReferences.length === 0) {
-        // A target may contain the expected language annotation but point it
-        // at a different URL (for example /ua/page instead of /page). Keep
-        // this distinct from a genuinely absent reciprocal declaration.
         const expectedLanguage = sourceLanguage?.toLowerCase() ?? null;
         const sameLanguageDeclarations = expectedLanguage
           ? target.parsed.hreflang.filter((entry) =>
