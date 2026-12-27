@@ -58,7 +58,12 @@ export interface ProGraphNode {
 export interface ProGraphEdge {
   from: string;
   to: string;
-  relation: 'breadcrumb_parent' | 'url_parent_candidate' | 'internal_parent_child' | 'canonical' | 'hreflang';
+  relation:
+    | 'breadcrumb_parent'
+    | 'url_parent_candidate'
+    | 'internal_parent_child'
+    | 'canonical'
+    | 'hreflang';
   source: ProRouteEvidenceSource | 'http';
   verification: ProRouteVerification;
   language?: string;
@@ -99,7 +104,12 @@ export interface ProRouteGraph {
   edges: ProGraphEdge[];
   findings: ProGraphFinding[];
   limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number };
-  stats: { fetchedPages: number; failedPages: number; skippedDuplicates: number; truncated: boolean };
+  stats: {
+    fetchedPages: number;
+    failedPages: number;
+    skippedDuplicates: number;
+    truncated: boolean;
+  };
   stopReasons: string[];
   checkpoint?: ProRouteGraphCheckpoint;
 }
@@ -153,7 +163,8 @@ function isSameOrigin(url: string, origin: string): boolean {
 function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
   const successful = page.status === 200 && page.pageFacts !== null && isHtml(page.contentType);
   return {
-    url: normalizeHttpUrl(page.finalUrl) ?? normalizeHttpUrl(page.requestedUrl) ?? page.requestedUrl,
+    url:
+      normalizeHttpUrl(page.finalUrl) ?? normalizeHttpUrl(page.requestedUrl) ?? page.requestedUrl,
     kind,
     requestedUrl: page.requestedUrl,
     finalUrl: page.finalUrl || null,
@@ -168,9 +179,12 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
     robotsMatchedRule: page.robotsMatchedRule ?? null,
     canonicalUrl: page.canonicalUrl,
     fetchState: successful ? 'verified' : 'unavailable',
-    failureReason: successful ? null : page.failureReason ?? (
-      page.status !== 200 ? 'HTTP status ' + page.status : 'Response is not a parsed HTML page'
-    ),
+    failureReason: successful
+      ? null
+      : (page.failureReason ??
+        (page.status !== 200
+          ? 'HTTP status ' + page.status
+          : 'Response is not a parsed HTML page')),
     redirectChain: page.redirectChain,
   };
 }
@@ -194,27 +208,43 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   if (!terminalUrl || !isSameOrigin(terminalUrl, primaryOrigin)) {
     throw new TypeError('Final terminal URL must remain on the resolved primary origin');
   }
-  if (normalizeHttpUrl(options.terminalPage.requestedUrl) !== requestedTerminalUrl ||
-      options.preflight.terminalStatus !== 200 || options.terminalPage.status !== 200 ||
-      !isHtml(options.terminalPage.contentType) || !options.terminalPage.pageFacts) {
+  if (
+    normalizeHttpUrl(options.terminalPage.requestedUrl) !== requestedTerminalUrl ||
+    options.preflight.terminalStatus !== 200 ||
+    options.terminalPage.status !== 200 ||
+    !isHtml(options.terminalPage.contentType) ||
+    !options.terminalPage.pageFacts
+  ) {
     throw new Error('Pro route graph requires a successful HTML terminal response from preflight');
   }
 
   const maxPages = Math.max(1, Math.min(500, Math.floor(options.maxPages ?? 100)));
-  const maxLanguagePages = Math.max(0, Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)));
-  const maxDurationMs = Math.max(1_000, Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)));
+  const maxLanguagePages = Math.max(
+    0,
+    Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)),
+  );
+  const maxDurationMs = Math.max(
+    1_000,
+    Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
+  );
   const deadlineAt = Date.now() + maxDurationMs;
-  const saved = options.checkpoint?.version === 1 &&
+  const saved =
+    options.checkpoint?.version === 1 &&
     options.checkpoint.primaryOrigin === primaryOrigin &&
     options.checkpoint.requestedTerminalUrl === requestedTerminalUrl &&
     options.checkpoint.terminalUrl === terminalUrl
-    ? options.checkpoint
-    : null;
+      ? options.checkpoint
+      : null;
   const nodes = new Map<string, ProGraphNode>((saved?.nodes ?? []).map((node) => [node.url, node]));
   const edges: ProGraphEdge[] = [...(saved?.edges ?? [])];
   const findings: ProGraphFinding[] = [...(saved?.findings ?? [])];
   const addFinding = (finding: ProGraphFinding): void => {
-    if (!findings.some((item) => item.code === finding.code && item.from === finding.from && item.to === finding.to)) {
+    if (
+      !findings.some(
+        (item) =>
+          item.code === finding.code && item.from === finding.from && item.to === finding.to,
+      )
+    ) {
       findings.push(finding);
     }
   };
@@ -236,10 +266,15 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   const enqueue = (item: ProRouteQueueItem): void => {
     const normalized = normalizeHttpUrl(item.url);
     if (!normalized) {
-      if (item.from) edges.push({
-        from: item.from, to: item.url, relation: item.relation ?? 'url_parent_candidate',
-        source: item.source, verification: 'unavailable', details: 'Invalid or credential-bearing URL',
-      });
+      if (item.from)
+        edges.push({
+          from: item.from,
+          to: item.url,
+          relation: item.relation ?? 'url_parent_candidate',
+          source: item.source,
+          verification: 'unavailable',
+          details: 'Invalid or credential-bearing URL',
+        });
       return;
     }
     if (queued.has(normalized) || fetched.has(normalized)) {
@@ -251,15 +286,23 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   };
 
   const addEdge = (edge: ProGraphEdge): void => {
-    const existing = edges.find((item) => item.from === edge.from && item.to === edge.to &&
-      item.relation === edge.relation && item.source === edge.source &&
-      item.language === edge.language);
+    const existing = edges.find(
+      (item) =>
+        item.from === edge.from &&
+        item.to === edge.to &&
+        item.relation === edge.relation &&
+        item.source === edge.source &&
+        item.language === edge.language,
+    );
     if (!existing) {
       edges.push(edge);
       return;
     }
-    if (edge.verification === 'verified' || edge.verification === 'unavailable' ||
-        (existing.verification === 'candidate' && edge.verification === 'declared')) {
+    if (
+      edge.verification === 'verified' ||
+      edge.verification === 'unavailable' ||
+      (existing.verification === 'candidate' && edge.verification === 'declared')
+    ) {
       existing.verification = edge.verification;
     }
     if (edge.details) existing.details = edge.details;
@@ -281,7 +324,8 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
     if (node.robotsAllowed === false) {
       addFinding({
-        code: node.robotsStatus === 'disallowed' ? 'robots_disallowed' : 'robots_policy_unavailable',
+        code:
+          node.robotsStatus === 'disallowed' ? 'robots_disallowed' : 'robots_policy_unavailable',
         severity: 'warning',
         from: nodeUrl,
         message: node.robotsMatchedRule
@@ -301,54 +345,84 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     const model = buildProRouteModel({ terminalUrl: nodeUrl, terminalPage: page.pageFacts });
     for (const breadcrumb of model.declaredRoute) {
       addEdge({
-        from: nodeUrl, to: breadcrumb.url, relation: 'breadcrumb_parent',
-        source: 'breadcrumb', verification: 'declared',
+        from: nodeUrl,
+        to: breadcrumb.url,
+        relation: 'breadcrumb_parent',
+        source: 'breadcrumb',
+        verification: 'declared',
         ...(breadcrumb.label ? { details: breadcrumb.label } : {}),
       });
       enqueue({
-        url: breadcrumb.url, kind: 'parent', from: nodeUrl,
-        relation: 'breadcrumb_parent', source: 'breadcrumb', depth: depth + 1,
+        url: breadcrumb.url,
+        kind: 'parent',
+        from: nodeUrl,
+        relation: 'breadcrumb_parent',
+        source: 'breadcrumb',
+        depth: depth + 1,
       });
     }
 
     for (const candidate of model.urlHierarchyCandidates) {
       if (!isSameOrigin(candidate, primaryOrigin)) continue;
       addEdge({
-        from: nodeUrl, to: candidate, relation: 'url_parent_candidate',
-        source: 'url_path', verification: 'candidate',
+        from: nodeUrl,
+        to: candidate,
+        relation: 'url_parent_candidate',
+        source: 'url_path',
+        verification: 'candidate',
       });
       enqueue({
-        url: candidate, kind: 'parent', from: nodeUrl,
-        relation: 'url_parent_candidate', source: 'url_path', depth: depth + 1,
+        url: candidate,
+        kind: 'parent',
+        from: nodeUrl,
+        relation: 'url_parent_candidate',
+        source: 'url_path',
+        depth: depth + 1,
       });
     }
 
     for (const alternate of model.terminalLanguageAlternates) {
       addEdge({
-        from: nodeUrl, to: alternate.url, relation: 'hreflang',
-        source: 'hreflang', verification: 'declared', language: alternate.lang,
+        from: nodeUrl,
+        to: alternate.url,
+        relation: 'hreflang',
+        source: 'hreflang',
+        verification: 'declared',
+        language: alternate.lang,
       });
       if (languagePages < maxLanguagePages) {
         languagePages += 1;
         enqueue({
-          url: alternate.url, kind: 'language_alternate', from: nodeUrl,
-          relation: 'hreflang', source: 'hreflang', language: alternate.lang, depth: depth + 1,
+          url: alternate.url,
+          kind: 'language_alternate',
+          from: nodeUrl,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: alternate.lang,
+          depth: depth + 1,
         });
       } else {
-          stopReasons.push('Language-branch page limit reached');
+        stopReasons.push('Language-branch page limit reached');
       }
     }
 
     const canonical = normalizeHttpUrl(page.canonicalUrl ?? page.pageFacts.canonical ?? '');
     if (canonical && canonical !== nodeUrl) {
       addEdge({
-        from: nodeUrl, to: canonical, relation: 'canonical',
-        source: 'canonical', verification: 'declared',
+        from: nodeUrl,
+        to: canonical,
+        relation: 'canonical',
+        source: 'canonical',
+        verification: 'declared',
       });
       if (isSameOrigin(canonical, primaryOrigin)) {
         enqueue({
-          url: canonical, kind: 'canonical_target', from: nodeUrl,
-          relation: 'canonical', source: 'canonical', depth: depth + 1,
+          url: canonical,
+          kind: 'canonical_target',
+          from: nodeUrl,
+          relation: 'canonical',
+          source: 'canonical',
+          depth: depth + 1,
         });
       }
     }
@@ -359,15 +433,21 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       const parentPage = fetchedPages.get(parentNode.url);
       if (parentPage?.internalLinks.some((link) => normalizeHttpUrl(link) === nodeUrl)) {
         addEdge({
-          from: parentNode.url, to: nodeUrl, relation: 'internal_parent_child',
-          source: 'internal_link', verification: 'verified',
+          from: parentNode.url,
+          to: nodeUrl,
+          relation: 'internal_parent_child',
+          source: 'internal_link',
+          verification: 'verified',
         });
       }
     }
   };
 
   const fetchedPages = new Map<string, ProFetchedRoutePage>(
-    (saved?.fetchedPages ?? []).map((page) => [normalizeHttpUrl(page.finalUrl) ?? page.requestedUrl, page]),
+    (saved?.fetchedPages ?? []).map((page) => [
+      normalizeHttpUrl(page.finalUrl) ?? page.requestedUrl,
+      page,
+    ]),
   );
   if (!saved) {
     fetchedPages.set(terminal.url, options.terminalPage);
@@ -395,7 +475,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     nodes.delete(item.url);
     let page: ProFetchedRoutePage;
     const fetchController = new AbortController();
-    const timeout = setTimeout(() => fetchController.abort(new Error('Pro route execution time budget reached')), remainingMs);
+    const timeout = setTimeout(
+      () => fetchController.abort(new Error('Pro route execution time budget reached')),
+      remainingMs,
+    );
     const forwardAbort = () => fetchController.abort(options.signal?.reason);
     options.signal?.addEventListener('abort', forwardAbort, { once: true });
     try {
@@ -406,14 +489,26 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     } catch (error) {
       if (options.signal?.aborted) throw options.signal.reason ?? error;
       if (Date.now() >= deadlineAt) {
-          stopReasons.push('Execution time budget reached');
+        stopReasons.push('Execution time budget reached');
         queue.unshift(item);
         queued.add(item.url);
         nodes.set(item.url, {
-          url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
-          status: null, contentType: null, title: null, htmlLang: null, indexable: null,
-          robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
-          canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the execution time budget was reached',
+          url: item.url,
+          kind: item.kind,
+          requestedUrl: item.url,
+          finalUrl: null,
+          status: null,
+          contentType: null,
+          title: null,
+          htmlLang: null,
+          indexable: null,
+          robotsAllowed: null,
+          robotsStatus: null,
+          robotsHttpStatus: null,
+          robotsMatchedRule: null,
+          canonicalUrl: null,
+          fetchState: 'not_fetched',
+          failureReason: 'Not fetched because the execution time budget was reached',
           redirectChain: [],
         });
         break;
@@ -421,17 +516,35 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       fetched.add(item.url);
       const reason = error instanceof Error ? error.message : 'Unknown fetch error';
       nodes.set(item.url, {
-        url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
-        status: null, contentType: null, title: null, htmlLang: null, indexable: null,
-        robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
-        canonicalUrl: null, fetchState: 'unavailable', failureReason: reason, redirectChain: [],
+        url: item.url,
+        kind: item.kind,
+        requestedUrl: item.url,
+        finalUrl: null,
+        status: null,
+        contentType: null,
+        title: null,
+        htmlLang: null,
+        indexable: null,
+        robotsAllowed: null,
+        robotsStatus: null,
+        robotsHttpStatus: null,
+        robotsMatchedRule: null,
+        canonicalUrl: null,
+        fetchState: 'unavailable',
+        failureReason: reason,
+        redirectChain: [],
       });
       failedPages += 1;
-      if (item.from && item.relation) addEdge({
-        from: item.from, to: item.url, relation: item.relation,
-        source: item.source, verification: 'unavailable', details: reason,
-        ...(item.language ? { language: item.language } : {}),
-      });
+      if (item.from && item.relation)
+        addEdge({
+          from: item.from,
+          to: item.url,
+          relation: item.relation,
+          source: item.source,
+          verification: 'unavailable',
+          details: reason,
+          ...(item.language ? { language: item.language } : {}),
+        });
       continue;
     } finally {
       clearTimeout(timeout);
@@ -451,7 +564,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       if (success && item.relation === 'canonical') {
         if (normalizeHttpUrl(page.finalUrl) !== item.url) {
           verification = 'conflict';
-          details = 'Canonical target redirects to ' + page.finalUrl + ' instead of returning 200 at the declared URL';
+          details =
+            'Canonical target redirects to ' +
+            page.finalUrl +
+            ' instead of returning 200 at the declared URL';
           addFinding({
             code: 'canonical_target_redirects',
             severity: 'error',
@@ -469,7 +585,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
             to: target,
             message: details,
           });
-        } else if (page.canonicalUrl && normalizeHttpUrl(page.canonicalUrl) !== normalizeHttpUrl(page.finalUrl)) {
+        } else if (
+          page.canonicalUrl &&
+          normalizeHttpUrl(page.canonicalUrl) !== normalizeHttpUrl(page.finalUrl)
+        ) {
           verification = 'conflict';
           details = 'Canonical target declares a different canonical URL';
           addFinding({
@@ -487,12 +606,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           severity: 'error',
           from: item.from,
           to: item.url,
-          message: page.failureReason ?? 'Canonical target did not return a parsed HTML 200 response',
+          message:
+            page.failureReason ?? 'Canonical target did not return a parsed HTML 200 response',
         });
       }
       addEdge({
-        from: item.from, to: target, relation: item.relation,
-        source: item.source, verification,
+        from: item.from,
+        to: target,
+        relation: item.relation,
+        source: item.source,
+        verification,
         ...(item.language ? { language: item.language } : {}),
         ...(details ? { details } : {}),
       });
@@ -508,8 +631,11 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       if (child.url === parent.url || child.fetchState !== 'verified') continue;
       if (page.internalLinks.some((link) => normalizeHttpUrl(link) === child.url)) {
         addEdge({
-          from: parent.url, to: child.url, relation: 'internal_parent_child',
-          source: 'internal_link', verification: 'verified',
+          from: parent.url,
+          to: child.url,
+          relation: 'internal_parent_child',
+          source: 'internal_link',
+          verification: 'verified',
         });
       }
     }
@@ -528,14 +654,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       continue;
     }
     const sourceLanguage = sourceNode?.htmlLang?.trim().toLowerCase();
-    const reciprocal = (targetPage.pageFacts.hreflang ?? []).some((alternate) =>
-      alternate.resolvedUrl !== null &&
-      normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
-      alternate.lang.trim().toLowerCase() === sourceLanguage,
+    const reciprocal = (targetPage.pageFacts.hreflang ?? []).some(
+      (alternate) =>
+        alternate.resolvedUrl !== null &&
+        normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
+        alternate.lang.trim().toLowerCase() === sourceLanguage,
     );
     edge.verification = reciprocal ? 'verified' : 'not_observed';
     if (!reciprocal) {
-      edge.details = 'Target page does not declare a reciprocal hreflang link to the source language';
+      edge.details =
+        'Target page does not declare a reciprocal hreflang link to the source language';
       addFinding({
         code: 'hreflang_not_reciprocal',
         severity: 'warning',
@@ -551,15 +679,29 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   for (const item of queue) {
     if (nodes.has(item.url)) continue;
     nodes.set(item.url, {
-      url: item.url, kind: item.kind, requestedUrl: item.url, finalUrl: null,
-      status: null, contentType: null, title: null, htmlLang: null, indexable: null,
-      robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
-      canonicalUrl: null, fetchState: 'not_fetched', failureReason: 'Not fetched because the traversal budget was reached',
+      url: item.url,
+      kind: item.kind,
+      requestedUrl: item.url,
+      finalUrl: null,
+      status: null,
+      contentType: null,
+      title: null,
+      htmlLang: null,
+      indexable: null,
+      robotsAllowed: null,
+      robotsStatus: null,
+      robotsHttpStatus: null,
+      robotsMatchedRule: null,
+      canonicalUrl: null,
+      fetchState: 'not_fetched',
+      failureReason: 'Not fetched because the traversal budget was reached',
       redirectChain: [],
     });
   }
 
-  const resumableStopReasons = stopReasons.filter((reason) => reason !== 'Execution time budget reached');
+  const resumableStopReasons = stopReasons.filter(
+    (reason) => reason !== 'Execution time budget reached',
+  );
   const checkpoint: ProRouteGraphCheckpoint = {
     version: 1,
     primaryOrigin,
@@ -586,7 +728,12 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     edges,
     findings,
     limits: { maxPages, maxLanguagePages, maxDurationMs },
-    stats: { fetchedPages: fetched.size, failedPages, skippedDuplicates, truncated: queue.length > 0 || stopReasons.length > 0 },
+    stats: {
+      fetchedPages: fetched.size,
+      failedPages,
+      skippedDuplicates,
+      truncated: queue.length > 0 || stopReasons.length > 0,
+    },
     stopReasons: [...new Set(stopReasons)],
     checkpoint,
   };

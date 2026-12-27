@@ -1,10 +1,19 @@
 import { performance } from 'node:perf_hooks';
 import { createPostgresClient, PostgresProRouteAnalysisRepository } from '@seo-inspector/database';
-import { toProRouteAnalysisReport, type ProRouteGraphCheckpoint } from '@seo-inspector/pro-analysis';
+import {
+  toProRouteAnalysisReport,
+  type ProRouteGraphCheckpoint,
+} from '@seo-inspector/pro-analysis';
 import { runSiteProRouteAnalysis } from '@/lib/pro-preflight';
 
 export interface ProRouteWorkerResult {
-  status: 'idle' | 'completed' | 'checkpoint_saved' | 'deferred_fairness_slot' | 'retry_scheduled_or_failed' | 'deferred_no_budget';
+  status:
+    | 'idle'
+    | 'completed'
+    | 'checkpoint_saved'
+    | 'deferred_fairness_slot'
+    | 'retry_scheduled_or_failed'
+    | 'deferred_no_budget';
   analysisId?: string;
   analysisStatus?: string;
   attempts?: number;

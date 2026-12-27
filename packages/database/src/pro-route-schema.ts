@@ -1,4 +1,14 @@
-import { check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { projects } from './schema';
 
@@ -21,7 +31,9 @@ export const proRouteAnalyses = pgTable(
   'pro_route_analyses',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
     submittedUrl: text('submitted_url').notNull(),
     primaryOrigin: text('primary_origin'),
     normalizedTerminalUrl: text('normalized_terminal_url'),
@@ -48,12 +60,18 @@ export const proRouteAnalyses = pgTable(
     index('pro_route_analyses_status_updated_idx').on(table.status, table.updatedAt),
     index('pro_route_analyses_terminal_url_idx').on(table.normalizedTerminalUrl),
     index('pro_route_analyses_queue_idx').on(table.status, table.availableAt, table.createdAt),
-    check('pro_route_analyses_attempts_valid', sql`${table.attempts} >= 0 AND ${table.maxAttempts} BETWEEN 1 AND 10`),
-    check('pro_route_analyses_lease_valid', sql`(
+    check(
+      'pro_route_analyses_attempts_valid',
+      sql`${table.attempts} >= 0 AND ${table.maxAttempts} BETWEEN 1 AND 10`,
+    ),
+    check(
+      'pro_route_analyses_lease_valid',
+      sql`(
       (${table.status} = 'running' AND ${table.leaseToken} IS NOT NULL AND ${table.leaseOwner} IS NOT NULL AND ${table.leaseExpiresAt} IS NOT NULL)
       OR
       (${table.status} <> 'running' AND ${table.leaseToken} IS NULL AND ${table.leaseOwner} IS NULL AND ${table.leaseExpiresAt} IS NULL)
-    )`),
+    )`,
+    ),
     check('pro_route_analyses_engine_version_nonempty', sql`${table.engineVersion} <> ''`),
     check('pro_route_analyses_schema_version_nonempty', sql`${table.schemaVersion} <> ''`),
     check(
@@ -75,7 +93,5 @@ export const proRouteEnqueueLimits = pgTable(
     requestCount: integer('request_count').notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [
-    check('pro_route_enqueue_limits_count_valid', sql`${table.requestCount} >= 0`),
-  ],
+  (table) => [check('pro_route_enqueue_limits_count_valid', sql`${table.requestCount} >= 0`)],
 );

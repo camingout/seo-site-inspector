@@ -29,11 +29,13 @@ const preflight = {
 describe('buildProRouteGraph', () => {
   it('requires successful preflight before any route fetch', async () => {
     const fetchPage = vi.fn();
-    await expect(buildProRouteGraph({
-      preflight: { ok: false, submittedUrl: terminalUrl, stopReason: 'ambiguous_host' },
-      terminalPage: page(terminalUrl),
-      fetchPage,
-    })).rejects.toThrow(/preflight failed/i);
+    await expect(
+      buildProRouteGraph({
+        preflight: { ok: false, submittedUrl: terminalUrl, stopReason: 'ambiguous_host' },
+        terminalPage: page(terminalUrl),
+        fetchPage,
+      }),
+    ).rejects.toThrow(/preflight failed/i);
     expect(fetchPage).not.toHaveBeenCalled();
   });
 
@@ -43,7 +45,9 @@ describe('buildProRouteGraph', () => {
     const terminal = page(terminalUrl, {
       pageFacts: {
         sourceUrl: terminalUrl,
-        breadcrumbs: [{ targetUrl: categoryUrl, position: 1, label: 'Catalog', source: 'microdata' }],
+        breadcrumbs: [
+          { targetUrl: categoryUrl, position: 1, label: 'Catalog', source: 'microdata' },
+        ],
       },
     });
     const category = page(categoryUrl, {
@@ -61,7 +65,9 @@ describe('buildProRouteGraph', () => {
     });
 
     const graph = await buildProRouteGraph({
-      preflight, terminalPage: terminal, fetchPage,
+      preflight,
+      terminalPage: terminal,
+      fetchPage,
     });
 
     expect(graph.primaryOrigin).toBe(origin);
@@ -70,18 +76,22 @@ describe('buildProRouteGraph', () => {
     expect(fetchPage).toHaveBeenCalledWith(rootUrl, expect.any(AbortSignal));
     expect(graph.nodes.map((node) => node.url)).toContain(categoryUrl);
     expect(graph.nodes.map((node) => node.url)).toContain(rootUrl);
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: categoryUrl,
-      to: terminalUrl,
-      relation: 'internal_parent_child',
-      verification: 'verified',
-    }));
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl,
-      to: categoryUrl,
-      relation: 'breadcrumb_parent',
-      verification: 'verified',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: categoryUrl,
+        to: terminalUrl,
+        relation: 'internal_parent_child',
+        verification: 'verified',
+      }),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: categoryUrl,
+        relation: 'breadcrumb_parent',
+        verification: 'verified',
+      }),
+    );
     expect(graph.stats.fetchedPages).toBe(3);
   });
 
@@ -99,39 +109,59 @@ describe('buildProRouteGraph', () => {
       fetchPage: async (url) => page(url),
     });
 
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl, to: alternateUrl, relation: 'hreflang',
-      source: 'hreflang', verification: 'not_observed', language: 'de',
-    }));
-    expect(graph.nodes).toContainEqual(expect.objectContaining({
-      url: alternateUrl, kind: 'language_alternate', fetchState: 'verified',
-    }));
-    expect(graph.edges.some((edge) => edge.to === alternateUrl && edge.relation === 'breadcrumb_parent')).toBe(false);
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: alternateUrl,
+        relation: 'hreflang',
+        source: 'hreflang',
+        verification: 'not_observed',
+        language: 'de',
+      }),
+    );
+    expect(graph.nodes).toContainEqual(
+      expect.objectContaining({
+        url: alternateUrl,
+        kind: 'language_alternate',
+        fetchState: 'verified',
+      }),
+    );
+    expect(
+      graph.edges.some((edge) => edge.to === alternateUrl && edge.relation === 'breadcrumb_parent'),
+    ).toBe(false);
   });
 
   it('confirms hreflang reciprocity only when the target points back with the source language', async () => {
     const alternateUrl = 'https://example.de/produkt';
     const terminal = page(terminalUrl, {
       pageFacts: {
-        sourceUrl: terminalUrl, htmlLang: 'uk',
+        sourceUrl: terminalUrl,
+        htmlLang: 'uk',
         hreflang: [{ lang: 'de', resolvedUrl: alternateUrl }],
       },
     });
     const graph = await buildProRouteGraph({
       preflight,
       terminalPage: terminal,
-      fetchPage: async (url) => page(url, {
-        pageFacts: {
-          sourceUrl: url, htmlLang: 'de',
-          hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
-        },
-      }),
+      fetchPage: async (url) =>
+        page(url, {
+          pageFacts: {
+            sourceUrl: url,
+            htmlLang: 'de',
+            hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
+          },
+        }),
     });
 
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl, to: alternateUrl, relation: 'hreflang',
-      verification: 'verified', language: 'de',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: alternateUrl,
+        relation: 'hreflang',
+        verification: 'verified',
+        language: 'de',
+      }),
+    );
   });
 
   it('flags a canonical target that redirects instead of returning 200 at the declared URL', async () => {
@@ -144,26 +174,31 @@ describe('buildProRouteGraph', () => {
     const graph = await buildProRouteGraph({
       preflight,
       terminalPage: terminal,
-      fetchPage: async (url) => url === canonicalUrl
-        ? page(url, {
-          finalUrl: redirectedUrl,
-          canonicalUrl: redirectedUrl,
-          pageFacts: { sourceUrl: redirectedUrl, canonical: redirectedUrl },
-          redirectChain: [{ from: canonicalUrl, to: redirectedUrl, status: 301 }],
-        })
-        : page(url),
+      fetchPage: async (url) =>
+        url === canonicalUrl
+          ? page(url, {
+              finalUrl: redirectedUrl,
+              canonicalUrl: redirectedUrl,
+              pageFacts: { sourceUrl: redirectedUrl, canonical: redirectedUrl },
+              redirectChain: [{ from: canonicalUrl, to: redirectedUrl, status: 301 }],
+            })
+          : page(url),
     });
 
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl,
-      to: redirectedUrl,
-      relation: 'canonical',
-      verification: 'conflict',
-    }));
-    expect(graph.findings).toContainEqual(expect.objectContaining({
-      code: 'canonical_target_redirects',
-      severity: 'error',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: redirectedUrl,
+        relation: 'canonical',
+        verification: 'conflict',
+      }),
+    );
+    expect(graph.findings).toContainEqual(
+      expect.objectContaining({
+        code: 'canonical_target_redirects',
+        severity: 'error',
+      }),
+    );
   });
 
   it('stops at the page budget and reports truncation instead of implying a complete graph', async () => {
@@ -177,16 +212,21 @@ describe('buildProRouteGraph', () => {
       },
     });
     const graph = await buildProRouteGraph({
-      preflight, terminalPage: terminal, maxPages: 2,
+      preflight,
+      terminalPage: terminal,
+      maxPages: 2,
       fetchPage: async (url) => page(url),
     });
 
     expect(graph.stats.fetchedPages).toBe(2);
     expect(graph.stats.truncated).toBe(true);
     expect(graph.stopReasons).toContain('Maximum fetched-page limit reached');
-    expect(graph.nodes).toContainEqual(expect.objectContaining({
-      url: origin + '/', fetchState: 'not_fetched',
-    }));
+    expect(graph.nodes).toContainEqual(
+      expect.objectContaining({
+        url: origin + '/',
+        fetchState: 'not_fetched',
+      }),
+    );
   });
 
   it('keeps queued candidates visible when the overall execution time budget is exhausted', async () => {
@@ -209,9 +249,12 @@ describe('buildProRouteGraph', () => {
       expect(fetchPage).not.toHaveBeenCalled();
       expect(graph.stats.truncated).toBe(true);
       expect(graph.stopReasons).toContain('Execution time budget reached');
-      expect(graph.nodes).toContainEqual(expect.objectContaining({
-        url: origin + '/catalog', fetchState: 'not_fetched',
-      }));
+      expect(graph.nodes).toContainEqual(
+        expect.objectContaining({
+          url: origin + '/catalog',
+          fetchState: 'not_fetched',
+        }),
+      );
     } finally {
       now.mockRestore();
     }
@@ -229,7 +272,9 @@ describe('buildProRouteGraph', () => {
     let firstSlice: Awaited<ReturnType<typeof buildProRouteGraph>>;
     try {
       firstSlice = await buildProRouteGraph({
-        preflight, terminalPage: terminal, maxDurationMs: 1_000,
+        preflight,
+        terminalPage: terminal,
+        maxDurationMs: 1_000,
         fetchPage: vi.fn(),
       });
     } finally {
@@ -263,18 +308,31 @@ describe('buildProRouteGraph', () => {
       },
     });
     const graph = await buildProRouteGraph({
-      preflight, terminalPage: terminal,
-      fetchPage: async (url) => page(url, {
-        status: 404, contentType: 'text/html', pageFacts: null, failureReason: 'HTTP 404',
-      }),
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) =>
+        page(url, {
+          status: 404,
+          contentType: 'text/html',
+          pageFacts: null,
+          failureReason: 'HTTP 404',
+        }),
     });
 
-    expect(graph.nodes).toContainEqual(expect.objectContaining({
-      url: origin + '/missing', fetchState: 'unavailable', status: 404,
-    }));
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      to: origin + '/missing', relation: 'breadcrumb_parent', verification: 'unavailable',
-    }));
+    expect(graph.nodes).toContainEqual(
+      expect.objectContaining({
+        url: origin + '/missing',
+        fetchState: 'unavailable',
+        status: 404,
+      }),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        to: origin + '/missing',
+        relation: 'breadcrumb_parent',
+        verification: 'unavailable',
+      }),
+    );
     expect(graph.stats.failedPages).toBeGreaterThan(0);
   });
 });
