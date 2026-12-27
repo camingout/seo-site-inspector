@@ -2,13 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
 
 export type ProRouteAnalysisStatus =
-  | 'queued'
-  | 'running'
-  | 'completed'
-  | 'partial'
-  | 'blocked'
-  | 'failed'
-  | 'cancelled';
+  'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
 
 export interface ProRouteAnalysisRecord {
   id: string;
@@ -48,7 +42,9 @@ interface AnalysisRow {
   available_at: Date | string; started_at: Date | string | null;
   completed_at: Date | string | null; created_at: Date | string; updated_at: Date | string;
 }
-interface ClaimedRow extends AnalysisRow { lease_token: string }
+interface ClaimedRow extends AnalysisRow {
+  lease_token: string;
+}
 
 // prettier-ignore
 function mapRow(row: AnalysisRow): ProRouteAnalysisRecord {
