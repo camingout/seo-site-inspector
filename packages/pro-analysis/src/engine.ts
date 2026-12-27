@@ -1,0 +1,57 @@
+import { buildProRouteGraph, type ProRouteGraph } from './graph-traversal.js';
+import { createProRoutePageFetcher, type ProRoutePageFetcherOptions } from './page-fetcher.js';
+import { runProPreflight, toProPreflightResult, type ProPreflightExecutionResult, type ProPreflightOptions } from './preflight.js';
+
+export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetchTerminalPage'> {
+  maxPages?: number;
+  maxLanguagePages?: number;
+  fetcher?: Omit<ProRoutePageFetcherOptions, 'primaryOrigin' | 'signal'>;
+}
+
+export interface ProRouteAnalysisResult {
+  preflight: ProPreflightExecutionResult;
+  graph: ProRouteGraph | null;
+}
+
+/**
+ * Complete Pro execution sequence: mandatory root/terminal preflight first,
+ * followed by bounded route-graph traversal. A failed preflight never invokes
+ * the graph engine.
+ */
+export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Promise<ProRouteAnalysisResult> {
+  let primaryOrigin: string | null = null;
+  let fetchPage: ReturnType<typeof createProRoutePageFetcher> | null = null;
+
+  const preflight = await runProPreflight({
+    submittedUrl: options.submittedUrl,
+    signal: options.signal,
+    checkRootVersions: async (variants, signal) => {
+      const result = await options.checkRootVersions(variants, signal);
+      if (result.ok) primaryOrigin = result.primaryOrigin;
+      return result;
+    },
+    fetchTerminalPage: async (url, signal) => {
+      if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
+      fetchPage = createProRoutePageFetcher({
+        ...options.fetcher,
+        primaryOrigin,
+        ...(signal ? { signal } : {}),
+      });
+      return fetchPage(url, signal);
+    },
+  });
+
+  if (!preflight.ok) return { preflight, graph: null };
+  if (!fetchPage) throw new Error('Pro preflight succeeded without initializing the safe page fetcher');
+
+  const graph = await buildProRouteGraph({
+    preflight: toProPreflightResult(preflight),
+    terminalPage: preflight.terminalPage,
+    fetchPage,
+    ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
+    ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+
+  return { preflight, graph };
+}
