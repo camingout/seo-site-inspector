@@ -1,6 +1,19 @@
-import { buildProRouteGraph, type ProRouteGraph, type ProRouteGraphCheckpoint } from './graph-traversal.js';
-import { createProRoutePageFetcher, type ProRouteDocumentFetcher, type ProRoutePageFetcherOptions } from './page-fetcher.js';
-import { runProPreflight, toProPreflightResult, type ProPreflightExecutionResult, type ProPreflightOptions } from './preflight.js';
+import {
+  buildProRouteGraph,
+  type ProRouteGraph,
+  type ProRouteGraphCheckpoint,
+} from './graph-traversal.js';
+import {
+  createProRoutePageFetcher,
+  type ProRouteDocumentFetcher,
+  type ProRoutePageFetcherOptions,
+} from './page-fetcher.js';
+import {
+  runProPreflight,
+  toProPreflightResult,
+  type ProPreflightExecutionResult,
+  type ProPreflightOptions,
+} from './preflight.js';
 
 export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetchTerminalPage'> {
   maxPages?: number;
@@ -35,9 +48,10 @@ export async function runProRouteAnalysis(options: ProRouteAnalysisOptions): Pro
     },
     fetchTerminalPage: async (url, signal) => {
       if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
-      const remainingDurationMs = options.maxDurationMs === undefined
-    ? undefined
-    : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
+      const remainingDurationMs =
+    options.maxDurationMs === undefined
+      ? undefined
+      : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
   const fetchPage = createProRoutePageFetcher({
         ...options.fetcher,
         primaryOrigin,
