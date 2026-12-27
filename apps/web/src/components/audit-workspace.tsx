@@ -114,7 +114,9 @@ async function readJsonResponse<T>(response: Response, fallbackMessage: string):
   } catch {
     const detail = body.trim().replace(/\s+/g, ' ').slice(0, 240);
     throw new Error(
-      `${fallbackMessage}: сервер повернув не JSON (HTTP ${response.status}).${detail ? ' ' + detail : ''}`,
+      `${fallbackMessage}: сервер повернув не JSON (HTTP ${response.status}).${
+        detail ? ' ' + detail : ''
+      }`,
     );
   }
 }
@@ -163,7 +165,11 @@ export default function AuditWorkspace() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyRequestId = useRef(0);
   const [audit, setAudit] = useState<AuditProgressResponse | null>(null);
-  const [startingAudit, setStartingAudit] = useState<{ siteUrl: string; auditType: 'full' | 'template_deep'; mode: 'combined' | 'sitemap' | 'crawl' } | null>(null);
+  const [startingAudit, setStartingAudit] = useState<{
+    siteUrl: string;
+    auditType: 'full' | 'template_deep';
+    mode: 'combined' | 'sitemap' | 'crawl';
+  } | null>(null);
   const auditRequestId = useRef(0);
   const requestedAuditType = useRef<'full' | 'template_deep'>('full');
   const [submitting, setSubmitting] = useState(false);
@@ -182,7 +188,9 @@ export default function AuditWorkspace() {
       const payload = await response.json() as AuditHistoryResponse | { error?: string };
       if (requestId !== historyRequestId.current) return;
       if (!response.ok) {
-        throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
+        throw new Error(
+          'error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію',
+        );
       }
       setHistoryError(null);
       const historyPayload = payload as AuditHistoryResponse;
@@ -208,7 +216,9 @@ export default function AuditWorkspace() {
         const payload = await response.json() as AuditHistoryResponse | { error?: string };
         if (controller.signal.aborted || requestId !== historyRequestId.current) return;
         if (!response.ok) {
-          throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію');
+          throw new Error(
+            'error' in payload && payload.error ? payload.error : 'Не вдалося завантажити історію',
+          );
         }
         setHistoryError(null);
         const historyPayload = payload as AuditHistoryResponse;
@@ -218,7 +228,9 @@ export default function AuditWorkspace() {
         if (controller.signal.aborted || requestId !== historyRequestId.current) return;
         setHistoryError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію');
       } finally {
-        if (!controller.signal.aborted && requestId === historyRequestId.current) setHistoryLoading(false);
+        if (!controller.signal.aborted && requestId === historyRequestId.current) {
+          setHistoryLoading(false);
+        }
       }
     };
 
@@ -237,7 +249,9 @@ export default function AuditWorkspace() {
     const payload = await response.json() as AuditProgressResponse | { error?: string };
     if (signal?.aborted) return null;
     if (!response.ok) {
-      throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту');
+      throw new Error(
+        'error' in payload && payload.error ? payload.error : 'Не вдалося отримати стан аудиту',
+      );
     }
     setAudit(payload as AuditProgressResponse);
     setStartingAudit(null);
@@ -346,11 +360,18 @@ export default function AuditWorkspace() {
       const response = await fetch('/api/domain-check', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ siteUrl: requestedSiteUrl, ...(primary ? { primaryUrl: primary } : {}) }),
+        body: JSON.stringify({
+          siteUrl: requestedSiteUrl,
+          ...(primary ? { primaryUrl: primary } : {}),
+        }),
       });
       const payload = await response.json() as DomainVersionCheck | { error?: string };
       if (!response.ok || !('probes' in payload)) {
-        throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося перевірити адреси сайту');
+        throw new Error(
+          'error' in payload && payload.error
+            ? payload.error
+            : 'Не вдалося перевірити адреси сайту',
+        );
       }
       if (requestId !== domainCheckRequestId.current) return;
       setDomainCheck(payload);
@@ -382,23 +403,42 @@ export default function AuditWorkspace() {
   }
 
   async function startAudit(selectedAuditType: 'full' | 'template_deep' = auditType) {
-    const selectedPrimary = domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
+    const selectedPrimary =
+      domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
     if (!domainCheck?.ready || !selectedPrimary) return;
     const requestId = ++auditRequestId.current;
     setError(null); setAudit(null); setAuditId(null); setSubmitting(true);
-    setStartingAudit({ siteUrl: selectedPrimary, auditType: selectedAuditType, mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode });
+    setStartingAudit({
+      siteUrl: selectedPrimary,
+      auditType: selectedAuditType,
+      mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode,
+    });
     try {
       const response = await fetch('/api/audits', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ siteUrl: selectedPrimary, primaryUrl: selectedPrimary, mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode, auditType: selectedAuditType }),
+        body: JSON.stringify({
+          siteUrl: selectedPrimary,
+          primaryUrl: selectedPrimary,
+          mode: selectedAuditType === 'template_deep' ? 'sitemap' : mode,
+          auditType: selectedAuditType,
+        }),
       });
-      const payload = await readJsonResponse<{ auditId?: string; error?: string; status?: string }>(response, 'Не вдалося створити аудит');
-      if (!response.ok || !payload.auditId) throw new Error(payload.error ?? 'Не вдалося створити аудит');
+      const payload = await readJsonResponse<{
+        auditId?: string;
+        error?: string;
+        status?: string;
+      }>(response, 'Не вдалося створити аудит');
+      if (!response.ok || !payload.auditId) {
+        throw new Error(payload.error ?? 'Не вдалося створити аудит');
+      }
       if (requestId !== auditRequestId.current) {
         void refreshHistory(1);
         return;
       }
-      setAuditId(payload.auditId); setSiteUrl(selectedPrimary); setDomainCheck(null); setHistoryPage(1);
+      setAuditId(payload.auditId);
+      setSiteUrl(selectedPrimary);
+      setDomainCheck(null);
+      setHistoryPage(1);
       void refreshHistory(1);
     } catch (cause) {
       if (requestId === auditRequestId.current) {
@@ -409,7 +449,9 @@ export default function AuditWorkspace() {
   }
 
   async function cancelAudit(id: string) {
-    if (!window.confirm('Зупинити цей аудит? Уже збережені результати залишаться в історії.')) return;
+    if (!window.confirm('Зупинити цей аудит? Уже збережені результати залишаться в історії.')) {
+      return;
+    }
     setCancelling(true);
     setError(null);
     try {
@@ -418,7 +460,9 @@ export default function AuditWorkspace() {
         headers: { 'content-type': 'application/json' },
       });
       const payload = await response.json() as { cancelled?: boolean; error?: string };
-      if (!response.ok || !payload.cancelled) throw new Error(payload.error ?? 'Не вдалося зупинити аудит');
+      if (!response.ok || !payload.cancelled) {
+        throw new Error(payload.error ?? 'Не вдалося зупинити аудит');
+      }
       await refreshAudit(id);
       await refreshHistory(historyPage);
     } catch (cause) {
@@ -460,6 +504,7 @@ export default function AuditWorkspace() {
   const isActive = audit?.audit.status === 'queued' || audit?.audit.status === 'running';
 
   return (
+    // prettier-ignore
     <div className="grid w-full min-w-0 gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-6">
       <section id="new-audit-form" className="min-w-0 max-w-full scroll-mt-24 rounded-xl border border-border bg-surface-1 p-4 sm:p-5 lg:p-6">
         <div className="mb-6">
