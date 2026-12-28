@@ -38,6 +38,24 @@ interface ProFinding {
   to?: string;
   message: string;
 }
+interface ProPageCheckResult {
+  check: string;
+  category: string;
+  severity: string;
+  status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
+  message: string;
+  recommendation: string | null;
+}
+interface ProPageAnalysisPage {
+  requestedUrl: string;
+  finalUrl: string;
+  httpStatus: number | null;
+  contentType: string | null;
+  analysisStatus: 'completed' | 'incomplete';
+  context: { page: { title: string | null } } | null;
+  checkResults: ProPageCheckResult[];
+  failureReason: string | null;
+}
 interface ProReport {
   schemaVersion: '1';
   status: 'blocked' | 'completed' | 'partial';
@@ -61,6 +79,13 @@ interface ProReport {
     terminalRedirectChain: Array<{ from: string; to: string; status: number }>;
   };
   graph: null | { nodes: ProNode[]; edges: ProEdge[]; findings: ProFinding[] };
+  pageAnalysis: {
+    fetchedPages: number;
+    analyzedPages: number;
+    incompletePages: number;
+    totalFindings: number;
+    pages: ProPageAnalysisPage[];
+  };
   execution: null | {
     limits: { maxPages: number; maxLanguagePages: number; maxDurationMs: number };
     stats: {
@@ -302,9 +327,9 @@ export default function ProRouteWorkspace() {
             Аналіз SEO-залежностей
           </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи сторінку сайту. Аналіз побудує граф SEO-залежностей і перевірить breadcrumbs,
-            внутрішні зв’язки, canonical і hreflang, відокремлюючи підтверджені зв’язки,
-            URL-кандидати та мовні альтернативи.
+            Вкажи сторінку сайту. Pro виконає стандартні SEO-перевірки кожної отриманої сторінки,
+            а потім побудує граф залежностей: breadcrumbs, внутрішні зв’язки, canonical і hreflang.
+            Результати перевірок сторінок і міжсторінкових зв’язків показуються окремо.
           </p>
         </div>
         {analysis ? (
@@ -439,6 +464,102 @@ export default function ProRouteWorkspace() {
                     </p>
                   </div>
                 ))}
+              </div>
+
+              <div className="rounded-xl border border-border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-text-primary">Стандартний SEO-аналіз сторінок</h3>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {report.pageAnalysis.analyzedPages} із {report.pageAnalysis.fetchedPages} отриманих сторінок пройшли стандартні перевірки · проблем і недостатніх даних: {report.pageAnalysis.totalFindings}
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-border px-2 py-1 text-xs text-text-secondary">
+                    Неповний аналіз: {report.pageAnalysis.incompletePages}
+                  </span>
+                </div>
+                {report.pageAnalysis.pages.length ? (
+                  <div className="mt-3 space-y-3">
+                    {report.pageAnalysis.pages.map((page) => {
+                      const pageFindings = page.checkResults.filter(
+                        (check) => check.status === 'failed' || check.status === 'insufficient_data',
+                      );
+                      return (
+                        <article key={page.requestedUrl} className="rounded-lg bg-surface-2 p-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={page.analysisStatus === 'completed'
+                              ? 'rounded-full border border-emerald-800 px-2 py-1 text-[11px] text-emerald-300'
+                              : 'rounded-full border border-amber-800 px-2 py-1 text-[11px] text-amber-300'}>
+                              {page.analysisStatus === 'completed' ? 'Перевірено' : 'Неповний аналіз'}
+                            </span>
+                            <span className="text-[11px] text-text-muted">HTTP {page.httpStatus ?? '—'}</span>
+                            {page.analysisStatus === 'completed' ? (
+                              <span className="text-[11px] text-text-muted">
+                                Перевірок: {page.checkResults.length} · Проблем: {pageFindings.length}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-2 break-all text-xs font-medium text-text-primary">
+                            {page.finalUrl}
+                          </p>
+                          {page.requestedUrl !== page.finalUrl ? (
+                            <p className="mt-1 break-all text-[11px] text-text-muted">
+                              Запитаний URL: {page.requestedUrl}
+                            </p>
+                          ) : null}
+                          {page.context?.page.title ? (
+                            <p className="mt-1 text-xs text-text-secondary">{page.context.page.title}</p>
+                          ) : null}
+                          {page.analysisStatus === 'incomplete' ? (
+                            <p className="mt-2 text-xs text-amber-300">
+                              {page.failureReason ?? 'Сторінку не вдалося повністю проаналізувати.'}
+                            </p>
+                          ) : (
+                            <>
+                              {pageFindings.length ? (
+                                <div className="mt-3 space-y-2">
+                                  {pageFindings.map((check, index) => (
+                                    <div key={check.check + index} className="rounded-md border border-border bg-canvas p-2">
+                                      <p className={check.severity === 'critical' || check.severity === 'error'
+                                        ? 'text-xs font-semibold text-rose-300'
+                                        : 'text-xs font-semibold text-amber-300'}>
+                                        {check.severity.toUpperCase()} · {check.check}
+                                      </p>
+                                      <p className="mt-1 text-xs text-text-secondary">{check.message}</p>
+                                      {check.recommendation ? (
+                                        <p className="mt-1 text-xs text-text-muted">{check.recommendation}</p>
+                                      ) : null}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="mt-2 text-xs text-emerald-300">
+                                  Проблем стандартними перевірками не виявлено.
+                                </p>
+                              )}
+                              <details className="mt-3">
+                                <summary className="cursor-pointer text-xs text-text-muted">
+                                  Усі перевірки ({page.checkResults.length})
+                                </summary>
+                                <div className="mt-2 space-y-1">
+                                  {page.checkResults.map((check, index) => (
+                                    <div key={check.check + index} className="flex flex-wrap items-baseline gap-x-2 rounded-md bg-canvas p-2 text-[11px]">
+                                      <span className="font-medium text-text-primary">{check.check}</span>
+                                      <span className="text-text-muted">{check.status}</span>
+                                      <span className="text-text-secondary">{check.message}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </details>
+                            </>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-text-secondary">Сторінки ще не отримані або Preflight не пройшов.</p>
+                )}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
