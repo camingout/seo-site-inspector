@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import ScheduleCountdown from './schedule-countdown';
 
 type ProStatus =
   'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
@@ -295,15 +296,15 @@ export default function ProRouteWorkspace() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
-            Pro · Reverse Route Analysis
+            Аналіз SEO-залежностей
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-text-primary sm:text-3xl">
-            Відновити шлях до сторінки
+            Аналіз SEO-залежностей
           </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи кінцеву сторінку товару, послуги або статті. Pro перевірить основний домен,
-            відновить breadcrumbs-маршрут і покаже окремо підтверджені зв’язки, URL-кандидати та
-            мовні альтернативи.
+            Вкажи сторінку сайту. Аналіз побудує граф SEO-залежностей і перевірить breadcrumbs,
+            внутрішні зв’язки, canonical і hreflang, відокремлюючи підтверджені зв’язки,
+            URL-кандидати та мовні альтернативи.
           </p>
         </div>
         {analysis ? (
@@ -363,7 +364,8 @@ export default function ProRouteWorkspace() {
 
       {analysis ? (
         <div className="mt-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 p-4">
+          <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 p-4">
+            {analysis.status === 'queued' ? <ScheduleCountdown /> : null}
             <div className="min-w-0">
               <p className="break-all text-sm font-medium text-text-primary">
                 {analysis.submittedUrl}
