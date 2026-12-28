@@ -229,6 +229,9 @@ importers:
 
   packages/pro-analysis:
     dependencies:
+      '@seo-inspector/analysis-engine':
+        specifier: workspace:*
+        version: link:../analysis-engine
       '@seo-inspector/crawler':
         specifier: workspace:*
         version: link:../crawler
