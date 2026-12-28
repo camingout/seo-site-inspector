@@ -118,4 +118,20 @@ describe('runProPreflight', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.stopReason).toBe('HTTP status 404');
   });
+  it('does not start root checks or terminal fetch after the absolute deadline', async () => {
+    const checkRootVersions = vi.fn();
+    const fetchTerminalPage = vi.fn();
+    const result = await runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() - 1,
+      checkRootVersions,
+      fetchTerminalPage,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+    expect(checkRootVersions).not.toHaveBeenCalled();
+    expect(fetchTerminalPage).not.toHaveBeenCalled();
+  });
+
 });

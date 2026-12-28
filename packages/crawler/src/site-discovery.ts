@@ -29,6 +29,8 @@ export interface SiteDiscoveryOptions {
   /** Requested sitemap document budget; the fetcher enforces a hard ceiling of 12. */
   maxSitemapDocuments?: number;
   maxDurationMs?: number;
+  /** Absolute Pro execution deadline shared with preflight and graph traversal. */
+  deadlineAt?: number;
   timeoutMs?: number;
   userAgent?: string;
   signal?: AbortSignal;
@@ -56,19 +58,24 @@ export async function discoverSiteUrls(
   fetchDocument?: FetchDocument,
 ): Promise<SiteDiscoveryResult> {
   const startUrl = normalizeUrl(options.startUrl);
+  const deadlineAt = options.deadlineAt ?? Date.now() + (options.maxDurationMs ?? 30_000);
+  const remainingMs = (): number => Math.max(0, deadlineAt - Date.now());
+  if (remainingMs() <= 0) throw new Error('execution_time_budget_reached');
   const robotsOptions: RobotsFetchOptions = {
     startUrl,
-    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    timeoutMs: Math.max(1, Math.min(options.timeoutMs ?? 15_000, remainingMs())),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
     ...(options.signal ? { signal: options.signal } : {}),
   };
   const robots = await fetchRobotsTxt(robotsOptions, fetchDocument);
+  const sitemapRemainingMs = remainingMs();
+  if (sitemapRemainingMs <= 0) throw new Error('execution_time_budget_reached');
   const sitemapOptions: SitemapFetchOptions = {
     startUrl,
     includeSubdomains: options.includeSubdomains ?? false,
     maxDocuments: options.maxSitemapDocuments ?? 12,
-    ...(options.maxDurationMs === undefined ? {} : { maxDurationMs: options.maxDurationMs }),
-    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    maxDurationMs: Math.max(1, Math.min(options.maxDurationMs ?? 30_000, sitemapRemainingMs)),
+    timeoutMs: Math.max(1, Math.min(options.timeoutMs ?? 15_000, sitemapRemainingMs)),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0
@@ -112,10 +119,23 @@ export async function discoverSiteUrls(
       if (robotsByOrigin[origin]) return;
       const representativeUrl = candidateUrls.find((url) => new URL(url).origin === origin);
       if (!representativeUrl) return;
+      const remaining = remainingMs();
+      if (remaining <= 0) {
+        robotsByOrigin[origin] = {
+          url: new URL('/robots.txt', representativeUrl).toString(),
+          finalUrl: null,
+          httpStatus: null,
+          status: 'unreachable',
+          parsed: null,
+          sitemapUrls: [],
+          failureReason: 'Pro execution time budget reached before robots.txt could be fetched',
+        };
+        return;
+      }
       robotsByOrigin[origin] = await fetchRobotsTxt(
         {
           startUrl: representativeUrl,
-          ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+          timeoutMs: Math.max(1, Math.min(options.timeoutMs ?? 15_000, remaining)),
           ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
           ...(options.signal ? { signal: options.signal } : {}),
         },

@@ -40,22 +40,27 @@ export async function runProRouteAnalysis(
   options: ProRouteAnalysisOptions,
 ): Promise<ProRouteAnalysisResult> {
   const startedAt = Date.now();
+  const totalBudgetMs = Math.max(1, Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)));
+  const deadlineAt = startedAt + totalBudgetMs;
+  const remainingMs = (): number => Math.max(0, deadlineAt - Date.now());
   let primaryOrigin: string | null = null;
 
   const preflight = await runProPreflight({
     submittedUrl: options.submittedUrl,
+    deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
-    checkRootVersions: async (variants, signal) => {
-      const result = await options.checkRootVersions(variants, signal);
+    checkRootVersions: async (variants, signal, timeoutMs) => {
+      const result = await options.checkRootVersions(variants, signal, timeoutMs);
       if (result.ok) primaryOrigin = result.primaryOrigin;
       return result;
     },
-    fetchTerminalPage: async (url, signal) => {
+    fetchTerminalPage: async (url, signal, timeoutMs) => {
       if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
       const fetchPage = createProRoutePageFetcher(
         {
           ...options.fetcher,
           primaryOrigin,
+          timeoutMs: Math.max(1, Math.min(options.fetcher?.timeoutMs ?? 15_000, timeoutMs ?? 15_000)),
           ...(signal ? { signal } : {}),
         },
         options.fetchDocument,
@@ -67,25 +72,26 @@ export async function runProRouteAnalysis(
   if (!preflight.ok) return { preflight, graph: null };
 
   const discoverySeeds: ProDiscoverySeed[] = [];
-  const availableDiscoveryMs =
-    options.maxDurationMs === undefined ? 30_000 : options.maxDurationMs - (Date.now() - startedAt);
-  if (!options.checkpoint && availableDiscoveryMs >= 1_000) {
+  const availableDiscoveryMs = remainingMs();
+  if (!options.checkpoint && availableDiscoveryMs > 0) {
     const siteDiscovery = await discoverSiteUrls(
       {
         startUrl: preflight.primaryOrigin,
         maxSitemapDocuments: 12,
+        deadlineAt,
         maxDurationMs: Math.min(30_000, availableDiscoveryMs),
-        ...(options.fetcher?.timeoutMs === undefined
-          ? {}
-          : { timeoutMs: options.fetcher.timeoutMs }),
+        timeoutMs: Math.max(1, Math.min(options.fetcher?.timeoutMs ?? 15_000, availableDiscoveryMs)),
         ...(options.fetcher?.userAgent === undefined
           ? {}
           : { userAgent: options.fetcher.userAgent }),
         ...(options.signal ? { signal: options.signal } : {}),
       },
       options.fetchDocument,
-    );
-    for (const candidate of siteDiscovery.urls) {
+    ).catch((error: unknown) => {
+      if (remainingMs() === 0 && !options.signal?.aborted) return null;
+      throw error;
+    });
+    for (const candidate of siteDiscovery?.urls ?? []) {
       if (!candidate.sources.includes('sitemap')) continue;
       const entry = siteDiscovery.sitemap.entries.find((item) => {
         try {
@@ -110,7 +116,7 @@ export async function runProRouteAnalysis(
         });
       }
     }
-    for (const entry of siteDiscovery.sitemap.entries) {
+    for (const entry of siteDiscovery?.sitemap.entries ?? []) {
       const languageGroupUrls = [
         entry.loc,
         ...(entry.alternates ?? []).map((alternate) => alternate.href),
@@ -129,10 +135,6 @@ export async function runProRouteAnalysis(
       }
     }
   }
-  const remainingDurationMs =
-    options.maxDurationMs === undefined
-      ? undefined
-      : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
   const fetchPage = createProRoutePageFetcher(
     {
       ...options.fetcher,
@@ -149,7 +151,8 @@ export async function runProRouteAnalysis(
     ...(options.maxLanguagePages !== undefined
       ? { maxLanguagePages: options.maxLanguagePages }
       : {}),
-    ...(remainingDurationMs !== undefined ? { maxDurationMs: remainingDurationMs } : {}),
+    maxDurationMs: totalBudgetMs,
+    deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
     discoverySeeds,

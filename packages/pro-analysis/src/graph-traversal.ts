@@ -149,6 +149,8 @@ export interface ProRouteGraphOptions {
   maxLanguagePages?: number;
   /** Overall execution budget; defaults below the Vercel 300-second function ceiling. */
   maxDurationMs?: number;
+  /** Absolute deadline established before Preflight; never reset between stages. */
+  deadlineAt?: number;
   signal?: AbortSignal;
   checkpoint?: ProRouteGraphCheckpoint | null;
   discoverySeeds?: readonly ProDiscoverySeed[];
@@ -268,10 +270,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     Math.min(maxPages, 500, Math.floor(options.maxLanguagePages ?? 30)),
   );
   const maxDurationMs = Math.max(
-    1_000,
+    1,
     Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
   );
-  const deadlineAt = Date.now() + maxDurationMs;
+  const deadlineAt = options.deadlineAt ?? Date.now() + maxDurationMs;
   // A checkpoint from before standard page analysis must be rebuilt: its parsed
   // page facts cannot recreate the full CheckContext or standard check results.
   const checkpointHasPageAnalysis =
