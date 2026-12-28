@@ -44,7 +44,20 @@ export interface SitemapFetchFailure {
   url: string;
   sourceSitemap?: string;
   reason: string;
-  code: 'invalid_url' | 'fetch_failed' | 'http_error' | 'unsupported_content' | 'invalid_xml' | 'invalid_entry' | 'decompression_failed' | 'decompressed_too_large' | 'outside_scope' | 'document_limit' | 'byte_budget_exceeded' | 'deadline_exceeded' | 'cancelled';
+  code:
+    | 'invalid_url'
+    | 'fetch_failed'
+    | 'http_error'
+    | 'unsupported_content'
+    | 'invalid_xml'
+    | 'invalid_entry'
+    | 'decompression_failed'
+    | 'decompressed_too_large'
+    | 'outside_scope'
+    | 'document_limit'
+    | 'byte_budget_exceeded'
+    | 'deadline_exceeded'
+    | 'cancelled';
 }
 
 export interface SitemapDuplicateEntry {
@@ -94,7 +107,12 @@ export interface SitemapTreeResult {
   documents: SitemapDocumentResult[];
   failures: SitemapFetchFailure[];
   warnings: SitemapFetchWarning[];
-  entries: Array<{ loc: string; lastmod?: string; alternates?: Array<{ lang: string; href: string }>; sourceSitemap: string }>;
+  entries: Array<{
+    loc: string;
+    lastmod?: string;
+    alternates?: Array<{ lang: string; href: string }>;
+    sourceSitemap: string;
+  }>;
   duplicateEntries: SitemapDuplicateEntry[];
   duplicateSitemaps: SitemapDuplicateDocument[];
   references: SitemapReference[];
@@ -105,12 +123,21 @@ export interface SitemapTreeResult {
 
 const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 
-function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+function boundedInteger(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(Math.floor(value), max));
 }
 
-function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal, abortError: () => Error): Promise<T> {
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+  abortError: () => Error,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(abortError());
@@ -122,8 +149,14 @@ function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal, abortError: 
     };
     signal.addEventListener('abort', onAbort, { once: true });
     promise.then(
-      (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
-      (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error); },
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
     );
   });
 }
@@ -146,7 +179,9 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
   // reverse order. Until stacked encodings are supported, reject them explicitly
   // rather than parsing still-compressed bytes as XML.
   if (contentEncodings.length > 1 || contentEncodings.some((encoding) => encoding !== 'gzip')) {
-    throw Object.assign(new Error('Unsupported sitemap content encoding'), { code: 'unsupported_content' });
+    throw Object.assign(new Error('Unsupported sitemap content encoding'), {
+      code: 'unsupported_content',
+    });
   }
 
   // The payload signature is authoritative for file-level gzip. A server may
@@ -181,26 +216,42 @@ function decodeSitemapBody(result: HttpFetchResult, maxDecompressedBytes: number
  */
 export async function fetchSitemapTree(
   options: SitemapFetchOptions,
-  fetchDocument: (url: string, fetchOptions: HttpFetcherOptions) => Promise<HttpFetchResult> = fetchHttpPage,
+  fetchDocument: (
+    url: string,
+    fetchOptions: HttpFetcherOptions,
+  ) => Promise<HttpFetchResult> = fetchHttpPage,
 ): Promise<SitemapTreeResult> {
   const start = normalizeUrl(options.startUrl);
   const defaultSitemapUrl = new URL('/sitemap.xml', start).toString();
   const maxEntries = boundedInteger(options.maxEntries, 50_000, 1, 50_000);
   const initialDeclarations = [
-    { value: options.sitemapUrl ?? defaultSitemapUrl, source: options.sitemapUrl ? 'configured' as const : 'default' as const },
+    {
+      value: options.sitemapUrl ?? defaultSitemapUrl,
+      source: options.sitemapUrl ? ('configured' as const) : ('default' as const),
+    },
     ...(options.sitemapUrls ?? []).map((value) => ({ value, source: 'robots_txt' as const })),
   ];
   const maxDocuments = boundedInteger(options.maxDocuments, 12, 1, 12);
   const initialReferences: SitemapReference[] = [];
   const initialFailures: SitemapFetchFailure[] = [];
-  for (const { value, source } of initialDeclarations.slice(0, Math.min(maxEntries, maxDocuments))) {
+  for (const { value, source } of initialDeclarations.slice(
+    0,
+    Math.min(maxEntries, maxDocuments),
+  )) {
     try {
       const normalizedUrl = normalizeUrl(value);
-      initialReferences.push({ url: value, normalizedUrl, source, sourceSitemap: null, finalUrl: null });
+      initialReferences.push({
+        url: value,
+        normalizedUrl,
+        source,
+        sourceSitemap: null,
+        finalUrl: null,
+      });
     } catch (error) {
       initialFailures.push({
         url: value,
-        reason: error instanceof Error ? `Invalid sitemap URL: ${error.message}` : 'Invalid sitemap URL',
+        reason:
+          error instanceof Error ? `Invalid sitemap URL: ${error.message}` : 'Invalid sitemap URL',
         code: 'invalid_url',
       });
     }
@@ -208,14 +259,31 @@ export async function fetchSitemapTree(
   const initialUrls = [...new Set(initialReferences.map((reference) => reference.normalizedUrl))];
   // Hard ceilings are intentionally conservative: caller configuration may lower
   // these limits, but cannot turn sitemap discovery into an unbounded mirror.
-  const maxCompressedBytes = boundedInteger(options.maxCompressedBytes, 5 * 1024 * 1024, 1_024, 5 * 1024 * 1024);
-  const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 10 * 1024 * 1024);
-  const maxTotalCompressedBytes = boundedInteger(options.maxTotalCompressedBytes, 20 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
-  const maxTotalDecompressedBytes = boundedInteger(options.maxTotalDecompressedBytes, 30 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
-  const maxDurationMs = Math.max(
-    0,
-    Math.min(60_000, Math.floor(options.maxDurationMs ?? 30_000)),
+  const maxCompressedBytes = boundedInteger(
+    options.maxCompressedBytes,
+    5 * 1024 * 1024,
+    1_024,
+    5 * 1024 * 1024,
   );
+  const maxDecompressedBytes = boundedInteger(
+    options.maxDecompressedBytes,
+    10 * 1024 * 1024,
+    1_024,
+    10 * 1024 * 1024,
+  );
+  const maxTotalCompressedBytes = boundedInteger(
+    options.maxTotalCompressedBytes,
+    20 * 1024 * 1024,
+    1_024,
+    20 * 1024 * 1024,
+  );
+  const maxTotalDecompressedBytes = boundedInteger(
+    options.maxTotalDecompressedBytes,
+    30 * 1024 * 1024,
+    1_024,
+    30 * 1024 * 1024,
+  );
+  const maxDurationMs = Math.max(0, Math.min(60_000, Math.floor(options.maxDurationMs ?? 30_000)));
   const localDeadlineAt = Date.now() + maxDurationMs;
   const deadlineAt = Math.min(options.deadlineAt ?? Number.POSITIVE_INFINITY, localDeadlineAt);
   const controller = new AbortController();
@@ -236,10 +304,21 @@ export async function fetchSitemapTree(
   };
 
   const result: SitemapTreeResult = {
-    documents: [], failures: initialFailures, warnings: [], entries: [], duplicateEntries: [], duplicateSitemaps: [],
-    references: initialReferences, duplicateReferences: [], duplicateDocumentAliases: [], truncated: initialDeclarations.length > Math.min(maxEntries, maxDocuments),
+    documents: [],
+    failures: initialFailures,
+    warnings: [],
+    entries: [],
+    duplicateEntries: [],
+    duplicateSitemaps: [],
+    references: initialReferences,
+    duplicateReferences: [],
+    duplicateDocumentAliases: [],
+    truncated: initialDeclarations.length > Math.min(maxEntries, maxDocuments),
   };
-  const pending: Array<{ url: string; sourceSitemap: string | null }> = initialUrls.map((url) => ({ url, sourceSitemap: null }));
+  const pending: Array<{ url: string; sourceSitemap: string | null }> = initialUrls.map((url) => ({
+    url,
+    sourceSitemap: null,
+  }));
   const pendingUrls = new Set(initialUrls);
   // Defer child documents until all already-queued sitemap declarations have
   // been inspected. Then schedule one child per parent per round so an early,
@@ -276,7 +355,12 @@ export async function fetchSitemapTree(
     result.truncated = true;
     if (documentLimitRecorded) return;
     documentLimitRecorded = true;
-    recordFailure({ url, sourceSitemap, reason: 'Maximum sitemap document count reached; remaining child references were not queued', code: 'document_limit' });
+    recordFailure({
+      url,
+      sourceSitemap,
+      reason: 'Maximum sitemap document count reached; remaining child references were not queued',
+      code: 'document_limit',
+    });
   };
   const recordFailure = (failure: SitemapFetchFailure): void => {
     if (result.failures.length >= maxEntries) {
@@ -287,7 +371,10 @@ export async function fetchSitemapTree(
     result.failures.push(failure);
   };
 
-  while (pending.length > 0 || childCandidateParents.some((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)) {
+  while (
+    pending.length > 0 ||
+    childCandidateParents.some((parent) => (childCandidates.get(parent)?.length ?? 0) > 0)
+  ) {
     if (pending.length === 0) {
       let remainingSlots = Math.max(0, maxDocuments - fetchAttempts);
       while (remainingSlots > 0) {
@@ -305,7 +392,9 @@ export async function fetchSitemapTree(
         }
         if (!scheduledThisRound) break;
       }
-      const remainingParent = childCandidateParents.find((parent) => (childCandidates.get(parent)?.length ?? 0) > 0);
+      const remainingParent = childCandidateParents.find(
+        (parent) => (childCandidates.get(parent)?.length ?? 0) > 0,
+      );
       if (pending.length === 0) {
         if (remainingParent) {
           recordDocumentLimit(childCandidates.get(remainingParent)?.[0] ?? start, remainingParent);
@@ -318,12 +407,20 @@ export async function fetchSitemapTree(
     }
     if (options.signal?.aborted) {
       result.truncated = true;
-      recordFailure({ url: pending[0]?.url ?? start, reason: 'Sitemap discovery was cancelled', code: 'cancelled' });
+      recordFailure({
+        url: pending[0]?.url ?? start,
+        reason: 'Sitemap discovery was cancelled',
+        code: 'cancelled',
+      });
       break;
     }
     if (Date.now() >= deadlineAt) {
       result.truncated = true;
-      recordFailure({ url: pending[0]?.url ?? start, reason: 'Sitemap discovery exceeded its total time budget', code: 'deadline_exceeded' });
+      recordFailure({
+        url: pending[0]?.url ?? start,
+        reason: 'Sitemap discovery exceeded its total time budget',
+        code: 'deadline_exceeded',
+      });
       break;
     }
     if (failureLimitReached || processedPageEntryCount >= maxEntries) {
@@ -338,13 +435,23 @@ export async function fetchSitemapTree(
     visited.add(requestedUrl);
 
     if (!isWithinCrawlScope(requestedUrl, start, options.includeSubdomains ?? false)) {
-      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Sitemap URL is outside the configured crawl scope', code: 'outside_scope' });
+      recordFailure({
+        url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
+        reason: 'Sitemap URL is outside the configured crawl scope',
+        code: 'outside_scope',
+      });
       continue;
     }
 
     if (fetchAttempts >= maxDocuments) {
       result.truncated = true;
-      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Maximum sitemap document count reached', code: 'document_limit' });
+      recordFailure({
+        url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
+        reason: 'Maximum sitemap document count reached',
+        code: 'document_limit',
+      });
       break;
     }
 
@@ -353,7 +460,12 @@ export async function fetchSitemapTree(
     const remainingMs = deadlineAt - Date.now();
     if (remainingCompressedBytes <= 0 || remainingDecompressedBytes <= 0) {
       result.truncated = true;
-      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Aggregate sitemap byte budget reached', code: 'byte_budget_exceeded' });
+      recordFailure({
+        url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
+        reason: 'Aggregate sitemap byte budget reached',
+        code: 'byte_budget_exceeded',
+      });
       break;
     }
     const requestOptions: HttpFetcherOptions = {
@@ -368,22 +480,34 @@ export async function fetchSitemapTree(
       response = await raceWithAbort(
         fetchDocument(requestedUrl, requestOptions),
         controller.signal,
-        () => Object.assign(
-          new Error(options.signal?.aborted ? 'Sitemap discovery was cancelled' : 'Sitemap discovery deadline exceeded'),
-          { code: options.signal?.aborted ? 'cancelled' : 'deadline_exceeded' },
-        ),
+        () =>
+          Object.assign(
+            new Error(
+              options.signal?.aborted
+                ? 'Sitemap discovery was cancelled'
+                : 'Sitemap discovery deadline exceeded',
+            ),
+            { code: options.signal?.aborted ? 'cancelled' : 'deadline_exceeded' },
+          ),
       );
     } catch (error) {
       const errorCode = (error as { code?: string })?.code;
       const deadlineExceeded = errorCode === 'deadline_exceeded';
       const cancelled = errorCode === 'cancelled' || options.signal?.aborted === true;
-      const compressedBudgetExceeded = errorCode === 'response_too_large' && remainingCompressedBytes < maxCompressedBytes;
+      const compressedBudgetExceeded =
+        errorCode === 'response_too_large' && remainingCompressedBytes < maxCompressedBytes;
       if (cancelled || deadlineExceeded || compressedBudgetExceeded) result.truncated = true;
       recordFailure({
         url: requestedUrl,
         ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unknown fetch error',
-        code: cancelled ? 'cancelled' : deadlineExceeded ? 'deadline_exceeded' : compressedBudgetExceeded ? 'byte_budget_exceeded' : 'fetch_failed',
+        code: cancelled
+          ? 'cancelled'
+          : deadlineExceeded
+            ? 'deadline_exceeded'
+            : compressedBudgetExceeded
+              ? 'byte_budget_exceeded'
+              : 'fetch_failed',
       });
       if (cancelled || deadlineExceeded || compressedBudgetExceeded) break;
       continue;
@@ -392,7 +516,12 @@ export async function fetchSitemapTree(
     }
     if (response.body.length > remainingCompressedBytes) {
       result.truncated = true;
-      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Aggregate compressed sitemap byte budget exceeded', code: 'byte_budget_exceeded' });
+      recordFailure({
+        url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
+        reason: 'Aggregate compressed sitemap byte budget exceeded',
+        code: 'byte_budget_exceeded',
+      });
       break;
     }
     totalCompressedBytes += response.body.length;
@@ -401,7 +530,12 @@ export async function fetchSitemapTree(
     try {
       finalUrl = normalizeUrl(response.finalUrl);
     } catch {
-      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Sitemap response has an invalid final URL', code: 'fetch_failed' });
+      recordFailure({
+        url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
+        reason: 'Sitemap response has an invalid final URL',
+        code: 'fetch_failed',
+      });
       continue;
     }
 
@@ -425,14 +559,22 @@ export async function fetchSitemapTree(
 
     // A second requested URL may redirect to a document already parsed through
     // another alias. Keep its provenance, but do not parse or emit that document twice.
-    if (finalUrl !== requestedUrl && result.documents.some((document) => normalizeUrl(document.finalUrl) === finalUrl)) {
+    if (
+      finalUrl !== requestedUrl &&
+      result.documents.some((document) => normalizeUrl(document.finalUrl) === finalUrl)
+    ) {
       visited.add(finalUrl);
       finalUrlByAlias.set(finalUrl, finalUrl);
       continue;
     }
 
     if (response.status < 200 || response.status >= 300 || response.status === 206) {
-      recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: `HTTP status ${response.status}`, code: 'http_error' });
+      recordFailure({
+        url: requestedUrl,
+        ...(sourceSitemap ? { sourceSitemap } : {}),
+        reason: `HTTP status ${response.status}`,
+        code: 'http_error',
+      });
       continue;
     }
 
@@ -442,19 +584,34 @@ export async function fetchSitemapTree(
       const decompressedBytes = Buffer.byteLength(xml, 'utf8');
       if (decompressedBytes > remainingDecompressedBytes) {
         result.truncated = true;
-        recordFailure({ url: requestedUrl, ...(sourceSitemap ? { sourceSitemap } : {}), reason: 'Aggregate decompressed sitemap byte budget exceeded', code: 'byte_budget_exceeded' });
+        recordFailure({
+          url: requestedUrl,
+          ...(sourceSitemap ? { sourceSitemap } : {}),
+          reason: 'Aggregate decompressed sitemap byte budget exceeded',
+          code: 'byte_budget_exceeded',
+        });
         break;
       }
       totalDecompressedBytes += decompressedBytes;
     } catch (error) {
       const code = (error as { code?: string }).code;
-      const decompressedBudgetExceeded = code === 'decompressed_too_large' && remainingDecompressedBytes < maxDecompressedBytes;
+      const decompressedBudgetExceeded =
+        code === 'decompressed_too_large' && remainingDecompressedBytes < maxDecompressedBytes;
       if (decompressedBudgetExceeded) result.truncated = true;
       recordFailure({
         url: requestedUrl,
         ...(sourceSitemap ? { sourceSitemap } : {}),
         reason: error instanceof Error ? error.message : 'Unable to decode sitemap',
-        code: code === 'invalid_xml' ? 'invalid_xml' : decompressedBudgetExceeded ? 'byte_budget_exceeded' : code === 'decompressed_too_large' ? 'decompressed_too_large' : code === 'unsupported_content' ? 'unsupported_content' : 'decompression_failed',
+        code:
+          code === 'invalid_xml'
+            ? 'invalid_xml'
+            : decompressedBudgetExceeded
+              ? 'byte_budget_exceeded'
+              : code === 'decompressed_too_large'
+                ? 'decompressed_too_large'
+                : code === 'unsupported_content'
+                  ? 'unsupported_content'
+                  : 'decompression_failed',
       });
       if (decompressedBudgetExceeded) break;
       continue;
@@ -478,23 +635,44 @@ export async function fetchSitemapTree(
     }
 
     if (parsed.truncated) result.truncated = true;
-    const remainingEntrySlots = Math.max(0, maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount));
-    if (parsed.invalidEntries.length + parsed.entries.length > remainingEntrySlots) result.truncated = true;
+    const remainingEntrySlots = Math.max(
+      0,
+      maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount),
+    );
+    if (parsed.invalidEntries.length + parsed.entries.length > remainingEntrySlots)
+      result.truncated = true;
     const invalidEntriesToProcess = parsed.invalidEntries.slice(0, remainingEntrySlots);
     for (const invalid of invalidEntriesToProcess) {
       if (failureLimitReached) break;
-      recordFailure({ url: invalid.rawLoc ?? requestedUrl, sourceSitemap: requestedUrl, reason: `Invalid sitemap location: ${invalid.reason}`, code: 'invalid_entry' });
+      recordFailure({
+        url: invalid.rawLoc ?? requestedUrl,
+        sourceSitemap: requestedUrl,
+        reason: `Invalid sitemap location: ${invalid.reason}`,
+        code: 'invalid_entry',
+      });
     }
     if (parsed.type === 'urlset') processedPageEntryCount += invalidEntriesToProcess.length;
     else childReferenceCount += invalidEntriesToProcess.length;
-    const validEntriesToProcess = parsed.entries.slice(0, Math.max(0, maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount)));
+    const validEntriesToProcess = parsed.entries.slice(
+      0,
+      Math.max(
+        0,
+        maxEntries - (parsed.type === 'urlset' ? processedPageEntryCount : childReferenceCount),
+      ),
+    );
     if (validEntriesToProcess.length < parsed.entries.length) result.truncated = true;
-    if ((parsed.invalidLastmod?.length ?? 0) + result.warnings.length > maxEntries) result.truncated = true;
-    for (const invalid of (parsed.invalidLastmod ?? []).slice(0, Math.max(0, maxEntries - result.warnings.length))) {
+    if ((parsed.invalidLastmod?.length ?? 0) + result.warnings.length > maxEntries)
+      result.truncated = true;
+    for (const invalid of (parsed.invalidLastmod ?? []).slice(
+      0,
+      Math.max(0, maxEntries - result.warnings.length),
+    )) {
       result.warnings.push({
         url: invalid.rawLoc ?? requestedUrl,
         sourceSitemap: requestedUrl,
-        reason: invalid.value ? `Invalid sitemap lastmod value: ${invalid.value}` : 'Sitemap lastmod element is present but empty',
+        reason: invalid.value
+          ? `Invalid sitemap lastmod value: ${invalid.value}`
+          : 'Sitemap lastmod element is present but empty',
         code: 'invalid_lastmod',
       });
     }
@@ -516,10 +694,20 @@ export async function fetchSitemapTree(
       for (const entry of validEntriesToProcess) {
         if (failureLimitReached) break;
         if (!isWithinCrawlScope(entry.loc, start, options.includeSubdomains ?? false)) {
-          recordFailure({ url: entry.loc, sourceSitemap: requestedUrl, reason: 'Sitemap page URL is outside the configured crawl scope', code: 'outside_scope' });
+          recordFailure({
+            url: entry.loc,
+            sourceSitemap: requestedUrl,
+            reason: 'Sitemap page URL is outside the configured crawl scope',
+            code: 'outside_scope',
+          });
           continue;
         }
-        result.entries.push({ loc: entry.loc, ...(entry.lastmod ? { lastmod: entry.lastmod } : {}), ...(entry.alternates?.length ? { alternates: entry.alternates } : {}), sourceSitemap: requestedUrl });
+        result.entries.push({
+          loc: entry.loc,
+          ...(entry.lastmod ? { lastmod: entry.lastmod } : {}),
+          ...(entry.alternates?.length ? { alternates: entry.alternates } : {}),
+          sourceSitemap: requestedUrl,
+        });
       }
       continue;
     }
@@ -528,17 +716,40 @@ export async function fetchSitemapTree(
     for (const entry of validEntriesToProcess) {
       if (failureLimitReached) break;
       let childUrl: string;
-      try { childUrl = normalizeUrl(entry.loc); }
-      catch { recordFailure({ url: entry.loc, sourceSitemap: requestedUrl, reason: 'Invalid sitemap URL in sitemap index', code: 'invalid_xml' }); continue; }
-      if (!isWithinCrawlScope(childUrl, start, options.includeSubdomains ?? false)) {
-        recordFailure({ url: childUrl, sourceSitemap: requestedUrl, reason: 'Nested sitemap is outside the configured crawl scope', code: 'outside_scope' });
+      try {
+        childUrl = normalizeUrl(entry.loc);
+      } catch {
+        recordFailure({
+          url: entry.loc,
+          sourceSitemap: requestedUrl,
+          reason: 'Invalid sitemap URL in sitemap index',
+          code: 'invalid_xml',
+        });
         continue;
       }
-      const reference = sitemapReferences.get(childUrl) ?? { count: 0, sourceSitemaps: new Set<string>() };
+      if (!isWithinCrawlScope(childUrl, start, options.includeSubdomains ?? false)) {
+        recordFailure({
+          url: childUrl,
+          sourceSitemap: requestedUrl,
+          reason: 'Nested sitemap is outside the configured crawl scope',
+          code: 'outside_scope',
+        });
+        continue;
+      }
+      const reference = sitemapReferences.get(childUrl) ?? {
+        count: 0,
+        sourceSitemaps: new Set<string>(),
+      };
       reference.count += 1;
       reference.sourceSitemaps.add(requestedUrl);
       sitemapReferences.set(childUrl, reference);
-      result.references.push({ url: entry.loc, normalizedUrl: childUrl, source: 'sitemap_index', sourceSitemap: requestedUrl, finalUrl: finalUrlByAlias.get(childUrl) ?? null });
+      result.references.push({
+        url: entry.loc,
+        normalizedUrl: childUrl,
+        source: 'sitemap_index',
+        sourceSitemap: requestedUrl,
+        finalUrl: finalUrlByAlias.get(childUrl) ?? null,
+      });
       if (!visited.has(childUrl) && !pendingUrls.has(childUrl)) {
         // Keep the in-memory work queue bounded by the remaining document budget.
         // A large sitemap index may contain tens of thousands of references; retaining
@@ -554,8 +765,13 @@ export async function fetchSitemapTree(
   // broken sitemap setup remains visible.
   const successfulRobotsSitemaps = new Set(
     result.documents
-      .filter((document) => result.references.some((reference) =>
-        reference.source === 'robots_txt' && reference.normalizedUrl === normalizeUrl(document.url)))
+      .filter((document) =>
+        result.references.some(
+          (reference) =>
+            reference.source === 'robots_txt' &&
+            reference.normalizedUrl === normalizeUrl(document.url),
+        ),
+      )
       .map((document) => normalizeUrl(document.url)),
   );
   if (successfulRobotsSitemaps.size > 0) {
@@ -573,7 +789,10 @@ export async function fetchSitemapTree(
   const occurrences = new Map<string, { count: number; sourceSitemaps: Set<string> }>();
   for (const entry of result.entries) {
     const normalizedUrl = normalizeUrl(entry.loc);
-    const current = occurrences.get(normalizedUrl) ?? { count: 0, sourceSitemaps: new Set<string>() };
+    const current = occurrences.get(normalizedUrl) ?? {
+      count: 0,
+      sourceSitemaps: new Set<string>(),
+    };
     current.count += 1;
     current.sourceSitemaps.add(entry.sourceSitemap);
     occurrences.set(normalizedUrl, current);
@@ -610,16 +829,22 @@ export async function fetchSitemapTree(
       // The conventional /sitemap.xml probe is a fallback, not an explicit
       // declaration. Do not report it as a duplicate when robots.txt or a
       // configured sitemap independently declares the same address.
-      explicitReferences: references.filter((reference) =>
-        reference.source !== 'default' && reference.source !== 'sitemap_index'),
+      explicitReferences: references.filter(
+        (reference) => reference.source !== 'default' && reference.source !== 'sitemap_index',
+      ),
     }))
     .filter((group) => group.explicitReferences.length > 1)
     .map(({ normalizedUrl, explicitReferences }) => ({
       normalizedUrl,
       occurrenceCount: explicitReferences.length,
       sources: [...new Set(explicitReferences.map((reference) => reference.source))].sort(),
-      sourceSitemaps: [...new Set(explicitReferences.flatMap((reference) =>
-        reference.sourceSitemap ? [reference.sourceSitemap] : []))].sort(),
+      sourceSitemaps: [
+        ...new Set(
+          explicitReferences.flatMap((reference) =>
+            reference.sourceSitemap ? [reference.sourceSitemap] : [],
+          ),
+        ),
+      ].sort(),
     }));
 
   const aliasesByFinalUrl = new Map<string, Set<string>>();
