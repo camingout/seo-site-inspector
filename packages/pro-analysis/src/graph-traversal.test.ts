@@ -720,7 +720,9 @@ describe('buildProRouteGraph', () => {
     expect(resumedFetch).not.toHaveBeenCalled();
     expect(resumed.nodes).toEqual(
       expect.arrayContaining(
-        languageGroupUrls.map((url) => expect.objectContaining({ url, fetchState: 'not_fetched' })),
+        languageGroupUrls.map((url) =>
+          expect.objectContaining({ url, fetchState: 'not_fetched' }),
+        ),
       ),
     );
   });
