@@ -195,7 +195,8 @@ describe('analyzeProDeepPatterns', () => {
     });
   });
 
-  it('groups shared relationship evidence by rootCauseId and preserves source and target URLs', () => {
+  it('groups shared relationship evidence by rootCauseId and preserves source and target URLs',
+    () => {
     const source = origin + '/download';
     const target = origin + '/en/download';
     const checks = [
