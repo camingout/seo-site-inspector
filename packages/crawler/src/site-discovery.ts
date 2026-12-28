@@ -104,6 +104,7 @@ export async function discoverSiteUrls(
       startUrl: representativeUrl,
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
       ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
+      ...(options.signal ? { signal: options.signal } : {}),
     }, fetchDocument);
   }));
 
