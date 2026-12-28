@@ -1,3 +1,4 @@
+import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
 import { buildProRouteModel } from './route-model.js';
 import type { ProPageFacts, ProRouteEvidenceSource, ProRouteVerification } from './types.js';
 
@@ -22,6 +23,8 @@ export interface ProFetchedRoutePage {
   status: number;
   contentType: string | null;
   pageFacts: ProPageFacts | null;
+  /** Shared standard page checks plus the compact context required to resume/report them. */
+  pageAnalysis?: AnalyzedPageSnapshot | null;
   internalLinks: readonly string[];
   indexable: boolean | null;
   robotsAllowed?: boolean | null;
