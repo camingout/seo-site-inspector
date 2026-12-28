@@ -318,6 +318,12 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       stats: graph.stats,
       stopReasons: graph.stopReasons,
     },
-    summary: summarize(graph.nodes, graph.edges, graph.findings, crossPageAnalysis.checkResults, deepAnalysis),
+    summary: summarize(
+      graph.nodes,
+      graph.edges,
+      graph.findings,
+      crossPageAnalysis.checkResults,
+      deepAnalysis,
+    ),
   };
 }
