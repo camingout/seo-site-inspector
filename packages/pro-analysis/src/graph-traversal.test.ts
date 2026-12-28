@@ -531,7 +531,9 @@ describe('buildProRouteGraph', () => {
     },
   );
 
-  it('enforces the independent language-page budget without partially fetching a group', async () => {
+  it(
+    'enforces the independent language-page budget without partially fetching a group',
+    async () => {
     const alternateUrls = Array.from({ length: 30 }, (_, index) => origin + '/language-' + index);
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
@@ -568,8 +570,8 @@ describe('buildProRouteGraph', () => {
             'Not fetched because the complete language group does not fit in the remaining language-page budget',
         }),
       );
-    }
-  });
+    },
+  );
 
   it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
     const alternateUrl = origin + '/en/product';
