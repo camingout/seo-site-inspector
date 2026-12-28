@@ -7,7 +7,10 @@ import {
   type ProCrossPageContext,
 } from './graph-traversal.js';
 import { discoverSiteUrls, isWithinCrawlScope } from '@seo-inspector/crawler';
-import { analyzeProCrossPageRelationships, type ProCrossPageAnalysisResult } from './cross-page-analysis.js';
+import {
+  analyzeProCrossPageRelationships,
+  type ProCrossPageAnalysisResult,
+} from './cross-page-analysis.js';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
@@ -131,7 +134,8 @@ export async function runProRouteAnalysis(
           sourceSitemap: entry.sourceSitemap,
           ...(entry.alternates?.length ? { alternates: entry.alternates } : {}),
         })),
-      sitemapInventoryComplete: siteDiscovery !== null &&
+      sitemapInventoryComplete:
+        siteDiscovery !== null &&
         !siteDiscovery.sitemap.truncated &&
         siteDiscovery.sitemap.failures.length === 0,
       robotsByOrigin: siteDiscovery?.robotsByOrigin ?? {},
