@@ -233,6 +233,35 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
 }
 
 /**
+ * Returns whether a checkpoint belongs to this exact Pro run and contains the
+ * shared standard page-analysis snapshots required for a safe resume.
+ */
+export function isCompatibleProRouteGraphCheckpoint(
+  checkpoint: ProRouteGraphCheckpoint | null | undefined,
+  expected: {
+    primaryOrigin: string;
+    requestedTerminalUrl: string;
+    terminalUrl: string;
+  },
+): checkpoint is ProRouteGraphCheckpoint {
+  const requestedTerminalUrl = normalizeHttpUrl(expected.requestedTerminalUrl);
+  const terminalUrl = normalizeHttpUrl(expected.terminalUrl);
+  if (!checkpoint || !requestedTerminalUrl || !terminalUrl) return false;
+
+  const checkpointHasPageAnalysis = checkpoint.fetchedPages.every(
+    (page) => page.pageFacts === null || page.pageAnalysis != null,
+  );
+
+  return (
+    checkpoint.version === 1 &&
+    checkpointHasPageAnalysis &&
+    checkpoint.primaryOrigin === new URL(expected.primaryOrigin).origin &&
+    checkpoint.requestedTerminalUrl === requestedTerminalUrl &&
+    checkpoint.terminalUrl === terminalUrl
+  );
+}
+
+/**
  * Traverses the reverse route graph from a preflight-verified terminal page.
  * Parent candidates stay distinct from confirmed breadcrumb relationships;
  * hreflang URLs form parallel branches and are never treated as ancestors.
@@ -276,18 +305,13 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   const deadlineAt = options.deadlineAt ?? Date.now() + maxDurationMs;
   // A checkpoint from before standard page analysis must be rebuilt: its parsed
   // page facts cannot recreate the full CheckContext or standard check results.
-  const checkpointHasPageAnalysis =
-    options.checkpoint?.fetchedPages.every(
-      (page) => page.pageFacts === null || page.pageAnalysis != null,
-    ) ?? false;
-  const saved =
-    options.checkpoint?.version === 1 &&
-    checkpointHasPageAnalysis &&
-    options.checkpoint.primaryOrigin === primaryOrigin &&
-    options.checkpoint.requestedTerminalUrl === requestedTerminalUrl &&
-    options.checkpoint.terminalUrl === terminalUrl
-      ? options.checkpoint
-      : null;
+  const saved = isCompatibleProRouteGraphCheckpoint(options.checkpoint, {
+    primaryOrigin,
+    requestedTerminalUrl,
+    terminalUrl,
+  })
+    ? options.checkpoint
+    : null;
   const nodes = new Map<string, ProGraphNode>((saved?.nodes ?? []).map((node) => [node.url, node]));
   // Budget-skipped language variants remain excluded when other pages rediscover them,
   // including after a checkpoint resume.
