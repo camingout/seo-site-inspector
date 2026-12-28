@@ -4,7 +4,7 @@ import {
   type ProRouteGraphCheckpoint,
   type ProDiscoverySeed,
 } from './graph-traversal.js';
-import { discoverSiteUrls } from '@seo-inspector/crawler';
+import { discoverSiteUrls, isWithinCrawlScope } from '@seo-inspector/crawler';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
@@ -95,16 +95,25 @@ export async function runProRouteAnalysis(
         }
       });
       const sourceSitemap = entry?.sourceSitemap ?? siteDiscovery.sitemap.documents[0]?.url;
+      const languageGroupUrls = entry
+        ? [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
+            .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
+            .map((url) => new URL(url).toString())
+        : undefined;
       if (sourceSitemap) {
         discoverySeeds.push({
           url: candidate.normalizedUrl,
           from: sourceSitemap,
           relation: 'sitemap_entry',
           source: 'sitemap',
+          ...(languageGroupUrls?.length ? { languageGroupUrls } : {}),
         });
       }
     }
     for (const entry of siteDiscovery.sitemap.entries) {
+      const languageGroupUrls = [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
+        .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
+        .map((url) => new URL(url).toString());
       for (const alternate of entry.alternates ?? []) {
         discoverySeeds.push({
           url: alternate.href,
@@ -112,6 +121,7 @@ export async function runProRouteAnalysis(
           relation: 'hreflang',
           source: 'hreflang',
           language: alternate.lang,
+          ...(languageGroupUrls.length ? { languageGroupUrls } : {}),
         });
       }
     }
