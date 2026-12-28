@@ -58,7 +58,10 @@ export async function discoverSiteUrls(
   fetchDocument?: FetchDocument,
 ): Promise<SiteDiscoveryResult> {
   const startUrl = normalizeUrl(options.startUrl);
-  const deadlineAt = options.deadlineAt ?? Date.now() + (options.maxDurationMs ?? 30_000);
+  const discoveryStartedAt = Date.now();
+  const localDeadlineAt =
+    discoveryStartedAt + Math.max(1, Math.floor(options.maxDurationMs ?? 30_000));
+  const deadlineAt = Math.min(options.deadlineAt ?? Number.POSITIVE_INFINITY, localDeadlineAt);
   const remainingMs = (): number => Math.max(0, deadlineAt - Date.now());
   if (remainingMs() <= 0) throw new Error('execution_time_budget_reached');
   const robotsOptions: RobotsFetchOptions = {
