@@ -111,7 +111,10 @@ export async function runProRouteAnalysis(
       }
     }
     for (const entry of siteDiscovery.sitemap.entries) {
-      const languageGroupUrls = [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
+      const languageGroupUrls = [
+        entry.loc,
+        ...(entry.alternates ?? []).map((alternate) => alternate.href),
+      ]
         .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
         .map((url) => new URL(url).toString());
       for (const alternate of entry.alternates ?? []) {
