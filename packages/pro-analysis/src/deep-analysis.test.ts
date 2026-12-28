@@ -1,0 +1,287 @@
+import { describe, expect, it } from 'vitest';
+import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
+import type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
+import { analyzeProDeepPatterns } from './deep-analysis.js';
+import type { ProFetchedRoutePage, ProGraphNode, ProRouteGraph } from './graph-traversal.js';
+
+const origin = 'https://motoinstructor.app';
+
+function pageCheck(url: string, check = 'missing_meta_description') {
+  return {
+    check,
+    category: 'metadata',
+    scope: 'page' as const,
+    severity: 'warning' as const,
+    status: 'failed' as const,
+    url,
+    message: 'Meta description is missing',
+    recommendation: 'Add a unique meta description.',
+    evidence: { observed: null },
+    ruleVersion: '1.0',
+  };
+}
+
+function fetchedPage(
+  url: string,
+  checks: ReturnType<typeof pageCheck>[],
+): ProFetchedRoutePage {
+  return {
+    requestedUrl: url,
+    finalUrl: url,
+    status: 200,
+    contentType: 'text/html',
+    pageFacts: {
+      sourceUrl: url,
+      title: url,
+      canonical: url,
+      htmlLang: 'uk',
+      metadataTraversalComplete: true,
+    },
+    pageAnalysis: {
+      context: {} as AnalyzedPageSnapshot['context'],
+      checkResults: checks,
+    },
+    internalLinks: [],
+    indexable: true,
+    canonicalUrl: url,
+    redirectChain: [],
+    templateSignal: {
+      type: 'product',
+      confidence: 0.9,
+      evidence: ['product detail structure'],
+      schemaTypes: ['product'],
+      platformHints: [],
+      structuralFingerprint: ['main:h1', 'product:price', 'product:gallery'],
+    },
+  };
+}
+
+function graph(
+  pages: ProFetchedRoutePage[],
+  nodes: ProGraphNode[],
+  truncated = false,
+): ProRouteGraph {
+  const fetchedUrls = pages.map((page) => page.requestedUrl);
+  return {
+    primaryOrigin: origin,
+    requestedTerminalUrl: fetchedUrls[0] ?? origin,
+    terminalUrl: fetchedUrls[0] ?? origin,
+    nodes,
+    edges: [],
+    findings: [],
+    limits: { maxPages: 100, maxLanguagePages: 30, maxDurationMs: 240_000 },
+    stats: {
+      fetchedPages: pages.length,
+      failedPages: 0,
+      skippedDuplicates: 0,
+      truncated,
+    },
+    stopReasons: [],
+    checkpoint: {
+      version: 1,
+      primaryOrigin: origin,
+      requestedTerminalUrl: fetchedUrls[0] ?? origin,
+      terminalUrl: fetchedUrls[0] ?? origin,
+      nodes,
+      edges: [],
+      findings: [],
+      queue: [],
+      fetchedUrls,
+      fetchedPages: pages,
+      failedPages: 0,
+      skippedDuplicates: 0,
+      languagePages: 0,
+      stopReasons: [],
+      resumable: false,
+      crossPageContext: {
+        sitemapEntries: [],
+        sitemapInventoryComplete: true,
+        robotsByOrigin: {},
+      },
+    },
+  };
+}
+
+function node(url: string, overrides: Partial<ProGraphNode> = {}): ProGraphNode {
+  return {
+    url,
+    kind: 'discovered_page',
+    requestedUrl: url,
+    finalUrl: url,
+    status: 200,
+    contentType: 'text/html',
+    title: url,
+    htmlLang: 'uk',
+    indexable: true,
+    robotsAllowed: true,
+    robotsStatus: 'not_found',
+    robotsHttpStatus: 404,
+    robotsMatchedRule: null,
+    canonicalUrl: url,
+    fetchState: 'verified',
+    failureReason: null,
+    redirectChain: [],
+    templateType: 'product',
+    templateConfidence: 0.9,
+    templateEvidence: ['product detail structure'],
+    templateFingerprint: ['main:h1', 'product:price', 'product:gallery'],
+    ...overrides,
+  };
+}
+
+function crossPage(
+  checks: ProCrossPageAnalysisResult['checkResults'] = [],
+  status: ProCrossPageAnalysisResult['status'] = 'completed',
+): ProCrossPageAnalysisResult {
+  return {
+    status,
+    analyzedPages: 2,
+    totalFindings: checks.length,
+    checkResults: checks,
+    sitemapInventoryComplete: true,
+    robotsOrigins: 1,
+  };
+}
+
+describe('analyzeProDeepPatterns', () => {
+  it('groups repeated standard findings only within the same structural template family', () => {
+    const urls = ['/download', '/en/download', '/product-other'].map((path) => origin + path);
+    const pages = urls.map((url) => fetchedPage(url, [pageCheck(url)]));
+    const nodes = [
+      node(urls[0]!),
+      node(urls[1]!),
+      node(urls[2]!, { templateFingerprint: ['main:h1', 'article:body'], templateType: 'article' }),
+    ];
+
+    const result = analyzeProDeepPatterns(graph(pages, nodes), crossPage());
+
+    expect(result.status).toBe('completed');
+    expect(result.templatePatterns).toHaveLength(1);
+    expect(result.templatePatterns[0]).toMatchObject({
+      confidence: 'hypothesis',
+      checkCode: 'missing_meta_description',
+      templateFamily: {
+        type: 'product',
+        basis: 'structural_fingerprint',
+        pageCount: 2,
+        affectedPageCount: 2,
+        coverage: 1,
+      },
+      affectedPages: [
+        { url: urls[0], check: 'missing_meta_description' },
+        { url: urls[1], check: 'missing_meta_description' },
+      ],
+    });
+    expect(result.hypotheses).toBe(1);
+    expect(result.confirmedRootCauses).toBe(0);
+  });
+
+  it('labels role-only grouping as a hypothesis rather than a confirmed template cause', () => {
+    const urls = ['/download', '/en/download'].map((path) => origin + path);
+    const pages = urls.map((url) => fetchedPage(url, [pageCheck(url)]));
+    const nodes = urls.map((url) =>
+      node(url, { templateFingerprint: [], templateType: 'webpage' }),
+    );
+
+    const result = analyzeProDeepPatterns(graph(pages, nodes), crossPage());
+
+    expect(result.templatePatterns[0]).toMatchObject({
+      confidence: 'hypothesis',
+      templateFamily: {
+        basis: 'page_role',
+        type: 'webpage',
+        pageCount: 2,
+      },
+    });
+  });
+
+  it('groups shared relationship evidence by rootCauseId and preserves source and target URLs', () => {
+    const source = origin + '/download';
+    const target = origin + '/en/download';
+    const checks = [
+      {
+        check: 'seo_relationship_redirected_url',
+        category: 'url relationships',
+        scope: 'site',
+        severity: 'warning',
+        status: 'failed',
+        url: source,
+        message: 'Canonical points to a redirecting URL',
+        recommendation: 'Use the terminal URL.',
+        evidence: {
+          rootCauseId: 'redirect:' + target + '->' + target + '/final',
+          confidence: 'confirmed',
+          sourceUrl: source,
+          redirectedUrl: target,
+          finalUrl: target + '/final',
+          references: [{ sourceUrl: source, declaredUrl: target }],
+        },
+        ruleVersion: '1.0',
+      },
+      {
+        check: 'seo_relationship_redirect_reference',
+        category: 'url relationships',
+        scope: 'site',
+        severity: 'warning',
+        status: 'failed',
+        url: source,
+        message: 'Another signal points to the same redirect',
+        recommendation: null,
+        evidence: {
+          rootCauseId: 'redirect:' + target + '->' + target + '/final',
+          confidence: 'confirmed',
+          sourceUrl: source,
+          redirectedUrl: target,
+          finalUrl: target + '/final',
+        },
+        ruleVersion: '1.0',
+      },
+    ] as ProCrossPageAnalysisResult['checkResults'];
+
+    const result = analyzeProDeepPatterns(
+      graph([], []),
+      crossPage(checks),
+    );
+
+    expect(result.relationshipRootCauses).toHaveLength(1);
+    expect(result.relationshipRootCauses[0]).toMatchObject({
+      confidence: 'confirmed',
+      checkCodes: [
+        'seo_relationship_redirect_reference',
+        'seo_relationship_redirected_url',
+      ],
+      sourceUrls: [source],
+      targetUrls: [target, target + '/final'],
+    });
+    expect(result.confirmedRootCauses).toBe(1);
+  });
+
+  it('does not infer a shared root cause without an explicit shared rootCauseId', () => {
+    const check = {
+      check: 'seo_relationship_hreflang',
+      category: 'url relationships',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: origin + '/download',
+      message: 'Hreflang conflict',
+      recommendation: null,
+      evidence: { confidence: 'hypothesis' },
+      ruleVersion: '1.0',
+    } as ProCrossPageAnalysisResult['checkResults'][number];
+
+    const result = analyzeProDeepPatterns(graph([], []), crossPage([check]));
+
+    expect(result.relationshipRootCauses).toHaveLength(0);
+  });
+
+  it('marks the deep analysis partial when discovery was truncated', () => {
+    const url = origin + '/download';
+    const result = analyzeProDeepPatterns(
+      graph([fetchedPage(url, [pageCheck(url)])], [node(url)], true),
+      crossPage(),
+    );
+
+    expect(result.status).toBe('partial');
+  });
+});
