@@ -293,9 +293,9 @@ export async function runProPreflight(
     return failure(
       options.submittedUrl,
       terminalPage.failureReason ??
-        terminalPage.status !== 200
+        (terminalPage.status !== 200
           ? 'terminal_http_' + terminalPage.status
-          : 'terminal_not_html',
+          : 'terminal_not_html'),
       derivedRoot,
       resolution.variants,
     );
