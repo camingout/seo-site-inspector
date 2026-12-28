@@ -191,14 +191,27 @@ describe('toProRouteAnalysisReport', () => {
         requestedTerminalUrl: terminalPage.requestedUrl,
         terminalUrl: terminalPage.finalUrl,
         nodes: [], edges: [], findings: [], queue: [], fetchedUrls: [terminalPage.requestedUrl],
-        fetchedPages: [{ ...terminalPage, pageAnalysis: { context, checkResults } }],
+        fetchedPages: [
+          { ...terminalPage, pageAnalysis: { context, checkResults } },
+          {
+            ...terminalPage,
+            requestedUrl: 'https://www.example.com/unavailable',
+            finalUrl: 'https://www.example.com/unavailable',
+            status: 503,
+            pageFacts: null,
+            failureReason: 'HTTP status 503',
+          },
+        ],
         failedPages: 0, skippedDuplicates: 0, languagePages: 0, stopReasons: [], resumable: false,
       },
     }));
 
     expect(report.pageAnalysis).toMatchObject({
-      fetchedPages: 1, analyzedPages: 1, incompletePages: 0, totalFindings: 1,
-      pages: [{ analysisStatus: 'completed', context, checkResults }],
+      fetchedPages: 2, analyzedPages: 1, incompletePages: 1, totalFindings: 1,
+      pages: [
+        { analysisStatus: 'completed', context, checkResults },
+        { requestedUrl: 'https://www.example.com/unavailable', analysisStatus: 'incomplete', context: null, checkResults: [], failureReason: 'HTTP status 503' },
+      ],
     });
   });
 
