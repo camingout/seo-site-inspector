@@ -219,7 +219,10 @@ export async function fetchSitemapTree(
   const onExternalAbort = () => controller.abort(options.signal?.reason);
   if (options.signal?.aborted) controller.abort(options.signal.reason);
   else options.signal?.addEventListener('abort', onExternalAbort, { once: true });
-  const deadlineTimer = setTimeout(() => controller.abort(new Error('Sitemap discovery deadline exceeded')), maxDurationMs);
+  const deadlineTimer = setTimeout(
+    () => controller.abort(new Error('Sitemap discovery deadline exceeded')),
+    Math.max(0, deadlineAt - Date.now()),
+  );
   const fetchOptions: HttpFetcherOptions = {
     startUrl: start,
     includeSubdomains: options.includeSubdomains ?? false,
