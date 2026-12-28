@@ -368,7 +368,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     sourceItem: ProRouteQueueItem,
     reason: string,
   ): void => {
-    ensureLanguageGroupQueued(groupUrls, sourceItem, true);
+    ensureLanguageGroupQueued(groupUrls, sourceItem, false);
     for (const url of groupUrls) {
       if (fetched.has(url)) continue;
       const queuedItem = queue.find((candidate) => candidate.url === url);
@@ -1022,10 +1022,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     activeLanguageGroupUrls: [...activeLanguageGroupUrls],
     languagePages: fetchedLanguagePageCount(),
     stopReasons: resumableStopReasons,
-    resumable:
-      queue.length > 0 &&
-      fetched.size < maxPages &&
-      fetchedLanguagePageCount() < maxLanguagePages,
+    resumable: queue.length > 0 && fetched.size < maxPages,
   };
 
   return {
