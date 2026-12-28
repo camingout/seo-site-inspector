@@ -459,7 +459,9 @@ describe('buildProRouteGraph', () => {
     expect(graph.nodes.map((node) => node.url)).not.toContain(externalUrl);
   });
 
-  it('prioritizes declared route evidence over weaker internal-link and URL-path candidates', async () => {
+  it(
+    'prioritizes declared route evidence over weaker internal-link and URL-path candidates',
+    async () => {
     const breadcrumbUrl = origin + '/catalog';
     const linkedUrl = origin + '/promotions';
     const fetchPage = vi.fn(async (url: string) => page(url));
@@ -482,7 +484,9 @@ describe('buildProRouteGraph', () => {
     expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
   });
 
-  it('does not partially fetch an in-scope language group when the complete group exceeds the remaining budget', async () => {
+  it(
+    'does not partially fetch an in-scope language group when the complete group exceeds the remaining budget',
+    async () => {
     const ukrainianUrl = origin + '/ua/product';
     const englishUrl = origin + '/en/product';
     const fetchPage = vi.fn(async (url: string) => page(url));
@@ -511,7 +515,9 @@ describe('buildProRouteGraph', () => {
     ]));
   });
 
-  it('retains the shared crawler template signal on verified graph nodes', async () => {
+  it(
+    'retains the shared crawler template signal on verified graph nodes',
+    async () => {
     const graph = await buildProRouteGraph({
       preflight,
       terminalPage: page(terminalUrl, {
@@ -527,7 +533,7 @@ describe('buildProRouteGraph', () => {
       fetchPage: async (url) => page(url),
     });
 
-    expect(graph.nodes.find((node) => node.url === terminalUrl)).toMatchObject({
+      expect(graph.nodes.find((node) => node.url === terminalUrl)).toMatchObject({
       templateType: 'product',
       templateConfidence: 0.9,
       templateEvidence: ['Schema.org Product', 'Product price block'],
