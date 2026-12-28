@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { discoverSiteUrls } from './site-discovery.js';
-import type { HttpFetchResult } from './http-fetcher.js';
+import type { HttpFetchResult, HttpFetcherOptions } from './http-fetcher.js';
 
 function response(url: string, status: number, text = ''): HttpFetchResult {
   const body = Buffer.from(text);
