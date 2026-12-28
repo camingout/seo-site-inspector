@@ -68,6 +68,8 @@ export interface ProGraphNode {
   templateType?: PageTemplateSignal['type'] | null;
   templateConfidence?: number | null;
   templateEvidence?: readonly string[];
+  /** Structural fingerprint is retained separately from human-readable evidence. */
+  templateFingerprint?: readonly string[];
 }
 
 export interface ProGraphEdge {
@@ -248,6 +250,7 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
     templateType: page.templateSignal?.type ?? null,
     templateConfidence: page.templateSignal?.confidence ?? null,
     templateEvidence: page.templateSignal?.evidence ?? [],
+    templateFingerprint: page.templateSignal?.structuralFingerprint ?? [],
   };
 }
 
