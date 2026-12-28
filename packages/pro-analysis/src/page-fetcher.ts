@@ -215,6 +215,7 @@ export function createProRoutePageFetcher(
       status: result.status,
       contentType,
       pageFacts: toProPageFacts(parsed),
+      templateSignal: parsed.pageTemplateSignal,
       pageAnalysis,
       internalLinks: parsed.links
         .filter(
