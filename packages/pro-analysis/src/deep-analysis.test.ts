@@ -21,10 +21,7 @@ function pageCheck(url: string, check = 'missing_meta_description') {
   };
 }
 
-function fetchedPage(
-  url: string,
-  checks: ReturnType<typeof pageCheck>[],
-): ProFetchedRoutePage {
+function fetchedPage(url: string, checks: ReturnType<typeof pageCheck>[]): ProFetchedRoutePage {
   return {
     requestedUrl: url,
     finalUrl: url,
@@ -259,18 +256,12 @@ describe('analyzeProDeepPatterns', () => {
       },
     ] as ProCrossPageAnalysisResult['checkResults'];
 
-    const result = analyzeProDeepPatterns(
-      graph([], []),
-      crossPage(checks),
-    );
+    const result = analyzeProDeepPatterns(graph([], []), crossPage(checks));
 
     expect(result.relationshipRootCauses).toHaveLength(1);
     expect(result.relationshipRootCauses[0]).toMatchObject({
       confidence: 'confirmed',
-      checkCodes: [
-        'seo_relationship_redirect_reference',
-        'seo_relationship_redirected_url',
-      ],
+      checkCodes: ['seo_relationship_redirect_reference', 'seo_relationship_redirected_url'],
       sourceUrls: [source],
       targetUrls: [target, target + '/final'],
     });
