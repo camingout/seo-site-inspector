@@ -926,6 +926,18 @@ describe('fetchSitemapTree', () => {
     expect(rejected.failures[0]?.code).toBe('decompressed_too_large');
   });
 
+  it('does not start a sitemap request after the shared absolute deadline', async () => {
+    const fetchDocument = vi.fn();
+    const result = await fetchSitemapTree(
+      { startUrl: 'https://example.com/', deadlineAt: Date.now() - 1 },
+      fetchDocument,
+    );
+
+    expect(fetchDocument).not.toHaveBeenCalled();
+    expect(result.documents).toHaveLength(0);
+    expect(result.failures[0]?.code).toBe('deadline_exceeded');
+  });
+
   it('reports truncated gzip streams as decompression failures', async () => {
     const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/page</loc></url></urlset>';
     const compressed = gzipSync(Buffer.from(xml)).subarray(0, -5);

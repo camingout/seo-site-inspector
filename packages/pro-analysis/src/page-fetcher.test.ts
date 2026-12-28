@@ -136,6 +136,19 @@ describe('createProRoutePageFetcher', () => {
     expect(result.failureReason).toContain('Blocked by robots.txt');
   });
 
+  it('does not start robots or page requests after the shared deadline', async () => {
+    const fetchDocument = vi.fn();
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com', deadlineAt: Date.now() - 1 },
+      fetchDocument,
+    );
+
+    await expect(fetchPage('https://example.com/page')).rejects.toThrow(
+      'execution_time_budget_reached',
+    );
+    expect(fetchDocument).not.toHaveBeenCalled();
+  });
+
   it('does not parse non-HTML responses as route pages', async () => {
     const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => ({
       requestedUrl: input,

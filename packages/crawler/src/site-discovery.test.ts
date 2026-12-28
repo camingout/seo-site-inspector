@@ -197,6 +197,27 @@ describe('discoverSiteUrls', () => {
     expect(result.crawlReady).toBe(true);
   });
 
+  it('starts sitemap discovery when less than one second remains', async () => {
+    const deadlineAt = Date.now() + 990;
+    const calls: string[] = [];
+    const result = await discoverSiteUrls(
+      { startUrl: 'https://example.com/', deadlineAt, timeoutMs: 900 },
+      async (url) => {
+        calls.push(url);
+        return url.endsWith('/robots.txt')
+          ? response(url, 404)
+          : response(
+              url,
+              200,
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+            );
+      },
+    );
+
+    expect(calls).toContain('https://example.com/sitemap.xml');
+    expect(result.sitemap.documents).toHaveLength(1);
+  });
+
   it('does not start robots lookup after the absolute deadline', async () => {
     const fetchDocument = vi.fn(async (url: string) => response(url, 404));
 
