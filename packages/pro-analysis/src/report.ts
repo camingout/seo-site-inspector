@@ -135,7 +135,12 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     };
   });
   const analyzedPages = pageAnalysisPages.filter((page) => page.analysisStatus === 'completed').length;
-  const totalFindings = pageAnalysisPages.reduce((total, page) => total + page.checkResults.length, 0);
+  const totalFindings = pageAnalysisPages.reduce(
+    (total, page) => total + page.checkResults.filter(
+      (check) => check.status === 'failed' || check.status === 'insufficient_data',
+    ).length,
+    0,
+  );
 
   return {
     schemaVersion: '1',
