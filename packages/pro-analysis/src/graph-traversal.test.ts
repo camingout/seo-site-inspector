@@ -4,7 +4,6 @@ import { buildProRouteGraph, type ProFetchedRoutePage } from './graph-traversal.
 const origin = 'https://www.example.com';
 const terminalUrl = origin + '/catalog/product';
 const rootTerminalUrl = origin + '/';
-const rootPreflight = { ...preflight, normalizedTerminalUrl: rootTerminalUrl };
 
 function page(url: string, input: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
   return {
@@ -49,6 +48,8 @@ const preflight = {
   normalizedTerminalUrl: terminalUrl,
   terminalStatus: 200 as const,
 };
+
+const rootPreflight = { ...preflight, normalizedTerminalUrl: rootTerminalUrl };
 
 describe('buildProRouteGraph', () => {
   it('requires successful preflight before any route fetch', async () => {
@@ -733,7 +734,7 @@ describe('buildProRouteGraph', () => {
       preflight: rootPreflight,
       terminalPage: page(rootTerminalUrl, {
         pageFacts: {
-          sourceUrl: terminalUrl,
+          sourceUrl: rootTerminalUrl,
           hreflang: alternateUrls.map((url, index) => ({
             lang: ['en', 'fr'][index]!,
             resolvedUrl: url,
@@ -838,7 +839,7 @@ describe('buildProRouteGraph', () => {
     expect(fetchPage).not.toHaveBeenCalled();
     expect(graph.checkpoint?.languagePages).toBe(1);
     expect(graph.checkpoint?.languagePageUrls).toEqual(
-      expect.arrayContaining([terminalUrl, ...alternateUrls]),
+      expect.arrayContaining([rootTerminalUrl, ...alternateUrls]),
     );
     expect(graph.stopReasons).toContain(
       'A complete language group does not fit in the remaining language-page budget',
@@ -855,7 +856,7 @@ describe('buildProRouteGraph', () => {
     }
   });
 
-    it('does not requeue a budget-skipped language variant discovered by an unrelated page', async () => {
+  it('does not requeue a budget-skipped language variant discovered by an unrelated page', async () => {
     const alternateUrls = [origin + '/en/product', origin + '/fr/product'];
     const unrelatedUrl = origin + '/catalog';
     const sitemapUrl = origin + '/sitemap.xml';
