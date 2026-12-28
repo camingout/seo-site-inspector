@@ -20,6 +20,28 @@ function toRelationshipPageSnapshot(
   page: NonNullable<ProRouteGraph['checkpoint']>['fetchedPages'][number],
 ): RelationshipPageSnapshot {
   const facts = page.pageFacts;
+  let parsed: RelationshipPageSnapshot['parsed'] = null;
+  if (facts) {
+    parsed = {
+      canonical: facts.canonical ?? null,
+      hreflang: (facts.hreflang ?? []).map((alternate) => ({
+        lang: alternate.lang,
+        href: alternate.href ?? alternate.resolvedUrl ?? '',
+        resolvedUrl: alternate.resolvedUrl,
+      })),
+      htmlLang: facts.htmlLang ?? null,
+      metaRobots: facts.metaRobots ?? null,
+      links: (facts.links ?? []).map((link) => ({
+        href: link.href,
+        resolvedUrl: link.resolvedUrl,
+        text: link.text,
+        isInternal: link.isInternal,
+      })),
+      semanticStructure: {
+        metadataTraversalTruncated: facts.metadataTraversalComplete !== true,
+      },
+    };
+  }
   return {
     requestedUrl: page.requestedUrl,
     finalUrl: page.finalUrl,
@@ -27,27 +49,7 @@ function toRelationshipPageSnapshot(
     contentType: page.contentType,
     xRobotsTag: page.xRobotsTag ?? null,
     redirectChain: page.redirectChain,
-    parsed: facts
-      ? {
-          canonical: facts.canonical ?? null,
-          hreflang: (facts.hreflang ?? []).map((alternate) => ({
-            lang: alternate.lang,
-            href: alternate.href ?? alternate.resolvedUrl ?? '',
-            resolvedUrl: alternate.resolvedUrl,
-          })),
-          htmlLang: facts.htmlLang ?? null,
-          metaRobots: facts.metaRobots ?? null,
-          links: (facts.links ?? []).map((link) => ({
-            href: link.href,
-            resolvedUrl: link.resolvedUrl,
-            text: link.text,
-            isInternal: link.isInternal,
-          })),
-          semanticStructure: {
-            metadataTraversalTruncated: facts.metadataTraversalComplete !== true,
-          },
-        }
-      : null,
+    parsed,
     error: page.failureReason ?? null,
   };
 }
