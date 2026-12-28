@@ -3,6 +3,8 @@ import { buildProRouteGraph, type ProFetchedRoutePage } from './graph-traversal.
 
 const origin = 'https://www.example.com';
 const terminalUrl = origin + '/catalog/product';
+const rootTerminalUrl = origin + '/';
+const rootPreflight = { ...preflight, normalizedTerminalUrl: rootTerminalUrl };
 
 function page(url: string, input: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
   return {
@@ -672,15 +674,15 @@ describe('buildProRouteGraph', () => {
     const unrelatedUrls = [origin + '/catalog', origin + '/about'];
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl),
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl),
       discoverySeeds: [
         ...languageGroupUrls.map((url, index) => ({
           url,
           from: sitemapUrl,
           relation: 'hreflang' as const,
           source: 'hreflang' as const,
-          language: ['uk', 'en', 'fr'][index],
+          language: ['uk', 'en', 'fr'][index]!,
           languageGroupUrls,
         })),
         ...unrelatedUrls.map((url) => ({
@@ -708,8 +710,8 @@ describe('buildProRouteGraph', () => {
 
     const resumedFetch = vi.fn(async (url: string) => page(url));
     const resumed = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl),
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl),
       checkpoint: JSON.parse(JSON.stringify(graph.checkpoint)),
       maxPages: 3,
       fetchPage: resumedFetch,
@@ -728,8 +730,8 @@ describe('buildProRouteGraph', () => {
     const unrelatedUrl = origin + '/catalog';
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl, {
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl, {
         pageFacts: {
           sourceUrl: terminalUrl,
           hreflang: alternateUrls.map((url, index) => ({
@@ -738,12 +740,14 @@ describe('buildProRouteGraph', () => {
           })),
         },
       }),
-      discoverySeeds: [{
-        url: unrelatedUrl,
-        from: sitemapUrl,
-        relation: 'sitemap_entry',
-        source: 'sitemap',
-      }],
+      discoverySeeds: [
+        {
+          url: unrelatedUrl,
+          from: sitemapUrl,
+          relation: 'sitemap_entry',
+          source: 'sitemap',
+        },
+      ],
       maxPages: 10,
       maxLanguagePages: 2,
       fetchPage,
@@ -775,8 +779,8 @@ describe('buildProRouteGraph', () => {
     const fetchPage = vi.fn(async (url: string) => page(url));
     const languageGroupUrls = [ukrainianUrl, englishUrl];
     const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl, { internalLinks: [ukrainianUrl] }),
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl, { internalLinks: [ukrainianUrl] }),
       discoverySeeds: [
         {
           url: ukrainianUrl,
@@ -815,8 +819,8 @@ describe('buildProRouteGraph', () => {
     const alternateUrls = Array.from({ length: 30 }, (_, index) => origin + '/language-' + index);
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl, {
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl, {
         pageFacts: {
           sourceUrl: terminalUrl,
           hreflang: alternateUrls.map((url, index) => ({
@@ -851,7 +855,70 @@ describe('buildProRouteGraph', () => {
     }
   });
 
-  it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
+    it('does not requeue a budget-skipped language variant discovered by an unrelated page', async () => {
+    const alternateUrls = [origin + '/en/product', origin + '/fr/product'];
+    const unrelatedUrl = origin + '/catalog';
+    const sitemapUrl = origin + '/sitemap.xml';
+    const fetchPage = vi.fn(async (url: string) =>
+      page(url, { internalLinks: url === unrelatedUrl ? [alternateUrls[0]!] : [] }),
+    );
+    const graph = await buildProRouteGraph({
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl, {
+        pageFacts: {
+          sourceUrl: rootTerminalUrl,
+          hreflang: alternateUrls.map((url, index) => ({
+            lang: ['en', 'fr'][index]!,
+            resolvedUrl: url,
+          })),
+        },
+      }),
+      discoverySeeds: [
+        {
+          url: unrelatedUrl,
+          from: sitemapUrl,
+          relation: 'sitemap_entry',
+          source: 'sitemap',
+        },
+      ],
+      maxPages: 2,
+      fetchPage,
+    });
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).toHaveBeenCalledWith(unrelatedUrl, expect.any(AbortSignal));
+    for (const url of alternateUrls) {
+      expect(graph.nodes).toContainEqual(
+        expect.objectContaining({
+          url,
+          fetchState: 'not_fetched',
+          failureReason:
+            'Not fetched because the complete language group does not fit in the remaining total-page budget',
+        }),
+      );
+      expect(graph.checkpoint?.queue.map((item) => item.url)).not.toContain(url);
+    }
+
+    const resumedFetch = vi.fn(async (url: string) => page(url));
+    const resumed = await buildProRouteGraph({
+      preflight: rootPreflight,
+      terminalPage: page(rootTerminalUrl),
+      checkpoint: JSON.parse(JSON.stringify(graph.checkpoint)),
+      maxPages: 2,
+      fetchPage: resumedFetch,
+    });
+
+    expect(resumedFetch).not.toHaveBeenCalled();
+    expect(resumed.nodes).toEqual(
+      expect.arrayContaining(
+        alternateUrls.map((url) =>
+          expect.objectContaining({ url, fetchState: 'not_fetched' }),
+        ),
+      ),
+    );
+  });
+
+it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
     const alternateUrl = origin + '/en/product';
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
