@@ -4,6 +4,11 @@ export { analyzeCrawledPages, analyzeParsedPage } from './analyze.js';
 export { analyzeCrawlResult } from './analyze-crawl.js';
 export { analyzeUrlRelationships } from './relationship-analyzer.js';
 export { analyzeSeoRelationshipDependencies } from './relationship-analyzer.js';
+export type {
+  AnalyzeUrlRelationshipsInput,
+  RelationshipPageSnapshot,
+  RelationshipParsedPageSnapshot,
+} from './relationship-analyzer.js';
 export {
   createUrlIdentityIndex,
   normalizeUrlIdentity,
