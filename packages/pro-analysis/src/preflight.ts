@@ -44,7 +44,10 @@ export type ProPreflightExecutionResult = ProPreflightExecutionSuccess | {
 
 export interface ProPreflightOptions {
   submittedUrl: string;
-  /** Adapter over the existing root-version diagnostic; Pro does not duplicate its redirect policy. */
+  /**
+   * Adapter over the existing root-version diagnostic; Pro does not duplicate its
+   * redirect policy.
+   */
   checkRootVersions: (
     variants: readonly string[],
     signal?: AbortSignal,
