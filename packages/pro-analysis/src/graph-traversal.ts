@@ -1,4 +1,5 @@
 import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
+import { isWithinCrawlScope } from '@seo-inspector/crawler';
 import { buildProRouteModel } from './route-model.js';
 import type { ProPageFacts, ProRouteEvidenceSource, ProRouteVerification } from './types.js';
 
@@ -36,7 +37,7 @@ export interface ProFetchedRoutePage {
   failureReason?: string | null;
 }
 
-export type ProGraphNodeKind = 'terminal' | 'parent' | 'language_alternate' | 'canonical_target';
+export type ProGraphNodeKind = 'terminal' | 'parent' | 'language_alternate' | 'canonical_target' | 'discovered_page';
 
 export interface ProGraphNode {
   url: string;
@@ -65,6 +66,8 @@ export interface ProGraphEdge {
     | 'breadcrumb_parent'
     | 'url_parent_candidate'
     | 'internal_parent_child'
+    | 'internal_link'
+    | 'sitemap_entry'
     | 'canonical'
     | 'hreflang';
   source: ProRouteEvidenceSource | 'http';
@@ -117,6 +120,14 @@ export interface ProRouteGraph {
   checkpoint?: ProRouteGraphCheckpoint;
 }
 
+export interface ProDiscoverySeed {
+  url: string;
+  from: string;
+  relation: 'sitemap_entry' | 'hreflang';
+  source: 'sitemap' | 'hreflang';
+  language?: string;
+}
+
 export interface ProRouteGraphOptions {
   preflight: ProPreflightResult;
   /** Must be the successful terminal response fetched during preflight; it is not fetched twice. */
@@ -128,6 +139,7 @@ export interface ProRouteGraphOptions {
   maxDurationMs?: number;
   signal?: AbortSignal;
   checkpoint?: ProRouteGraphCheckpoint | null;
+  discoverySeeds?: readonly ProDiscoverySeed[];
 }
 
 export interface ProRouteQueueItem {
@@ -156,11 +168,7 @@ function isHtml(contentType: string | null): boolean {
 }
 
 function isSameOrigin(url: string, origin: string): boolean {
-  try {
-    return new URL(url).origin === new URL(origin).origin;
-  } catch {
-    return false;
-  }
+  return isWithinCrawlScope(url, origin);
 }
 
 function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
@@ -222,10 +230,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   }
 
   const maxPages = Math.max(1, Math.min(500, Math.floor(options.maxPages ?? 100)));
-  const maxLanguagePages = Math.max(
-    0,
-    Math.min(maxPages, Math.floor(options.maxLanguagePages ?? 30)),
-  );
+  const maxLanguagePages = maxPages;
   const maxDurationMs = Math.max(
     1_000,
     Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
@@ -400,7 +405,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         verification: 'declared',
         language: alternate.lang,
       });
-      if (languagePages < maxLanguagePages) {
+      if (isSameOrigin(alternate.url, primaryOrigin)) {
         languagePages += 1;
         enqueue({
           url: alternate.url,
@@ -412,8 +417,36 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           depth: depth + 1,
         });
       } else {
-        stopReasons.push('Language-branch page limit reached');
+        addEdge({
+          from: nodeUrl,
+          to: alternate.url,
+          relation: 'hreflang',
+          source: 'hreflang',
+          verification: 'unavailable',
+          language: alternate.lang,
+          details: 'Hreflang target is outside the root/www site scope and was not fetched',
+        });
       }
+    }
+
+    for (const linkedUrl of page.internalLinks) {
+      const normalizedLink = normalizeHttpUrl(linkedUrl);
+      if (!normalizedLink || normalizedLink === nodeUrl || !isSameOrigin(normalizedLink, primaryOrigin)) continue;
+      addEdge({
+        from: nodeUrl,
+        to: normalizedLink,
+        relation: 'internal_link',
+        source: 'internal_link',
+        verification: 'candidate',
+      });
+      enqueue({
+        url: normalizedLink,
+        kind: 'discovered_page',
+        from: nodeUrl,
+        relation: 'internal_link',
+        source: 'internal_link',
+        depth: depth + 1,
+      });
     }
 
     const canonical = normalizeHttpUrl(page.canonicalUrl ?? page.pageFacts.canonical ?? '');
@@ -462,6 +495,41 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   if (!saved) {
     fetchedPages.set(terminal.url, options.terminalPage);
     inspectPage(options.terminalPage, 'terminal', 0);
+    for (const seed of options.discoverySeeds ?? []) {
+      const normalizedSeed = normalizeHttpUrl(seed.url);
+      const normalizedSource = normalizeHttpUrl(seed.from);
+      if (!normalizedSeed || !normalizedSource || !isSameOrigin(normalizedSeed, primaryOrigin)) {
+        if (normalizedSource) {
+          addEdge({
+            from: normalizedSource,
+            to: seed.url,
+            relation: seed.relation,
+            source: seed.source,
+            verification: 'unavailable',
+            ...(seed.language ? { language: seed.language } : {}),
+            details: 'Discovery target is invalid or outside the root/www site scope',
+          });
+        }
+        continue;
+      }
+      addEdge({
+        from: normalizedSource,
+        to: normalizedSeed,
+        relation: seed.relation,
+        source: seed.source,
+        verification: 'declared',
+        ...(seed.language ? { language: seed.language } : {}),
+      });
+      enqueue({
+        url: normalizedSeed,
+        kind: seed.relation === 'hreflang' ? 'language_alternate' : 'discovered_page',
+        from: normalizedSource,
+        relation: seed.relation,
+        source: seed.source,
+        ...(seed.language ? { language: seed.language } : {}),
+        depth: 1,
+      });
+    }
   }
 
   while (queue.length > 0) {
