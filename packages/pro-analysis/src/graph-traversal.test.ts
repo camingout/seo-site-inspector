@@ -919,7 +919,7 @@ describe('buildProRouteGraph', () => {
     );
   });
 
-it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
+  it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
     const alternateUrl = origin + '/en/product';
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
