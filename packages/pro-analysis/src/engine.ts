@@ -7,6 +7,7 @@ import {
   type ProCrossPageContext,
 } from './graph-traversal.js';
 import { discoverSiteUrls, isWithinCrawlScope } from '@seo-inspector/crawler';
+import { analyzeProCrossPageRelationships, type ProCrossPageAnalysisResult } from './cross-page-analysis.js';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
@@ -34,6 +35,7 @@ export interface ProRouteAnalysisOptions extends Omit<
 export interface ProRouteAnalysisResult {
   preflight: ProPreflightExecutionResult;
   graph: ProRouteGraph | null;
+  crossPageAnalysis?: ProCrossPageAnalysisResult;
 }
 
 /**
@@ -205,5 +207,5 @@ export async function runProRouteAnalysis(
     crossPageContext,
   });
 
-  return { preflight, graph };
+  return { preflight, graph, crossPageAnalysis: analyzeProCrossPageRelationships(graph) };
 }
