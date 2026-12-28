@@ -180,6 +180,20 @@ describe('runProRouteAnalysis', () => {
 
     const completedCheckpoint = result.graph?.checkpoint;
     expect(completedCheckpoint).toBeDefined();
+    const resumedWithValidCheckpoint = await runProRouteAnalysis({
+      submittedUrl: terminalUrl,
+      checkRootVersions: async (variants) => ({
+        ok: true,
+        primaryOrigin: origin,
+        variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
+      }),
+      fetchDocument,
+      checkpoint: completedCheckpoint!,
+      maxPages: 10,
+    });
+    expect(fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl)).toHaveLength(1);
+    expect(resumedWithValidCheckpoint.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc)).toContain(listedUrl);
+
     const invalidCheckpoint = {
       ...completedCheckpoint!,
       primaryOrigin: 'https://stale.example.net',
