@@ -79,7 +79,7 @@ interface ProReport {
     terminalRedirectChain: Array<{ from: string; to: string; status: number }>;
   };
   graph: null | { nodes: ProNode[]; edges: ProEdge[]; findings: ProFinding[] };
-  pageAnalysis: {
+  pageAnalysis?: {
     fetchedPages: number;
     analyzedPages: number;
     incompletePages: number;
@@ -466,10 +466,11 @@ export default function ProRouteWorkspace() {
                 ))}
               </div>
 
-              <div className="rounded-xl border border-border p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold text-text-primary">Стандартний SEO-аналіз сторінок</h3>
+              {report.pageAnalysis ? (
+                <div className="rounded-xl border border-border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-text-primary">Стандартний SEO-аналіз сторінок</h3>
                     <p className="mt-1 text-xs text-text-muted">
                       {report.pageAnalysis.analyzedPages} із {report.pageAnalysis.fetchedPages} отриманих сторінок пройшли стандартні перевірки · проблем і недостатніх даних: {report.pageAnalysis.totalFindings}
                     </p>
@@ -557,10 +558,11 @@ export default function ProRouteWorkspace() {
                       );
                     })}
                   </div>
-                ) : (
-                  <p className="mt-3 text-sm text-text-secondary">Сторінки ще не отримані або Preflight не пройшов.</p>
-                )}
-              </div>
+                  ) : (
+                    <p className="mt-3 text-sm text-text-secondary">Сторінки ще не отримані або Preflight не пройшов.</p>
+                  )}
+                </div>
+              ) : null}
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="rounded-xl border border-border p-4">
