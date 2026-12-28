@@ -233,6 +233,7 @@ describe('analyzeProDeepPatterns', () => {
         evidence: {
           rootCauseId: 'redirect:' + target + '->' + target + '/final',
           confidence: 'confirmed',
+          relationshipRole: 'cause',
           sourceUrl: source,
           redirectedUrl: target,
           finalUrl: target + '/final',
@@ -252,6 +253,7 @@ describe('analyzeProDeepPatterns', () => {
         evidence: {
           rootCauseId: 'redirect:' + target + '->' + target + '/final',
           confidence: 'confirmed',
+          relationshipRole: 'cause',
           sourceUrl: source,
           redirectedUrl: target,
           finalUrl: target + '/final',
@@ -298,6 +300,127 @@ describe('analyzeProDeepPatterns', () => {
       crossPage(),
     );
 
+    expect(result.status).toBe('partial');
+  });
+
+  it('keeps consequence-only relationship groups as hypotheses, not confirmed root causes', () => {
+    const source = origin + '/download';
+    const target = origin + '/en/download';
+    const consequence = {
+      check: 'seo_relationship_hreflang_target_noindex',
+      category: 'url relationships',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: source,
+      message: 'Hreflang points to a noindex target',
+      recommendation: null,
+      evidence: {
+        rootCauseId: 'indexability:noindex:' + target,
+        confidence: 'confirmed',
+        relationshipRole: 'consequence',
+        sourceUrl: source,
+        targetFinalUrl: target,
+      },
+      ruleVersion: '1.0',
+    } as ProCrossPageAnalysisResult['checkResults'][number];
+
+    const result = analyzeProDeepPatterns(graph([], []), crossPage([consequence]));
+
+    expect(result.relationshipRootCauses).toHaveLength(1);
+    expect(result.relationshipRootCauses[0]).toMatchObject({
+      confidence: 'hypothesis',
+      confidenceScore: 0.65,
+      sourceUrls: [source],
+      targetUrls: [target],
+    });
+    expect(result.confirmedRootCauses).toBe(0);
+    expect(result.hypotheses).toBe(1);
+  });
+
+  it('preserves shared analyzer canonical, hreflang, and sitemap evidence URLs', () => {
+    const source = origin + '/source';
+    const sitemap = origin + '/sitemap.xml';
+    const target = origin + '/target';
+    const canonicalFinal = origin + '/canonical-final';
+    const hreflang = origin + '/en/target';
+    const checks = [
+      {
+        check: 'seo_relationship_hreflang_target_noindex',
+        category: 'url relationships',
+        scope: 'site',
+        severity: 'warning',
+        status: 'failed',
+        url: source,
+        message: 'Hreflang target is noindex',
+        recommendation: null,
+        evidence: {
+          rootCauseId: 'shared-evidence-urls',
+          confidence: 'confirmed',
+          relationshipRole: 'cause',
+          sourceUrl: source,
+          targetFinalUrl: target,
+          hreflangUrl: hreflang,
+        },
+        ruleVersion: '1.0',
+      },
+      {
+        check: 'seo_relationship_canonical_target_http_error',
+        category: 'url relationships',
+        scope: 'site',
+        severity: 'warning',
+        status: 'failed',
+        url: source,
+        message: 'Canonical target has an HTTP error',
+        recommendation: null,
+        evidence: {
+          rootCauseId: 'shared-evidence-urls',
+          confidence: 'confirmed',
+          relationshipRole: 'cause',
+          sourceUrl: source,
+          canonicalUrl: target,
+          canonicalFinalUrl: canonicalFinal,
+        },
+        ruleVersion: '1.0',
+      },
+      {
+        check: 'seo_relationship_sitemap_target_noindex',
+        category: 'url relationships',
+        scope: 'site',
+        severity: 'warning',
+        status: 'failed',
+        url: target,
+        message: 'Sitemap contains a noindex target',
+        recommendation: null,
+        evidence: {
+          rootCauseId: 'shared-evidence-urls',
+          confidence: 'confirmed',
+          relationshipRole: 'cause',
+          sourceSitemap: sitemap,
+          sitemapUrl: sitemap,
+          targetFinalUrl: target,
+        },
+        ruleVersion: '1.0',
+      },
+    ] as ProCrossPageAnalysisResult['checkResults'];
+
+    const result = analyzeProDeepPatterns(graph([], []), crossPage(checks));
+
+    expect(result.relationshipRootCauses[0]?.sourceUrls).toEqual([sitemap, source]);
+    expect(result.relationshipRootCauses[0]?.targetUrls).toEqual(
+      [canonicalFinal, hreflang, target].sort((a, b) => a.localeCompare(b)),
+    );
+  });
+
+  it('marks deep analysis partial when the graph records failed fetches', () => {
+    const url = origin + '/download';
+    const graphWithFailedFetch = graph([fetchedPage(url, [pageCheck(url)])], [node(url)]);
+    graphWithFailedFetch.stats.failedPages = 1;
+    graphWithFailedFetch.checkpoint!.failedPages = 1;
+
+    const result = analyzeProDeepPatterns(graphWithFailedFetch, crossPage());
+
+    expect(result.analyzedPages).toBe(1);
     expect(result.status).toBe('partial');
   });
 });
