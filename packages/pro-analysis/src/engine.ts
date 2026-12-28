@@ -66,50 +66,51 @@ export async function runProRouteAnalysis(
 
   if (!preflight.ok) return { preflight, graph: null };
 
-  const discoveryDurationMs =
-    options.maxDurationMs === undefined
-      ? 30_000
-      : Math.max(1_000, Math.min(30_000, options.maxDurationMs - (Date.now() - startedAt)));
-  const siteDiscovery = await discoverSiteUrls(
-    {
-      startUrl: preflight.primaryOrigin,
-      maxSitemapDocuments: 12,
-      maxDurationMs: discoveryDurationMs,
-      ...(options.fetcher?.timeoutMs === undefined ? {} : { timeoutMs: options.fetcher.timeoutMs }),
-      ...(options.fetcher?.userAgent === undefined ? {} : { userAgent: options.fetcher.userAgent }),
-      ...(options.signal ? { signal: options.signal } : {}),
-    },
-    options.fetchDocument,
-  );
   const discoverySeeds: ProDiscoverySeed[] = [];
-  for (const candidate of siteDiscovery.urls) {
-    if (!candidate.sources.includes('sitemap')) continue;
-    const entry = siteDiscovery.sitemap.entries.find((item) => {
-      try {
-        return new URL(item.loc).toString() === candidate.normalizedUrl;
-      } catch {
-        return false;
+  const availableDiscoveryMs = options.maxDurationMs === undefined
+    ? 30_000
+    : options.maxDurationMs - (Date.now() - startedAt);
+  if (!options.checkpoint && availableDiscoveryMs >= 1_000) {
+    const siteDiscovery = await discoverSiteUrls(
+      {
+        startUrl: preflight.primaryOrigin,
+        maxSitemapDocuments: 12,
+        maxDurationMs: Math.min(30_000, availableDiscoveryMs),
+        ...(options.fetcher?.timeoutMs === undefined ? {} : { timeoutMs: options.fetcher.timeoutMs }),
+        ...(options.fetcher?.userAgent === undefined ? {} : { userAgent: options.fetcher.userAgent }),
+        ...(options.signal ? { signal: options.signal } : {}),
+      },
+      options.fetchDocument,
+    );
+    for (const candidate of siteDiscovery.urls) {
+      if (!candidate.sources.includes('sitemap')) continue;
+      const entry = siteDiscovery.sitemap.entries.find((item) => {
+        try {
+          return new URL(item.loc).toString() === candidate.normalizedUrl;
+        } catch {
+          return false;
+        }
+      });
+      const sourceSitemap = entry?.sourceSitemap ?? siteDiscovery.sitemap.documents[0]?.url;
+      if (sourceSitemap) {
+        discoverySeeds.push({
+          url: candidate.normalizedUrl,
+          from: sourceSitemap,
+          relation: 'sitemap_entry',
+          source: 'sitemap',
+        });
       }
-    });
-    const sourceSitemap = entry?.sourceSitemap ?? siteDiscovery.sitemap.documents[0]?.url;
-    if (sourceSitemap) {
-      discoverySeeds.push({
-        url: candidate.normalizedUrl,
-        from: sourceSitemap,
-        relation: 'sitemap_entry',
-        source: 'sitemap',
-      });
     }
-  }
-  for (const entry of siteDiscovery.sitemap.entries) {
-    for (const alternate of entry.alternates ?? []) {
-      discoverySeeds.push({
-        url: alternate.href,
-        from: entry.loc,
-        relation: 'hreflang',
-        source: 'hreflang',
-        language: alternate.lang,
-      });
+    for (const entry of siteDiscovery.sitemap.entries) {
+      for (const alternate of entry.alternates ?? []) {
+        discoverySeeds.push({
+          url: alternate.href,
+          from: entry.loc,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: alternate.lang,
+        });
+      }
     }
   }
   const remainingDurationMs =
