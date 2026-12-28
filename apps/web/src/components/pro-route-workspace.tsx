@@ -466,8 +466,8 @@ export default function ProRouteWorkspace() {
                 ))}
               </div>
 
-              {/* prettier-ignore */}
               {report.pageAnalysis ? (
+                // prettier-ignore
                 <div className="rounded-xl border border-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
