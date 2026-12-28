@@ -98,7 +98,7 @@ function uniqueSorted(values: readonly string[]): string[] {
 function familyKey(node: ProGraphNode): string | null {
   if (!node.templateType || node.templateType === 'unknown') return null;
   const fingerprint = uniqueSorted(node.templateFingerprint ?? []);
-  return JSON.stringify([node.templateType, fingerprint]);
+  return JSON.stringify([node.templateType, fingerprint]) ?? null;
 }
 
 function nodeForPage(
@@ -158,7 +158,10 @@ function analyzeTemplatePatterns(
       .map((page) => nodeForPage(page, nodesByRequestedUrl, nodesByUrl)?.templateConfidence)
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
     const averageClassifierConfidence = classifierConfidences.length
-      ? rounded(classifierConfidences.reduce((total, value) => total + value, 0) / classifierConfidences.length)
+      ? rounded(
+          classifierConfidences.reduce((total, value) => total + value, 0) /
+            classifierConfidences.length,
+        )
       : 0;
     const familyEvidence = uniqueSorted([
       ...family.pages.flatMap((page) =>
@@ -172,13 +175,18 @@ function analyzeTemplatePatterns(
       const coverage = rounded(affectedPages.length / family.pages.length);
       // Even a strong structural match is a likely shared construction issue,
       // not proof of a common CMS/template root cause.
-      const confidenceScore = rounded(Math.min(
-        0.95,
-        averageClassifierConfidence * 0.55 + coverage * 0.35 + (basis === 'structural_fingerprint' ? 0.05 : 0),
-      ));
+      const confidenceScore = rounded(
+        Math.min(
+          0.95,
+          averageClassifierConfidence * 0.55 +
+            coverage * 0.35 +
+            (basis === 'structural_fingerprint' ? 0.05 : 0),
+        ),
+      );
       const checkResults = family.pages.flatMap((page) =>
         (page.pageAnalysis?.checkResults ?? []).filter(
-          (check) => check.scope === 'page' && check.status === 'failed' && check.check === checkCode,
+          (check) =>
+            check.scope === 'page' && check.status === 'failed' && check.check === checkCode,
         ),
       );
       const id = 'template-pattern:' + key + ':' + checkCode;
@@ -197,7 +205,9 @@ function analyzeTemplatePatterns(
           affectedPageCount: affectedPages.length,
           coverage,
           averageClassifierConfidence,
-          sampleUrls: uniqueSorted(family.pages.map((page) => page.finalUrl || page.requestedUrl)).slice(0, 5),
+          sampleUrls: uniqueSorted(
+            family.pages.map((page) => page.finalUrl || page.requestedUrl),
+          ).slice(0, 5),
           evidence: familyEvidence,
         },
         affectedPages: affectedPages.sort((left, right) => left.url.localeCompare(right.url)),
@@ -295,7 +305,10 @@ function analyzeRelationshipRootCauses(
           message: finding.message,
           evidence: finding.evidence,
         }))
-        .sort((left, right) => left.url.localeCompare(right.url) || left.check.localeCompare(right.check)),
+        .sort(
+          (left, right) =>
+            left.url.localeCompare(right.url) || left.check.localeCompare(right.check),
+        ),
     });
   }
 
