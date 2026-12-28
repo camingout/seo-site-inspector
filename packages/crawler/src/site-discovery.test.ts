@@ -255,9 +255,7 @@ describe('discoverSiteUrls', () => {
         },
         fetchDocument,
       );
-      const discoveryRejection = expect(discovery).rejects.toThrow(
-        'execution_time_budget_reached',
-      );
+      const discoveryRejection = expect(discovery).rejects.toThrow('execution_time_budget_reached');
       await vi.advanceTimersByTimeAsync(1_500);
       await discoveryRejection;
       expect(fetchDocument).toHaveBeenCalledTimes(1);
