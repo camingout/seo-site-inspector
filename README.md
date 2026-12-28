@@ -4,7 +4,8 @@ A private, modular technical SEO auditing tool for small and medium-sized websit
 
 ## Project status
 
-Foundation phase. Active development takes place on `foundation/bootstrap`. The `main` branch is reserved as the stable baseline and is not updated during feature work without explicit approval.
+Foundation phase. Active development takes place on `foundation/bootstrap`. The `main` branch is
+reserved as the stable baseline and is not updated during feature work without explicit approval.
 
 ## Product principles
 
@@ -37,7 +38,8 @@ Foundation phase. Active development takes place on `foundation/bootstrap`. The 
 
 ## Audit modes
 
-The audit modes differ in **how they discover and select pages**, not in how basic page-level SEO checks are implemented.
+The audit modes differ in **how they discover and select pages**, not in how basic page-level SEO
+checks are implemented.
 
 - **Full audit** supplies the standard analysis engine with the pages collected by a full crawl.
 - **Template audit** selects representative pages for detected page templates and supplies them to
@@ -47,7 +49,9 @@ The audit modes differ in **how they discover and select pages**, not in how bas
   Discovery-only probe fetches are not automatically treated as fully analyzed audit pages. It
   additionally runs deeper cross-page and site-structure analysis.
 
-Do not create a separate implementation of basic SEO checks for Pro. A check that already exists in the standard analysis engine must be reused, extended through a shared implementation, or deliberately improved in that shared implementation—not independently reimplemented in Pro.
+Do not create a separate implementation of basic SEO checks for Pro. A check that already exists in
+the standard analysis engine must be reused, extended through a shared implementation, or
+deliberately improved in that shared implementation—not independently reimplemented in Pro.
 
 ## Pro mode — mandatory architecture contract
 
@@ -61,9 +65,14 @@ Do not create a separate implementation of basic SEO checks for Pro. A check tha
 
 ### Product definition
 
-Pro is an orchestrator for a deep audit of selected pages and the relationships between them. It is not merely a relationship-conflict checker, a breadcrumb crawler, or a separate collection of SEO rules.
+Pro is an orchestrator for a deep audit of selected pages and the relationships between them. It is
+not merely a relationship-conflict checker, a breadcrumb crawler, or a separate collection of SEO
+rules.
 
-For every page that Pro actually selects and successfully fetches, it must run the **full standard page-level SEO analysis** used by Full Audit and Template Audit. Pro then adds a deeper analysis layer that reasons across the collected pages, their inferred templates, and their site-wide relationships.
+For every page that Pro actually selects and successfully fetches, it must run the **full standard
+page-level SEO analysis** used by Full Audit and Template Audit. Pro then adds a deeper analysis
+layer that reasons across the collected pages, their inferred templates, and their site-wide
+relationships.
 
 The intended pipeline has three distinct layers:
 
@@ -73,11 +82,14 @@ The intended pipeline has three distinct layers:
 3. **Cross-page Analysis** — analyze the combined page results and relationship graph to detect
    inconsistencies, recurring/template-level problems, dependencies, and likely root causes.
 
-Keep these responsibilities separate. Discovery decides *which pages to obtain*; standard Page Analysis decides *what is true about each individual page*; Cross-page Analysis decides *what the collected pages reveal when considered together*.
+Keep these responsibilities separate. Discovery decides *which pages to obtain*; standard Page
+Analysis decides *what is true about each individual page*; Cross-page Analysis decides *what the
+collected pages reveal when considered together*.
 
 ### 1. Discovery contract
 
-Discovery builds a bounded, evidence-backed set of candidate URLs and a graph of relationships. It must not depend on a single discovery signal.
+Discovery builds a bounded, evidence-backed set of candidate URLs and a graph of relationships. It
+must not depend on a single discovery signal.
 
 Supported and potential evidence sources include:
 
@@ -89,7 +101,9 @@ Supported and potential evidence sources include:
 - Canonical declarations and canonical targets.
 - Structured data and other trustworthy page-level relationship hints.
 
-Breadcrumbs and URL nesting are useful ways to reverse-discover parent/category structure from a terminal page, but they are only two signals. A site without breadcrumbs must still be discoverable through other evidence. Do not make breadcrumb presence a prerequisite for Pro to work.
+Breadcrumbs and URL nesting are useful ways to reverse-discover parent/category structure from a
+terminal page, but they are only two signals. A site without breadcrumbs must still be discoverable
+through other evidence. Do not make breadcrumb presence a prerequisite for Pro to work.
 
 Each discovered candidate should retain, where applicable:
 
@@ -100,7 +114,9 @@ Each discovered candidate should retain, where applicable:
 - Fetch outcome and final/terminal URL.
 - Any conflict between competing candidate or hierarchy signals.
 
-Keep discovery facts distinguishable from verified facts. A URL inferred from a path pattern is a candidate, not a verified parent page. A declared hreflang or canonical target is not proof that the target was fetched or is valid.
+Keep discovery facts distinguishable from verified facts. A URL inferred from a path pattern is a
+candidate, not a verified parent page. A declared hreflang or canonical target is not proof that the
+target was fetched or is valid.
 
 **URL scope and safety**
 
@@ -141,11 +157,21 @@ Keep discovery facts distinguishable from verified facts. A URL inferred from a 
 
 ### 2. Page Analysis contract
 
-Every page that Pro selects for the audit and successfully fetches must pass through the **same standard page-analysis implementation** as pages in Full Audit and Template Audit. This includes **every in-scope language version discovered for a page**: once a language version is found, it is part of the audit set and receives the full standard checks, not merely hreflang/relationship validation. A page fetched only as a bounded Discovery probe is not automatically an analyzed audit page; if Discovery promotes it into the selected audit set—including a discovered language version—its existing parsed/fetched data must be reused and the full standard analysis must run.
+Every page that Pro selects for the audit and successfully fetches must pass through the **same
+standard page-analysis implementation** as pages in Full Audit and Template Audit. This includes
+**every in-scope language version discovered for a page**: once a language version is found, it is
+part of the audit set and receives the full standard checks, not merely hreflang/relationship
+validation. A page fetched only as a bounded Discovery probe is not automatically an analyzed audit
+page; if Discovery promotes it into the selected audit set—including a discovered language
+version—its existing parsed/fetched data must be reused and the full standard analysis must run.
 
-The intended shared path is the existing crawler/parser output (`ParsedPage`), adapter/context conversion (such as `toCheckContext`), and standard checks/analysis engine (such as `runPageChecks` and `analyzeCrawledPages`). Preserve the actual repository contracts and adapt at the orchestration boundary rather than creating a Pro-only copy of the checks.
+The intended shared path is the existing crawler/parser output (`ParsedPage`), adapter/context
+conversion (such as `toCheckContext`), and standard checks/analysis engine (such as `runPageChecks`
+and `analyzeCrawledPages`). Preserve the actual repository contracts and adapt at the orchestration
+boundary rather than creating a Pro-only copy of the checks.
 
-The standard analysis coverage includes the applicable checks already supported by the product, including:
+The standard analysis coverage includes the applicable checks already supported by the product,
+including:
 
 - HTTP/fetch outcome and response-level facts.
 - Indexability, robots directives, and relevant crawl/indexing signals.
@@ -158,7 +184,8 @@ The standard analysis coverage includes the applicable checks already supported 
 - Internal links and other standard on-page technical SEO checks.
 - Existing scoring inputs and evidence produced by the standard checks engine.
 
-This list describes the expected coverage; it is not permission to duplicate checks in Pro. The shared engine remains authoritative for the exact supported check set and semantics.
+This list describes the expected coverage; it is not permission to duplicate checks in Pro. The
+shared engine remains authoritative for the exact supported check set and semantics.
 
 Requirements:
 
@@ -178,7 +205,9 @@ Requirements:
 
 ### 3. Cross-page Analysis contract
 
-Cross-page analysis runs after (or incrementally as) the relevant page facts and standard page-analysis results become available. It consumes the shared page results plus the graph and evidence assembled by Discovery.
+Cross-page analysis runs after (or incrementally as) the relevant page facts and standard
+page-analysis results become available. It consumes the shared page results plus the graph and
+evidence assembled by Discovery.
 
 It should combine:
 
@@ -199,7 +228,10 @@ Cross-page coverage includes, where evidence permits:
 - Shared/root-cause patterns that explain multiple symptoms.
 - Structural and indexability dependencies across related pages.
 
-Do not duplicate an existing standard relationship check merely because Pro has its own graph. Reuse the shared implementation or extract a shared implementation before adding a second copy. Pro-specific analyzers should add depth, context, or graph-wide reasoning—not drift into different interpretations of the same basic SEO rule.
+Do not duplicate an existing standard relationship check merely because Pro has its own graph. Reuse
+the shared implementation or extract a shared implementation before adding a second copy.
+Pro-specific analyzers should add depth, context, or graph-wide reasoning—not drift into different
+interpretations of the same basic SEO rule.
 
 **Evidence and uncertainty are mandatory**
 
@@ -224,9 +256,12 @@ Do not duplicate an existing standard relationship check merely because Pro has 
 
 ### Template understanding and representative selection
 
-Pro must be able to infer page/template families from multiple signals, not only from URL paths or breadcrumbs.
+Pro must be able to infer page/template families from multiple signals, not only from URL paths or
+breadcrumbs.
 
-Use meaningful page evidence such as page role, content/fact patterns, parsed structure, metadata, structured data, and relationships. Do not use CSS class names, element IDs, or menu structure as the sole basis for declaring a template.
+Use meaningful page evidence such as page role, content/fact patterns, parsed structure, metadata,
+structured data, and relationships. Do not use CSS class names, element IDs, or menu structure as
+the sole basis for declaring a template.
 
 - Identify likely template families and explain the evidence for grouping pages.
 - Select representative URLs deliberately to cover detected page roles/templates and important
@@ -257,7 +292,8 @@ The report should make it possible to distinguish:
 - Root causes versus downstream symptoms, when supported.
 - Analysis completeness: what was checked, what was not observed, what was unavailable, and why.
 
-Do not hide standard page-level findings behind the relationship view. Pro's additional graph analysis must augment the full page analysis, not replace it.
+Do not hide standard page-level findings behind the relationship view. Pro's additional graph
+analysis must augment the full page analysis, not replace it.
 
 ### Infrastructure, persistence, and execution
 
@@ -290,7 +326,10 @@ A Pro implementation/change is not complete unless the relevant tests demonstrat
    coverage/completeness.
 9. Uncertain page/template classifications and root-cause hypotheses remain explicitly uncertain.
 
-Before implementing a Pro change, identify which of the three layers it affects, which shared contracts it consumes, and which acceptance criteria/tests protect it. If the existing code does not satisfy this contract, first describe the gap and propose a bounded implementation plan; do not make an unapproved architectural change.
+Before implementing a Pro change, identify which of the three layers it affects, which shared
+contracts it consumes, and which acceptance criteria/tests protect it. If the existing code does not
+satisfy this contract, first describe the gap and propose a bounded implementation plan; do not make
+an unapproved architectural change.
 
 ## Local development
 
@@ -311,7 +350,13 @@ pnpm build
 pnpm format:check
 ```
 
-Database schema, repositories, and Drizzle migration tooling are implemented. CI generates the migrations and applies them to a disposable PostgreSQL instance before running database integration tests. The application requires `DATABASE_URL` at runtime. No production database is connected or modified by this repository workflow; use only the dedicated SEO Site Inspector database, never an unrelated or existing production database. Before deployment, configure `DATABASE_URL` and `CRON_SECRET` as server-side environment variables and apply the generated migrations to that dedicated database.
+Database schema, repositories, and Drizzle migration tooling are implemented. CI generates the
+migrations and applies them to a disposable PostgreSQL instance before running database integration
+tests. The application requires `DATABASE_URL` at runtime. No production database is connected or
+modified by this repository workflow; use only the dedicated SEO Site Inspector database, never an
+unrelated or existing production database. Before deployment, configure `DATABASE_URL` and
+`CRON_SECRET` as server-side environment variables and apply the generated migrations to that
+dedicated database.
 
 ## Documentation
 
