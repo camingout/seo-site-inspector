@@ -11,6 +11,7 @@ import {
   analyzeProCrossPageRelationships,
   type ProCrossPageAnalysisResult,
 } from './cross-page-analysis.js';
+import { analyzeProDeepPatterns, type ProDeepAnalysisResult } from './deep-analysis.js';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
@@ -39,6 +40,7 @@ export interface ProRouteAnalysisResult {
   preflight: ProPreflightExecutionResult;
   graph: ProRouteGraph | null;
   crossPageAnalysis?: ProCrossPageAnalysisResult;
+  deepAnalysis?: ProDeepAnalysisResult;
 }
 
 /**
@@ -217,5 +219,7 @@ export async function runProRouteAnalysis(
     crossPageContext,
   });
 
-  return { preflight, graph, crossPageAnalysis: analyzeProCrossPageRelationships(graph) };
+  const crossPageAnalysis = analyzeProCrossPageRelationships(graph);
+  const deepAnalysis = analyzeProDeepPatterns(graph, crossPageAnalysis);
+  return { preflight, graph, crossPageAnalysis, deepAnalysis };
 }
