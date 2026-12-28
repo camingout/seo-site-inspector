@@ -242,14 +242,16 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     0,
   );
 
+  const reportStatus =
+    graph.stats.truncated ||
+    pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete') ||
+    (result.crossPageAnalysis !== undefined && crossPageAnalysis.status !== 'completed')
+      ? 'partial'
+      : 'completed';
+
   return {
     schemaVersion: '1',
-    status:
-      graph.stats.truncated ||
-      pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete') ||
-      (result.crossPageAnalysis !== undefined && crossPageAnalysis.status !== 'completed')
-        ? 'partial'
-        : 'completed',
+    status: reportStatus,
     request: {
       submittedUrl: preflight.submittedUrl,
       derivedRoot: preflight.derivedRoot,
