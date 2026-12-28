@@ -109,7 +109,7 @@ export interface ProCrossPageContext {
 }
 
 export interface ProRouteGraphCheckpoint {
-  version: 1;
+  version: 2;
   primaryOrigin: string;
   requestedTerminalUrl: string;
   terminalUrl: string;
@@ -275,7 +275,7 @@ export function isCompatibleProRouteGraphCheckpoint(
   );
 
   return (
-    checkpoint.version === 1 &&
+    checkpoint.version === 2 &&
     checkpoint.crossPageContext !== undefined &&
     checkpointHasPageAnalysis &&
     checkpoint.primaryOrigin === new URL(expected.primaryOrigin).origin &&
@@ -1142,7 +1142,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     (reason) => reason !== 'Execution time budget reached',
   );
   const checkpoint: ProRouteGraphCheckpoint = {
-    version: 1,
+    version: 2,
     primaryOrigin,
     requestedTerminalUrl,
     terminalUrl,
