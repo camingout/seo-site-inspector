@@ -109,7 +109,9 @@ function summarize(
       (check) => check.status === 'failed' || check.status === 'insufficient_data',
     ).length,
     crossPageErrorFindings: crossPageChecks.filter((check) => check.severity === 'error').length,
-    crossPageWarningFindings: crossPageChecks.filter((check) => check.severity === 'warning').length,
+    crossPageWarningFindings: crossPageChecks.filter(
+      (check) => check.severity === 'warning',
+    ).length,
   };
 }
 
