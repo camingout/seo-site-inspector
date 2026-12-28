@@ -195,8 +195,12 @@ describe('analyzeProDeepPatterns', () => {
   it('groups matching symptoms as a hypothesis when page roles are unknown', () => {
     const urls = ['/download', '/en/download'].map((path) => origin + path);
     const pages = urls.map((url) => fetchedPage(url, [pageCheck(url)]));
-    const nodes = urls.map((url) =>
-      node(url, { templateFingerprint: [], templateType: 'unknown', templateConfidence: 0 }),
+    const nodes = urls.map((url, index) =>
+      node(url, {
+        templateFingerprint: index === 0 ? ['main:h1', 'section:2'] : ['main:h1', 'article:body'],
+        templateType: 'unknown',
+        templateConfidence: 0,
+      }),
     );
 
     const result = analyzeProDeepPatterns(graph(pages, nodes), crossPage());
