@@ -173,5 +173,34 @@ describe('runProRouteAnalysis', () => {
       }),
     );
     expect(result.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState).toBe('verified');
+
+    const completedCheckpoint = result.graph?.checkpoint;
+    expect(completedCheckpoint).toBeDefined();
+    const invalidCheckpoint = {
+      ...completedCheckpoint!,
+      primaryOrigin: 'https://stale.example.net',
+    };
+    const resumedWithInvalidCheckpoint = await runProRouteAnalysis({
+      submittedUrl: terminalUrl,
+      checkRootVersions: async (variants) => ({
+        ok: true,
+        primaryOrigin: origin,
+        variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
+      }),
+      fetchDocument,
+      checkpoint: invalidCheckpoint,
+      maxPages: 10,
+    });
+
+    expect(
+      fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl),
+    ).toHaveLength(2);
+    expect(resumedWithInvalidCheckpoint.graph?.nodes.map((node) => node.url)).toContain(
+      listedUrl,
+    );
+    expect(
+      resumedWithInvalidCheckpoint.graph?.nodes.find((node) => node.url === listedUrl)
+        ?.fetchState,
+    ).toBe('verified');
   });
 });
