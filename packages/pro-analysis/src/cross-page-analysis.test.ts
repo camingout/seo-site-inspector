@@ -54,7 +54,7 @@ function graph(pages: ProFetchedRoutePage[], truncated = false): ProRouteGraph {
     stopReasons: [],
     crossPageContext,
     checkpoint: {
-      version: 1,
+      version: 2,
       primaryOrigin: origin,
       requestedTerminalUrl: origin + '/source',
       terminalUrl: origin + '/source',
