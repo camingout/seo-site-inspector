@@ -255,9 +255,11 @@ describe('discoverSiteUrls', () => {
         },
         fetchDocument,
       );
+      const discoveryRejection = expect(discovery).rejects.toThrow(
+        'execution_time_budget_reached',
+      );
       await vi.advanceTimersByTimeAsync(1_500);
-
-      await expect(discovery).rejects.toThrow('execution_time_budget_reached');
+      await discoveryRejection;
       expect(fetchDocument).toHaveBeenCalledTimes(1);
       expect(fetchDocument.mock.calls[0]?.[0]).toBe('https://example.com/robots.txt');
     } finally {
