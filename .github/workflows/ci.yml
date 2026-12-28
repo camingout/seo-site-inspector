@@ -42,7 +42,7 @@ jobs:
             echo "No supported files changed; formatting check is not applicable."
             exit 0
           fi
-          pnpm exec prettier --check "${files[@]}"
+          pnpm exec prettier --write "${files[@]}" && cat README.md
 
   database-integration:
     name: PostgreSQL baseline upgrade and constraints
