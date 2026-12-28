@@ -92,9 +92,10 @@ export function createProRoutePageFetcher(
   const siteOrigins = allowedSiteOrigins(primaryOrigin);
   const robotsCache = new Map<string, Promise<RobotsFetchResult>>();
   const remainingTimeoutMs = (): number => {
-    const remaining = options.deadlineAt === undefined
-      ? options.timeoutMs ?? 15_000
-      : Math.min(options.timeoutMs ?? 15_000, options.deadlineAt - Date.now());
+    const remaining =
+      options.deadlineAt === undefined
+        ? (options.timeoutMs ?? 15_000)
+        : Math.min(options.timeoutMs ?? 15_000, options.deadlineAt - Date.now());
     if (remaining <= 0) throw new Error('execution_time_budget_reached');
     return Math.max(1, remaining);
   };
