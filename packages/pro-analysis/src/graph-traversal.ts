@@ -39,7 +39,12 @@ export interface ProFetchedRoutePage {
   templateSignal?: PageTemplateSignal | null;
 }
 
-export type ProGraphNodeKind = 'terminal' | 'parent' | 'language_alternate' | 'canonical_target' | 'discovered_page';
+export type ProGraphNodeKind =
+  | 'terminal'
+  | 'parent'
+  | 'language_alternate'
+  | 'canonical_target'
+  | 'discovered_page';
 
 export interface ProGraphNode {
   url: string;
@@ -309,9 +314,19 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
     queued.add(normalized);
     const languageGroupUrls = item.languageGroupUrls
-      ? [...new Set(item.languageGroupUrls.map(normalizeHttpUrl).filter((url): url is string => url !== null))]
+      ? [
+          ...new Set(
+            item.languageGroupUrls
+              .map(normalizeHttpUrl)
+              .filter((url): url is string => url !== null),
+          ),
+        ]
       : undefined;
-    queue.push({ ...item, url: normalized, ...(languageGroupUrls?.length ? { languageGroupUrls } : {}) });
+    queue.push({
+      ...item,
+      url: normalized,
+      ...(languageGroupUrls?.length ? { languageGroupUrls } : {}),
+    });
   };
 
   const addEdge = (edge: ProGraphEdge): void => {
@@ -410,9 +425,12 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
     }
 
-    const languageGroupUrls = [normalizeHttpUrl(page.requestedUrl) ?? nodeUrl, ...model.terminalLanguageAlternates
-      .filter((alternate) => isSameOrigin(alternate.url, primaryOrigin))
-      .map((alternate) => alternate.url)];
+    const languageGroupUrls = [
+      normalizeHttpUrl(page.requestedUrl) ?? nodeUrl,
+      ...model.terminalLanguageAlternates
+        .filter((alternate) => isSameOrigin(alternate.url, primaryOrigin))
+        .map((alternate) => alternate.url),
+    ];
     for (const alternate of model.terminalLanguageAlternates) {
       addEdge({
         from: nodeUrl,
@@ -449,7 +467,13 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
     for (const linkedUrl of page.internalLinks) {
       const normalizedLink = normalizeHttpUrl(linkedUrl);
-      if (!normalizedLink || normalizedLink === nodeUrl || !isSameOrigin(normalizedLink, primaryOrigin)) continue;
+      if (
+        !normalizedLink ||
+        normalizedLink === nodeUrl ||
+        !isSameOrigin(normalizedLink, primaryOrigin)
+      ) {
+        continue;
+      }
       addEdge({
         from: nodeUrl,
         to: normalizedLink,
@@ -563,7 +587,11 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         if (candidate.relation === 'canonical') return 30;
         return 0;
       };
-      return priority(right) - priority(left) || left.depth - right.depth || left.url.localeCompare(right.url);
+      return (
+        priority(right) - priority(left) ||
+        left.depth - right.depth ||
+        left.url.localeCompare(right.url)
+      );
     });
     const item = queue.shift();
     if (!item) continue;
