@@ -251,10 +251,12 @@ function analyzeRelationshipRootCauses(
 
   const results: ProRelationshipRootCauseGroup[] = [];
   for (const [id, findings] of groups) {
+    // A confirmed group must contain explicit cause evidence. Consequence-only
+    // findings describe downstream symptoms and cannot establish the root cause.
     const confirmed = findings.every(
       (finding) =>
         finding.evidence.confidence === 'confirmed' &&
-        finding.evidence.relationshipRole !== 'uncertain',
+        finding.evidence.relationshipRole === 'cause',
     );
     const sourceUrls = uniqueSorted(
       findings.flatMap((finding) => {
@@ -263,6 +265,8 @@ function analyzeRelationshipRootCauses(
           : [];
         return [
           ...evidenceUrls(finding.evidence, 'sourceUrl'),
+          ...evidenceUrls(finding.evidence, 'sourceSitemap'),
+          ...evidenceUrls(finding.evidence, 'sitemapUrl'),
           ...references.flatMap((reference) =>
             reference && typeof reference === 'object'
               ? [asString((reference as Record<string, unknown>).sourceUrl) ?? '']
@@ -274,7 +278,10 @@ function analyzeRelationshipRootCauses(
     const targetUrls = uniqueSorted(
       findings.flatMap((finding) => [
         ...evidenceUrls(finding.evidence, 'targetUrl'),
+        ...evidenceUrls(finding.evidence, 'targetFinalUrl'),
         ...evidenceUrls(finding.evidence, 'canonicalUrl'),
+        ...evidenceUrls(finding.evidence, 'canonicalFinalUrl'),
+        ...evidenceUrls(finding.evidence, 'hreflangUrl'),
         ...evidenceUrls(finding.evidence, 'redirectedUrl'),
         ...evidenceUrls(finding.evidence, 'finalUrl'),
         ...(Array.isArray(finding.evidence.references)
@@ -354,6 +361,7 @@ export function analyzeProDeepPatterns(
     status = 'insufficient_data';
   } else if (
     graph.stats.truncated ||
+    graph.stats.failedPages > 0 ||
     pages.some((page) => page.pageFacts !== null && page.pageAnalysis == null) ||
     crossPageAnalysis.status !== 'completed'
   ) {
