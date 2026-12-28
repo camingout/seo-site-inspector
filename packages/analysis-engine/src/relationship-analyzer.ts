@@ -1,7 +1,4 @@
-import {
-  evaluateRobotsAccess,
-  type RobotsFetchResult,
-} from '@seo-inspector/crawler';
+import { evaluateRobotsAccess, type RobotsFetchResult } from '@seo-inspector/crawler';
 import { createUrlIdentityIndex, normalizeUrlIdentity } from './url-identity.js';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 
@@ -13,6 +10,7 @@ export interface RelationshipParsedPageSnapshot {
   links?: readonly {
     href: string;
     resolvedUrl: string | null;
+    text: string;
     isInternal: boolean | null;
   }[];
   semanticStructure?: { metadataTraversalTruncated: boolean };
