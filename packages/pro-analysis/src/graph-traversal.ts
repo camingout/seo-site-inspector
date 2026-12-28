@@ -185,6 +185,11 @@ function isSameOrigin(url: string, origin: string): boolean {
   return isWithinCrawlScope(url, origin);
 }
 
+function normalizeLanguageTag(value: string | null | undefined): string | null {
+  const language = value?.trim().replace(/_/gu, '-').split('-')[0]?.toLowerCase();
+  return language || null;
+}
+
 function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
   const successful =
     page.status === 200 &&
@@ -981,13 +986,15 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       if (targetNode?.fetchState === 'unavailable') edge.verification = 'unavailable';
       continue;
     }
-    const sourceLanguage = sourceNode?.htmlLang?.trim().toLowerCase();
-    const reciprocal = (targetPage.pageFacts.hreflang ?? []).some(
-      (alternate) =>
-        alternate.resolvedUrl !== null &&
-        normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
-        alternate.lang.trim().toLowerCase() === sourceLanguage,
-    );
+    const sourceLanguage = normalizeLanguageTag(sourceNode?.htmlLang);
+    const reciprocal =
+      sourceLanguage !== null &&
+      (targetPage.pageFacts.hreflang ?? []).some(
+        (alternate) =>
+          alternate.resolvedUrl !== null &&
+          normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
+          normalizeLanguageTag(alternate.lang) === sourceLanguage,
+      );
     edge.verification = reciprocal ? 'verified' : 'not_observed';
     if (!reciprocal) {
       edge.details =
