@@ -5,7 +5,8 @@ export type ProRouteEvidenceSource =
   | 'url_path'
   | 'internal_link'
   | 'hreflang'
-  | 'canonical';
+  | 'canonical'
+  | 'sitemap';
 
 export type ProRouteVerification =
   | 'declared'
