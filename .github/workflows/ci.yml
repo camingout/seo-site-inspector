@@ -30,6 +30,11 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
+      - name: Temporary Prettier inspection
+        if: matrix.check == 'format:check'
+        run: |
+          pnpm exec prettier --write packages/pro-analysis/src/graph-traversal.test.ts
+          cat packages/pro-analysis/src/graph-traversal.test.ts
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
