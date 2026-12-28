@@ -408,10 +408,15 @@ describe('buildProRouteGraph', () => {
 
     expect(fetchPage).toHaveBeenCalledWith(aboutUrl, expect.any(AbortSignal));
     expect(fetchPage).not.toHaveBeenCalledWith(externalSubdomain, expect.anything());
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl, to: aboutUrl, relation: 'internal_link',
-      source: 'internal_link', verification: 'verified',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: aboutUrl,
+        relation: 'internal_link',
+        source: 'internal_link',
+        verification: 'verified',
+      }),
+    );
     expect(graph.nodes.map((node) => node.url)).toContain(aboutUrl);
     expect(graph.nodes.map((node) => node.url)).not.toContain(externalSubdomain);
   });
@@ -425,20 +430,38 @@ describe('buildProRouteGraph', () => {
       terminalPage: page(terminalUrl),
       discoverySeeds: [
         { url: listedUrl, from: sitemapUrl, relation: 'sitemap_entry', source: 'sitemap' },
-        { url: alternateUrl, from: listedUrl, relation: 'hreflang', source: 'hreflang', language: 'en' },
+        {
+          url: alternateUrl,
+          from: listedUrl,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: 'en',
+        },
       ],
       fetchPage: async (url) => page(url),
     });
 
-    expect(graph.nodes.map((node) => node.url)).toEqual(expect.arrayContaining([listedUrl, alternateUrl]));
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: sitemapUrl, to: listedUrl, relation: 'sitemap_entry',
-      source: 'sitemap', verification: 'verified',
-    }));
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: listedUrl, to: alternateUrl, relation: 'hreflang',
-      source: 'hreflang', verification: 'not_observed',
-    }));
+    expect(graph.nodes.map((node) => node.url)).toEqual(
+      expect.arrayContaining([listedUrl, alternateUrl]),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: sitemapUrl,
+        to: listedUrl,
+        relation: 'sitemap_entry',
+        source: 'sitemap',
+        verification: 'verified',
+      }),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: listedUrl,
+        to: alternateUrl,
+        relation: 'hreflang',
+        source: 'hreflang',
+        verification: 'not_observed',
+      }),
+    );
   });
 
   it('does not fetch hreflang targets outside the root/www site scope', async () => {
@@ -453,129 +476,122 @@ describe('buildProRouteGraph', () => {
     });
 
     expect(fetchPage).not.toHaveBeenCalledWith(externalUrl, expect.anything());
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl, to: externalUrl, relation: 'hreflang', verification: 'unavailable',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: externalUrl,
+        relation: 'hreflang',
+        verification: 'unavailable',
+      }),
+    );
     expect(graph.nodes.map((node) => node.url)).not.toContain(externalUrl);
   });
 
-  it(
-    'prioritizes declared route evidence over weaker internal-link and URL-path candidates',
-    async () => {
-      const breadcrumbUrl = origin + '/catalog';
-      const linkedUrl = origin + '/promotions';
-      const fetchPage = vi.fn(async (url: string) => page(url));
-      const graph = await buildProRouteGraph({
-        preflight,
-        terminalPage: page(terminalUrl, {
-          pageFacts: {
-            sourceUrl: terminalUrl,
-            breadcrumbs: [{ targetUrl: breadcrumbUrl, position: 1, label: 'Catalog' }],
-          },
-          internalLinks: [linkedUrl],
+  it('prioritizes declared route evidence over weaker internal-link and URL-path candidates', async () => {
+    const breadcrumbUrl = origin + '/catalog';
+    const linkedUrl = origin + '/promotions';
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        pageFacts: {
+          sourceUrl: terminalUrl,
+          breadcrumbs: [{ targetUrl: breadcrumbUrl, position: 1, label: 'Catalog' }],
+        },
+        internalLinks: [linkedUrl],
+      }),
+      maxPages: 2,
+      fetchPage,
+    });
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).toHaveBeenCalledWith(breadcrumbUrl, expect.any(AbortSignal));
+    expect(fetchPage).not.toHaveBeenCalledWith(linkedUrl, expect.anything());
+    expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
+  });
+
+  it('does not partially fetch an in-scope language group when the complete group exceeds the remaining budget', async () => {
+    const ukrainianUrl = origin + '/ua/product';
+    const englishUrl = origin + '/en/product';
+    const sitemapUrl = origin + '/sitemap.xml';
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const languageGroupUrls = [ukrainianUrl, englishUrl];
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, { internalLinks: [ukrainianUrl] }),
+      discoverySeeds: [
+        {
+          url: ukrainianUrl,
+          from: sitemapUrl,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: 'uk',
+          languageGroupUrls,
+        },
+        {
+          url: englishUrl,
+          from: sitemapUrl,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: 'en',
+          languageGroupUrls,
+        },
+      ],
+      maxPages: 2,
+      fetchPage,
+    });
+
+    expect(fetchPage).not.toHaveBeenCalled();
+    expect(graph.stopReasons).toContain(
+      'A complete language group does not fit in the remaining page budget',
+    );
+    expect(graph.nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ url: ukrainianUrl, fetchState: 'not_fetched' }),
+        expect.objectContaining({ url: englishUrl, fetchState: 'not_fetched' }),
+      ]),
+    );
+  });
+
+  it('enforces the independent language-page budget without partially fetching a group', async () => {
+    const alternateUrls = Array.from({ length: 30 }, (_, index) => origin + '/language-' + index);
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        pageFacts: {
+          sourceUrl: terminalUrl,
+          hreflang: alternateUrls.map((url, index) => ({
+            lang: 'x-' + index,
+            resolvedUrl: url,
+          })),
+        },
+      }),
+      maxPages: 100,
+      maxLanguagePages: 30,
+      fetchPage,
+    });
+
+    expect(graph.limits).toMatchObject({ maxPages: 100, maxLanguagePages: 30 });
+    expect(fetchPage).not.toHaveBeenCalled();
+    expect(graph.checkpoint?.languagePages).toBe(1);
+    expect(graph.checkpoint?.languagePageUrls).toEqual(
+      expect.arrayContaining([terminalUrl, ...alternateUrls]),
+    );
+    expect(graph.stopReasons).toContain(
+      'A complete language group does not fit in the remaining language-page budget',
+    );
+    for (const url of alternateUrls) {
+      expect(graph.nodes).toContainEqual(
+        expect.objectContaining({
+          url,
+          fetchState: 'not_fetched',
+          failureReason:
+            'Not fetched because the complete language group does not fit in the remaining language-page budget',
         }),
-        maxPages: 2,
-        fetchPage,
-      });
-
-      expect(fetchPage).toHaveBeenCalledTimes(1);
-      expect(fetchPage).toHaveBeenCalledWith(breadcrumbUrl, expect.any(AbortSignal));
-      expect(fetchPage).not.toHaveBeenCalledWith(linkedUrl, expect.anything());
-      expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
-    },
-  );
-
-  it(
-    'does not partially fetch an in-scope language group when the complete group exceeds the remaining budget',
-    async () => {
-      const ukrainianUrl = origin + '/ua/product';
-      const englishUrl = origin + '/en/product';
-      const sitemapUrl = origin + '/sitemap.xml';
-      const fetchPage = vi.fn(async (url: string) => page(url));
-      const languageGroupUrls = [ukrainianUrl, englishUrl];
-      const graph = await buildProRouteGraph({
-        preflight,
-        terminalPage: page(terminalUrl, { internalLinks: [ukrainianUrl] }),
-        discoverySeeds: [
-          {
-            url: ukrainianUrl,
-            from: sitemapUrl,
-            relation: 'hreflang',
-            source: 'hreflang',
-            language: 'uk',
-            languageGroupUrls,
-          },
-          {
-            url: englishUrl,
-            from: sitemapUrl,
-            relation: 'hreflang',
-            source: 'hreflang',
-            language: 'en',
-            languageGroupUrls,
-          },
-        ],
-        maxPages: 2,
-        fetchPage,
-      });
-
-      expect(fetchPage).not.toHaveBeenCalled();
-      expect(graph.stopReasons).toContain(
-        'A complete language group does not fit in the remaining page budget',
       );
-      expect(graph.nodes).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ url: ukrainianUrl, fetchState: 'not_fetched' }),
-          expect.objectContaining({ url: englishUrl, fetchState: 'not_fetched' }),
-        ]),
-      );
-    },
-  );
-
-  it(
-    'enforces the independent language-page budget without partially fetching a group',
-    async () => {
-      const alternateUrls = Array.from(
-        { length: 30 },
-        (_, index) => origin + '/language-' + index,
-      );
-      const fetchPage = vi.fn(async (url: string) => page(url));
-      const graph = await buildProRouteGraph({
-        preflight,
-        terminalPage: page(terminalUrl, {
-          pageFacts: {
-            sourceUrl: terminalUrl,
-            hreflang: alternateUrls.map((url, index) => ({
-              lang: 'x-' + index,
-              resolvedUrl: url,
-            })),
-          },
-        }),
-        maxPages: 100,
-        maxLanguagePages: 30,
-        fetchPage,
-      });
-
-      expect(graph.limits).toMatchObject({ maxPages: 100, maxLanguagePages: 30 });
-      expect(fetchPage).not.toHaveBeenCalled();
-      expect(graph.checkpoint?.languagePages).toBe(1);
-      expect(graph.checkpoint?.languagePageUrls).toEqual(
-        expect.arrayContaining([terminalUrl, ...alternateUrls]),
-      );
-      expect(graph.stopReasons).toContain(
-        'A complete language group does not fit in the remaining language-page budget',
-      );
-      for (const url of alternateUrls) {
-        expect(graph.nodes).toContainEqual(
-          expect.objectContaining({
-            url,
-            fetchState: 'not_fetched',
-            failureReason:
-              'Not fetched because the complete language group does not fit in the remaining language-page budget',
-          }),
-        );
-      }
-    },
-  );
+    }
+  });
 
   it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
     const alternateUrl = origin + '/en/product';
@@ -609,35 +625,31 @@ describe('buildProRouteGraph', () => {
     expect(fetchPage.mock.calls.filter(([url]) => url === alternateUrl)).toHaveLength(1);
     expect(fetchPage).toHaveBeenCalledWith(alternateUrl, expect.any(AbortSignal));
     expect(graph.checkpoint?.languagePages).toBe(2);
-    expect(
-      graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl),
-    ).toHaveLength(1);
+    expect(graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl)).toHaveLength(
+      1,
+    );
   });
 
-  it(
-    'retains the shared crawler template signal on verified graph nodes',
-    async () => {
-      const graph = await buildProRouteGraph({
-        preflight,
-        terminalPage: page(terminalUrl, {
-          templateSignal: {
-            type: 'product',
-            confidence: 0.9,
-            evidence: ['Schema.org Product', 'Product price block'],
-            schemaTypes: ['product'],
-            platformHints: [],
-            structuralFingerprint: ['main', 'product-gallery'],
-          },
-        }),
-        fetchPage: async (url) => page(url),
-      });
+  it('retains the shared crawler template signal on verified graph nodes', async () => {
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        templateSignal: {
+          type: 'product',
+          confidence: 0.9,
+          evidence: ['Schema.org Product', 'Product price block'],
+          schemaTypes: ['product'],
+          platformHints: [],
+          structuralFingerprint: ['main', 'product-gallery'],
+        },
+      }),
+      fetchPage: async (url) => page(url),
+    });
 
-      expect(graph.nodes.find((node) => node.url === terminalUrl)).toMatchObject({
-        templateType: 'product',
-        templateConfidence: 0.9,
-        templateEvidence: ['Schema.org Product', 'Product price block'],
-      });
-    },
-  );
-
+    expect(graph.nodes.find((node) => node.url === terminalUrl)).toMatchObject({
+      templateType: 'product',
+      templateConfidence: 0.9,
+      templateEvidence: ['Schema.org Product', 'Product price block'],
+    });
+  });
 });
