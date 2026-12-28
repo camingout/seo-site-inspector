@@ -85,7 +85,7 @@ function makeSliceResult(
     redirectChain: [],
   };
   const checkpoint: ProRouteGraphCheckpoint = {
-    version: 1,
+    version: 2,
     primaryOrigin,
     requestedTerminalUrl: submittedUrl,
     terminalUrl: submittedUrl,

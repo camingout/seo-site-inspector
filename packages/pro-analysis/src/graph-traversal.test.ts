@@ -998,4 +998,48 @@ describe('buildProRouteGraph', () => {
     expect(graph.checkpoint?.resumable).toBe(true);
     expect(graph.checkpoint?.queue.map((item) => item.url)).toContain(candidateUrl);
   });
+
+  it('rebuilds a Stage 3A checkpoint that predates structural template fingerprints', async () => {
+    const categoryUrl = origin + '/catalog';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [{ targetUrl: categoryUrl, position: 1, label: 'Catalog' }],
+      },
+      templateSignal: {
+        type: 'product',
+        confidence: 0.9,
+        evidence: ['product detail structure'],
+        schemaTypes: ['product'],
+        platformHints: [],
+        structuralFingerprint: ['main:h1', 'product:price'],
+      },
+    });
+    const firstSlice = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      maxPages: 1,
+      fetchPage: async (url) => page(url),
+    });
+    const stage3aCheckpoint = JSON.parse(JSON.stringify(firstSlice.checkpoint));
+    stage3aCheckpoint.version = 1;
+    for (const graphNode of stage3aCheckpoint.nodes) {
+      delete graphNode.templateFingerprint;
+    }
+
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const resumed = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      checkpoint: stage3aCheckpoint,
+      fetchPage,
+    });
+
+    expect(fetchPage).toHaveBeenCalledWith(categoryUrl, expect.any(AbortSignal));
+    expect(resumed.checkpoint?.version).toBe(2);
+    expect(resumed.nodes.find((item) => item.url === terminalUrl)?.templateFingerprint).toEqual([
+      'main:h1',
+      'product:price',
+    ]);
+  });
 });

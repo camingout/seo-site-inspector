@@ -68,6 +68,8 @@ export interface ProGraphNode {
   templateType?: PageTemplateSignal['type'] | null;
   templateConfidence?: number | null;
   templateEvidence?: readonly string[];
+  /** Structural fingerprint is retained separately from human-readable evidence. */
+  templateFingerprint?: readonly string[];
 }
 
 export interface ProGraphEdge {
@@ -107,7 +109,7 @@ export interface ProCrossPageContext {
 }
 
 export interface ProRouteGraphCheckpoint {
-  version: 1;
+  version: 2;
   primaryOrigin: string;
   requestedTerminalUrl: string;
   terminalUrl: string;
@@ -248,6 +250,7 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
     templateType: page.templateSignal?.type ?? null,
     templateConfidence: page.templateSignal?.confidence ?? null,
     templateEvidence: page.templateSignal?.evidence ?? [],
+    templateFingerprint: page.templateSignal?.structuralFingerprint ?? [],
   };
 }
 
@@ -272,7 +275,7 @@ export function isCompatibleProRouteGraphCheckpoint(
   );
 
   return (
-    checkpoint.version === 1 &&
+    checkpoint.version === 2 &&
     checkpoint.crossPageContext !== undefined &&
     checkpointHasPageAnalysis &&
     checkpoint.primaryOrigin === new URL(expected.primaryOrigin).origin &&
@@ -1139,7 +1142,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     (reason) => reason !== 'Execution time budget reached',
   );
   const checkpoint: ProRouteGraphCheckpoint = {
-    version: 1,
+    version: 2,
     primaryOrigin,
     requestedTerminalUrl,
     terminalUrl,

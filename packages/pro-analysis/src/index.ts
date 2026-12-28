@@ -16,6 +16,13 @@ export type {
 export { buildProRouteGraph } from './graph-traversal.js';
 export { analyzeProCrossPageRelationships } from './cross-page-analysis.js';
 export type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
+export { analyzeProDeepPatterns } from './deep-analysis.js';
+export type {
+  ProDeepAnalysisAffectedPage,
+  ProDeepAnalysisResult,
+  ProRelationshipRootCauseGroup,
+  ProTemplatePattern,
+} from './deep-analysis.js';
 export type {
   ProPreflightFailure,
   ProPreflightResult,
