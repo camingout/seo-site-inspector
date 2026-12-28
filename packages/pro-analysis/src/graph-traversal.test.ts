@@ -300,6 +300,44 @@ describe('buildProRouteGraph', () => {
     expect(resumed.nodes.map((node) => node.url)).toContain(origin + '/');
   });
 
+  it('preserves standard page context and findings across checkpoint resume', async () => {
+    const pageAnalysis = {
+      context: {
+        url: terminalUrl,
+        page: {
+          title: 'Product', metaDescription: null, canonical: terminalUrl, metaRobots: null,
+          htmlLang: 'uk', hreflang: [], headings: [], images: [],
+          diagnostics: {
+            duplicateTitleElements: 0, duplicateMetaDescriptions: 0, duplicateCanonicals: 0, duplicateH1: 0,
+          },
+        },
+      },
+      checkResults: [{
+        check: 'missing_h1', category: 'headings', scope: 'page' as const,
+        severity: 'warning' as const, status: 'failed' as const, url: terminalUrl,
+        message: 'Missing H1', recommendation: 'Add an H1', evidence: {}, ruleVersion: '1.0',
+      }],
+    };
+    const terminal = page(terminalUrl, {
+      pageAnalysis,
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [{ targetUrl: origin + '/catalog', position: 1, label: 'Catalog' }],
+      },
+    });
+    const firstSlice = await buildProRouteGraph({
+      preflight, terminalPage: terminal, maxPages: 1, fetchPage: async (url) => page(url),
+    });
+    const persisted = JSON.parse(JSON.stringify(firstSlice.checkpoint));
+
+    expect(persisted.fetchedPages[0].pageAnalysis).toEqual(pageAnalysis);
+    const resumed = await buildProRouteGraph({
+      preflight, terminalPage: terminal, checkpoint: persisted, fetchPage: async (url) => page(url),
+    });
+
+    expect(resumed.checkpoint?.fetchedPages[0]?.pageAnalysis).toEqual(pageAnalysis);
+  });
+
   it('records non-HTML and failed pages as unavailable, not verified route nodes', async () => {
     const terminal = page(terminalUrl, {
       pageFacts: {
