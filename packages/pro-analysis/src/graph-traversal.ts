@@ -231,8 +231,15 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
   );
   const deadlineAt = Date.now() + maxDurationMs;
+  // A checkpoint from before standard page analysis must be rebuilt: its parsed
+  // page facts cannot recreate the full CheckContext or standard check results.
+  const checkpointHasPageAnalysis =
+    options.checkpoint?.fetchedPages.every(
+      (page) => page.pageFacts === null || page.pageAnalysis != null,
+    ) ?? false;
   const saved =
     options.checkpoint?.version === 1 &&
+    checkpointHasPageAnalysis &&
     options.checkpoint.primaryOrigin === primaryOrigin &&
     options.checkpoint.requestedTerminalUrl === requestedTerminalUrl &&
     options.checkpoint.terminalUrl === terminalUrl
