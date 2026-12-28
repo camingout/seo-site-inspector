@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HttpFetchResult, HttpFetcherOptions } from '@seo-inspector/crawler';
+import { analyzeParsedPage } from '@seo-inspector/analysis-engine';
+import {
+  parseHtmlPage,
+  type HttpFetchResult,
+  type HttpFetcherOptions,
+} from '@seo-inspector/crawler';
 import { createProRoutePageFetcher } from './page-fetcher.js';
 
 describe('createProRoutePageFetcher', () => {
@@ -44,6 +49,9 @@ describe('createProRoutePageFetcher', () => {
     expect(fetchDocument.mock.calls[1]?.[1].startUrl).toBe('https://example.com');
     expect(fetchDocument.mock.calls[1]?.[1].allowedRedirectOrigins).toContain(
       'https://www.example.com',
+    );
+    expect(result.pageAnalysis).toEqual(
+      analyzeParsedPage(parseHtmlPage(html, url, { includeDomBreadcrumbs: true })),
     );
     expect(result.pageAnalysis?.context.url).toBe(url);
     expect(result.pageAnalysis?.checkResults.length).toBeGreaterThan(0);
