@@ -206,6 +206,7 @@ describe('toProRouteAnalysisReport', () => {
       },
     }));
 
+    expect(report.status).toBe('partial');
     expect(report.pageAnalysis).toMatchObject({
       fetchedPages: 2, analyzedPages: 1, incompletePages: 1, totalFindings: 1,
       pages: [
