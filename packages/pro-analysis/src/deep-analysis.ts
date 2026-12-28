@@ -96,8 +96,7 @@ function uniqueSorted(values: readonly string[]): string[] {
 
 function familyKey(node: ProGraphNode): string | null {
   if (!node.templateType) return null;
-  const hasConfidentRole =
-    node.templateType !== 'unknown' && (node.templateConfidence ?? 0) >= 0.6;
+  const hasConfidentRole = node.templateType !== 'unknown' && (node.templateConfidence ?? 0) >= 0.6;
   const fingerprint = hasConfidentRole ? uniqueSorted(node.templateFingerprint ?? []) : [];
   return JSON.stringify([hasConfidentRole ? node.templateType : 'unknown', fingerprint]) ?? null;
 }
@@ -157,9 +156,7 @@ function analyzeTemplatePatterns(
 
     const hasConfidentRole =
       family.node.templateType !== 'unknown' && (family.node.templateConfidence ?? 0) >= 0.6;
-    const fingerprint = hasConfidentRole
-      ? uniqueSorted(family.node.templateFingerprint ?? [])
-      : [];
+    const fingerprint = hasConfidentRole ? uniqueSorted(family.node.templateFingerprint ?? []) : [];
     const basis = !hasConfidentRole
       ? 'shared_symptoms'
       : fingerprint.length > 0
