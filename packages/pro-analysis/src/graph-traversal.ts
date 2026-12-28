@@ -783,9 +783,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         ? registerLanguageUrls([item.url])
         : [];
     const groupPending = groupUrls.filter((url) => !fetched.has(url));
-    const previouslySkippedUrl = groupPending.find((url) =>
-      skippedLanguageGroupUrls.has(url),
-    );
+    const previouslySkippedUrl = groupPending.find((url) => skippedLanguageGroupUrls.has(url));
     if (previouslySkippedUrl) {
       const reason =
         nodes.get(previouslySkippedUrl)?.failureReason ??
