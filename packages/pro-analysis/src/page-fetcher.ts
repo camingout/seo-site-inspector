@@ -1,3 +1,4 @@
+import { analyzeParsedPage } from '@seo-inspector/analysis-engine';
 import {
   evaluateRobotsAccess,
   fetchHttpPage,
@@ -179,6 +180,7 @@ export function createProRoutePageFetcher(
     }
 
     const parsed = parseHtmlPage(result.text, result.finalUrl, { includeDomBreadcrumbs: true });
+    const pageAnalysis = analyzeParsedPage(parsed);
     const xRobots = result.headers['x-robots-tag'];
     return {
       requestedUrl: result.requestedUrl,
@@ -186,6 +188,7 @@ export function createProRoutePageFetcher(
       status: result.status,
       contentType,
       pageFacts: toProPageFacts(parsed),
+      pageAnalysis,
       internalLinks: parsed.links
         .filter((link) => link.isInternal === true && link.resolvedUrl !== null && !link.rel.includes('nofollow'))
         .map((link) => link.resolvedUrl as string),
