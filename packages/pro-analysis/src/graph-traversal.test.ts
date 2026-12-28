@@ -200,11 +200,14 @@ describe('buildProRouteGraph', () => {
       terminalPage: terminal,
       fetchPage: async (url) =>
         page(url, {
-          pageFacts: {
-            sourceUrl: url,
-            htmlLang: 'en',
-            hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
-          },
+          pageFacts:
+            url === alternateUrl
+              ? {
+                  sourceUrl: url,
+                  htmlLang: 'en',
+                  hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
+                }
+              : { sourceUrl: url },
         }),
     });
 
