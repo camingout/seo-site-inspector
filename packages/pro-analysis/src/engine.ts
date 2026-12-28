@@ -1,5 +1,6 @@
 import {
   buildProRouteGraph,
+  isCompatibleProRouteGraphCheckpoint,
   type ProRouteGraph,
   type ProRouteGraphCheckpoint,
   type ProDiscoverySeed,
@@ -83,7 +84,12 @@ export async function runProRouteAnalysis(
 
   const discoverySeeds: ProDiscoverySeed[] = [];
   const availableDiscoveryMs = remainingMs();
-  if (!options.checkpoint && availableDiscoveryMs > 0) {
+  const checkpointCanResume = isCompatibleProRouteGraphCheckpoint(options.checkpoint, {
+    primaryOrigin: preflight.primaryOrigin,
+    requestedTerminalUrl: preflight.normalizedTerminalUrl,
+    terminalUrl: preflight.terminalPage.finalUrl,
+  });
+  if (!checkpointCanResume && availableDiscoveryMs > 0) {
     const siteDiscovery = await discoverSiteUrls(
       {
         startUrl: preflight.primaryOrigin,
@@ -175,7 +181,7 @@ export async function runProRouteAnalysis(
     maxDurationMs: remainingMs(),
     deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
+    ...(checkpointCanResume && options.checkpoint ? { checkpoint: options.checkpoint } : {}),
     discoverySeeds,
   });
 
