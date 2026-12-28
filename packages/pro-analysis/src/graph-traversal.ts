@@ -308,7 +308,22 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         });
       return;
     }
-    if (queued.has(normalized) || fetched.has(normalized)) {
+    if (queued.has(normalized)) {
+      const existing = queue.find((queuedItem) => queuedItem.url === normalized);
+      if (existing && item.languageGroupUrls?.length) {
+        existing.languageGroupUrls = [
+          ...new Set([...(existing.languageGroupUrls ?? []), ...item.languageGroupUrls]),
+        ];
+      }
+      if (existing && item.relation === 'hreflang') {
+        existing.relation = item.relation;
+        existing.source = item.source;
+        if (item.language) existing.language = item.language;
+      }
+      skippedDuplicates += 1;
+      return;
+    }
+    if (fetched.has(normalized)) {
       skippedDuplicates += 1;
       return;
     }
@@ -579,6 +594,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     options.signal?.throwIfAborted();
     queue.sort((left, right) => {
       const priority = (candidate: ProRouteQueueItem): number => {
+        if ((candidate.languageGroupUrls?.length ?? 0) > 1) return 110;
         if (candidate.relation === 'hreflang') return 100;
         if (candidate.relation === 'breadcrumb_parent') return 90;
         if (candidate.relation === 'sitemap_entry') return 80;
