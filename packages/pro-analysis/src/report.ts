@@ -29,6 +29,20 @@ export interface ProRouteAnalysisReport {
     edges: readonly ProGraphEdge[];
     findings: readonly ProGraphFinding[];
   };
+  discovery: {
+    candidatePages: number;
+    fetchedPages: number;
+    unavailablePages: number;
+    notFetchedPages: number;
+    selectionPolicy: string;
+    templateFamilies: readonly {
+      type: NonNullable<ProGraphNode['templateType']>;
+      pageCount: number;
+      averageConfidence: number;
+      sampleUrls: readonly string[];
+      evidence: readonly string[];
+    }[];
+  };
   pageAnalysis: {
     fetchedPages: number;
     analyzedPages: number;
@@ -108,6 +122,14 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
         terminalRedirectChain: [],
       },
       graph: null,
+      discovery: {
+        candidatePages: 0,
+        fetchedPages: 0,
+        unavailablePages: 0,
+        notFetchedPages: 0,
+        selectionPolicy: 'blocked_before_discovery',
+        templateFamilies: [],
+      },
       pageAnalysis: {
         fetchedPages: 0,
         analyzedPages: 0,
@@ -147,6 +169,27 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
   const analyzedPages = pageAnalysisPages.filter(
     (page) => page.analysisStatus === 'completed',
   ).length;
+  const templateGroups = new Map<NonNullable<ProGraphNode['templateType']>, ProGraphNode[]>();
+  for (const node of graph.nodes) {
+    if (!node.templateType || node.templateType === 'unknown') continue;
+    const group = templateGroups.get(node.templateType) ?? [];
+    group.push(node);
+    templateGroups.set(node.templateType, group);
+  }
+  const discovery = {
+    candidatePages: graph.nodes.length,
+    fetchedPages: graph.nodes.filter((node) => node.fetchState === 'verified' || node.fetchState === 'unavailable').length,
+    unavailablePages: graph.nodes.filter((node) => node.fetchState === 'unavailable').length,
+    notFetchedPages: graph.nodes.filter((node) => node.fetchState === 'not_fetched').length,
+    selectionPolicy: 'Evidence-prioritized: hreflang groups, declared breadcrumbs, sitemap entries, internal links, URL-path candidates, then canonical targets; ties use shallow depth and stable URL order. Language groups are budgeted atomically.',
+    templateFamilies: [...templateGroups.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([type, pages]) => ({
+      type,
+      pageCount: pages.length,
+      averageConfidence: Number((pages.reduce((total, node) => total + (node.templateConfidence ?? 0), 0) / pages.length).toFixed(2)),
+      sampleUrls: pages.slice(0, 5).map((node) => node.url),
+      evidence: [...new Set(pages.flatMap((node) => node.templateEvidence))].sort(),
+    })),
+  };
   const totalFindings = pageAnalysisPages.reduce(
     (total, page) =>
       total +
@@ -181,6 +224,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       edges: graph.edges,
       findings: graph.findings,
     },
+    discovery,
     pageAnalysis: {
       fetchedPages: checkpoint?.fetchedUrls.length ?? 0,
       analyzedPages,
