@@ -302,9 +302,9 @@ export default function ProRouteWorkspace() {
             Аналіз SEO-залежностей
           </h2>
           <p className="mt-2 text-sm leading-6 text-text-secondary">
-            Вкажи сторінку сайту. Аналіз побудує граф SEO-залежностей і перевірить
-            breadcrumbs, внутрішні зв’язки, canonical і hreflang, відокремлюючи підтверджені зв’язки, URL-кандидати та
-            мовні альтернативи.
+            Вкажи сторінку сайту. Аналіз побудує граф SEO-залежностей і перевірить breadcrumbs,
+            внутрішні зв’язки, canonical і hreflang, відокремлюючи підтверджені зв’язки,
+            URL-кандидати та мовні альтернативи.
           </p>
         </div>
         {analysis ? (
