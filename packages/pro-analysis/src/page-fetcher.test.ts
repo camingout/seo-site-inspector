@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HttpFetchResult, HttpFetcherOptions } from '@seo-inspector/crawler';
+import { analyzeParsedPage } from '@seo-inspector/analysis-engine';
+import {
+  parseHtmlPage,
+  type HttpFetchResult,
+  type HttpFetcherOptions,
+} from '@seo-inspector/crawler';
 import { createProRoutePageFetcher } from './page-fetcher.js';
 
 describe('createProRoutePageFetcher', () => {
@@ -45,6 +50,9 @@ describe('createProRoutePageFetcher', () => {
     expect(fetchDocument.mock.calls[1]?.[1].allowedRedirectOrigins).toContain(
       'https://www.example.com',
     );
+    expect(result.pageAnalysis).toEqual(
+      analyzeParsedPage(parseHtmlPage(html, url, { includeDomBreadcrumbs: true })),
+    );
     expect(result.pageAnalysis?.context.url).toBe(url);
     expect(result.pageAnalysis?.checkResults.length).toBeGreaterThan(0);
     expect(result.pageAnalysis?.checkResults.map((check) => check.check)).toContain('missing_h1');
@@ -61,6 +69,45 @@ describe('createProRoutePageFetcher', () => {
     );
     expect(result.internalLinks).not.toContain('https://example.com/private');
     expect(result.indexable).toBe(true);
+  });
+
+  it('runs full standard analysis for a fetched language-version URL', async () => {
+    const url = 'https://example.com/en/catalog';
+    const html = `<html lang="en"><head><title>Catalog</title><link rel="canonical" href="${url}"></head>
+      <body><main><p>English catalog page</p></main></body></html>`;
+    const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => {
+      if (input.endsWith('/robots.txt')) {
+        return {
+          requestedUrl: input,
+          finalUrl: input,
+          status: 404,
+          headers: { 'content-type': 'text/plain' },
+          body: Buffer.alloc(0),
+          text: '',
+          redirectChain: [],
+        };
+      }
+      return {
+        requestedUrl: input,
+        finalUrl: input,
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+        body: Buffer.from(html),
+        text: html,
+        redirectChain: [],
+      };
+    });
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com' },
+      fetchDocument,
+    );
+
+    const result = await fetchPage(url);
+
+    expect(result.pageFacts?.htmlLang).toBe('en');
+    expect(result.pageAnalysis?.context.url).toBe(url);
+    expect(result.pageAnalysis?.context.page.htmlLang).toBe('en');
+    expect(result.pageAnalysis?.checkResults.map((check) => check.check)).toContain('missing_h1');
   });
 
   it('does not fetch a URL disallowed by robots.txt', async () => {
@@ -87,6 +134,19 @@ describe('createProRoutePageFetcher', () => {
     expect(result.robotsHttpStatus).toBe(200);
     expect(result.robotsMatchedRule).toBe('Disallow: /private');
     expect(result.failureReason).toContain('Blocked by robots.txt');
+  });
+
+  it('does not start robots or page requests after the shared deadline', async () => {
+    const fetchDocument = vi.fn();
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com', deadlineAt: Date.now() - 1 },
+      fetchDocument,
+    );
+
+    await expect(fetchPage('https://example.com/page')).rejects.toThrow(
+      'execution_time_budget_reached',
+    );
+    expect(fetchDocument).not.toHaveBeenCalled();
   });
 
   it('does not parse non-HTML responses as route pages', async () => {

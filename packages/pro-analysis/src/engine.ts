@@ -1,8 +1,11 @@
 import {
   buildProRouteGraph,
+  isCompatibleProRouteGraphCheckpoint,
   type ProRouteGraph,
   type ProRouteGraphCheckpoint,
+  type ProDiscoverySeed,
 } from './graph-traversal.js';
+import { discoverSiteUrls, isWithinCrawlScope } from '@seo-inspector/crawler';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
@@ -15,7 +18,10 @@ import {
   type ProPreflightOptions,
 } from './preflight.js';
 
-export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetchTerminalPage'> {
+export interface ProRouteAnalysisOptions extends Omit<
+  ProPreflightOptions,
+  'fetchTerminalPage' | 'deadlineAt'
+> {
   maxPages?: number;
   maxLanguagePages?: number;
   maxDurationMs?: number;
@@ -38,22 +44,34 @@ export async function runProRouteAnalysis(
   options: ProRouteAnalysisOptions,
 ): Promise<ProRouteAnalysisResult> {
   const startedAt = Date.now();
+  const totalBudgetMs = Math.max(
+    1,
+    Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
+  );
+  const deadlineAt = startedAt + totalBudgetMs;
+  const remainingMs = (): number => Math.max(0, deadlineAt - Date.now());
   let primaryOrigin: string | null = null;
 
   const preflight = await runProPreflight({
     submittedUrl: options.submittedUrl,
+    deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
-    checkRootVersions: async (variants, signal) => {
-      const result = await options.checkRootVersions(variants, signal);
+    checkRootVersions: async (variants, signal, timeoutMs) => {
+      const result = await options.checkRootVersions(variants, signal, timeoutMs);
       if (result.ok) primaryOrigin = result.primaryOrigin;
       return result;
     },
-    fetchTerminalPage: async (url, signal) => {
+    fetchTerminalPage: async (url, signal, timeoutMs) => {
       if (!primaryOrigin) throw new Error('primary_origin_not_resolved');
       const fetchPage = createProRoutePageFetcher(
         {
           ...options.fetcher,
           primaryOrigin,
+          deadlineAt,
+          timeoutMs: Math.max(
+            1,
+            Math.min(options.fetcher?.timeoutMs ?? 15_000, timeoutMs ?? 15_000),
+          ),
           ...(signal ? { signal } : {}),
         },
         options.fetchDocument,
@@ -64,14 +82,90 @@ export async function runProRouteAnalysis(
 
   if (!preflight.ok) return { preflight, graph: null };
 
-  const remainingDurationMs =
-    options.maxDurationMs === undefined
-      ? undefined
-      : Math.max(1_000, options.maxDurationMs - (Date.now() - startedAt));
+  const discoverySeeds: ProDiscoverySeed[] = [];
+  const availableDiscoveryMs = remainingMs();
+  const checkpointCanResume = isCompatibleProRouteGraphCheckpoint(options.checkpoint, {
+    primaryOrigin: preflight.primaryOrigin,
+    requestedTerminalUrl: preflight.normalizedTerminalUrl,
+    terminalUrl: preflight.terminalPage.finalUrl,
+  });
+  if (!checkpointCanResume && availableDiscoveryMs > 0) {
+    const siteDiscovery = await discoverSiteUrls(
+      {
+        startUrl: preflight.primaryOrigin,
+        maxSitemapDocuments: 12,
+        deadlineAt,
+        maxDurationMs: Math.min(30_000, availableDiscoveryMs),
+        timeoutMs: Math.max(
+          1,
+          Math.min(options.fetcher?.timeoutMs ?? 15_000, availableDiscoveryMs),
+        ),
+        ...(options.fetcher?.userAgent === undefined
+          ? {}
+          : { userAgent: options.fetcher.userAgent }),
+        ...(options.signal ? { signal: options.signal } : {}),
+      },
+      options.fetchDocument,
+    ).catch((error: unknown) => {
+      const discoveryDeadlineReached =
+        error instanceof Error && error.message === 'execution_time_budget_reached';
+      if (!options.signal?.aborted && (remainingMs() === 0 || discoveryDeadlineReached)) {
+        return null;
+      }
+      throw error;
+    });
+    const discoveredUrls = siteDiscovery?.urls ?? [];
+    const sitemapEntries = siteDiscovery?.sitemap.entries ?? [];
+    const sitemapDocuments = siteDiscovery?.sitemap.documents ?? [];
+    for (const candidate of discoveredUrls) {
+      if (!candidate.sources.includes('sitemap')) continue;
+      const entry = sitemapEntries.find((item) => {
+        try {
+          return new URL(item.loc).toString() === candidate.normalizedUrl;
+        } catch {
+          return false;
+        }
+      });
+      const sourceSitemap = entry?.sourceSitemap ?? sitemapDocuments[0]?.url;
+      const languageGroupUrls = entry
+        ? [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
+            .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
+            .map((url) => new URL(url).toString())
+        : undefined;
+      if (sourceSitemap) {
+        discoverySeeds.push({
+          url: candidate.normalizedUrl,
+          from: sourceSitemap,
+          relation: 'sitemap_entry',
+          source: 'sitemap',
+          ...(languageGroupUrls?.length ? { languageGroupUrls } : {}),
+        });
+      }
+    }
+    for (const entry of sitemapEntries) {
+      const languageGroupUrls = [
+        entry.loc,
+        ...(entry.alternates ?? []).map((alternate) => alternate.href),
+      ]
+        .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
+        .map((url) => new URL(url).toString());
+      for (const alternate of entry.alternates ?? []) {
+        discoverySeeds.push({
+          url: alternate.href,
+          from: entry.loc,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: alternate.lang,
+          ...(languageGroupUrls.length ? { languageGroupUrls } : {}),
+        });
+      }
+    }
+  }
   const fetchPage = createProRoutePageFetcher(
     {
       ...options.fetcher,
       primaryOrigin: preflight.primaryOrigin,
+      deadlineAt,
       ...(options.signal ? { signal: options.signal } : {}),
     },
     options.fetchDocument,
@@ -84,9 +178,11 @@ export async function runProRouteAnalysis(
     ...(options.maxLanguagePages !== undefined
       ? { maxLanguagePages: options.maxLanguagePages }
       : {}),
-    ...(remainingDurationMs !== undefined ? { maxDurationMs: remainingDurationMs } : {}),
+    maxDurationMs: remainingMs(),
+    deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
+    ...(checkpointCanResume && options.checkpoint ? { checkpoint: options.checkpoint } : {}),
+    discoverySeeds,
   });
 
   return { preflight, graph };

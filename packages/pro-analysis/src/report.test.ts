@@ -57,6 +57,9 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
           fetchState: 'verified',
           failureReason: null,
           redirectChain: [],
+          templateType: 'product',
+          templateConfidence: 0.9,
+          templateEvidence: ['Schema.org Product'],
         },
       ],
       edges: [],
@@ -157,6 +160,22 @@ describe('toProRouteAnalysisReport', () => {
     expect(report.status).toBe('completed');
     expect(report.graph?.edges).toHaveLength(3);
     expect(report.execution?.limits.maxDurationMs).toBe(240000);
+    expect(report.discovery).toMatchObject({
+      candidatePages: 2,
+      fetchedPages: 2,
+      unavailablePages: 0,
+      notFetchedPages: 0,
+      notFetchedCandidates: [],
+      templateFamilies: [
+        {
+          type: 'product',
+          pageCount: 1,
+          averageConfidence: 0.9,
+          sampleUrls: ['https://www.example.com/product'],
+          evidence: ['Schema.org Product'],
+        },
+      ],
+    });
     expect(report.summary).toMatchObject({
       nodes: 2,
       verifiedNodes: 2,
@@ -251,6 +270,45 @@ describe('toProRouteAnalysisReport', () => {
         },
       ],
     });
+  });
+
+  it('reports every unselected candidate URL with its specific reason', () => {
+    const url = 'https://www.example.com/en/product';
+    const reason =
+      'Not fetched because the complete language group does not fit in the remaining language-page budget';
+    const report = toProRouteAnalysisReport(
+      successfulResult({
+        nodes: [
+          ...(successfulResult().graph?.nodes ?? []),
+          {
+            url,
+            kind: 'language_alternate',
+            requestedUrl: url,
+            finalUrl: null,
+            status: null,
+            contentType: null,
+            title: null,
+            htmlLang: null,
+            indexable: null,
+            robotsAllowed: null,
+            robotsStatus: null,
+            robotsHttpStatus: null,
+            robotsMatchedRule: null,
+            canonicalUrl: null,
+            fetchState: 'not_fetched',
+            failureReason: reason,
+            redirectChain: [],
+          },
+        ],
+        stats: { fetchedPages: 1, failedPages: 0, skippedDuplicates: 0, truncated: true },
+        stopReasons: [
+          'A complete language group does not fit in the remaining language-page budget',
+        ],
+      }),
+    );
+
+    expect(report.discovery.notFetchedCandidates).toEqual([{ url, reason }]);
+    expect(report.status).toBe('partial');
   });
 
   it('marks a report partial when traversal was truncated', () => {

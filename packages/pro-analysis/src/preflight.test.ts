@@ -5,7 +5,10 @@ import type { ProFetchedRoutePage } from './graph-traversal.js';
 const primaryOrigin = 'https://www.example.com';
 const submittedUrl = 'https://www.example.com/catalog/product?color=red#details';
 
-function terminalPage(url: string, overrides: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
+function terminalPage(
+  url: string,
+  overrides: Partial<ProFetchedRoutePage> = {},
+): ProFetchedRoutePage {
   return {
     requestedUrl: url,
     finalUrl: url,
@@ -25,9 +28,10 @@ function convergedVariants(variants: readonly string[]): ProRootVariantOutcome[]
     variantUrl,
     finalUrl: primaryOrigin + '/',
     status: 200,
-    redirectChain: variantUrl === primaryOrigin + '/'
-      ? []
-      : [{ from: variantUrl, to: primaryOrigin + '/', status: 301 }],
+    redirectChain:
+      variantUrl === primaryOrigin + '/'
+        ? []
+        : [{ from: variantUrl, to: primaryOrigin + '/', status: 301 }],
     failureReason: null,
   }));
 }
@@ -57,11 +61,14 @@ describe('runProPreflight', () => {
     expect(fetchTerminalPage).toHaveBeenCalledWith(
       'https://www.example.com/catalog/product?color=red',
       undefined,
+      undefined,
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.primaryOrigin).toBe(primaryOrigin);
-      expect(result.normalizedTerminalUrl).toBe('https://www.example.com/catalog/product?color=red');
+      expect(result.normalizedTerminalUrl).toBe(
+        'https://www.example.com/catalog/product?color=red',
+      );
       expect(result.finalTerminalUrl).toBe(result.normalizedTerminalUrl);
       expect(result.rootVariants).toHaveLength(4);
     }
@@ -108,14 +115,83 @@ describe('runProPreflight', () => {
         primaryOrigin,
         variants: convergedVariants(variants),
       }),
-      fetchTerminalPage: async (url) => terminalPage(url, {
-        status: 404,
-        pageFacts: null,
-        failureReason: 'HTTP status 404',
-      } as Partial<ProFetchedRoutePage>),
+      fetchTerminalPage: async (url) =>
+        terminalPage(url, {
+          status: 404,
+          pageFacts: null,
+          failureReason: 'HTTP status 404',
+        } as Partial<ProFetchedRoutePage>),
     });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.stopReason).toBe('HTTP status 404');
+  });
+
+  it('does not start root checks or terminal fetch after the absolute deadline', async () => {
+    const checkRootVersions = vi.fn();
+    const fetchTerminalPage = vi.fn();
+    const result = await runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() - 1,
+      checkRootVersions,
+      fetchTerminalPage,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+    expect(checkRootVersions).not.toHaveBeenCalled();
+    expect(fetchTerminalPage).not.toHaveBeenCalled();
+  });
+
+  it('stops an in-flight root-version check when the deadline expires', async () => {
+    const fetchTerminalPage = vi.fn();
+    const pending = runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() + 20,
+      checkRootVersions: vi.fn(() => new Promise<never>(() => {})),
+      fetchTerminalPage,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const result = await pending;
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+    expect(fetchTerminalPage).not.toHaveBeenCalled();
+  });
+
+  it('stops an in-flight terminal fetch when the deadline expires', async () => {
+    const fetchTerminalPage = vi.fn(() => new Promise<never>(() => {}));
+    const pending = runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() + 20,
+      checkRootVersions: async (variants) => ({
+        ok: true,
+        primaryOrigin,
+        variants: convergedVariants(variants),
+      }),
+      fetchTerminalPage,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const result = await pending;
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+    expect(fetchTerminalPage).toHaveBeenCalledOnce();
+  });
+
+  it('keeps user cancellation distinct from deadline exhaustion', async () => {
+    const controller = new AbortController();
+    const pending = runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() + 10_000,
+      signal: controller.signal,
+      checkRootVersions: vi.fn(() => new Promise<never>(() => {})),
+      fetchTerminalPage: vi.fn(),
+    });
+
+    controller.abort(new Error('user_cancelled'));
+    await expect(pending).rejects.toThrow('user_cancelled');
   });
 });

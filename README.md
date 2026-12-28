@@ -154,6 +154,22 @@ target was fetched or is valid.
 - Reuse existing crawler protections and standard audit limits where applicable. Do not assume the
   Template Audit's 25-fetch limit is automatically the correct Pro limit; Pro needs an explicit,
   documented budget appropriate to its discovery strategy.
+- Current Pro execution defaults to at most **100 fetched pages**, including a separate budget of
+  **30 unique language pages**, and **240 seconds** of graph traversal, with hard ceilings of
+  **500 total pages**, **500 language pages**, and **270 seconds**. The language-page budget is
+  capped by the configured total-page budget. It counts unique in-scope URLs belonging to discovered
+  language groups that have been attempted, including failed fetches; duplicate hreflang declarations
+  do not consume additional budget. The terminal page counts toward the total-page budget and also
+  counts as a language page when it belongs to a discovered language group. Sitemap discovery is
+  separately bounded to **12 sitemap documents** and at most **30 seconds**, within the remaining
+  overall execution time. These limits are enforced by Pro orchestration/graph traversal; they are
+  not per-analyzer allowances.
+- Candidate scheduling is evidence-prioritized (hreflang, declared breadcrumbs, sitemap entries,
+  internal links, URL-path candidates, then canonical targets), with stable depth/URL tie-breaking.
+  In-scope hreflang groups are treated as atomic budget units against both the total-page and
+  language-page budgets: if the complete known group cannot fit, none of its remaining language
+  variants is fetched, and every unselected URL plus the budget reason remains visible in the
+  discovery report.
 
 ### 2. Page Analysis contract
 
