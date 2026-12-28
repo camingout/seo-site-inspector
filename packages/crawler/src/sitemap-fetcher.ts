@@ -24,6 +24,8 @@ export interface SitemapFetchOptions {
   maxTotalDecompressedBytes?: number;
   /** Wall-clock budget for sitemap discovery, including all child documents. */
   maxDurationMs?: number;
+  /** Absolute deadline shared with the enclosing Pro execution. */
+  deadlineAt?: number;
   userAgent?: string;
   /** Cancels sitemap discovery and its currently active document request. */
   signal?: AbortSignal;
@@ -210,8 +212,9 @@ export async function fetchSitemapTree(
   const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 10 * 1024 * 1024);
   const maxTotalCompressedBytes = boundedInteger(options.maxTotalCompressedBytes, 20 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
   const maxTotalDecompressedBytes = boundedInteger(options.maxTotalDecompressedBytes, 30 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
-  const maxDurationMs = boundedInteger(options.maxDurationMs, 30_000, 1_000, 60_000);
-  const deadlineAt = Date.now() + maxDurationMs;
+  const maxDurationMs = Math.max(0, Math.min(60_000, Math.floor(options.maxDurationMs ?? 30_000)));
+  const localDeadlineAt = Date.now() + maxDurationMs;
+  const deadlineAt = Math.min(options.deadlineAt ?? Number.POSITIVE_INFINITY, localDeadlineAt);
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort(options.signal?.reason);
   if (options.signal?.aborted) controller.abort(options.signal.reason);
