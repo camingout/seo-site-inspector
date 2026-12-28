@@ -64,10 +64,16 @@ export interface ProPreflightOptions {
 async function runWithinDeadline<T>(
   deadlineAt: number | undefined,
   externalSignal: AbortSignal | undefined,
-  operation: (signal: AbortSignal | undefined, timeoutMs: number | undefined) => Promise<T>,
+  operation: (
+    signal: AbortSignal | undefined,
+    timeoutMs: number | undefined,
+  ) => Promise<T>,
 ): Promise<T> {
-  if (externalSignal?.aborted) throw externalSignal.reason ?? new Error('Pro preflight cancelled');
-  const remainingMs = deadlineAt === undefined ? undefined : deadlineAt - Date.now();
+  if (externalSignal?.aborted) {
+    throw externalSignal.reason ?? new Error('Pro preflight cancelled');
+  }
+  const remainingMs =
+    deadlineAt === undefined ? undefined : deadlineAt - Date.now();
   if (remainingMs !== undefined && remainingMs <= 0) {
     throw new Error('execution_time_budget_reached');
   }
@@ -75,7 +81,9 @@ async function runWithinDeadline<T>(
 
   const controller = new AbortController();
   const forwardAbort = () =>
-    controller.abort(externalSignal?.reason ?? new Error('Pro preflight cancelled'));
+    controller.abort(
+      externalSignal?.reason ?? new Error('Pro preflight cancelled'),
+    );
   externalSignal?.addEventListener('abort', forwardAbort, { once: true });
   const timer = setTimeout(
     () => controller.abort(new Error('execution_time_budget_reached')),
@@ -83,10 +91,17 @@ async function runWithinDeadline<T>(
   );
   const aborted = new Promise<never>((_, reject) => {
     if (controller.signal.aborted) reject(controller.signal.reason);
-    else controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
+    else {
+      controller.signal.addEventListener('abort', () => reject(controller.signal.reason), {
+        once: true,
+      });
+    }
   });
   try {
-    return await Promise.race([operation(controller.signal, remainingMs), aborted]);
+    return await Promise.race([
+      operation(controller.signal, remainingMs),
+      aborted,
+    ]);
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', forwardAbort);
@@ -103,11 +118,15 @@ function parseSubmittedUrl(value: string): URL {
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new TypeError('submitted_url_unsupported_protocol');
   }
-  if (url.username || url.password) throw new TypeError('submitted_url_credentials_not_allowed');
+  if (url.username || url.password) {
+    throw new TypeError('submitted_url_credentials_not_allowed');
+  }
   if (url.port && url.port !== (url.protocol === 'https:' ? '443' : '80')) {
     throw new TypeError('submitted_url_unsupported_port');
   }
-  if (!url.hostname || url.hostname.endsWith('.')) throw new TypeError('submitted_url_invalid_host');
+  if (!url.hostname || url.hostname.endsWith('.')) {
+    throw new TypeError('submitted_url_invalid_host');
+  }
   return url;
 }
 
@@ -115,7 +134,9 @@ function siteHost(hostname: string): string {
   return hostname.toLowerCase().replace(/^www\./u, '');
 }
 
-function deriveRootVariants(submitted: URL): { derivedRoot: string; variants: string[] } {
+function deriveRootVariants(
+  submitted: URL,
+): { derivedRoot: string; variants: string[] } {
   const apex = siteHost(submitted.hostname);
   const hosts = [...new Set([apex, 'www.' + apex])];
   const variants = ['http:', 'https:'].flatMap((protocol) =>
@@ -155,7 +176,14 @@ function failure(
   derivedRoot: string | null,
   rootVariants: readonly ProRootVariantOutcome[] = [],
 ): ProPreflightExecutionResult {
-  return { ok: false, submittedUrl, stopReason, derivedRoot, rootVariants, terminalPage: null };
+  return {
+    ok: false,
+    submittedUrl,
+    stopReason,
+    derivedRoot,
+    rootVariants,
+    terminalPage: null,
+  };
 }
 
 /**
@@ -183,12 +211,17 @@ export async function runProPreflight(
     resolution = await runWithinDeadline(
       options.deadlineAt,
       options.signal,
-      (signal, timeoutMs) => options.checkRootVersions(variants, signal, timeoutMs),
+      (signal, timeoutMs) =>
+        options.checkRootVersions(variants, signal, timeoutMs),
     );
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;
     if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) {
-      return failure(options.submittedUrl, 'execution_time_budget_reached', derivedRoot);
+      return failure(
+        options.submittedUrl,
+        'execution_time_budget_reached',
+        derivedRoot,
+      );
     }
     return failure(
       options.submittedUrl,
@@ -228,7 +261,8 @@ export async function runProPreflight(
     terminalPage = await runWithinDeadline(
       options.deadlineAt,
       options.signal,
-      (signal, timeoutMs) => options.fetchTerminalPage(terminalUrl.toString(), signal, timeoutMs),
+      (signal, timeoutMs) =>
+        options.fetchTerminalPage(terminalUrl.toString(), signal, timeoutMs),
     );
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;
@@ -257,7 +291,9 @@ export async function runProPreflight(
     return failure(
       options.submittedUrl,
       terminalPage.failureReason ??
-        (terminalPage.status !== 200 ? 'terminal_http_' + terminalPage.status : 'terminal_not_html'),
+        terminalPage.status !== 200
+          ? 'terminal_http_' + terminalPage.status
+          : 'terminal_not_html',
       derivedRoot,
       resolution.variants,
     );
@@ -298,7 +334,9 @@ export async function runProPreflight(
 }
 
 /** Structural type guard for consumers that only need the shared graph gate. */
-export function toProPreflightResult(result: ProPreflightExecutionResult): ProPreflightResult {
+export function toProPreflightResult(
+  result: ProPreflightExecutionResult,
+): ProPreflightResult {
   if (!result.ok) return result;
   return {
     ok: true,

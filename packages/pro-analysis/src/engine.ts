@@ -17,7 +17,8 @@ import {
   type ProPreflightOptions,
 } from './preflight.js';
 
-export interface ProRouteAnalysisOptions extends Omit<ProPreflightOptions, 'fetchTerminalPage'> {
+export interface ProRouteAnalysisOptions
+  extends Omit<ProPreflightOptions, 'fetchTerminalPage' | 'deadlineAt'> {
   maxPages?: number;
   maxLanguagePages?: number;
   maxDurationMs?: number;
@@ -163,7 +164,7 @@ export async function runProRouteAnalysis(
     ...(options.maxLanguagePages !== undefined
       ? { maxLanguagePages: options.maxLanguagePages }
       : {}),
-    maxDurationMs: totalBudgetMs,
+    maxDurationMs: Math.max(1, remainingMs()),
     deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
