@@ -184,7 +184,7 @@ function analyzeTemplatePatterns(
       const id = 'template-pattern:' + key + ':' + checkCode;
       patterns.push({
         id,
-        title: 'Повторювана проблема ' + checkCode + ' у групі сторінок типу ' + family.node.templateType,
+        title: affectedPages[0]?.message ?? ('Повторювана проблема ' + checkCode),
         confidence: 'hypothesis',
         confidenceScore,
         severity: strongestSeverity(checkResults.map((check) => check.severity)),
