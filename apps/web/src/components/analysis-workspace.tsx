@@ -20,9 +20,11 @@ export default function AnalysisWorkspace() {
             aria-selected={mode === 'standard'}
             aria-controls="standard-analysis-panel"
             onClick={() => setMode('standard')}
-            className={mode === 'standard'
-              ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
-              : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'}
+            className={
+              mode === 'standard'
+                ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
+                : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'
+            }
           >
             Звичайний аудит
           </button>
@@ -33,15 +35,18 @@ export default function AnalysisWorkspace() {
             aria-selected={mode === 'dependencies'}
             aria-controls="dependencies-analysis-panel"
             onClick={() => setMode('dependencies')}
-            className={mode === 'dependencies'
-              ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
-              : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'}
+            className={
+              mode === 'dependencies'
+                ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
+                : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'
+            }
           >
             Аналіз SEO-залежностей
           </button>
         </div>
         <p className="px-2 pb-1 pt-3 text-xs leading-5 text-text-muted">
-          Обери режим аналізу. Активні завдання продовжують виконуватися під час перемикання вкладок.
+          Обери режим аналізу. Активні завдання продовжують виконуватися під час перемикання
+          вкладок.
         </p>
       </div>
 
