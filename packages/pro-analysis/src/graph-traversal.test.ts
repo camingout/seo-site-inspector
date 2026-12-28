@@ -487,33 +487,48 @@ describe('buildProRouteGraph', () => {
   it(
     'does not partially fetch an in-scope language group when the complete group exceeds the remaining budget',
     async () => {
-    const ukrainianUrl = origin + '/ua/product';
-    const englishUrl = origin + '/en/product';
-    const fetchPage = vi.fn(async (url: string) => page(url));
-    const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl, {
-        pageFacts: {
-          sourceUrl: terminalUrl,
-          hreflang: [
-            { lang: 'uk', resolvedUrl: ukrainianUrl },
-            { lang: 'en', resolvedUrl: englishUrl },
-          ],
-        },
-      }),
-      maxPages: 2,
-      fetchPage,
-    });
+      const ukrainianUrl = origin + '/ua/product';
+      const englishUrl = origin + '/en/product';
+      const sitemapUrl = origin + '/sitemap.xml';
+      const fetchPage = vi.fn(async (url: string) => page(url));
+      const languageGroupUrls = [ukrainianUrl, englishUrl];
+      const graph = await buildProRouteGraph({
+        preflight,
+        terminalPage: page(terminalUrl, { internalLinks: [ukrainianUrl] }),
+        discoverySeeds: [
+          {
+            url: ukrainianUrl,
+            from: sitemapUrl,
+            relation: 'hreflang',
+            source: 'hreflang',
+            language: 'uk',
+            languageGroupUrls,
+          },
+          {
+            url: englishUrl,
+            from: sitemapUrl,
+            relation: 'hreflang',
+            source: 'hreflang',
+            language: 'en',
+            languageGroupUrls,
+          },
+        ],
+        maxPages: 2,
+        fetchPage,
+      });
 
-    expect(fetchPage).not.toHaveBeenCalled();
-    expect(graph.stopReasons).toContain(
-      'A complete language group does not fit in the remaining page budget',
-    );
-    expect(graph.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ url: ukrainianUrl, fetchState: 'not_fetched' }),
-      expect.objectContaining({ url: englishUrl, fetchState: 'not_fetched' }),
-    ]));
-  });
+      expect(fetchPage).not.toHaveBeenCalled();
+      expect(graph.stopReasons).toContain(
+        'A complete language group does not fit in the remaining page budget',
+      );
+      expect(graph.nodes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ url: ukrainianUrl, fetchState: 'not_fetched' }),
+          expect.objectContaining({ url: englishUrl, fetchState: 'not_fetched' }),
+        ]),
+      );
+    },
+  );
 
   it(
     'retains the shared crawler template signal on verified graph nodes',
