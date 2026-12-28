@@ -21,7 +21,7 @@ export interface ProTemplatePattern {
   checkCode: string;
   templateFamily: {
     type: NonNullable<ProGraphNode['templateType']>;
-    basis: 'structural_fingerprint' | 'page_role';
+    basis: 'structural_fingerprint' | 'page_role' | 'shared_symptoms';
     fingerprint: readonly string[];
     pageCount: number;
     affectedPageCount: number;
@@ -96,7 +96,7 @@ function uniqueSorted(values: readonly string[]): string[] {
 }
 
 function familyKey(node: ProGraphNode): string | null {
-  if (!node.templateType || node.templateType === 'unknown') return null;
+  if (!node.templateType) return null;
   const fingerprint = uniqueSorted(node.templateFingerprint ?? []);
   return JSON.stringify([node.templateType, fingerprint]) ?? null;
 }
@@ -153,7 +153,11 @@ function analyzeTemplatePatterns(
     }
 
     const fingerprint = uniqueSorted(family.node.templateFingerprint ?? []);
-    const basis = fingerprint.length > 0 ? 'structural_fingerprint' : 'page_role';
+    const basis = fingerprint.length > 0
+      ? 'structural_fingerprint'
+      : family.node.templateType === 'unknown'
+        ? 'shared_symptoms'
+        : 'page_role';
     const classifierConfidences = family.pages
       .map((page) => nodeForPage(page, nodesByRequestedUrl, nodesByUrl)?.templateConfidence)
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
