@@ -33,7 +33,8 @@ export interface IeaShadowCrawlEvaluation {
     hardGatesPassed: boolean;
     error?: string;
   }>;
-  skippedReason?: 'inventory_exceeds_budget' | 'template_selection_exceeds_budget' | 'no_parsed_pages';
+  skippedReason?:
+    'inventory_exceeds_budget' | 'template_selection_exceeds_budget' | 'no_parsed_pages';
 }
 
 export interface AuditAnalysisResult {

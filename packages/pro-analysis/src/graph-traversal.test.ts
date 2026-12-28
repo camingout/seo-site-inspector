@@ -305,18 +305,36 @@ describe('buildProRouteGraph', () => {
       context: {
         url: terminalUrl,
         page: {
-          title: 'Product', metaDescription: null, canonical: terminalUrl, metaRobots: null,
-          htmlLang: 'uk', hreflang: [], headings: [], images: [],
+          title: 'Product',
+          metaDescription: null,
+          canonical: terminalUrl,
+          metaRobots: null,
+          htmlLang: 'uk',
+          hreflang: [],
+          headings: [],
+          images: [],
           diagnostics: {
-            duplicateTitleElements: 0, duplicateMetaDescriptions: 0, duplicateCanonicals: 0, duplicateH1: 0,
+            duplicateTitleElements: 0,
+            duplicateMetaDescriptions: 0,
+            duplicateCanonicals: 0,
+            duplicateH1: 0,
           },
         },
       },
-      checkResults: [{
-        check: 'missing_h1', category: 'headings', scope: 'page' as const,
-        severity: 'warning' as const, status: 'failed' as const, url: terminalUrl,
-        message: 'Missing H1', recommendation: 'Add an H1', evidence: {}, ruleVersion: '1.0',
-      }],
+      checkResults: [
+        {
+          check: 'missing_h1',
+          category: 'headings',
+          scope: 'page' as const,
+          severity: 'warning' as const,
+          status: 'failed' as const,
+          url: terminalUrl,
+          message: 'Missing H1',
+          recommendation: 'Add an H1',
+          evidence: {},
+          ruleVersion: '1.0',
+        },
+      ],
     };
     const terminal = page(terminalUrl, {
       pageAnalysis,
@@ -326,7 +344,10 @@ describe('buildProRouteGraph', () => {
       },
     });
     const firstSlice = await buildProRouteGraph({
-      preflight, terminalPage: terminal, maxPages: 1, fetchPage: async (url) => page(url),
+      preflight,
+      terminalPage: terminal,
+      maxPages: 1,
+      fetchPage: async (url) => page(url),
     });
     const persisted = JSON.parse(JSON.stringify(firstSlice.checkpoint));
 

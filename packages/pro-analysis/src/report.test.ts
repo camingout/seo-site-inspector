@@ -172,46 +172,83 @@ describe('toProRouteAnalysisReport', () => {
     const context = {
       url: terminalPage.finalUrl,
       page: {
-        title: 'Product', metaDescription: 'Product description', canonical: terminalPage.finalUrl,
-        metaRobots: null, htmlLang: 'uk', hreflang: [], headings: [{ level: 1, text: 'Product' }],
-        images: [], diagnostics: {
-          duplicateTitleElements: 0, duplicateMetaDescriptions: 0, duplicateCanonicals: 0, duplicateH1: 0,
+        title: 'Product',
+        metaDescription: 'Product description',
+        canonical: terminalPage.finalUrl,
+        metaRobots: null,
+        htmlLang: 'uk',
+        hreflang: [],
+        headings: [{ level: 1, text: 'Product' }],
+        images: [],
+        diagnostics: {
+          duplicateTitleElements: 0,
+          duplicateMetaDescriptions: 0,
+          duplicateCanonicals: 0,
+          duplicateH1: 0,
         },
       },
     };
-    const checkResults = [{
-      check: 'missing_meta_description', category: 'metadata', scope: 'page' as const,
-      severity: 'warning' as const, status: 'failed' as const, url: terminalPage.finalUrl,
-      message: 'Missing meta description', recommendation: 'Add a description', evidence: {}, ruleVersion: '1.0',
-    }];
-    const report = toProRouteAnalysisReport(successfulResult({
-      checkpoint: {
-        version: 1,
-        primaryOrigin: 'https://www.example.com',
-        requestedTerminalUrl: terminalPage.requestedUrl,
-        terminalUrl: terminalPage.finalUrl,
-        nodes: [], edges: [], findings: [], queue: [], fetchedUrls: [terminalPage.requestedUrl, 'https://www.example.com/unavailable'],
-        fetchedPages: [
-          { ...terminalPage, pageAnalysis: { context, checkResults } },
-          {
-            ...terminalPage,
-            requestedUrl: 'https://www.example.com/unavailable',
-            finalUrl: 'https://www.example.com/unavailable',
-            status: 503,
-            pageFacts: null,
-            failureReason: 'HTTP status 503',
-          },
-        ],
-        failedPages: 0, skippedDuplicates: 0, languagePages: 0, stopReasons: [], resumable: false,
+    const checkResults = [
+      {
+        check: 'missing_meta_description',
+        category: 'metadata',
+        scope: 'page' as const,
+        severity: 'warning' as const,
+        status: 'failed' as const,
+        url: terminalPage.finalUrl,
+        message: 'Missing meta description',
+        recommendation: 'Add a description',
+        evidence: {},
+        ruleVersion: '1.0',
       },
-    }));
+    ];
+    const report = toProRouteAnalysisReport(
+      successfulResult({
+        checkpoint: {
+          version: 1,
+          primaryOrigin: 'https://www.example.com',
+          requestedTerminalUrl: terminalPage.requestedUrl,
+          terminalUrl: terminalPage.finalUrl,
+          nodes: [],
+          edges: [],
+          findings: [],
+          queue: [],
+          fetchedUrls: [terminalPage.requestedUrl, 'https://www.example.com/unavailable'],
+          fetchedPages: [
+            { ...terminalPage, pageAnalysis: { context, checkResults } },
+            {
+              ...terminalPage,
+              requestedUrl: 'https://www.example.com/unavailable',
+              finalUrl: 'https://www.example.com/unavailable',
+              status: 503,
+              pageFacts: null,
+              failureReason: 'HTTP status 503',
+            },
+          ],
+          failedPages: 0,
+          skippedDuplicates: 0,
+          languagePages: 0,
+          stopReasons: [],
+          resumable: false,
+        },
+      }),
+    );
 
     expect(report.status).toBe('partial');
     expect(report.pageAnalysis).toMatchObject({
-      fetchedPages: 2, analyzedPages: 1, incompletePages: 1, totalFindings: 1,
+      fetchedPages: 2,
+      analyzedPages: 1,
+      incompletePages: 1,
+      totalFindings: 1,
       pages: [
         { analysisStatus: 'completed', context, checkResults },
-        { requestedUrl: 'https://www.example.com/unavailable', analysisStatus: 'incomplete', context: null, checkResults: [], failureReason: 'HTTP status 503' },
+        {
+          requestedUrl: 'https://www.example.com/unavailable',
+          analysisStatus: 'incomplete',
+          context: null,
+          checkResults: [],
+          failureReason: 'HTTP status 503',
+        },
       ],
     });
   });

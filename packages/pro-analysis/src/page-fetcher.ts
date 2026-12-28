@@ -20,12 +20,21 @@ export interface ProRoutePageFetcherOptions {
   signal?: AbortSignal;
 }
 
-export type ProRouteDocumentFetcher = (url: string, options: HttpFetcherOptions) => Promise<HttpFetchResult>;
+export type ProRouteDocumentFetcher = (
+  url: string,
+  options: HttpFetcherOptions,
+) => Promise<HttpFetchResult>;
 
 function normalizedOrigin(value: string): string {
   const url = new URL(value);
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-      url.pathname !== '/' || url.search || url.hash) {
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
     throw new TypeError('primaryOrigin must be a plain HTTP(S) origin');
   }
   return url.origin;
@@ -38,23 +47,32 @@ function allowedSiteOrigins(primaryOrigin: string): string[] {
     : 'www.' + primary.hostname;
   const sibling = new URL(primaryOrigin);
   sibling.hostname = siblingHost;
-  return [...new Set([
-    primary.origin,
-    sibling.origin,
-    new URL(primaryOrigin.replace(/^https:/u, 'http:')).origin,
-    new URL(sibling.origin.replace(/^https:/u, 'http:')).origin,
-  ])];
+  return [
+    ...new Set([
+      primary.origin,
+      sibling.origin,
+      new URL(primaryOrigin.replace(/^https:/u, 'http:')).origin,
+      new URL(sibling.origin.replace(/^https:/u, 'http:')).origin,
+    ]),
+  ];
 }
 
 function isHtmlResponse(result: HttpFetchResult): boolean {
   const header = result.headers['content-type'];
-  const contentType = Array.isArray(header) ? header.join(';') : header ?? '';
+  const contentType = Array.isArray(header) ? header.join(';') : (header ?? '');
   return /(?:^|;)\s*(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(contentType);
 }
 
-function isIndexable(metaRobots: string | null, xRobotsHeader: string | string[] | undefined): boolean {
-  const directives = [metaRobots ?? '', ...(Array.isArray(xRobotsHeader) ? xRobotsHeader : [xRobotsHeader ?? ''])]
-    .join(',').toLowerCase();
+function isIndexable(
+  metaRobots: string | null,
+  xRobotsHeader: string | string[] | undefined,
+): boolean {
+  const directives = [
+    metaRobots ?? '',
+    ...(Array.isArray(xRobotsHeader) ? xRobotsHeader : [xRobotsHeader ?? '']),
+  ]
+    .join(',')
+    .toLowerCase();
   return !/(?:^|[,\s])noindex(?:$|[,\s])/u.test(directives);
 }
 
@@ -74,12 +92,15 @@ export function createProRoutePageFetcher(
   const getRobotsPolicy = (origin: string, signal?: AbortSignal): Promise<RobotsFetchResult> => {
     const cached = robotsCache.get(origin);
     if (cached) return cached;
-    const pending = fetchRobotsTxt({
-      startUrl: origin,
-      timeoutMs: options.timeoutMs ?? 15_000,
-      userAgent: options.userAgent ?? 'SEO-Site-Inspector',
-      ...(signal ? { signal } : {}),
-    }, fetchDocument);
+    const pending = fetchRobotsTxt(
+      {
+        startUrl: origin,
+        timeoutMs: options.timeoutMs ?? 15_000,
+        userAgent: options.userAgent ?? 'SEO-Site-Inspector',
+        ...(signal ? { signal } : {}),
+      },
+      fetchDocument,
+    );
     robotsCache.set(origin, pending);
     return pending;
   };
@@ -96,22 +117,27 @@ export function createProRoutePageFetcher(
     const startUrl = target.origin;
     const alternateScheme = new URL(target.origin);
     alternateScheme.protocol = alternateScheme.protocol === 'https:' ? 'http:' : 'https:';
-    const allowedRedirectOrigins = sameSite
-      ? siteOrigins
-      : [target.origin, alternateScheme.origin];
+    const allowedRedirectOrigins = sameSite ? siteOrigins : [target.origin, alternateScheme.origin];
 
     const robots = await getRobotsPolicy(target.origin, signal ?? options.signal);
     let robotsAllowed = robots.status === 'not_found';
     let robotsMatchedRule: string | null = null;
     if (robots.status === 'available' && robots.parsed) {
-      const decision = evaluateRobotsAccess(robots.parsed, inputUrl, options.userAgent ?? 'SEO-Site-Inspector');
+      const decision = evaluateRobotsAccess(
+        robots.parsed,
+        inputUrl,
+        options.userAgent ?? 'SEO-Site-Inspector',
+      );
       robotsAllowed = decision.allowed;
       robotsMatchedRule = decision.matchedRule;
     }
     if (!robotsAllowed) {
-      const reason = robots.status === 'available'
-        ? 'Blocked by robots.txt' + (robotsMatchedRule ? ': ' + robotsMatchedRule : '')
-        : 'Robots policy is ' + robots.status + (robots.httpStatus ? ' (HTTP ' + robots.httpStatus + ')' : '');
+      const reason =
+        robots.status === 'available'
+          ? 'Blocked by robots.txt' + (robotsMatchedRule ? ': ' + robotsMatchedRule : '')
+          : 'Robots policy is ' +
+            robots.status +
+            (robots.httpStatus ? ' (HTTP ' + robots.httpStatus + ')' : '');
       return {
         requestedUrl: inputUrl,
         finalUrl: inputUrl,
@@ -149,15 +175,16 @@ export function createProRoutePageFetcher(
           );
           return decision.allowed
             ? null
-            : 'Robots policy blocks redirect target' + (decision.matchedRule ? ': ' + decision.matchedRule : '');
+            : 'Robots policy blocks redirect target' +
+                (decision.matchedRule ? ': ' + decision.matchedRule : '');
         }
         return 'Robots policy is ' + redirectRobots.status;
       },
-      ...(signal ?? options.signal ? { signal: signal ?? options.signal } : {}),
+      ...((signal ?? options.signal) ? { signal: signal ?? options.signal } : {}),
     });
 
     const header = result.headers['content-type'];
-    const contentType = Array.isArray(header) ? header.join(';') : header ?? null;
+    const contentType = Array.isArray(header) ? header.join(';') : (header ?? null);
     if (result.status !== 200 || !isHtmlResponse(result)) {
       return {
         requestedUrl: result.requestedUrl,
@@ -173,9 +200,8 @@ export function createProRoutePageFetcher(
         robotsMatchedRule,
         canonicalUrl: null,
         redirectChain: result.redirectChain,
-        failureReason: result.status !== 200
-          ? 'HTTP status ' + result.status
-          : 'Terminal response is not HTML',
+        failureReason:
+          result.status !== 200 ? 'HTTP status ' + result.status : 'Terminal response is not HTML',
       };
     }
 
@@ -190,7 +216,10 @@ export function createProRoutePageFetcher(
       pageFacts: toProPageFacts(parsed),
       pageAnalysis,
       internalLinks: parsed.links
-        .filter((link) => link.isInternal === true && link.resolvedUrl !== null && !link.rel.includes('nofollow'))
+        .filter(
+          (link) =>
+            link.isInternal === true && link.resolvedUrl !== null && !link.rel.includes('nofollow'),
+        )
         .map((link) => link.resolvedUrl as string),
       indexable: isIndexable(parsed.metaRobots, xRobots),
       robotsAllowed: true,

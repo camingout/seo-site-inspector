@@ -66,7 +66,11 @@ export interface ProRouteAnalysisReport {
   };
 }
 
-function summarize(nodes: readonly ProGraphNode[], edges: readonly ProGraphEdge[], findings: readonly ProGraphFinding[]) {
+function summarize(
+  nodes: readonly ProGraphNode[],
+  edges: readonly ProGraphEdge[],
+  findings: readonly ProGraphFinding[],
+) {
   return {
     nodes: nodes.length,
     verifiedNodes: nodes.filter((node) => node.fetchState === 'verified').length,
@@ -104,7 +108,13 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
         terminalRedirectChain: [],
       },
       graph: null,
-      pageAnalysis: { fetchedPages: 0, analyzedPages: 0, incompletePages: 0, totalFindings: 0, pages: [] },
+      pageAnalysis: {
+        fetchedPages: 0,
+        analyzedPages: 0,
+        incompletePages: 0,
+        totalFindings: 0,
+        pages: [],
+      },
       execution: null,
       summary: summarize([], [], []),
     };
@@ -128,24 +138,29 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       finalUrl: page?.finalUrl ?? node?.finalUrl ?? requestedUrl,
       httpStatus: page?.status ?? node?.status ?? null,
       contentType: page?.contentType ?? node?.contentType ?? null,
-      analysisStatus: page?.pageAnalysis ? 'completed' as const : 'incomplete' as const,
+      analysisStatus: page?.pageAnalysis ? ('completed' as const) : ('incomplete' as const),
       context: page?.pageAnalysis?.context ?? null,
       checkResults: page?.pageAnalysis?.checkResults ?? [],
       failureReason: page?.failureReason ?? node?.failureReason ?? null,
     };
   });
-  const analyzedPages = pageAnalysisPages.filter((page) => page.analysisStatus === 'completed').length;
+  const analyzedPages = pageAnalysisPages.filter(
+    (page) => page.analysisStatus === 'completed',
+  ).length;
   const totalFindings = pageAnalysisPages.reduce(
-    (total, page) => total + page.checkResults.filter(
-      (check) => check.status === 'failed' || check.status === 'insufficient_data',
-    ).length,
+    (total, page) =>
+      total +
+      page.checkResults.filter(
+        (check) => check.status === 'failed' || check.status === 'insufficient_data',
+      ).length,
     0,
   );
 
   return {
     schemaVersion: '1',
     status:
-      graph.stats.truncated || pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete')
+      graph.stats.truncated ||
+      pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete')
         ? 'partial'
         : 'completed',
     request: {
