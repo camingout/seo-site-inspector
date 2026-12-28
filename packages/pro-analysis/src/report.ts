@@ -7,6 +7,7 @@ import type {
 } from './graph-traversal.js';
 import type { ProRouteAnalysisResult } from './engine.js';
 import type { ProRootVariantOutcome } from './preflight.js';
+import type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
 
 export interface ProRouteAnalysisReport {
   schemaVersion: '1';
@@ -60,6 +61,7 @@ export interface ProRouteAnalysisReport {
       failureReason: string | null;
     }[];
   };
+  crossPageAnalysis: ProCrossPageAnalysisResult;
   execution: null | {
     limits: ProRouteGraph['limits'];
     stats: ProRouteGraph['stats'];
@@ -78,6 +80,9 @@ export interface ProRouteAnalysisReport {
     findings: number;
     errorFindings: number;
     warningFindings: number;
+    crossPageFindings: number;
+    crossPageErrorFindings: number;
+    crossPageWarningFindings: number;
   };
 }
 
@@ -85,6 +90,7 @@ function summarize(
   nodes: readonly ProGraphNode[],
   edges: readonly ProGraphEdge[],
   findings: readonly ProGraphFinding[],
+  crossPageChecks: ProCrossPageAnalysisResult['checkResults'] = [],
 ) {
   return {
     nodes: nodes.length,
@@ -99,11 +105,24 @@ function summarize(
     findings: findings.length,
     errorFindings: findings.filter((finding) => finding.severity === 'error').length,
     warningFindings: findings.filter((finding) => finding.severity === 'warning').length,
+    crossPageFindings: crossPageChecks.filter(
+      (check) => check.status === 'failed' || check.status === 'insufficient_data',
+    ).length,
+    crossPageErrorFindings: crossPageChecks.filter((check) => check.severity === 'error').length,
+    crossPageWarningFindings: crossPageChecks.filter((check) => check.severity === 'warning').length,
   };
 }
 
 export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRouteAnalysisReport {
   const preflight = result.preflight;
+  const crossPageAnalysis: ProCrossPageAnalysisResult = result.crossPageAnalysis ?? {
+    status: 'insufficient_data',
+    analyzedPages: 0,
+    totalFindings: 0,
+    checkResults: [],
+    sitemapInventoryComplete: false,
+    robotsOrigins: 0,
+  };
 
   if (!preflight.ok) {
     return {
@@ -139,8 +158,9 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
         totalFindings: 0,
         pages: [],
       },
+      crossPageAnalysis,
       execution: null,
-      summary: summarize([], [], []),
+      summary: summarize([], [], [], crossPageAnalysis.checkResults),
     };
   }
 
@@ -224,7 +244,8 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     schemaVersion: '1',
     status:
       graph.stats.truncated ||
-      pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete')
+      pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete') ||
+      crossPageAnalysis.status !== 'completed'
         ? 'partial'
         : 'completed',
     request: {
@@ -253,11 +274,12 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       totalFindings,
       pages: pageAnalysisPages,
     },
+    crossPageAnalysis,
     execution: {
       limits: graph.limits,
       stats: graph.stats,
       stopReasons: graph.stopReasons,
     },
-    summary: summarize(graph.nodes, graph.edges, graph.findings),
+    summary: summarize(graph.nodes, graph.edges, graph.findings, crossPageAnalysis.checkResults),
   };
 }
