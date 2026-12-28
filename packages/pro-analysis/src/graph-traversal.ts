@@ -107,6 +107,11 @@ export interface ProRouteGraphCheckpoint {
   fetchedPages: ProFetchedRoutePage[];
   failedPages: number;
   skippedDuplicates: number;
+  /** Unique in-scope URLs known to belong to a language group. */
+  languagePageUrls?: string[];
+  /** Remaining URLs reserved by an atomic language group across a worker resume. */
+  activeLanguageGroupUrls?: string[];
+  /** Number of unique language URLs whose fetch has been attempted. */
   languagePages: number;
   stopReasons: string[];
   resumable: boolean;
@@ -246,7 +251,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   }
 
   const maxPages = Math.max(1, Math.min(500, Math.floor(options.maxPages ?? 100)));
-  const maxLanguagePages = maxPages;
+  const maxLanguagePages = Math.max(
+    0,
+    Math.min(maxPages, 500, Math.floor(options.maxLanguagePages ?? 30)),
+  );
   const maxDurationMs = Math.max(
     1_000,
     Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
@@ -282,10 +290,28 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   const queue: ProRouteQueueItem[] = [...(saved?.queue ?? [])];
   const queued = new Set<string>(queue.map((item) => item.url));
   const fetched = new Set<string>(saved?.fetchedUrls ?? []);
+  const legacyLanguageUrls = [
+    ...(saved?.edges ?? []).filter((edge) => edge.relation === 'hreflang').map((edge) => edge.to),
+    ...(saved?.queue ?? []).flatMap((item) => [
+      ...(item.languageGroupUrls ?? []),
+      ...(item.relation === 'hreflang' ? [item.url] : []),
+    ]),
+  ];
+  const languagePageUrls = new Set(
+    (saved?.languagePageUrls ?? legacyLanguageUrls)
+      .map(normalizeHttpUrl)
+      .filter((url): url is string => url !== null && isSameOrigin(url, primaryOrigin)),
+  );
+  const activeLanguageGroupUrls = new Set(
+    (saved?.activeLanguageGroupUrls ?? [])
+      .map(normalizeHttpUrl)
+      .filter((url): url is string => url !== null && isSameOrigin(url, primaryOrigin)),
+  );
+  const fetchedLanguagePageCount = (): number =>
+    [...languagePageUrls].filter((url) => fetched.has(url)).length;
   const stopReasons: string[] = [...(saved?.stopReasons ?? [])];
   let failedPages = saved?.failedPages ?? 0;
   let skippedDuplicates = saved?.skippedDuplicates ?? 0;
-  let languagePages = saved?.languagePages ?? 0;
 
   const terminal = pageNode(options.terminalPage, 'terminal');
   terminal.kind = 'terminal';
@@ -293,6 +319,84 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     nodes.set(terminal.url, terminal);
     fetched.add(requestedTerminalUrl);
   }
+
+  const registerLanguageUrls = (urls: readonly string[]): string[] => {
+    const normalizedUrls = [
+      ...new Set(
+        urls
+          .map(normalizeHttpUrl)
+          .filter((url): url is string => url !== null && isSameOrigin(url, primaryOrigin)),
+      ),
+    ];
+    for (const url of normalizedUrls) languagePageUrls.add(url);
+    return normalizedUrls;
+  };
+
+  const ensureLanguageGroupQueued = (
+    groupUrls: readonly string[],
+    sourceItem: ProRouteQueueItem,
+    includeCurrent: boolean,
+  ): void => {
+    for (const url of groupUrls) {
+      if (fetched.has(url) || (url === sourceItem.url && !includeCurrent)) continue;
+      const existing = queue.find((queuedItem) => queuedItem.url === url);
+      if (existing) {
+        existing.languageGroupUrls = [...new Set([...(existing.languageGroupUrls ?? []), ...groupUrls])];
+        continue;
+      }
+      const hreflangEdge = edges.find((edge) => edge.relation === 'hreflang' && edge.to === url);
+      const generated: ProRouteQueueItem =
+        url === sourceItem.url
+          ? { ...sourceItem, languageGroupUrls: groupUrls }
+          : {
+              url,
+              kind: 'language_alternate',
+              from: hreflangEdge?.from ?? sourceItem.from ?? sourceItem.url,
+              relation: 'hreflang',
+              source: 'hreflang',
+              ...(hreflangEdge?.language ? { language: hreflangEdge.language } : {}),
+              languageGroupUrls: groupUrls,
+              depth: sourceItem.depth,
+            };
+      queue.push(generated);
+      queued.add(url);
+    }
+  };
+
+  const markLanguageGroupNotFetched = (
+    groupUrls: readonly string[],
+    sourceItem: ProRouteQueueItem,
+    reason: string,
+  ): void => {
+    ensureLanguageGroupQueued(groupUrls, sourceItem, true);
+    for (const url of groupUrls) {
+      if (fetched.has(url)) continue;
+      const queuedItem = queue.find((candidate) => candidate.url === url);
+      const kind = queuedItem?.kind ?? (url === sourceItem.url ? sourceItem.kind : 'language_alternate');
+      nodes.set(url, {
+        url,
+        kind,
+        requestedUrl: url,
+        finalUrl: null,
+        status: null,
+        contentType: null,
+        title: null,
+        htmlLang: null,
+        indexable: null,
+        robotsAllowed: null,
+        robotsStatus: null,
+        robotsHttpStatus: null,
+        robotsMatchedRule: null,
+        canonicalUrl: null,
+        fetchState: 'not_fetched',
+        failureReason: reason,
+        redirectChain: [],
+        templateType: null,
+        templateConfidence: null,
+        templateEvidence: [],
+      });
+    }
+  };
 
   const enqueue = (item: ProRouteQueueItem): void => {
     const normalized = normalizeHttpUrl(item.url);
@@ -308,16 +412,24 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         });
       return;
     }
+    const languageGroupUrls = item.languageGroupUrls?.length
+      ? registerLanguageUrls(item.languageGroupUrls)
+      : item.relation === 'hreflang'
+        ? registerLanguageUrls([normalized])
+        : undefined;
+    if (item.relation === 'hreflang') languagePageUrls.add(normalized);
+
     if (queued.has(normalized)) {
       const existing = queue.find((queuedItem) => queuedItem.url === normalized);
-      if (existing && item.languageGroupUrls?.length) {
+      if (existing && languageGroupUrls?.length) {
         existing.languageGroupUrls = [
-          ...new Set([...(existing.languageGroupUrls ?? []), ...item.languageGroupUrls]),
+          ...new Set([...(existing.languageGroupUrls ?? []), ...languageGroupUrls]),
         ];
       }
       if (existing && item.relation === 'hreflang') {
         existing.relation = item.relation;
         existing.source = item.source;
+        existing.kind = 'language_alternate';
         if (item.language) existing.language = item.language;
       }
       skippedDuplicates += 1;
@@ -328,15 +440,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       return;
     }
     queued.add(normalized);
-    const languageGroupUrls = item.languageGroupUrls
-      ? [
-          ...new Set(
-            item.languageGroupUrls
-              .map(normalizeHttpUrl)
-              .filter((url): url is string => url !== null),
-          ),
-        ]
-      : undefined;
     queue.push({
       ...item,
       url: normalized,
@@ -440,12 +543,15 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
     }
 
-    const languageGroupUrls = [
-      normalizeHttpUrl(page.requestedUrl) ?? nodeUrl,
-      ...model.terminalLanguageAlternates
-        .filter((alternate) => isSameOrigin(alternate.url, primaryOrigin))
-        .map((alternate) => alternate.url),
-    ];
+    const inScopeLanguageAlternates = model.terminalLanguageAlternates.filter((alternate) =>
+      isSameOrigin(alternate.url, primaryOrigin),
+    );
+    const languageGroupUrls = inScopeLanguageAlternates.length
+      ? registerLanguageUrls([
+          normalizeHttpUrl(page.requestedUrl) ?? nodeUrl,
+          ...inScopeLanguageAlternates.map((alternate) => alternate.url),
+        ])
+      : [];
     for (const alternate of model.terminalLanguageAlternates) {
       addEdge({
         from: nodeUrl,
@@ -456,7 +562,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         language: alternate.lang,
       });
       if (isSameOrigin(alternate.url, primaryOrigin)) {
-        languagePages += 1;
         enqueue({
           url: alternate.url,
           kind: 'language_alternate',
@@ -553,6 +658,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     fetchedPages.set(terminal.url, options.terminalPage);
     inspectPage(options.terminalPage, 'terminal', 0);
     for (const seed of options.discoverySeeds ?? []) {
+      if (seed.languageGroupUrls?.length) registerLanguageUrls(seed.languageGroupUrls);
       const normalizedSeed = normalizeHttpUrl(seed.url);
       const normalizedSource = normalizeHttpUrl(seed.from);
       if (!normalizedSeed || !normalizedSource || !isSameOrigin(normalizedSeed, primaryOrigin)) {
@@ -594,6 +700,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     options.signal?.throwIfAborted();
     queue.sort((left, right) => {
       const priority = (candidate: ProRouteQueueItem): number => {
+        if (activeLanguageGroupUrls.has(candidate.url)) return 1_000;
         if ((candidate.languageGroupUrls?.length ?? 0) > 1) return 110;
         if (candidate.relation === 'hreflang') return 100;
         if (candidate.relation === 'breadcrumb_parent') return 90;
@@ -612,13 +719,39 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     const item = queue.shift();
     if (!item) continue;
     queued.delete(item.url);
-    if (fetched.has(item.url)) continue;
-    const languageGroupPending = item.languageGroupUrls?.filter((url) => !fetched.has(url)) ?? [];
-    if (languageGroupPending.length > 0 && fetched.size + languageGroupPending.length > maxPages) {
-      stopReasons.push('A complete language group does not fit in the remaining page budget');
-      queue.unshift(item);
-      break;
+    if (fetched.has(item.url)) {
+      activeLanguageGroupUrls.delete(item.url);
+      continue;
     }
+
+    const groupUrls = item.languageGroupUrls?.length
+      ? registerLanguageUrls(item.languageGroupUrls)
+      : languagePageUrls.has(item.url) || item.relation === 'hreflang'
+        ? registerLanguageUrls([item.url])
+        : [];
+    const groupPending = groupUrls.filter((url) => !fetched.has(url));
+    if (groupPending.length > 0 && !activeLanguageGroupUrls.has(item.url)) {
+      ensureLanguageGroupQueued(groupPending, item, false);
+      if (fetched.size + groupPending.length > maxPages) {
+        const reason = 'Not fetched because the complete language group does not fit in the remaining total-page budget';
+        stopReasons.push('A complete language group does not fit in the remaining page budget');
+        markLanguageGroupNotFetched(groupPending, item, reason);
+        queue.unshift(item);
+        queued.add(item.url);
+        break;
+      }
+      const pendingLanguagePages = groupPending.filter((url) => languagePageUrls.has(url)).length;
+      if (fetchedLanguagePageCount() + pendingLanguagePages > maxLanguagePages) {
+        const reason = 'Not fetched because the complete language group does not fit in the remaining language-page budget';
+        stopReasons.push('A complete language group does not fit in the remaining language-page budget');
+        markLanguageGroupNotFetched(groupPending, item, reason);
+        queue.unshift(item);
+        queued.add(item.url);
+        break;
+      }
+      for (const url of groupPending) activeLanguageGroupUrls.add(url);
+    }
+
     if (fetched.size >= maxPages) {
       stopReasons.push('Maximum fetched-page limit reached');
       queue.unshift(item);
@@ -676,6 +809,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         break;
       }
       fetched.add(item.url);
+      activeLanguageGroupUrls.delete(item.url);
       const reason = error instanceof Error ? error.message : 'Unknown fetch error';
       nodes.set(item.url, {
         url: item.url,
@@ -717,6 +851,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
 
     fetched.add(item.url);
+    activeLanguageGroupUrls.delete(item.url);
     const fetchedNodeUrl = normalizeHttpUrl(page.finalUrl) ?? item.url;
     fetchedPages.set(fetchedNodeUrl, page);
     inspectPage(page, item.kind, item.depth);
@@ -883,9 +1018,14 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     fetchedPages: [...fetchedPages.values()],
     failedPages,
     skippedDuplicates,
-    languagePages,
+    languagePageUrls: [...languagePageUrls],
+    activeLanguageGroupUrls: [...activeLanguageGroupUrls],
+    languagePages: fetchedLanguagePageCount(),
     stopReasons: resumableStopReasons,
-    resumable: queue.length > 0 && fetched.size < maxPages,
+    resumable:
+      queue.length > 0 &&
+      fetched.size < maxPages &&
+      fetchedLanguagePageCount() < maxLanguagePages,
   };
 
   return {

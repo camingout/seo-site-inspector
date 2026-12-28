@@ -34,6 +34,7 @@ export interface ProRouteAnalysisReport {
     fetchedPages: number;
     unavailablePages: number;
     notFetchedPages: number;
+    notFetchedCandidates: readonly { url: string; reason: string }[];
     selectionPolicy: string;
     templateFamilies: readonly {
       type: NonNullable<ProGraphNode['templateType']>;
@@ -127,6 +128,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
         fetchedPages: 0,
         unavailablePages: 0,
         notFetchedPages: 0,
+        notFetchedCandidates: [],
         selectionPolicy: 'blocked_before_discovery',
         templateFamilies: [],
       },
@@ -183,6 +185,13 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     ).length,
     unavailablePages: graph.nodes.filter((node) => node.fetchState === 'unavailable').length,
     notFetchedPages: graph.nodes.filter((node) => node.fetchState === 'not_fetched').length,
+    notFetchedCandidates: graph.nodes
+      .filter((node) => node.fetchState === 'not_fetched')
+      .map((node) => ({
+        url: node.requestedUrl,
+        reason: node.failureReason ?? 'Not fetched during bounded Discovery',
+      }))
+      .sort((left, right) => left.url.localeCompare(right.url)),
     selectionPolicy: [
       'Evidence-prioritized: hreflang groups, declared breadcrumbs, sitemap entries, internal links,',
       'URL-path candidates, then canonical targets; ties use shallow depth and stable URL order.',

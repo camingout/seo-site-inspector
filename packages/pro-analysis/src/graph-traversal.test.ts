@@ -531,6 +531,81 @@ describe('buildProRouteGraph', () => {
     },
   );
 
+  it('enforces the independent language-page budget without partially fetching a group', async () => {
+    const alternateUrls = Array.from({ length: 30 }, (_, index) => origin + '/language-' + index);
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        pageFacts: {
+          sourceUrl: terminalUrl,
+          hreflang: alternateUrls.map((url, index) => ({
+            lang: 'x-' + index,
+            resolvedUrl: url,
+          })),
+        },
+      }),
+      maxPages: 100,
+      maxLanguagePages: 30,
+      fetchPage,
+    });
+
+    expect(graph.limits).toMatchObject({ maxPages: 100, maxLanguagePages: 30 });
+    expect(fetchPage).not.toHaveBeenCalled();
+    expect(graph.checkpoint?.languagePages).toBe(1);
+    expect(graph.checkpoint?.languagePageUrls).toEqual(
+      expect.arrayContaining([terminalUrl, ...alternateUrls]),
+    );
+    expect(graph.stopReasons).toContain(
+      'A complete language group does not fit in the remaining language-page budget',
+    );
+    for (const url of alternateUrls) {
+      expect(graph.nodes).toContainEqual(
+        expect.objectContaining({
+          url,
+          fetchState: 'not_fetched',
+          failureReason:
+            'Not fetched because the complete language group does not fit in the remaining language-page budget',
+        }),
+      );
+    }
+  });
+
+  it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
+    const alternateUrl = origin + '/en/product';
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl),
+      discoverySeeds: [
+        {
+          url: alternateUrl,
+          from: terminalUrl,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: 'en',
+          languageGroupUrls: [terminalUrl, alternateUrl, alternateUrl],
+        },
+        {
+          url: alternateUrl,
+          from: terminalUrl,
+          relation: 'hreflang',
+          source: 'hreflang',
+          language: 'fr',
+          languageGroupUrls: [terminalUrl, alternateUrl],
+        },
+      ],
+      maxPages: 10,
+      maxLanguagePages: 2,
+      fetchPage,
+    });
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).toHaveBeenCalledWith(alternateUrl, expect.any(AbortSignal));
+    expect(graph.checkpoint?.languagePages).toBe(2);
+    expect(graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl)).toHaveLength(1);
+  });
+
   it(
     'retains the shared crawler template signal on verified graph nodes',
     async () => {
