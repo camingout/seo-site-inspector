@@ -384,7 +384,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     sourceItem: ProRouteQueueItem,
     reason: string,
   ): void => {
-    ensureLanguageGroupQueued(groupUrls, sourceItem, false);
+    const groupUrlSet = new Set(groupUrls);
     for (const url of groupUrls) {
       if (fetched.has(url)) continue;
       const queuedItem = queue.find((candidate) => candidate.url === url);
@@ -412,6 +412,13 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         templateConfidence: null,
         templateEvidence: [],
       });
+      activeLanguageGroupUrls.delete(url);
+      queued.delete(url);
+    }
+
+    // Skip the complete group atomically and keep it out of the resume queue.
+    for (let index = queue.length - 1; index >= 0; index -= 1) {
+      if (groupUrlSet.has(queue[index]!.url)) queue.splice(index, 1);
     }
   };
 
@@ -754,9 +761,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           'Not fetched because the complete language group does not fit in the remaining total-page budget';
         stopReasons.push('A complete language group does not fit in the remaining page budget');
         markLanguageGroupNotFetched(groupPending, item, reason);
-        queue.unshift(item);
-        queued.add(item.url);
-        break;
+        continue;
       }
       const pendingLanguagePages = groupPending.filter((url) => languagePageUrls.has(url)).length;
       if (fetchedLanguagePageCount() + pendingLanguagePages > maxLanguagePages) {
@@ -766,9 +771,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           'A complete language group does not fit in the remaining language-page budget',
         );
         markLanguageGroupNotFetched(groupPending, item, reason);
-        queue.unshift(item);
-        queued.add(item.url);
-        break;
+        continue;
       }
       for (const url of groupPending) activeLanguageGroupUrls.add(url);
     }

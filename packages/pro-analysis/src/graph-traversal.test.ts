@@ -662,6 +662,111 @@ describe('buildProRouteGraph', () => {
     expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
   });
 
+  it('skips an over-budget language group and continues fetching unrelated candidates', async () => {
+    const languageGroupUrls = [
+      origin + '/ua/product',
+      origin + '/en/product',
+      origin + '/fr/product',
+    ];
+    const sitemapUrl = origin + '/sitemap.xml';
+    const unrelatedUrls = [origin + '/catalog', origin + '/about'];
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl),
+      discoverySeeds: [
+        ...languageGroupUrls.map((url, index) => ({
+          url,
+          from: sitemapUrl,
+          relation: 'hreflang' as const,
+          source: 'hreflang' as const,
+          language: ['uk', 'en', 'fr'][index],
+          languageGroupUrls,
+        })),
+        ...unrelatedUrls.map((url) => ({
+          url,
+          from: sitemapUrl,
+          relation: 'sitemap_entry' as const,
+          source: 'sitemap' as const,
+        })),
+      ],
+      maxPages: 3,
+      fetchPage,
+    });
+
+    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual(unrelatedUrls);
+    expect(graph.stopReasons).toContain(
+      'A complete language group does not fit in the remaining page budget',
+    );
+    for (const url of languageGroupUrls) {
+      expect(graph.nodes).toContainEqual(
+        expect.objectContaining({ url, fetchState: 'not_fetched' }),
+      );
+      expect(graph.checkpoint?.queue.map((item) => item.url)).not.toContain(url);
+    }
+
+    const resumedFetch = vi.fn(async (url: string) => page(url));
+    const resumed = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl),
+      checkpoint: JSON.parse(JSON.stringify(graph.checkpoint)),
+      maxPages: 3,
+      fetchPage: resumedFetch,
+    });
+    expect(resumedFetch).not.toHaveBeenCalled();
+    expect(resumed.nodes).toEqual(
+      expect.arrayContaining(
+        languageGroupUrls.map((url) => expect.objectContaining({ url, fetchState: 'not_fetched' })),
+      ),
+    );
+  });
+
+  it('skips a language group that exceeds the language-page budget and continues unrelated candidates', async () => {
+    const alternateUrls = [origin + '/en/product', origin + '/fr/product'];
+    const sitemapUrl = origin + '/sitemap.xml';
+    const unrelatedUrl = origin + '/catalog';
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        pageFacts: {
+          sourceUrl: terminalUrl,
+          hreflang: alternateUrls.map((url, index) => ({
+            lang: ['en', 'fr'][index]!,
+            resolvedUrl: url,
+          })),
+        },
+      }),
+      discoverySeeds: [{
+        url: unrelatedUrl,
+        from: sitemapUrl,
+        relation: 'sitemap_entry',
+        source: 'sitemap',
+      }],
+      maxPages: 10,
+      maxLanguagePages: 2,
+      fetchPage,
+    });
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).toHaveBeenCalledWith(unrelatedUrl, expect.any(AbortSignal));
+    for (const url of alternateUrls) {
+      expect(fetchPage).not.toHaveBeenCalledWith(url, expect.anything());
+      expect(graph.nodes).toContainEqual(
+        expect.objectContaining({
+          url,
+          fetchState: 'not_fetched',
+          failureReason:
+            'Not fetched because the complete language group does not fit in the remaining language-page budget',
+        }),
+      );
+      expect(graph.checkpoint?.queue.map((item) => item.url)).not.toContain(url);
+    }
+    expect(graph.stopReasons).toContain(
+      'A complete language group does not fit in the remaining language-page budget',
+    );
+  });
+
   it('does not partially fetch an in-scope language group when the complete group exceeds the remaining budget', async () => {
     const ukrainianUrl = origin + '/ua/product';
     const englishUrl = origin + '/en/product';
