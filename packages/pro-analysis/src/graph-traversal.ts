@@ -59,9 +59,9 @@ export interface ProGraphNode {
   fetchState: 'verified' | 'unavailable' | 'not_fetched';
   failureReason: string | null;
   redirectChain: readonly { from: string; to: string; status: number }[];
-  templateType: PageTemplateSignal['type'] | null;
-  templateConfidence: number | null;
-  templateEvidence: readonly string[];
+  templateType?: PageTemplateSignal['type'] | null;
+  templateConfidence?: number | null;
+  templateEvidence?: readonly string[];
 }
 
 export interface ProGraphEdge {
@@ -410,7 +410,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
     }
 
-    const languageGroupUrls = [nodeUrl, ...model.terminalLanguageAlternates
+    const languageGroupUrls = [normalizeHttpUrl(page.requestedUrl) ?? nodeUrl, ...model.terminalLanguageAlternates
       .filter((alternate) => isSameOrigin(alternate.url, primaryOrigin))
       .map((alternate) => alternate.url)];
     for (const alternate of model.terminalLanguageAlternates) {
