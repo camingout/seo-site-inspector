@@ -103,12 +103,13 @@ Keep discovery facts distinguishable from verified facts. A URL inferred from a 
 - Individual analyzers must not independently crawl or fetch arbitrary pages. They consume the collected facts and analysis results provided to them.
 - Discovery and fetch orchestration must support bounded, resumable work. A Pro run may continue across worker sessions using the existing shared compute, queue, persistence, and Neon infrastructure; do not introduce a separate Pro infrastructure or scheduler without a demonstrated need and explicit approval.
 - Make the Pro page/fetch/time budgets explicit and enforce them centrally. Do not silently turn a bounded audit into an unbounded crawl.
-- Preserve language-alternate atomicity where required by the audit contract: if a selected representative requires its hreflang language counterparts to be analyzed as one unit, account for the group in the budget rather than arbitrarily dropping one side.
+- **Analyze every discovered language version:** when Discovery finds language/locale versions of a page (through hreflang, internal links, sitemap, URL structure, or other reliable evidence), each in-scope discovered language page becomes part of the Pro audit set and must receive the full standard Page Analysis. Do not treat language versions as optional alternates, metadata-only probes, or pages that can be skipped because another language version was selected as the representative.
+- Keep related language versions together during selection and budget planning. Account for every discovered in-scope language page in the fetch/page budget; do not silently drop some language versions to fit the budget. If a version cannot be fetched or analyzed because of a limit, safety restriction, or request failure, report that exact version and its incomplete state explicitly.
 - Reuse existing crawler protections and standard audit limits where applicable. Do not assume the Template Audit's 25-fetch limit is automatically the correct Pro limit; Pro needs an explicit, documented budget appropriate to its discovery strategy.
 
 ### 2. Page Analysis contract
 
-Every page that Pro selects for the audit and successfully fetches must pass through the **same standard page-analysis implementation** as pages in Full Audit and Template Audit. A page fetched only as a bounded Discovery probe is not automatically an analyzed audit page; if Discovery promotes it into the selected audit set, its existing parsed/fetched data must be reused and the full standard analysis must run.
+Every page that Pro selects for the audit and successfully fetches must pass through the **same standard page-analysis implementation** as pages in Full Audit and Template Audit. This includes **every in-scope language version discovered for a page**: once a language version is found, it is part of the audit set and receives the full standard checks, not merely hreflang/relationship validation. A page fetched only as a bounded Discovery probe is not automatically an analyzed audit page; if Discovery promotes it into the selected audit set—including a discovered language version—its existing parsed/fetched data must be reused and the full standard analysis must run.
 
 The intended shared path is the existing crawler/parser output (`ParsedPage`), adapter/context conversion (such as `toCheckContext`), and standard checks/analysis engine (such as `runPageChecks` and `analyzeCrawledPages`). Preserve the actual repository contracts and adapt at the orchestration boundary rather than creating a Pro-only copy of the checks.
 
@@ -178,7 +179,7 @@ Use meaningful page evidence such as page role, content/fact patterns, parsed st
 - Select representative URLs deliberately to cover detected page roles/templates and important language variants.
 - Do not select an arbitrary first N URLs or silently omit important page types.
 - Keep representative selection separate from page analysis: once selected and fetched, every representative receives the full standard Page Analysis described above.
-- Where language alternates must be analyzed together, preserve that group during selection and budget enforcement.
+- Include every discovered in-scope language version in the audit, not just one representative per template or the default language. Preserve language groups during selection and budget enforcement; every discovered version receives full standard page analysis and contributes to template and cross-page analysis.
 - If the available evidence cannot confidently classify a page or template, retain an unknown/uncertain classification rather than inventing one.
 
 ### Unified results and reporting
@@ -208,7 +209,7 @@ Do not hide standard page-level findings behind the relationship view. Pro's add
 
 A Pro implementation/change is not complete unless the relevant tests demonstrate that:
 
-1. Every selected audit page successfully fetched by Pro is passed through the shared full standard page-analysis pipeline; Discovery-only probe fetches are clearly distinguished and are not reported as fully analyzed pages.
+1. Every selected audit page successfully fetched by Pro—including every discovered in-scope language version—is passed through the shared full standard page-analysis pipeline; Discovery-only probe fetches are clearly distinguished and are not reported as fully analyzed pages.
 2. Standard checks have the same semantics in Pro as in Full Audit/Template Audit for equivalent parsed-page input.
 3. Discovery works when breadcrumbs are absent, using other available evidence where possible.
 4. Candidate/declaration evidence is not confused with verified page facts.
