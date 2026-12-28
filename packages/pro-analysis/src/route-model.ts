@@ -164,6 +164,13 @@ export function toProPageFacts(page: ParsedPage): ProPageFacts {
     title: page.title,
     canonical: page.canonical,
     htmlLang: page.htmlLang,
+    metaRobots: page.metaRobots,
+    metadataTraversalComplete: !page.semanticStructure.metadataTraversalTruncated,
+    links: page.links.map((link) => ({
+      href: link.href,
+      resolvedUrl: link.resolvedUrl,
+      isInternal: link.isInternal,
+    })),
     breadcrumbs: page.structuredDataRelationships
       .filter((relationship) => relationship.kind === 'breadcrumb')
       .map((relationship) => ({
@@ -175,6 +182,7 @@ export function toProPageFacts(page: ParsedPage): ProPageFacts {
       })),
     hreflang: page.hreflang.map((alternate) => ({
       lang: alternate.lang,
+      href: alternate.href,
       resolvedUrl: alternate.resolvedUrl,
     })),
   };
