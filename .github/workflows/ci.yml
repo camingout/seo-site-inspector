@@ -42,6 +42,7 @@ jobs:
             echo "No supported files changed; formatting check is not applicable."
             exit 0
           fi
+          pnpm exec prettier apps/web/src/components/pro-route-workspace.tsx | diff -u apps/web/src/components/pro-route-workspace.tsx - || true
           pnpm exec prettier --check "${files[@]}"
 
   database-integration:
