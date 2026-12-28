@@ -1,6 +1,9 @@
 import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
-import type { RobotsFetchResult } from '@seo-inspector/crawler';
-import { isWithinCrawlScope, type PageTemplateSignal } from '@seo-inspector/crawler';
+import {
+  isWithinCrawlScope,
+  type PageTemplateSignal,
+  type RobotsFetchResult,
+} from '@seo-inspector/crawler';
 import { buildProRouteModel } from './route-model.js';
 import type { ProPageFacts, ProRouteEvidenceSource, ProRouteVerification } from './types.js';
 
@@ -329,12 +332,18 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   })
     ? options.checkpoint
     : null;
-  const crossPageContext: ProCrossPageContext =
-    options.crossPageContext ?? saved?.crossPageContext ?? {
+  let crossPageContext: ProCrossPageContext;
+  if (options.crossPageContext) {
+    crossPageContext = options.crossPageContext;
+  } else if (saved?.crossPageContext) {
+    crossPageContext = saved.crossPageContext;
+  } else {
+    crossPageContext = {
       sitemapEntries: [],
       sitemapInventoryComplete: false,
       robotsByOrigin: {},
     };
+  }
   const nodes = new Map<string, ProGraphNode>((saved?.nodes ?? []).map((node) => [node.url, node]));
   // Budget-skipped language variants remain excluded when other pages rediscover them,
   // including after a checkpoint resume.
