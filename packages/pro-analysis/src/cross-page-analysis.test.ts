@@ -121,7 +121,7 @@ describe('analyzeProCrossPageRelationships', () => {
     const page = fetchedPage(origin + '/source');
     const partialGraph = graph([page], true);
     partialGraph.crossPageContext!.sitemapInventoryComplete = false;
-    partialGraph.checkpoint!.crossPageContext = partialGraph.crossPageContext;
+    partialGraph.checkpoint!.crossPageContext = partialGraph.crossPageContext!;
 
     const result = analyzeProCrossPageRelationships(partialGraph);
 
