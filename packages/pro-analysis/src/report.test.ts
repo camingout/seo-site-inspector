@@ -346,6 +346,52 @@ describe('toProRouteAnalysisReport', () => {
     expect(report.execution?.stopReasons).toEqual(['Maximum fetched-page limit reached']);
   });
 
+  it('includes Pro deep-analysis groups and summary counters', () => {
+    const result = successfulResult();
+    result.deepAnalysis = {
+      status: 'completed',
+      analyzedPages: 1,
+      templatePatterns: [],
+      relationshipRootCauses: [
+        {
+          id: 'redirect:source->target',
+          title: 'Canonical points to a redirecting URL',
+          confidence: 'confirmed',
+          confidenceScore: 0.95,
+          severity: 'warning',
+          checkCodes: ['seo_relationship_redirected_url'],
+          sourceUrls: ['https://www.example.com/product'],
+          targetUrls: ['https://www.example.com/old-product'],
+          affectedPages: [
+            'https://www.example.com/product',
+            'https://www.example.com/old-product',
+          ],
+          supportingFindings: [],
+        },
+      ],
+      totalGroups: 1,
+      confirmedRootCauses: 1,
+      hypotheses: 0,
+    };
+
+    const report = toProRouteAnalysisReport(result);
+
+    expect(report.deepAnalysis).toMatchObject({
+      status: 'completed',
+      totalGroups: 1,
+      confirmedRootCauses: 1,
+      hypotheses: 0,
+    });
+    expect(report.summary).toMatchObject({
+      deepAnalysisGroups: 1,
+      templatePatternGroups: 0,
+      relationshipRootCauseGroups: 1,
+      confirmedRootCauses: 1,
+      deepAnalysisHypotheses: 0,
+    });
+    expect(report.status).toBe('completed');
+  });
+
   it('rejects a successful preflight result without a graph', () => {
     const result = successfulResult();
     result.graph = null;
