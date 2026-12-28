@@ -1,6 +1,6 @@
 export const PACKAGE_NAME = '@seo-inspector/analysis-engine';
 
-export { analyzeCrawledPages } from './analyze.js';
+export { analyzeCrawledPages, analyzeParsedPage } from './analyze.js';
 export { analyzeCrawlResult } from './analyze-crawl.js';
 export { analyzeUrlRelationships } from './relationship-analyzer.js';
 export { analyzeSeoRelationshipDependencies } from './relationship-analyzer.js';
@@ -9,6 +9,7 @@ export type { UrlIdentityIndex, UrlIdentityPage } from './url-identity.js';
 export type { AnalyzeCrawlResultInput } from './analyze-crawl.js';
 export { toCheckContext } from './crawler-adapter.js';
 export type {
+  AnalyzedPageSnapshot,
   AnalyzeCrawledPagesInput,
   AuditAnalysisResult,
   IeaShadowCrawlEvaluation,
