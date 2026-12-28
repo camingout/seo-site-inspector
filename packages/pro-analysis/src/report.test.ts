@@ -190,7 +190,7 @@ describe('toProRouteAnalysisReport', () => {
         primaryOrigin: 'https://www.example.com',
         requestedTerminalUrl: terminalPage.requestedUrl,
         terminalUrl: terminalPage.finalUrl,
-        nodes: [], edges: [], findings: [], queue: [], fetchedUrls: [terminalPage.requestedUrl],
+        nodes: [], edges: [], findings: [], queue: [], fetchedUrls: [terminalPage.requestedUrl, 'https://www.example.com/unavailable'],
         fetchedPages: [
           { ...terminalPage, pageAnalysis: { context, checkResults } },
           {
