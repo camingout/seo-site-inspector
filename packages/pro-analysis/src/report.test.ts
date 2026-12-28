@@ -57,6 +57,9 @@ function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRoute
           fetchState: 'verified',
           failureReason: null,
           redirectChain: [],
+          templateType: 'product',
+          templateConfidence: 0.9,
+          templateEvidence: ['Schema.org Product'],
         },
       ],
       edges: [],
@@ -157,6 +160,21 @@ describe('toProRouteAnalysisReport', () => {
     expect(report.status).toBe('completed');
     expect(report.graph?.edges).toHaveLength(3);
     expect(report.execution?.limits.maxDurationMs).toBe(240000);
+    expect(report.discovery).toMatchObject({
+      candidatePages: 2,
+      fetchedPages: 2,
+      unavailablePages: 0,
+      notFetchedPages: 0,
+      templateFamilies: [
+        {
+          type: 'product',
+          pageCount: 1,
+          averageConfidence: 0.9,
+          sampleUrls: ['https://www.example.com/product'],
+          evidence: ['Schema.org Product'],
+        },
+      ],
+    });
     expect(report.summary).toMatchObject({
       nodes: 2,
       verifiedNodes: 2,
