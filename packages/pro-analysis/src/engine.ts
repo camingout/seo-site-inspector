@@ -86,7 +86,10 @@ export async function runProRouteAnalysis(
         maxSitemapDocuments: 12,
         deadlineAt,
         maxDurationMs: Math.min(30_000, availableDiscoveryMs),
-        timeoutMs: Math.max(1, Math.min(options.fetcher?.timeoutMs ?? 15_000, availableDiscoveryMs)),
+        timeoutMs: Math.max(
+          1,
+          Math.min(options.fetcher?.timeoutMs ?? 15_000, availableDiscoveryMs),
+        ),
         ...(options.fetcher?.userAgent === undefined
           ? {}
           : { userAgent: options.fetcher.userAgent }),
@@ -99,6 +102,7 @@ export async function runProRouteAnalysis(
     });
     const discoveredUrls = siteDiscovery?.urls ?? [];
     const sitemapEntries = siteDiscovery?.sitemap.entries ?? [];
+    const sitemapDocuments = siteDiscovery?.sitemap.documents ?? [];
     for (const candidate of discoveredUrls) {
       if (!candidate.sources.includes('sitemap')) continue;
       const entry = sitemapEntries.find((item) => {
@@ -108,7 +112,7 @@ export async function runProRouteAnalysis(
           return false;
         }
       });
-      const sourceSitemap = entry?.sourceSitemap ?? siteDiscovery.sitemap.documents[0]?.url;
+      const sourceSitemap = entry?.sourceSitemap ?? sitemapDocuments[0]?.url;
       const languageGroupUrls = entry
         ? [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
             .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))

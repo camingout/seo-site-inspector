@@ -1,4 +1,8 @@
-import type { ProFetchedRoutePage, ProPreflightResult, ProPreflightSuccess } from './graph-traversal.js';
+import type {
+  ProFetchedRoutePage,
+  ProPreflightResult,
+  ProPreflightSuccess,
+} from './graph-traversal.js';
 
 export interface ProRootVariantOutcome {
   variantUrl: string;
@@ -64,14 +68,19 @@ async function runWithinDeadline<T>(
 ): Promise<T> {
   if (externalSignal?.aborted) throw externalSignal.reason ?? new Error('Pro preflight cancelled');
   const remainingMs = deadlineAt === undefined ? undefined : deadlineAt - Date.now();
-  if (remainingMs !== undefined && remainingMs <= 0) throw new Error('execution_time_budget_reached');
+  if (remainingMs !== undefined && remainingMs <= 0) {
+    throw new Error('execution_time_budget_reached');
+  }
   if (remainingMs === undefined) return operation(externalSignal, undefined);
 
   const controller = new AbortController();
   const forwardAbort = () =>
     controller.abort(externalSignal?.reason ?? new Error('Pro preflight cancelled'));
   externalSignal?.addEventListener('abort', forwardAbort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error('execution_time_budget_reached')), remainingMs);
+  const timer = setTimeout(
+    () => controller.abort(new Error('execution_time_budget_reached')),
+    remainingMs,
+  );
   const aborted = new Promise<never>((_, reject) => {
     if (controller.signal.aborted) reject(controller.signal.reason);
     else controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
@@ -91,7 +100,9 @@ function parseSubmittedUrl(value: string): URL {
   } catch {
     throw new TypeError('submitted_url_invalid');
   }
-  if (!['http:', 'https:'].includes(url.protocol)) throw new TypeError('submitted_url_unsupported_protocol');
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw new TypeError('submitted_url_unsupported_protocol');
+  }
   if (url.username || url.password) throw new TypeError('submitted_url_credentials_not_allowed');
   if (url.port && url.port !== (url.protocol === 'https:' ? '443' : '80')) {
     throw new TypeError('submitted_url_unsupported_port');
@@ -123,10 +134,16 @@ function validatePrimaryOrigin(value: string, submitted: URL): string {
   } catch {
     throw new TypeError('primary_origin_invalid');
   }
-  if (primary.protocol !== 'https:' || primary.username || primary.password ||
-      primary.pathname !== '/' || primary.search || primary.hash ||
-      (primary.port && primary.port !== '443') ||
-      siteHost(primary.hostname) !== siteHost(submitted.hostname)) {
+  if (
+    primary.protocol !== 'https:' ||
+    primary.username ||
+    primary.password ||
+    primary.pathname !== '/' ||
+    primary.search ||
+    primary.hash ||
+    (primary.port && primary.port !== '443') ||
+    siteHost(primary.hostname) !== siteHost(submitted.hostname)
+  ) {
     throw new TypeError('primary_origin_not_validated');
   }
   return primary.origin;
@@ -145,20 +162,28 @@ function failure(
  * Mandatory Pro gate: resolve the site origin first, then fetch the submitted
  * terminal path on that origin. No route parsing or expansion happens here.
  */
-export async function runProPreflight(options: ProPreflightOptions): Promise<ProPreflightExecutionResult> {
+export async function runProPreflight(
+  options: ProPreflightOptions,
+): Promise<ProPreflightExecutionResult> {
   options.signal?.throwIfAborted();
   let submitted: URL;
   try {
     submitted = parseSubmittedUrl(options.submittedUrl);
   } catch (error) {
-    return failure(options.submittedUrl, error instanceof Error ? error.message : 'submitted_url_invalid', null);
+    return failure(
+      options.submittedUrl,
+      error instanceof Error ? error.message : 'submitted_url_invalid',
+      null,
+    );
   }
 
   const { derivedRoot, variants } = deriveRootVariants(submitted);
   let resolution: ProRootVersionResolution;
   try {
-    resolution = await runWithinDeadline(options.deadlineAt, options.signal, (signal, timeoutMs) =>
-      options.checkRootVersions(variants, signal, timeoutMs),
+    resolution = await runWithinDeadline(
+      options.deadlineAt,
+      options.signal,
+      (signal, timeoutMs) => options.checkRootVersions(variants, signal, timeoutMs),
     );
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;
@@ -173,7 +198,12 @@ export async function runProPreflight(options: ProPreflightOptions): Promise<Pro
   }
 
   if (!resolution.ok) {
-    return failure(options.submittedUrl, resolution.stopReason, derivedRoot, resolution.variants);
+    return failure(
+      options.submittedUrl,
+      resolution.stopReason,
+      derivedRoot,
+      resolution.variants,
+    );
   }
 
   let primaryOrigin: string;
@@ -195,8 +225,10 @@ export async function runProPreflight(options: ProPreflightOptions): Promise<Pro
 
   let terminalPage: ProFetchedRoutePage;
   try {
-    terminalPage = await runWithinDeadline(options.deadlineAt, options.signal, (signal, timeoutMs) =>
-      options.fetchTerminalPage(terminalUrl.toString(), signal, timeoutMs),
+    terminalPage = await runWithinDeadline(
+      options.deadlineAt,
+      options.signal,
+      (signal, timeoutMs) => options.fetchTerminalPage(terminalUrl.toString(), signal, timeoutMs),
     );
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;
@@ -216,13 +248,16 @@ export async function runProPreflight(options: ProPreflightOptions): Promise<Pro
     );
   }
 
-  if (terminalPage.status !== 200 || !terminalPage.pageFacts ||
-      !terminalPage.contentType || !/(?:text\/html|application\/xhtml\+xml)/i.test(terminalPage.contentType)) {
+  if (
+    terminalPage.status !== 200 ||
+    !terminalPage.pageFacts ||
+    !terminalPage.contentType ||
+    !/(?:text\/html|application\/xhtml\+xml)/i.test(terminalPage.contentType)
+  ) {
     return failure(
       options.submittedUrl,
-      terminalPage.failureReason ?? (
-        terminalPage.status !== 200 ? 'terminal_http_' + terminalPage.status : 'terminal_not_html'
-      ),
+      terminalPage.failureReason ??
+        (terminalPage.status !== 200 ? 'terminal_http_' + terminalPage.status : 'terminal_not_html'),
       derivedRoot,
       resolution.variants,
     );

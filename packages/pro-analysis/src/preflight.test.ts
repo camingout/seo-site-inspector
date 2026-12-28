@@ -5,7 +5,10 @@ import type { ProFetchedRoutePage } from './graph-traversal.js';
 const primaryOrigin = 'https://www.example.com';
 const submittedUrl = 'https://www.example.com/catalog/product?color=red#details';
 
-function terminalPage(url: string, overrides: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
+function terminalPage(
+  url: string,
+  overrides: Partial<ProFetchedRoutePage> = {},
+): ProFetchedRoutePage {
   return {
     requestedUrl: url,
     finalUrl: url,
@@ -25,9 +28,10 @@ function convergedVariants(variants: readonly string[]): ProRootVariantOutcome[]
     variantUrl,
     finalUrl: primaryOrigin + '/',
     status: 200,
-    redirectChain: variantUrl === primaryOrigin + '/'
-      ? []
-      : [{ from: variantUrl, to: primaryOrigin + '/', status: 301 }],
+    redirectChain:
+      variantUrl === primaryOrigin + '/'
+        ? []
+        : [{ from: variantUrl, to: primaryOrigin + '/', status: 301 }],
     failureReason: null,
   }));
 }
@@ -62,7 +66,9 @@ describe('runProPreflight', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.primaryOrigin).toBe(primaryOrigin);
-      expect(result.normalizedTerminalUrl).toBe('https://www.example.com/catalog/product?color=red');
+      expect(result.normalizedTerminalUrl).toBe(
+        'https://www.example.com/catalog/product?color=red',
+      );
       expect(result.finalTerminalUrl).toBe(result.normalizedTerminalUrl);
       expect(result.rootVariants).toHaveLength(4);
     }
@@ -109,11 +115,12 @@ describe('runProPreflight', () => {
         primaryOrigin,
         variants: convergedVariants(variants),
       }),
-      fetchTerminalPage: async (url) => terminalPage(url, {
-        status: 404,
-        pageFacts: null,
-        failureReason: 'HTTP status 404',
-      } as Partial<ProFetchedRoutePage>),
+      fetchTerminalPage: async (url) =>
+        terminalPage(url, {
+          status: 404,
+          pageFacts: null,
+          failureReason: 'HTTP status 404',
+        } as Partial<ProFetchedRoutePage>),
     });
 
     expect(result.ok).toBe(false);
