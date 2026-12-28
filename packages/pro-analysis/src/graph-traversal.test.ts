@@ -331,8 +331,13 @@ describe('buildProRouteGraph', () => {
     const persisted = JSON.parse(JSON.stringify(firstSlice.checkpoint));
 
     expect(persisted.fetchedPages[0].pageAnalysis).toEqual(pageAnalysis);
+    const legacyCheckpoint = JSON.parse(JSON.stringify(persisted));
+    delete legacyCheckpoint.fetchedPages[0].pageAnalysis;
     const resumed = await buildProRouteGraph({
-      preflight, terminalPage: terminal, checkpoint: persisted, fetchPage: async (url) => page(url),
+      preflight,
+      terminalPage: terminal,
+      checkpoint: legacyCheckpoint,
+      fetchPage: async (url) => page(url),
     });
 
     expect(resumed.checkpoint?.fetchedPages[0]?.pageAnalysis).toEqual(pageAnalysis);
