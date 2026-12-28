@@ -8,6 +8,7 @@ import type {
 import type { ProRouteAnalysisResult } from './engine.js';
 import type { ProRootVariantOutcome } from './preflight.js';
 import type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
+import type { ProDeepAnalysisResult } from './deep-analysis.js';
 
 export interface ProRouteAnalysisReport {
   schemaVersion: '1';
@@ -62,6 +63,7 @@ export interface ProRouteAnalysisReport {
     }[];
   };
   crossPageAnalysis: ProCrossPageAnalysisResult;
+  deepAnalysis: ProDeepAnalysisResult;
   execution: null | {
     limits: ProRouteGraph['limits'];
     stats: ProRouteGraph['stats'];
@@ -83,6 +85,11 @@ export interface ProRouteAnalysisReport {
     crossPageFindings: number;
     crossPageErrorFindings: number;
     crossPageWarningFindings: number;
+    deepAnalysisGroups: number;
+    templatePatternGroups: number;
+    relationshipRootCauseGroups: number;
+    confirmedRootCauses: number;
+    deepAnalysisHypotheses: number;
   };
 }
 
@@ -91,6 +98,15 @@ function summarize(
   edges: readonly ProGraphEdge[],
   findings: readonly ProGraphFinding[],
   crossPageChecks: ProCrossPageAnalysisResult['checkResults'] = [],
+  deepAnalysis: ProDeepAnalysisResult = {
+    status: 'insufficient_data',
+    analyzedPages: 0,
+    templatePatterns: [],
+    relationshipRootCauses: [],
+    totalGroups: 0,
+    confirmedRootCauses: 0,
+    hypotheses: 0,
+  },
 ) {
   return {
     nodes: nodes.length,
@@ -111,6 +127,11 @@ function summarize(
     crossPageErrorFindings: crossPageChecks.filter((check) => check.severity === 'error').length,
     crossPageWarningFindings: crossPageChecks.filter((check) => check.severity === 'warning')
       .length,
+    deepAnalysisGroups: deepAnalysis.totalGroups,
+    templatePatternGroups: deepAnalysis.templatePatterns.length,
+    relationshipRootCauseGroups: deepAnalysis.relationshipRootCauses.length,
+    confirmedRootCauses: deepAnalysis.confirmedRootCauses,
+    deepAnalysisHypotheses: deepAnalysis.hypotheses,
   };
 }
 
@@ -123,6 +144,15 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     checkResults: [],
     sitemapInventoryComplete: false,
     robotsOrigins: 0,
+  };
+  const deepAnalysis: ProDeepAnalysisResult = result.deepAnalysis ?? {
+    status: 'insufficient_data',
+    analyzedPages: 0,
+    templatePatterns: [],
+    relationshipRootCauses: [],
+    totalGroups: 0,
+    confirmedRootCauses: 0,
+    hypotheses: 0,
   };
 
   if (!preflight.ok) {
@@ -160,8 +190,9 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
         pages: [],
       },
       crossPageAnalysis,
+      deepAnalysis,
       execution: null,
-      summary: summarize([], [], [], crossPageAnalysis.checkResults),
+      summary: summarize([], [], [], crossPageAnalysis.checkResults, deepAnalysis),
     };
   }
 
@@ -245,7 +276,8 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
   if (
     graph.stats.truncated ||
     pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete') ||
-    (result.crossPageAnalysis !== undefined && crossPageAnalysis.status !== 'completed')
+    (result.crossPageAnalysis !== undefined && crossPageAnalysis.status !== 'completed') ||
+    (result.deepAnalysis !== undefined && deepAnalysis.status !== 'completed')
   ) {
     reportStatus = 'partial';
   }
@@ -280,11 +312,12 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       pages: pageAnalysisPages,
     },
     crossPageAnalysis,
+    deepAnalysis,
     execution: {
       limits: graph.limits,
       stats: graph.stats,
       stopReasons: graph.stopReasons,
     },
-    summary: summarize(graph.nodes, graph.edges, graph.findings, crossPageAnalysis.checkResults),
+    summary: summarize(graph.nodes, graph.edges, graph.findings, crossPageAnalysis.checkResults, deepAnalysis),
   };
 }
