@@ -96,7 +96,7 @@ describe('buildProRouteGraph', () => {
   });
 
   it('keeps hreflang as a parallel branch and does not treat it as a parent', async () => {
-    const alternateUrl = 'https://example.de/produkt';
+    const alternateUrl = 'https://example.com/produkt';
     const terminal = page(terminalUrl, {
       pageFacts: {
         sourceUrl: terminalUrl,
@@ -132,7 +132,7 @@ describe('buildProRouteGraph', () => {
   });
 
   it('confirms hreflang reciprocity only when the target points back with the source language', async () => {
-    const alternateUrl = 'https://example.de/produkt';
+    const alternateUrl = 'https://example.com/produkt';
     const terminal = page(terminalUrl, {
       pageFacts: {
         sourceUrl: terminalUrl,
@@ -399,4 +399,64 @@ describe('buildProRouteGraph', () => {
     );
     expect(graph.stats.failedPages).toBeGreaterThan(0);
   });
+  it('discovers same-site pages from internal links and excludes arbitrary subdomains', async () => {
+    const aboutUrl = origin + '/about';
+    const externalSubdomain = 'https://shop.example.com/private';
+    const terminal = page(terminalUrl, { internalLinks: [aboutUrl, externalSubdomain] });
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({ preflight, terminalPage: terminal, fetchPage });
+
+    expect(fetchPage).toHaveBeenCalledWith(aboutUrl, expect.any(AbortSignal));
+    expect(fetchPage).not.toHaveBeenCalledWith(externalSubdomain, expect.anything());
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl, to: aboutUrl, relation: 'internal_link',
+      source: 'internal_link', verification: 'candidate',
+    }));
+    expect(graph.nodes.map((node) => node.url)).toContain(aboutUrl);
+    expect(graph.nodes.map((node) => node.url)).not.toContain(externalSubdomain);
+  });
+
+  it('seeds sitemap entries and sitemap hreflang alternates into the bounded graph', async () => {
+    const sitemapUrl = origin + '/sitemap.xml';
+    const listedUrl = 'https://example.com/category';
+    const alternateUrl = 'https://example.com/en/category';
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl),
+      discoverySeeds: [
+        { url: listedUrl, from: sitemapUrl, relation: 'sitemap_entry', source: 'sitemap' },
+        { url: alternateUrl, from: listedUrl, relation: 'hreflang', source: 'hreflang', language: 'en' },
+      ],
+      fetchPage: async (url) => page(url),
+    });
+
+    expect(graph.nodes.map((node) => node.url)).toEqual(expect.arrayContaining([listedUrl, alternateUrl]));
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: sitemapUrl, to: listedUrl, relation: 'sitemap_entry',
+      source: 'sitemap', verification: 'verified',
+    }));
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: listedUrl, to: alternateUrl, relation: 'hreflang',
+      source: 'hreflang', verification: 'not_observed',
+    }));
+  });
+
+  it('does not fetch hreflang targets outside the root/www site scope', async () => {
+    const externalUrl = 'https://other.example.net/page';
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        pageFacts: { sourceUrl: terminalUrl, hreflang: [{ lang: 'en', resolvedUrl: externalUrl }] },
+      }),
+      fetchPage,
+    });
+
+    expect(fetchPage).not.toHaveBeenCalledWith(externalUrl, expect.anything());
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl, to: externalUrl, relation: 'hreflang', verification: 'unavailable',
+    }));
+    expect(graph.nodes.map((node) => node.url)).not.toContain(externalUrl);
+  });
+
 });
