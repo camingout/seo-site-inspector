@@ -101,4 +101,53 @@ describe('runProRouteAnalysis', () => {
     expect(result.graph).toBeNull();
     expect(fetchDocument).not.toHaveBeenCalled();
   });
+  it('integrates sitemap inventory into Pro discovery without requiring breadcrumbs', async () => {
+    const sitemapUrl = origin + '/sitemap.xml';
+    const listedUrl = origin + '/sitemap-category';
+    const pages: Record<string, string> = {
+      [terminalUrl]: '<html lang="uk"><head><title>Product</title></head><body><main><h1>Product</h1></main></body></html>',
+      [listedUrl]: '<html lang="uk"><head><title>Category</title></head><body><main><h1>Category</h1></main></body></html>',
+    };
+    const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
+      if (url.endsWith('/robots.txt')) {
+        return {
+          requestedUrl: url, finalUrl: url, status: 404,
+          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '', redirectChain: [],
+        };
+      }
+      if (url === sitemapUrl) {
+        const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
+          listedUrl + '</loc></url></urlset>';
+        return {
+          requestedUrl: url, finalUrl: url, status: 200,
+          headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml, redirectChain: [],
+        };
+      }
+      const html = pages[url];
+      if (!html) throw new Error('Unexpected URL: ' + url);
+      return htmlResponse(url, html);
+    });
+
+    const result = await runProRouteAnalysis({
+      submittedUrl: terminalUrl,
+      checkRootVersions: async (variants) => ({
+        ok: true,
+        primaryOrigin: origin,
+        variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
+      }),
+      fetchDocument,
+      maxPages: 10,
+    });
+
+    expect(result.graph?.nodes.map((node) => node.url)).toContain(listedUrl);
+    expect(result.graph?.edges).toContainEqual(expect.objectContaining({
+      from: sitemapUrl,
+      to: listedUrl,
+      relation: 'sitemap_entry',
+      source: 'sitemap',
+      verification: 'verified',
+    }));
+    expect(result.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState).toBe('verified');
+  });
+
 });
