@@ -75,7 +75,7 @@ function graph(
     },
     stopReasons: [],
     checkpoint: {
-      version: 1,
+      version: 2,
       primaryOrigin: origin,
       requestedTerminalUrl: fetchedUrls[0] ?? origin,
       terminalUrl: fetchedUrls[0] ?? origin,
