@@ -7,6 +7,28 @@ const terminalUrl = origin + '/catalog/product';
 function page(url: string, input: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
   return {
     requestedUrl: url,
+    pageAnalysis: {
+      context: {
+        url,
+        page: {
+          title: url,
+          metaDescription: null,
+          canonical: url,
+          metaRobots: null,
+          htmlLang: null,
+          hreflang: [],
+          headings: [],
+          images: [],
+          diagnostics: {
+            duplicateTitleElements: 0,
+            duplicateMetaDescriptions: 0,
+            duplicateCanonicals: 0,
+            duplicateH1: 0,
+          },
+        },
+      },
+      checkResults: [],
+    },
     finalUrl: url,
     status: 200,
     contentType: 'text/html; charset=utf-8',
@@ -162,6 +184,79 @@ describe('buildProRouteGraph', () => {
         language: 'de',
       }),
     );
+  });
+
+  it('retains full standard page analysis for every fetched language version', async () => {
+    const alternateUrl = origin + '/en/product';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        htmlLang: 'uk',
+        hreflang: [{ lang: 'en', resolvedUrl: alternateUrl }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) =>
+        page(url, {
+          pageFacts: {
+            sourceUrl: url,
+            htmlLang: 'en',
+            hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
+          },
+        }),
+    });
+
+    expect(graph.checkpoint?.fetchedPages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          requestedUrl: terminalUrl,
+          pageAnalysis: expect.objectContaining({
+            context: expect.objectContaining({ url: terminalUrl }),
+          }),
+        }),
+        expect.objectContaining({
+          requestedUrl: alternateUrl,
+          pageAnalysis: expect.objectContaining({
+            context: expect.objectContaining({ url: alternateUrl }),
+          }),
+        }),
+      ]),
+    );
+    expect(graph.checkpoint?.languagePages).toBe(2);
+  });
+
+  it('does not mark a fetched HTML page fully verified when standard page analysis is missing', async () => {
+    const alternateUrl = origin + '/en/product';
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: page(terminalUrl, {
+        pageFacts: {
+          sourceUrl: terminalUrl,
+          hreflang: [{ lang: 'en', resolvedUrl: alternateUrl }],
+        },
+      }),
+      fetchPage: async (url) => page(url, { pageAnalysis: null }),
+    });
+
+    expect(graph.nodes).toContainEqual(
+      expect.objectContaining({
+        url: alternateUrl,
+        fetchState: 'unavailable',
+        failureReason: 'Standard page analysis did not complete',
+      }),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: alternateUrl,
+        relation: 'hreflang',
+        verification: 'unavailable',
+        details: 'Standard page analysis did not complete',
+      }),
+    );
+    expect(graph.checkpoint?.fetchedUrls).toContain(alternateUrl);
   });
 
   it('flags a canonical target that redirects instead of returning 200 at the declared URL', async () => {

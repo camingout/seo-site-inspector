@@ -63,6 +63,45 @@ describe('createProRoutePageFetcher', () => {
     expect(result.indexable).toBe(true);
   });
 
+  it('runs full standard analysis for a fetched language-version URL', async () => {
+    const url = 'https://example.com/en/catalog';
+    const html = `<html lang="en"><head><title>Catalog</title><link rel="canonical" href="${url}"></head>
+      <body><main><p>English catalog page</p></main></body></html>`;
+    const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => {
+      if (input.endsWith('/robots.txt')) {
+        return {
+          requestedUrl: input,
+          finalUrl: input,
+          status: 404,
+          headers: { 'content-type': 'text/plain' },
+          body: Buffer.alloc(0),
+          text: '',
+          redirectChain: [],
+        };
+      }
+      return {
+        requestedUrl: input,
+        finalUrl: input,
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+        body: Buffer.from(html),
+        text: html,
+        redirectChain: [],
+      };
+    });
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com' },
+      fetchDocument,
+    );
+
+    const result = await fetchPage(url);
+
+    expect(result.pageFacts?.htmlLang).toBe('en');
+    expect(result.pageAnalysis?.context.url).toBe(url);
+    expect(result.pageAnalysis?.context.page.htmlLang).toBe('en');
+    expect(result.pageAnalysis?.checkResults.map((check) => check.check)).toContain('missing_h1');
+  });
+
   it('does not fetch a URL disallowed by robots.txt', async () => {
     const url = 'https://example.com/private/item';
     const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => ({

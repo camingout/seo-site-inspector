@@ -190,7 +190,11 @@ function isSameOrigin(url: string, origin: string): boolean {
 }
 
 function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
-  const successful = page.status === 200 && page.pageFacts !== null && isHtml(page.contentType);
+  const successful =
+    page.status === 200 &&
+    page.pageFacts !== null &&
+    isHtml(page.contentType) &&
+    page.pageAnalysis != null;
   return {
     url:
       normalizeHttpUrl(page.finalUrl) ?? normalizeHttpUrl(page.requestedUrl) ?? page.requestedUrl,
@@ -213,7 +217,11 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
       : (page.failureReason ??
         (page.status !== 200
           ? 'HTTP status ' + page.status
-          : 'Response is not a parsed HTML page')),
+          : !isHtml(page.contentType)
+            ? 'Response is not a parsed HTML page'
+            : page.pageFacts === null
+              ? 'Response could not be parsed into page facts'
+              : 'Standard page analysis did not complete')),
     redirectChain: page.redirectChain,
     templateType: page.templateSignal?.type ?? null,
     templateConfidence: page.templateSignal?.confidence ?? null,
@@ -245,9 +253,12 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     options.preflight.terminalStatus !== 200 ||
     options.terminalPage.status !== 200 ||
     !isHtml(options.terminalPage.contentType) ||
-    !options.terminalPage.pageFacts
+    !options.terminalPage.pageFacts ||
+    !options.terminalPage.pageAnalysis
   ) {
-    throw new Error('Pro route graph requires a successful HTML terminal response from preflight');
+    throw new Error(
+      'Pro route graph requires a successful HTML terminal response from preflight with standard page analysis',
+    );
   }
 
   const maxPages = Math.max(1, Math.min(500, Math.floor(options.maxPages ?? 100)));
@@ -858,9 +869,17 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
     if (item.from && item.relation) {
       const target = normalizeHttpUrl(page.finalUrl) ?? item.url;
-      const success = page.status === 200 && isHtml(page.contentType) && page.pageFacts !== null;
+      const success =
+        page.status === 200 &&
+        isHtml(page.contentType) &&
+        page.pageFacts !== null &&
+        page.pageAnalysis != null;
       let verification: ProRouteVerification = success ? 'verified' : 'unavailable';
-      let details = page.failureReason ?? undefined;
+      let details =
+        page.failureReason ??
+        (page.status === 200 && isHtml(page.contentType) && page.pageFacts !== null && !page.pageAnalysis
+          ? 'Standard page analysis did not complete'
+          : undefined);
       if (success && item.relation === 'canonical') {
         if (normalizeHttpUrl(page.finalUrl) !== item.url) {
           verification = 'conflict';
@@ -907,7 +926,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           from: item.from,
           to: item.url,
           message:
-            page.failureReason ?? 'Canonical target did not return a parsed HTML 200 response',
+            page.failureReason ??
+            (page.status === 200 && isHtml(page.contentType) && page.pageFacts !== null
+              ? 'Canonical target standard page analysis did not complete'
+              : 'Canonical target did not return a parsed HTML 200 response'),
         });
       }
       addEdge({
