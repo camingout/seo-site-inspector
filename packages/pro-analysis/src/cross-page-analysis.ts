@@ -40,6 +40,7 @@ function toRelationshipPageSnapshot(
           links: (facts.links ?? []).map((link) => ({
             href: link.href,
             resolvedUrl: link.resolvedUrl,
+            text: link.text,
             isInternal: link.isInternal,
           })),
           semanticStructure: {
@@ -79,18 +80,22 @@ export function analyzeProCrossPageRelationships(
   const totalFindings = checkResults.filter(
     (check) => check.status === 'failed' || check.status === 'insufficient_data',
   ).length;
-  const status =
-    analyzedPages === 0
-      ? 'insufficient_data'
-      : graph.stats.truncated ||
-          !sitemapInventoryComplete ||
-          pages.some(
-            (page) =>
-              page.parsed === null ||
-              page.parsed.semanticStructure?.metadataTraversalTruncated !== false,
-          )
-        ? 'partial'
-        : 'completed';
+  let status: ProCrossPageAnalysisResult['status'];
+  if (analyzedPages === 0) {
+    status = 'insufficient_data';
+  } else if (
+    graph.stats.truncated ||
+    !sitemapInventoryComplete ||
+    pages.some(
+      (page) =>
+        page.parsed === null ||
+        page.parsed.semanticStructure?.metadataTraversalTruncated !== false,
+    )
+  ) {
+    status = 'partial';
+  } else {
+    status = 'completed';
+  }
 
   return {
     status,
