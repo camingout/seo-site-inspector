@@ -95,10 +95,16 @@ export async function runProRouteAnalysis(
     requestedTerminalUrl: preflight.normalizedTerminalUrl,
     terminalUrl: preflight.terminalPage.finalUrl,
   });
-  let crossPageContext: ProCrossPageContext =
-    checkpointCanResume
-      ? options.checkpoint!.crossPageContext!
-      : { sitemapEntries: [], sitemapInventoryComplete: false, robotsByOrigin: {} };
+  let crossPageContext: ProCrossPageContext;
+  if (checkpointCanResume) {
+    crossPageContext = options.checkpoint!.crossPageContext!;
+  } else {
+    crossPageContext = {
+      sitemapEntries: [],
+      sitemapInventoryComplete: false,
+      robotsByOrigin: {},
+    };
+  }
   if (!checkpointCanResume && availableDiscoveryMs > 0) {
     const siteDiscovery = await discoverSiteUrls(
       {
