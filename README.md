@@ -4,17 +4,14 @@ A private, modular technical SEO auditing tool for small and medium-sized websit
 
 ## Project status
 
-Active development takes place on focused working branches. The `main` branch is reserved as the stable baseline and is not the source for feature work unless explicitly agreed.
+Foundation phase. Active development takes place on `foundation/bootstrap`. The `main` branch is reserved as the stable baseline and is not updated during feature work without explicit approval.
 
 ## Product principles
 
 - Complement Screaming Frog rather than replace it.
-- Make technical SEO audits understandable and actionable for site owners.
 - Separate crawling, checks, scoring, and reporting into independent packages.
-- Reuse one source of truth for standard SEO checks across audit modes.
-- Persist crawl and analysis progress so long-running audits can run in resumable batches.
-- Make every check, finding, and score explainable with evidence.
-- Treat missing or unobserved data as unknown, not as proof of an SEO error.
+- Persist crawl progress so audits can run in resumable batches.
+- Make every check and score explainable.
 - Apply strict SSRF, redirect, DNS, response-size, and XML parsing protections.
 - Keep authentication disabled in the initial private single-user version.
 
@@ -22,7 +19,7 @@ Active development takes place on focused working branches. The `main` branch is
 
 - Next.js, TypeScript, Tailwind CSS
 - pnpm workspaces and Turborepo
-- Neon PostgreSQL and Drizzle ORM
+- Neon PostgreSQL and Drizzle ORM (database phase)
 - Zod and Vitest
 - GitHub Actions for validation
 - Vercel deployment after repository validation
@@ -44,7 +41,7 @@ The audit modes differ in **how they discover and select pages**, not in how bas
 
 - **Full audit** supplies the standard analysis engine with the pages collected by a full crawl.
 - **Template audit** selects representative pages for detected page templates and supplies them to the same standard analysis engine.
-- **Pro audit** performs deeper, graph-guided discovery and orchestration, then supplies every fetched/selected page to that same standard page-analysis pipeline. It additionally runs deeper cross-page and site-structure analysis.
+- **Pro audit** performs deeper, graph-guided discovery and orchestration, then supplies every selected audit page that was successfully fetched to that same standard page-analysis pipeline. Discovery-only probe fetches are not automatically treated as fully analyzed audit pages. It additionally runs deeper cross-page and site-structure analysis.
 
 Do not create a separate implementation of basic SEO checks for Pro. A check that already exists in the standard analysis engine must be reused, extended through a shared implementation, or deliberately improved in that shared implementation—not independently reimplemented in Pro.
 
@@ -61,7 +58,7 @@ For every page that Pro actually selects and successfully fetches, it must run t
 The intended pipeline has three distinct layers:
 
 1. **Discovery** — reconstruct enough of the site's structure to identify and select useful pages.
-2. **Page Analysis** — run the complete shared standard page-analysis pipeline on every fetched/selected page.
+2. **Page Analysis** — run the complete shared standard page-analysis pipeline on every selected audit page that was successfully fetched.
 3. **Cross-page Analysis** — analyze the combined page results and relationship graph to detect inconsistencies, recurring/template-level problems, dependencies, and likely root causes.
 
 Keep these responsibilities separate. Discovery decides *which pages to obtain*; standard Page Analysis decides *what is true about each individual page*; Cross-page Analysis decides *what the collected pages reveal when considered together*.
@@ -111,7 +108,7 @@ Keep discovery facts distinguishable from verified facts. A URL inferred from a 
 
 ### 2. Page Analysis contract
 
-Every page that Pro successfully fetches and includes in its analysis set must pass through the **same standard page-analysis implementation** as pages in Full Audit and Template Audit.
+Every page that Pro selects for the audit and successfully fetches must pass through the **same standard page-analysis implementation** as pages in Full Audit and Template Audit. A page fetched only as a bounded Discovery probe is not automatically an analyzed audit page; if Discovery promotes it into the selected audit set, its existing parsed/fetched data must be reused and the full standard analysis must run.
 
 The intended shared path is the existing crawler/parser output (`ParsedPage`), adapter/context conversion (such as `toCheckContext`), and standard checks/analysis engine (such as `runPageChecks` and `analyzeCrawledPages`). Preserve the actual repository contracts and adapt at the orchestration boundary rather than creating a Pro-only copy of the checks.
 
@@ -137,7 +134,7 @@ Requirements:
 - Preserve the full parsed-page context needed by standard checks.
 - Pro-specific selection must not change the meaning, severity, or scoring semantics of standard checks.
 - Findings for an individual page should be consistent with the same page analyzed through Full Audit or Template Audit, subject only to explicitly documented differences in available crawl context.
-- Report incomplete analysis honestly. A page that was discovered but not fetched, or fetched but not fully analyzed, must not be represented as fully checked.
+- Report incomplete analysis honestly. A discovered candidate that was not selected, a selected page that was not fetched, and a selected/fetched page whose standard analysis did not complete are distinct states; none may be represented as fully checked. Discovery-only probe data must not be presented as a full page audit.
 
 ### 3. Cross-page Analysis contract
 
@@ -211,7 +208,7 @@ Do not hide standard page-level findings behind the relationship view. Pro's add
 
 A Pro implementation/change is not complete unless the relevant tests demonstrate that:
 
-1. Pro-discovered and fetched pages are passed through the shared full standard page-analysis pipeline.
+1. Every selected audit page successfully fetched by Pro is passed through the shared full standard page-analysis pipeline; Discovery-only probe fetches are clearly distinguished and are not reported as fully analyzed pages.
 2. Standard checks have the same semantics in Pro as in Full Audit/Template Audit for equivalent parsed-page input.
 3. Discovery works when breadcrumbs are absent, using other available evidence where possible.
 4. Candidate/declaration evidence is not confused with verified page facts.
