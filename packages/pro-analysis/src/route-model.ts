@@ -169,6 +169,7 @@ export function toProPageFacts(page: ParsedPage): ProPageFacts {
     links: page.links.map((link) => ({
       href: link.href,
       resolvedUrl: link.resolvedUrl,
+      text: link.text,
       isInternal: link.isInternal,
     })),
     breadcrumbs: page.structuredDataRelationships
