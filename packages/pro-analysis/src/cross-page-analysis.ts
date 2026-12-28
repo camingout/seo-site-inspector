@@ -58,9 +58,7 @@ function toRelationshipPageSnapshot(
  * Runs the shared relationship analyzers over the bounded Pro page snapshots.
  * It never fetches URLs: unknown or unfetched targets remain unknown evidence.
  */
-export function analyzeProCrossPageRelationships(
-  graph: ProRouteGraph,
-): ProCrossPageAnalysisResult {
+export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCrossPageAnalysisResult {
   const pages = (graph.checkpoint?.fetchedPages ?? []).map(toRelationshipPageSnapshot);
   const context = graph.crossPageContext ?? graph.checkpoint?.crossPageContext;
   const sitemapEntries = context?.sitemapEntries ?? [];
@@ -90,8 +88,7 @@ export function analyzeProCrossPageRelationships(
     !sitemapInventoryComplete ||
     pages.some(
       (page) =>
-        page.parsed === null ||
-        page.parsed.semanticStructure?.metadataTraversalTruncated !== false,
+        page.parsed === null || page.parsed.semanticStructure?.metadataTraversalTruncated !== false,
     )
   ) {
     status = 'partial';
