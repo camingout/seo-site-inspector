@@ -186,6 +186,38 @@ describe('buildProRouteGraph', () => {
     );
   });
 
+  it('treats base and regional language tags as compatible for hreflang reciprocity', async () => {
+    const alternateUrl = 'https://example.com/produkt';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        htmlLang: 'uk-UA',
+        hreflang: [{ lang: 'de', resolvedUrl: alternateUrl }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) =>
+        page(url, {
+          pageFacts: {
+            sourceUrl: url,
+            htmlLang: 'de',
+            hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
+          },
+        }),
+    });
+
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: alternateUrl,
+        relation: 'hreflang',
+        verification: 'verified',
+      }),
+    );
+  });
+
   it('retains full standard page analysis for every fetched language version', async () => {
     const alternateUrl = origin + '/en/product';
     const terminal = page(terminalUrl, {
