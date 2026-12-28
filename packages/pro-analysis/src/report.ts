@@ -144,7 +144,10 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
 
   return {
     schemaVersion: '1',
-    status: graph.stats.truncated ? 'partial' : 'completed',
+    status:
+      graph.stats.truncated || pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete')
+        ? 'partial'
+        : 'completed',
     request: {
       submittedUrl: preflight.submittedUrl,
       derivedRoot: preflight.derivedRoot,
