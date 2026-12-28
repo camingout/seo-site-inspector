@@ -63,9 +63,10 @@ function normalizeBreadcrumbs(
     const url = safeNormalize(fact.targetUrl);
     if (!url || url === terminalUrl || !isWithinCrawlScope(url, terminalUrl)) return;
 
-    const position = Number.isFinite(fact.position) && fact.position !== null && fact.position > 0
-      ? Math.floor(fact.position)
-      : index + 1;
+    const position =
+      Number.isFinite(fact.position) && fact.position !== null && fact.position > 0
+        ? Math.floor(fact.position)
+        : index + 1;
     const candidate: ProDeclaredBreadcrumb = {
       url,
       position,
@@ -77,7 +78,9 @@ function normalizeBreadcrumbs(
     if (!previous || candidate.position < previous.position) byUrl.set(url, candidate);
   });
 
-  return [...byUrl.values()].sort((a, b) => a.position - b.position || a.url.localeCompare(b.url));
+  return [...byUrl.values()].sort(
+    (a, b) => a.position - b.position || a.url.localeCompare(b.url),
+  );
 }
 
 function addEvidence(
@@ -140,7 +143,9 @@ export function buildProRouteModel(input: {
     // independently; breadcrumb parents remain restricted to this site.
     if (!url || url === pageUrl) continue;
     if (
-      !terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)
+      !terminalLanguageAlternates.some(
+        (item) => item.url === url && item.lang === alternate.lang,
+      )
     ) {
       terminalLanguageAlternates.push({ lang: alternate.lang.trim(), url });
     }
