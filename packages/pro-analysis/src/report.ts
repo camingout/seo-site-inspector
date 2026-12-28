@@ -245,7 +245,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     status:
       graph.stats.truncated ||
       pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete') ||
-      crossPageAnalysis.status !== 'completed'
+      (result.crossPageAnalysis !== undefined && crossPageAnalysis.status !== 'completed')
         ? 'partial'
         : 'completed',
     request: {
