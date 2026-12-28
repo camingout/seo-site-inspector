@@ -4,12 +4,12 @@ import {
   type ProRouteGraphCheckpoint,
   type ProDiscoverySeed,
 } from './graph-traversal.js';
+import { discoverSiteUrls } from '@seo-inspector/crawler';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
   type ProRoutePageFetcherOptions,
 } from './page-fetcher.js';
-import { discoverSiteUrls } from '@seo-inspector/crawler';
 import {
   runProPreflight,
   toProPreflightResult,
@@ -67,17 +67,22 @@ export async function runProRouteAnalysis(
   if (!preflight.ok) return { preflight, graph: null };
 
   const discoverySeeds: ProDiscoverySeed[] = [];
-  const availableDiscoveryMs = options.maxDurationMs === undefined
-    ? 30_000
-    : options.maxDurationMs - (Date.now() - startedAt);
+  const availableDiscoveryMs =
+    options.maxDurationMs === undefined
+      ? 30_000
+      : options.maxDurationMs - (Date.now() - startedAt);
   if (!options.checkpoint && availableDiscoveryMs >= 1_000) {
     const siteDiscovery = await discoverSiteUrls(
       {
         startUrl: preflight.primaryOrigin,
         maxSitemapDocuments: 12,
         maxDurationMs: Math.min(30_000, availableDiscoveryMs),
-        ...(options.fetcher?.timeoutMs === undefined ? {} : { timeoutMs: options.fetcher.timeoutMs }),
-        ...(options.fetcher?.userAgent === undefined ? {} : { userAgent: options.fetcher.userAgent }),
+        ...(options.fetcher?.timeoutMs === undefined
+          ? {}
+          : { timeoutMs: options.fetcher.timeoutMs }),
+        ...(options.fetcher?.userAgent === undefined
+          ? {}
+          : { userAgent: options.fetcher.userAgent }),
         ...(options.signal ? { signal: options.signal } : {}),
       },
       options.fetchDocument,
