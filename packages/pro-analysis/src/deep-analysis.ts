@@ -71,8 +71,7 @@ const severityRank: Record<FindingSeverity, number> = {
 
 function strongestSeverity(values: readonly FindingSeverity[]): FindingSeverity {
   return values.reduce(
-    (strongest, current) =>
-      severityRank[current] > severityRank[strongest] ? current : strongest,
+    (strongest, current) => (severityRank[current] > severityRank[strongest] ? current : strongest),
     'recommendation',
   );
 }
@@ -106,9 +105,11 @@ function nodeForPage(
   nodesByRequestedUrl: ReadonlyMap<string, ProGraphNode>,
   nodesByUrl: ReadonlyMap<string, ProGraphNode>,
 ): ProGraphNode | undefined {
-  return nodesByRequestedUrl.get(page.requestedUrl) ??
+  return (
+    nodesByRequestedUrl.get(page.requestedUrl) ??
     nodesByUrl.get(page.finalUrl) ??
-    nodesByUrl.get(page.requestedUrl);
+    nodesByUrl.get(page.requestedUrl)
+  );
 }
 
 function analyzeTemplatePatterns(
@@ -153,11 +154,12 @@ function analyzeTemplatePatterns(
     }
 
     const fingerprint = uniqueSorted(family.node.templateFingerprint ?? []);
-    const basis = fingerprint.length > 0
-      ? 'structural_fingerprint'
-      : family.node.templateType === 'unknown'
-        ? 'shared_symptoms'
-        : 'page_role';
+    const basis =
+      fingerprint.length > 0
+        ? 'structural_fingerprint'
+        : family.node.templateType === 'unknown'
+          ? 'shared_symptoms'
+          : 'page_role';
     const classifierConfidences = family.pages
       .map((page) => nodeForPage(page, nodesByRequestedUrl, nodesByUrl)?.templateConfidence)
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -168,8 +170,8 @@ function analyzeTemplatePatterns(
         )
       : 0;
     const familyEvidence = uniqueSorted([
-      ...family.pages.flatMap((page) =>
-        nodeForPage(page, nodesByRequestedUrl, nodesByUrl)?.templateEvidence ?? [],
+      ...family.pages.flatMap(
+        (page) => nodeForPage(page, nodesByRequestedUrl, nodesByUrl)?.templateEvidence ?? [],
       ),
       ...fingerprint,
     ]);
@@ -196,7 +198,7 @@ function analyzeTemplatePatterns(
       const id = 'template-pattern:' + key + ':' + checkCode;
       patterns.push({
         id,
-        title: affectedPages[0]?.message ?? ('Повторювана проблема ' + checkCode),
+        title: affectedPages[0]?.message ?? 'Повторювана проблема ' + checkCode,
         confidence: 'hypothesis',
         confidenceScore,
         severity: strongestSeverity(checkResults.map((check) => check.severity)),
@@ -221,8 +223,7 @@ function analyzeTemplatePatterns(
 
   return patterns.sort(
     (left, right) =>
-      severityRank[right.severity] - severityRank[left.severity] ||
-      left.id.localeCompare(right.id),
+      severityRank[right.severity] - severityRank[left.severity] || left.id.localeCompare(right.id),
   );
 }
 
@@ -252,35 +253,39 @@ function analyzeRelationshipRootCauses(
         finding.evidence.confidence === 'confirmed' &&
         finding.evidence.relationshipRole !== 'uncertain',
     );
-    const sourceUrls = uniqueSorted(findings.flatMap((finding) => {
-      const references = Array.isArray(finding.evidence.references)
-        ? finding.evidence.references
-        : [];
-      return [
-        ...evidenceUrls(finding.evidence, 'sourceUrl'),
-        ...references.flatMap((reference) =>
-          reference && typeof reference === 'object'
-            ? [asString((reference as Record<string, unknown>).sourceUrl) ?? '']
-            : [],
-        ),
-      ];
-    }));
-    const targetUrls = uniqueSorted(findings.flatMap((finding) => [
-      ...evidenceUrls(finding.evidence, 'targetUrl'),
-      ...evidenceUrls(finding.evidence, 'canonicalUrl'),
-      ...evidenceUrls(finding.evidence, 'redirectedUrl'),
-      ...evidenceUrls(finding.evidence, 'finalUrl'),
-      ...(Array.isArray(finding.evidence.references)
-        ? finding.evidence.references.flatMap((reference) =>
+    const sourceUrls = uniqueSorted(
+      findings.flatMap((finding) => {
+        const references = Array.isArray(finding.evidence.references)
+          ? finding.evidence.references
+          : [];
+        return [
+          ...evidenceUrls(finding.evidence, 'sourceUrl'),
+          ...references.flatMap((reference) =>
             reference && typeof reference === 'object'
-              ? [
-                  asString((reference as Record<string, unknown>).declaredUrl) ?? '',
-                  asString((reference as Record<string, unknown>).targetUrl) ?? '',
-                ]
+              ? [asString((reference as Record<string, unknown>).sourceUrl) ?? '']
               : [],
-          )
-        : []),
-    ]));
+          ),
+        ];
+      }),
+    );
+    const targetUrls = uniqueSorted(
+      findings.flatMap((finding) => [
+        ...evidenceUrls(finding.evidence, 'targetUrl'),
+        ...evidenceUrls(finding.evidence, 'canonicalUrl'),
+        ...evidenceUrls(finding.evidence, 'redirectedUrl'),
+        ...evidenceUrls(finding.evidence, 'finalUrl'),
+        ...(Array.isArray(finding.evidence.references)
+          ? finding.evidence.references.flatMap((reference) =>
+              reference && typeof reference === 'object'
+                ? [
+                    asString((reference as Record<string, unknown>).declaredUrl) ?? '',
+                    asString((reference as Record<string, unknown>).targetUrl) ?? '',
+                  ]
+                : [],
+            )
+          : []),
+      ]),
+    );
     const affectedPages = uniqueSorted([
       ...sourceUrls,
       ...targetUrls,
