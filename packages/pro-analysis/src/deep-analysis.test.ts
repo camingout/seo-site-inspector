@@ -195,8 +195,28 @@ describe('analyzeProDeepPatterns', () => {
     });
   });
 
-  it('groups shared relationship evidence by rootCauseId and preserves source and target URLs',
-    () => {
+  it('groups matching symptoms as a hypothesis when page roles are unknown', () => {
+    const urls = ['/download', '/en/download'].map((path) => origin + path);
+    const pages = urls.map((url) => fetchedPage(url, [pageCheck(url)]));
+    const nodes = urls.map((url) =>
+      node(url, { templateFingerprint: [], templateType: 'unknown', templateConfidence: 0 }),
+    );
+
+    const result = analyzeProDeepPatterns(graph(pages, nodes), crossPage());
+
+    expect(result.templatePatterns).toHaveLength(1);
+    expect(result.templatePatterns[0]).toMatchObject({
+      confidence: 'hypothesis',
+      templateFamily: {
+        type: 'unknown',
+        basis: 'shared_symptoms',
+        pageCount: 2,
+        affectedPageCount: 2,
+      },
+    });
+  });
+
+  it('groups relationship findings by root cause and preserves URLs', () => {
     const source = origin + '/download';
     const target = origin + '/en/download';
     const checks = [
