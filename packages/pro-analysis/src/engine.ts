@@ -40,7 +40,10 @@ export async function runProRouteAnalysis(
   options: ProRouteAnalysisOptions,
 ): Promise<ProRouteAnalysisResult> {
   const startedAt = Date.now();
-  const totalBudgetMs = Math.max(1, Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)));
+  const totalBudgetMs = Math.max(
+    1,
+    Math.min(270_000, Math.floor(options.maxDurationMs ?? 240_000)),
+  );
   const deadlineAt = startedAt + totalBudgetMs;
   const remainingMs = (): number => Math.max(0, deadlineAt - Date.now());
   let primaryOrigin: string | null = null;
@@ -60,7 +63,10 @@ export async function runProRouteAnalysis(
         {
           ...options.fetcher,
           primaryOrigin,
-          timeoutMs: Math.max(1, Math.min(options.fetcher?.timeoutMs ?? 15_000, timeoutMs ?? 15_000)),
+          timeoutMs: Math.max(
+            1,
+            Math.min(options.fetcher?.timeoutMs ?? 15_000, timeoutMs ?? 15_000),
+          ),
           ...(signal ? { signal } : {}),
         },
         options.fetchDocument,
@@ -91,9 +97,11 @@ export async function runProRouteAnalysis(
       if (remainingMs() === 0 && !options.signal?.aborted) return null;
       throw error;
     });
-    for (const candidate of siteDiscovery?.urls ?? []) {
+    const discoveredUrls = siteDiscovery?.urls ?? [];
+    const sitemapEntries = siteDiscovery?.sitemap.entries ?? [];
+    for (const candidate of discoveredUrls) {
       if (!candidate.sources.includes('sitemap')) continue;
-      const entry = siteDiscovery.sitemap.entries.find((item) => {
+      const entry = sitemapEntries.find((item) => {
         try {
           return new URL(item.loc).toString() === candidate.normalizedUrl;
         } catch {
@@ -116,7 +124,7 @@ export async function runProRouteAnalysis(
         });
       }
     }
-    for (const entry of siteDiscovery?.sitemap.entries ?? []) {
+    for (const entry of sitemapEntries) {
       const languageGroupUrls = [
         entry.loc,
         ...(entry.alternates ?? []).map((alternate) => alternate.href),

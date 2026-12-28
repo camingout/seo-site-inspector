@@ -57,6 +57,7 @@ describe('runProPreflight', () => {
     expect(fetchTerminalPage).toHaveBeenCalledWith(
       'https://www.example.com/catalog/product?color=red',
       undefined,
+      undefined,
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -118,6 +119,7 @@ describe('runProPreflight', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.stopReason).toBe('HTTP status 404');
   });
+
   it('does not start root checks or terminal fetch after the absolute deadline', async () => {
     const checkRootVersions = vi.fn();
     const fetchTerminalPage = vi.fn();
@@ -133,5 +135,4 @@ describe('runProPreflight', () => {
     expect(checkRootVersions).not.toHaveBeenCalled();
     expect(fetchTerminalPage).not.toHaveBeenCalled();
   });
-
 });

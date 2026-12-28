@@ -804,6 +804,7 @@ describe('buildProRouteGraph', () => {
       templateEvidence: ['Schema.org Product', 'Product price block'],
     });
   });
+
   it('uses an absolute deadline from the earlier preflight stage and preserves queued work', async () => {
     const candidateUrl = origin + '/catalog';
     const fetchPage = vi.fn();
@@ -825,5 +826,4 @@ describe('buildProRouteGraph', () => {
     expect(graph.checkpoint?.resumable).toBe(true);
     expect(graph.checkpoint?.queue.map((item) => item.url)).toContain(candidateUrl);
   });
-
 });

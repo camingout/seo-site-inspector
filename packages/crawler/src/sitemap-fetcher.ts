@@ -210,7 +210,7 @@ export async function fetchSitemapTree(
   const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 10 * 1024 * 1024);
   const maxTotalCompressedBytes = boundedInteger(options.maxTotalCompressedBytes, 20 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
   const maxTotalDecompressedBytes = boundedInteger(options.maxTotalDecompressedBytes, 30 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
-  const maxDurationMs = boundedInteger(options.maxDurationMs, 30_000, 1, 60_000);
+  const maxDurationMs = boundedInteger(options.maxDurationMs, 30_000, 1_000, 60_000);
   const deadlineAt = Date.now() + maxDurationMs;
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort(options.signal?.reason);

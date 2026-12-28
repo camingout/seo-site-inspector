@@ -41,14 +41,21 @@ export type ProPreflightExecutionResult = ProPreflightExecutionSuccess | {
 export interface ProPreflightOptions {
   submittedUrl: string;
   /** Adapter over the existing root-version diagnostic; Pro does not duplicate its redirect policy. */
-  checkRootVersions: (variants: readonly string[], signal?: AbortSignal, timeoutMs?: number) => Promise<ProRootVersionResolution>;
+  checkRootVersions: (
+    variants: readonly string[],
+    signal?: AbortSignal,
+    timeoutMs?: number,
+  ) => Promise<ProRootVersionResolution>;
   /** Must use the safe crawler-backed Pro page fetcher. */
-  fetchTerminalPage: (url: string, signal?: AbortSignal, timeoutMs?: number) => Promise<ProFetchedRoutePage>;
+  fetchTerminalPage: (
+    url: string,
+    signal?: AbortSignal,
+    timeoutMs?: number,
+  ) => Promise<ProFetchedRoutePage>;
   /** Absolute wall-clock deadline shared with every later Pro stage. */
   deadlineAt?: number;
   signal?: AbortSignal;
 }
-
 
 async function runWithinDeadline<T>(
   deadlineAt: number | undefined,
@@ -61,7 +68,8 @@ async function runWithinDeadline<T>(
   if (remainingMs === undefined) return operation(externalSignal, undefined);
 
   const controller = new AbortController();
-  const forwardAbort = () => controller.abort(externalSignal?.reason ?? new Error('Pro preflight cancelled'));
+  const forwardAbort = () =>
+    controller.abort(externalSignal?.reason ?? new Error('Pro preflight cancelled'));
   externalSignal?.addEventListener('abort', forwardAbort, { once: true });
   const timer = setTimeout(() => controller.abort(new Error('execution_time_budget_reached')), remainingMs);
   const aborted = new Promise<never>((_, reject) => {
@@ -193,7 +201,12 @@ export async function runProPreflight(options: ProPreflightOptions): Promise<Pro
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;
     if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) {
-      return failure(options.submittedUrl, 'execution_time_budget_reached', derivedRoot, resolution.variants);
+      return failure(
+        options.submittedUrl,
+        'execution_time_budget_reached',
+        derivedRoot,
+        resolution.variants,
+      );
     }
     return failure(
       options.submittedUrl,

@@ -69,12 +69,12 @@ export async function discoverSiteUrls(
   };
   const robots = await fetchRobotsTxt(robotsOptions, fetchDocument);
   const sitemapRemainingMs = remainingMs();
-  if (sitemapRemainingMs <= 0) throw new Error('execution_time_budget_reached');
+  if (sitemapRemainingMs < 1_000) throw new Error('execution_time_budget_reached');
   const sitemapOptions: SitemapFetchOptions = {
     startUrl,
     includeSubdomains: options.includeSubdomains ?? false,
     maxDocuments: options.maxSitemapDocuments ?? 12,
-    maxDurationMs: Math.max(1, Math.min(options.maxDurationMs ?? 30_000, sitemapRemainingMs)),
+    maxDurationMs: Math.min(options.maxDurationMs ?? 30_000, sitemapRemainingMs),
     timeoutMs: Math.max(1, Math.min(options.timeoutMs ?? 15_000, sitemapRemainingMs)),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
     ...(options.signal ? { signal: options.signal } : {}),
