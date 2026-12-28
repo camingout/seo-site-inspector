@@ -86,7 +86,7 @@ describe('analyzeProCrossPageRelationships', () => {
         metaRobots: null,
         metadataTraversalComplete: true,
         hreflang: [],
-        links: [{ href: targetUrl, resolvedUrl: targetUrl, isInternal: true }],
+        links: [{ href: targetUrl, resolvedUrl: targetUrl, text: 'Target', isInternal: true }],
       },
     });
     const target = fetchedPage(targetUrl, {
