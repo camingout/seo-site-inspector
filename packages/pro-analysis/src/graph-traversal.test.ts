@@ -694,7 +694,7 @@ describe('buildProRouteGraph', () => {
       fetchPage,
     });
 
-    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual(unrelatedUrls);
+    expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([...unrelatedUrls].sort());
     expect(graph.stopReasons).toContain(
       'A complete language group does not fit in the remaining page budget',
     );
@@ -703,6 +703,7 @@ describe('buildProRouteGraph', () => {
         expect.objectContaining({ url, fetchState: 'not_fetched' }),
       );
       expect(graph.checkpoint?.queue.map((item) => item.url)).not.toContain(url);
+      expect(graph.checkpoint?.activeLanguageGroupUrls).not.toContain(url);
     }
 
     const resumedFetch = vi.fn(async (url: string) => page(url));
