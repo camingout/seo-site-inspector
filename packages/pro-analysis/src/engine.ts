@@ -100,7 +100,11 @@ export async function runProRouteAnalysis(
       },
       options.fetchDocument,
     ).catch((error: unknown) => {
-      if (remainingMs() === 0 && !options.signal?.aborted) return null;
+      const discoveryDeadlineReached =
+        error instanceof Error && error.message === 'execution_time_budget_reached';
+      if (!options.signal?.aborted && (remainingMs() === 0 || discoveryDeadlineReached)) {
+        return null;
+      }
       throw error;
     });
     const discoveredUrls = siteDiscovery?.urls ?? [];
