@@ -68,9 +68,7 @@ export async function runProRouteAnalysis(
 
   const discoverySeeds: ProDiscoverySeed[] = [];
   const availableDiscoveryMs =
-    options.maxDurationMs === undefined
-      ? 30_000
-      : options.maxDurationMs - (Date.now() - startedAt);
+    options.maxDurationMs === undefined ? 30_000 : options.maxDurationMs - (Date.now() - startedAt);
   if (!options.checkpoint && availableDiscoveryMs >= 1_000) {
     const siteDiscovery = await discoverSiteUrls(
       {
