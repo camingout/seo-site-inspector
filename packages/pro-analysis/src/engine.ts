@@ -2,12 +2,14 @@ import {
   buildProRouteGraph,
   type ProRouteGraph,
   type ProRouteGraphCheckpoint,
+  type ProDiscoverySeed,
 } from './graph-traversal.js';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
   type ProRoutePageFetcherOptions,
 } from './page-fetcher.js';
+import { discoverSiteUrls } from '@seo-inspector/crawler';
 import {
   runProPreflight,
   toProPreflightResult,
@@ -64,6 +66,52 @@ export async function runProRouteAnalysis(
 
   if (!preflight.ok) return { preflight, graph: null };
 
+  const discoveryDurationMs =
+    options.maxDurationMs === undefined
+      ? 30_000
+      : Math.max(1_000, Math.min(30_000, options.maxDurationMs - (Date.now() - startedAt)));
+  const siteDiscovery = await discoverSiteUrls(
+    {
+      startUrl: preflight.primaryOrigin,
+      maxSitemapDocuments: 12,
+      maxDurationMs: discoveryDurationMs,
+      ...(options.fetcher?.timeoutMs === undefined ? {} : { timeoutMs: options.fetcher.timeoutMs }),
+      ...(options.fetcher?.userAgent === undefined ? {} : { userAgent: options.fetcher.userAgent }),
+      ...(options.signal ? { signal: options.signal } : {}),
+    },
+    options.fetchDocument,
+  );
+  const discoverySeeds: ProDiscoverySeed[] = [];
+  for (const candidate of siteDiscovery.urls) {
+    if (!candidate.sources.includes('sitemap')) continue;
+    const entry = siteDiscovery.sitemap.entries.find((item) => {
+      try {
+        return new URL(item.loc).toString() === candidate.normalizedUrl;
+      } catch {
+        return false;
+      }
+    });
+    const sourceSitemap = entry?.sourceSitemap ?? siteDiscovery.sitemap.documents[0]?.url;
+    if (sourceSitemap) {
+      discoverySeeds.push({
+        url: candidate.normalizedUrl,
+        from: sourceSitemap,
+        relation: 'sitemap_entry',
+        source: 'sitemap',
+      });
+    }
+  }
+  for (const entry of siteDiscovery.sitemap.entries) {
+    for (const alternate of entry.alternates ?? []) {
+      discoverySeeds.push({
+        url: alternate.href,
+        from: entry.loc,
+        relation: 'hreflang',
+        source: 'hreflang',
+        language: alternate.lang,
+      });
+    }
+  }
   const remainingDurationMs =
     options.maxDurationMs === undefined
       ? undefined
@@ -87,6 +135,7 @@ export async function runProRouteAnalysis(
     ...(remainingDurationMs !== undefined ? { maxDurationMs: remainingDurationMs } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
+    discoverySeeds,
   });
 
   return { preflight, graph };
