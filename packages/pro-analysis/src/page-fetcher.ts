@@ -15,6 +15,8 @@ import type { RobotsFetchResult } from '@seo-inspector/crawler';
 export interface ProRoutePageFetcherOptions {
   primaryOrigin: string;
   timeoutMs?: number;
+  /** Absolute deadline shared with the enclosing Pro execution. */
+  deadlineAt?: number;
   maxBytes?: number;
   maxRedirects?: number;
   userAgent?: string;
@@ -89,6 +91,13 @@ export function createProRoutePageFetcher(
   const primaryOrigin = normalizedOrigin(options.primaryOrigin);
   const siteOrigins = allowedSiteOrigins(primaryOrigin);
   const robotsCache = new Map<string, Promise<RobotsFetchResult>>();
+  const remainingTimeoutMs = (): number => {
+    const remaining = options.deadlineAt === undefined
+      ? options.timeoutMs ?? 15_000
+      : Math.min(options.timeoutMs ?? 15_000, options.deadlineAt - Date.now());
+    if (remaining <= 0) throw new Error('execution_time_budget_reached');
+    return Math.max(1, remaining);
+  };
 
   const getRobotsPolicy = (origin: string, signal?: AbortSignal): Promise<RobotsFetchResult> => {
     const cached = robotsCache.get(origin);
@@ -96,7 +105,7 @@ export function createProRoutePageFetcher(
     const pending = fetchRobotsTxt(
       {
         startUrl: origin,
-        timeoutMs: options.timeoutMs ?? 15_000,
+        timeoutMs: remainingTimeoutMs(),
         userAgent: options.userAgent ?? 'SEO-Site-Inspector',
         ...(signal ? { signal } : {}),
       },
@@ -107,6 +116,8 @@ export function createProRoutePageFetcher(
   };
 
   return async (inputUrl, signal) => {
+    signal?.throwIfAborted();
+    remainingTimeoutMs();
     const target = new URL(inputUrl);
     if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
       throw new TypeError('Pro route target must be a credential-free HTTP(S) URL');
@@ -159,7 +170,7 @@ export function createProRoutePageFetcher(
 
     const result = await fetchDocument(inputUrl, {
       startUrl,
-      timeoutMs: options.timeoutMs ?? 15_000,
+      timeoutMs: remainingTimeoutMs(),
       maxBytes: options.maxBytes ?? 5 * 1024 * 1024,
       maxRedirects: options.maxRedirects ?? 5,
       userAgent: options.userAgent ?? 'SEO-Site-Inspector',

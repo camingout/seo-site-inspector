@@ -66,6 +66,7 @@ export async function runProRouteAnalysis(
         {
           ...options.fetcher,
           primaryOrigin,
+          deadlineAt,
           timeoutMs: Math.max(
             1,
             Math.min(options.fetcher?.timeoutMs ?? 15_000, timeoutMs ?? 15_000),
@@ -158,6 +159,7 @@ export async function runProRouteAnalysis(
     {
       ...options.fetcher,
       primaryOrigin: preflight.primaryOrigin,
+      deadlineAt,
       ...(options.signal ? { signal: options.signal } : {}),
     },
     options.fetchDocument,
@@ -170,7 +172,7 @@ export async function runProRouteAnalysis(
     ...(options.maxLanguagePages !== undefined
       ? { maxLanguagePages: options.maxLanguagePages }
       : {}),
-    maxDurationMs: Math.max(1, remainingMs()),
+    maxDurationMs: remainingMs(),
     deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
