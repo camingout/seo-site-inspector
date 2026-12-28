@@ -247,7 +247,7 @@ describe('toProRouteAnalysisReport', () => {
     const report = toProRouteAnalysisReport(
       successfulResult({
         checkpoint: {
-          version: 1,
+          version: 2,
           primaryOrigin: 'https://www.example.com',
           requestedTerminalUrl: terminalPage.requestedUrl,
           terminalUrl: terminalPage.finalUrl,
