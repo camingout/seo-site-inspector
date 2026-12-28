@@ -823,7 +823,7 @@ describe('buildProRouteGraph', () => {
       preflight: rootPreflight,
       terminalPage: page(rootTerminalUrl, {
         pageFacts: {
-          sourceUrl: terminalUrl,
+          sourceUrl: rootTerminalUrl,
           hreflang: alternateUrls.map((url, index) => ({
             lang: 'x-' + index,
             resolvedUrl: url,
