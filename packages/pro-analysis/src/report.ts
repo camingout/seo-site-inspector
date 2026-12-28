@@ -187,7 +187,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       pageCount: pages.length,
       averageConfidence: Number((pages.reduce((total, node) => total + (node.templateConfidence ?? 0), 0) / pages.length).toFixed(2)),
       sampleUrls: pages.slice(0, 5).map((node) => node.url),
-      evidence: [...new Set(pages.flatMap((node) => node.templateEvidence))].sort(),
+      evidence: [...new Set(pages.flatMap((node) => node.templateEvidence ?? []))].sort(),
     })),
   };
   const totalFindings = pageAnalysisPages.reduce(
