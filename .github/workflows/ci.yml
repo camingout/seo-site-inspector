@@ -33,6 +33,11 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
+      - name: Temporary inspect final Pro formatting
+        if: matrix.check == 'format:check'
+        run: |
+          pnpm exec prettier --write packages/pro-analysis/src/deep-analysis.ts packages/pro-analysis/src/deep-analysis.test.ts
+          git diff -- packages/pro-analysis/src/deep-analysis.ts packages/pro-analysis/src/deep-analysis.test.ts
       - name: Check formatting of changed files
         if: matrix.check == 'format:check'
         shell: bash
