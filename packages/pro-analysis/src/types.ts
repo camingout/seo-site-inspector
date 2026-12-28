@@ -16,7 +16,7 @@ export interface ProBreadcrumbFact {
 
 export interface ProHreflangFact {
   lang: string;
-  href: string;
+  href?: string;
   resolvedUrl: string | null;
 }
 
