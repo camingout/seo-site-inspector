@@ -323,8 +323,7 @@ function analyzeRelationshipRootCauses(
 
   return results.sort(
     (left, right) =>
-      severityRank[right.severity] - severityRank[left.severity] ||
-      left.id.localeCompare(right.id),
+      severityRank[right.severity] - severityRank[left.severity] || left.id.localeCompare(right.id),
   );
 }
 
