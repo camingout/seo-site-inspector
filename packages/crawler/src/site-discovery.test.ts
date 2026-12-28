@@ -229,4 +229,39 @@ describe('discoverSiteUrls', () => {
     ).rejects.toThrow('execution_time_budget_reached');
     expect(fetchDocument).not.toHaveBeenCalled();
   });
+
+  it('enforces the local discovery deadline within a later shared execution deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const sharedDeadlineAt = Date.now() + 60_000;
+      const fetchDocument = vi.fn(async (url: string, options: HttpFetcherOptions) => {
+        if (url.endsWith('/robots.txt')) {
+          expect(options.timeoutMs).toBe(1_000);
+          await new Promise((resolve) => setTimeout(resolve, 1_500));
+          return response(url, 404);
+        }
+        return response(
+          url,
+          200,
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+        );
+      });
+
+      const discovery = discoverSiteUrls(
+        {
+          startUrl: 'https://example.com/',
+          deadlineAt: sharedDeadlineAt,
+          maxDurationMs: 1_000,
+        },
+        fetchDocument,
+      );
+      await vi.advanceTimersByTimeAsync(1_500);
+
+      await expect(discovery).rejects.toThrow('execution_time_budget_reached');
+      expect(fetchDocument).toHaveBeenCalledTimes(1);
+      expect(fetchDocument.mock.calls[0]?.[0]).toBe('https://example.com/robots.txt');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
