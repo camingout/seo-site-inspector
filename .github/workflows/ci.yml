@@ -33,6 +33,9 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
+      - name: Print formatted deadline files for one-time inspection
+        if: matrix.check == 'format:check'
+        run: pnpm exec prettier packages/crawler/src/sitemap-fetcher.ts packages/crawler/src/sitemap-fetcher.test.ts
       - name: Check formatting of changed files
         if: matrix.check == 'format:check'
         shell: bash
