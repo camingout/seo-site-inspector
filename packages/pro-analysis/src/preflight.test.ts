@@ -142,4 +142,67 @@ describe('runProPreflight', () => {
     expect(checkRootVersions).not.toHaveBeenCalled();
     expect(fetchTerminalPage).not.toHaveBeenCalled();
   });
+
+  it('stops an in-flight root-version check when the deadline expires', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchTerminalPage = vi.fn();
+      const pending = runProPreflight({
+        submittedUrl,
+        deadlineAt: Date.now() + 100,
+        checkRootVersions: vi.fn(() => new Promise<never>(() => {})),
+        fetchTerminalPage,
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      const result = await pending;
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+      expect(fetchTerminalPage).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops an in-flight terminal fetch when the deadline expires', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchTerminalPage = vi.fn(() => new Promise<never>(() => {}));
+      const pending = runProPreflight({
+        submittedUrl,
+        deadlineAt: Date.now() + 100,
+        checkRootVersions: async (variants) => ({
+          ok: true,
+          primaryOrigin,
+          variants: convergedVariants(variants),
+        }),
+        fetchTerminalPage,
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      const result = await pending;
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+      expect(fetchTerminalPage).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps user cancellation distinct from deadline exhaustion', async () => {
+    const controller = new AbortController();
+    const pending = runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() + 10_000,
+      signal: controller.signal,
+      checkRootVersions: vi.fn(() => new Promise<never>(() => {})),
+      fetchTerminalPage: vi.fn(),
+    });
+
+    controller.abort(new Error('user_cancelled'));
+    await expect(pending).rejects.toThrow('user_cancelled');
+  });
+
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { discoverSiteUrls } from './site-discovery.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
@@ -164,6 +164,18 @@ describe('discoverSiteUrls', () => {
     expect(result.urls.find((item) => item.normalizedUrl === 'https://www.example.com/private/www')?.robotsStatus)
       .toBe('allowed');
     expect(result.crawlReady).toBe(true);
+  });
+
+  it('does not start robots lookup after the absolute deadline', async () => {
+    const fetchDocument = vi.fn(async (url: string) => response(url, 404));
+
+    await expect(
+      discoverSiteUrls(
+        { startUrl: 'https://example.com/', deadlineAt: Date.now() - 1 },
+        fetchDocument,
+      ),
+    ).rejects.toThrow('execution_time_budget_reached');
+    expect(fetchDocument).not.toHaveBeenCalled();
   });
 
 });
