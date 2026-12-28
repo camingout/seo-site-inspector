@@ -82,9 +82,9 @@ The intended pipeline has three distinct layers:
 3. **Cross-page Analysis** — analyze the combined page results and relationship graph to detect
    inconsistencies, recurring/template-level problems, dependencies, and likely root causes.
 
-Keep these responsibilities separate. Discovery decides *which pages to obtain*; standard Page
-Analysis decides *what is true about each individual page*; Cross-page Analysis decides *what the
-collected pages reveal when considered together*.
+Keep these responsibilities separate. Discovery decides _which pages to obtain_; standard Page
+Analysis decides _what is true about each individual page_; Cross-page Analysis decides _what the
+collected pages reveal when considered together_.
 
 ### 1. Discovery contract
 
