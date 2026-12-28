@@ -144,51 +144,41 @@ describe('runProPreflight', () => {
   });
 
   it('stops an in-flight root-version check when the deadline expires', async () => {
-    vi.useFakeTimers();
-    try {
-      const fetchTerminalPage = vi.fn();
-      const pending = runProPreflight({
-        submittedUrl,
-        deadlineAt: Date.now() + 100,
-        checkRootVersions: vi.fn(() => new Promise<never>(() => {})),
-        fetchTerminalPage,
-      });
+    const fetchTerminalPage = vi.fn();
+    const pending = runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() + 20,
+      checkRootVersions: vi.fn(() => new Promise<never>(() => {})),
+      fetchTerminalPage,
+    });
 
-      await vi.advanceTimersByTimeAsync(100);
-      const result = await pending;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const result = await pending;
 
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
-      expect(fetchTerminalPage).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+    expect(fetchTerminalPage).not.toHaveBeenCalled();
   });
 
   it('stops an in-flight terminal fetch when the deadline expires', async () => {
-    vi.useFakeTimers();
-    try {
-      const fetchTerminalPage = vi.fn(() => new Promise<never>(() => {}));
-      const pending = runProPreflight({
-        submittedUrl,
-        deadlineAt: Date.now() + 100,
-        checkRootVersions: async (variants) => ({
-          ok: true,
-          primaryOrigin,
-          variants: convergedVariants(variants),
-        }),
-        fetchTerminalPage,
-      });
+    const fetchTerminalPage = vi.fn(() => new Promise<never>(() => {}));
+    const pending = runProPreflight({
+      submittedUrl,
+      deadlineAt: Date.now() + 20,
+      checkRootVersions: async (variants) => ({
+        ok: true,
+        primaryOrigin,
+        variants: convergedVariants(variants),
+      }),
+      fetchTerminalPage,
+    });
 
-      await vi.advanceTimersByTimeAsync(100);
-      const result = await pending;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const result = await pending;
 
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
-      expect(fetchTerminalPage).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.stopReason).toBe('execution_time_budget_reached');
+    expect(fetchTerminalPage).toHaveBeenCalledOnce();
   });
 
   it('keeps user cancellation distinct from deadline exhaustion', async () => {
