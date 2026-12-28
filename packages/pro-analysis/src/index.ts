@@ -14,6 +14,8 @@ export type {
 } from './types.js';
 
 export { buildProRouteGraph } from './graph-traversal.js';
+export { analyzeProCrossPageRelationships } from './cross-page-analysis.js';
+export type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
 export type {
   ProPreflightFailure,
   ProPreflightResult,
@@ -24,6 +26,7 @@ export type {
   ProGraphNode,
   ProGraphNodeKind,
   ProRouteGraph,
+  ProCrossPageContext,
   ProRouteGraphOptions,
   ProRouteGraphCheckpoint,
   ProRouteQueueItem,

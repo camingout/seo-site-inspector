@@ -4,8 +4,13 @@ import {
   type ProRouteGraph,
   type ProRouteGraphCheckpoint,
   type ProDiscoverySeed,
+  type ProCrossPageContext,
 } from './graph-traversal.js';
 import { discoverSiteUrls, isWithinCrawlScope } from '@seo-inspector/crawler';
+import {
+  analyzeProCrossPageRelationships,
+  type ProCrossPageAnalysisResult,
+} from './cross-page-analysis.js';
 import {
   createProRoutePageFetcher,
   type ProRouteDocumentFetcher,
@@ -33,6 +38,7 @@ export interface ProRouteAnalysisOptions extends Omit<
 export interface ProRouteAnalysisResult {
   preflight: ProPreflightExecutionResult;
   graph: ProRouteGraph | null;
+  crossPageAnalysis?: ProCrossPageAnalysisResult;
 }
 
 /**
@@ -89,6 +95,16 @@ export async function runProRouteAnalysis(
     requestedTerminalUrl: preflight.normalizedTerminalUrl,
     terminalUrl: preflight.terminalPage.finalUrl,
   });
+  let crossPageContext: ProCrossPageContext;
+  if (checkpointCanResume) {
+    crossPageContext = options.checkpoint!.crossPageContext!;
+  } else {
+    crossPageContext = {
+      sitemapEntries: [],
+      sitemapInventoryComplete: false,
+      robotsByOrigin: {},
+    };
+  }
   if (!checkpointCanResume && availableDiscoveryMs > 0) {
     const siteDiscovery = await discoverSiteUrls(
       {
@@ -116,6 +132,21 @@ export async function runProRouteAnalysis(
     });
     const discoveredUrls = siteDiscovery?.urls ?? [];
     const sitemapEntries = siteDiscovery?.sitemap.entries ?? [];
+    crossPageContext = {
+      sitemapEntries: sitemapEntries
+        .filter((entry) => isWithinCrawlScope(entry.loc, preflight.primaryOrigin))
+        .map((entry) => ({
+          loc: entry.loc,
+          sourceSitemap: entry.sourceSitemap,
+          ...(entry.alternates?.length ? { alternates: entry.alternates } : {}),
+        })),
+      sitemapInventoryComplete:
+        siteDiscovery !== null &&
+        !siteDiscovery.sitemap.truncated &&
+        siteDiscovery.sitemap.failures.length === 0,
+      robotsByOrigin: siteDiscovery?.robotsByOrigin ?? {},
+      userAgent: options.fetcher?.userAgent ?? 'SEO-Site-Inspector',
+    };
     const sitemapDocuments = siteDiscovery?.sitemap.documents ?? [];
     for (const candidate of discoveredUrls) {
       if (!candidate.sources.includes('sitemap')) continue;
@@ -183,7 +214,8 @@ export async function runProRouteAnalysis(
     ...(options.signal ? { signal: options.signal } : {}),
     ...(checkpointCanResume && options.checkpoint ? { checkpoint: options.checkpoint } : {}),
     discoverySeeds,
+    crossPageContext,
   });
 
-  return { preflight, graph };
+  return { preflight, graph, crossPageAnalysis: analyzeProCrossPageRelationships(graph) };
 }

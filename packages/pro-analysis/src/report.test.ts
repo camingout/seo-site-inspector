@@ -187,6 +187,29 @@ describe('toProRouteAnalysisReport', () => {
     });
   });
 
+  it('includes shared cross-page analysis results and summary counts', () => {
+    const result = successfulResult();
+    result.crossPageAnalysis = {
+      status: 'completed',
+      analyzedPages: 1,
+      totalFindings: 0,
+      checkResults: [],
+      sitemapInventoryComplete: true,
+      robotsOrigins: 1,
+    };
+
+    const report = toProRouteAnalysisReport(result);
+
+    expect(report.crossPageAnalysis).toMatchObject({
+      status: 'completed',
+      analyzedPages: 1,
+      sitemapInventoryComplete: true,
+      robotsOrigins: 1,
+    });
+    expect(report.summary.crossPageFindings).toBe(0);
+    expect(report.status).toBe('completed');
+  });
+
   it('includes compact standard page context and findings in the page-analysis report', () => {
     const context = {
       url: terminalPage.finalUrl,

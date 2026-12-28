@@ -57,6 +57,13 @@ describe('createProRoutePageFetcher', () => {
     expect(result.pageAnalysis?.checkResults.length).toBeGreaterThan(0);
     expect(result.pageAnalysis?.checkResults.map((check) => check.check)).toContain('missing_h1');
     expect(result.pageFacts?.htmlLang).toBe('uk');
+    expect(result.pageFacts?.metadataTraversalComplete).toBe(true);
+    expect(result.pageFacts?.links).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ href: '/catalog/item', isInternal: true }),
+      ]),
+    );
+    expect(result.xRobotsTag).toBeNull();
     expect(result.pageFacts?.breadcrumbs?.map((item) => item.targetUrl)).toEqual([
       'https://example.com/',
     ]);

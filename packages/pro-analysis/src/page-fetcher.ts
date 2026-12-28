@@ -198,6 +198,8 @@ export function createProRoutePageFetcher(
 
     const header = result.headers['content-type'];
     const contentType = Array.isArray(header) ? header.join(';') : (header ?? null);
+    const xRobots = result.headers['x-robots-tag'];
+    const xRobotsTag = Array.isArray(xRobots) ? xRobots.join(', ') : (xRobots ?? null);
     if (result.status !== 200 || !isHtmlResponse(result)) {
       return {
         requestedUrl: result.requestedUrl,
@@ -205,6 +207,7 @@ export function createProRoutePageFetcher(
         status: result.status,
         contentType,
         pageFacts: null,
+        xRobotsTag,
         internalLinks: [],
         indexable: null,
         robotsAllowed: true,
@@ -220,13 +223,13 @@ export function createProRoutePageFetcher(
 
     const parsed = parseHtmlPage(result.text, result.finalUrl, { includeDomBreadcrumbs: true });
     const pageAnalysis = analyzeParsedPage(parsed);
-    const xRobots = result.headers['x-robots-tag'];
     return {
       requestedUrl: result.requestedUrl,
       finalUrl: result.finalUrl,
       status: result.status,
       contentType,
       pageFacts: toProPageFacts(parsed),
+      xRobotsTag,
       templateSignal: parsed.pageTemplateSignal,
       pageAnalysis,
       internalLinks: parsed.links

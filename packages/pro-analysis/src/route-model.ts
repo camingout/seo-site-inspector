@@ -36,13 +36,18 @@ export function deriveUrlHierarchyCandidates(terminalUrl: string): string[] {
   const preserveTrailingSlash = parsed.pathname.endsWith('/');
   for (let depth = parentSegments.length; depth >= 0; depth -= 1) {
     const parent = new URL(parsed.origin);
-    parent.pathname = depth === 0
-      ? '/'
-      : '/' + parentSegments.slice(0, depth).join('/') + (preserveTrailingSlash ? '/' : '');
+    parent.pathname =
+      depth === 0
+        ? '/'
+        : '/' + parentSegments.slice(0, depth).join('/') + (preserveTrailingSlash ? '/' : '');
     parent.search = '';
     parent.hash = '';
     const normalized = safeNormalize(parent.toString());
-    if (normalized && normalized !== safeNormalize(terminalUrl) && !candidates.includes(normalized)) {
+    if (
+      normalized &&
+      normalized !== safeNormalize(terminalUrl) &&
+      !candidates.includes(normalized)
+    ) {
       candidates.push(normalized);
     }
   }
@@ -58,9 +63,10 @@ function normalizeBreadcrumbs(
     const url = safeNormalize(fact.targetUrl);
     if (!url || url === terminalUrl || !isWithinCrawlScope(url, terminalUrl)) return;
 
-    const position = Number.isFinite(fact.position) && fact.position !== null && fact.position > 0
-      ? Math.floor(fact.position)
-      : index + 1;
+    const position =
+      Number.isFinite(fact.position) && fact.position !== null && fact.position > 0
+        ? Math.floor(fact.position)
+        : index + 1;
     const candidate: ProDeclaredBreadcrumb = {
       url,
       position,
@@ -134,7 +140,9 @@ export function buildProRouteModel(input: {
     // point to another registrable domain. Safe fetching validates each target
     // independently; breadcrumb parents remain restricted to this site.
     if (!url || url === pageUrl) continue;
-    if (!terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)) {
+    if (
+      !terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)
+    ) {
       terminalLanguageAlternates.push({ lang: alternate.lang.trim(), url });
     }
     addEvidence(candidates, url, 'language_alternate', {
@@ -147,9 +155,12 @@ export function buildProRouteModel(input: {
   return {
     terminalUrl: pageUrl,
     requestedTerminalUrl: terminalUrl,
-    breadcrumbStatus: declaredRoute.length === 0
-      ? 'not_found'
-      : declaredRoute.some((item) => new URL(item.url).pathname === '/') ? 'found' : 'partial',
+    breadcrumbStatus:
+      declaredRoute.length === 0
+        ? 'not_found'
+        : declaredRoute.some((item) => new URL(item.url).pathname === '/')
+          ? 'found'
+          : 'partial',
     declaredRoute,
     urlHierarchyCandidates,
     candidates: [...candidates.values()],
@@ -164,6 +175,14 @@ export function toProPageFacts(page: ParsedPage): ProPageFacts {
     title: page.title,
     canonical: page.canonical,
     htmlLang: page.htmlLang,
+    metaRobots: page.metaRobots,
+    metadataTraversalComplete: !page.semanticStructure.metadataTraversalTruncated,
+    links: page.links.map((link) => ({
+      href: link.href,
+      resolvedUrl: link.resolvedUrl,
+      text: link.text,
+      isInternal: link.isInternal,
+    })),
     breadcrumbs: page.structuredDataRelationships
       .filter((relationship) => relationship.kind === 'breadcrumb')
       .map((relationship) => ({
@@ -175,6 +194,7 @@ export function toProPageFacts(page: ParsedPage): ProPageFacts {
       })),
     hreflang: page.hreflang.map((alternate) => ({
       lang: alternate.lang,
+      href: alternate.href,
       resolvedUrl: alternate.resolvedUrl,
     })),
   };
