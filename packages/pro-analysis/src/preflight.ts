@@ -33,14 +33,16 @@ export interface ProPreflightExecutionSuccess extends ProPreflightSuccess {
   terminalPage: ProFetchedRoutePage;
 }
 
-export type ProPreflightExecutionResult = ProPreflightExecutionSuccess | {
-  ok: false;
-  submittedUrl: string;
-  stopReason: string;
-  derivedRoot: string | null;
-  rootVariants: readonly ProRootVariantOutcome[];
-  terminalPage?: null;
-};
+export type ProPreflightExecutionResult =
+  | ProPreflightExecutionSuccess
+  | {
+      ok: false;
+      submittedUrl: string;
+      stopReason: string;
+      derivedRoot: string | null;
+      rootVariants: readonly ProRootVariantOutcome[];
+      terminalPage?: null;
+    };
 
 export interface ProPreflightOptions {
   submittedUrl: string;
@@ -78,9 +80,7 @@ async function runWithinDeadline<T>(
 
   const controller = new AbortController();
   const forwardAbort = () =>
-    controller.abort(
-      externalSignal?.reason ?? new Error('Pro preflight cancelled'),
-    );
+    controller.abort(externalSignal?.reason ?? new Error('Pro preflight cancelled'));
   externalSignal?.addEventListener('abort', forwardAbort, { once: true });
   const timer = setTimeout(
     () => controller.abort(new Error('execution_time_budget_reached')),
@@ -89,11 +89,9 @@ async function runWithinDeadline<T>(
   const aborted = new Promise<never>((_, reject) => {
     if (controller.signal.aborted) reject(controller.signal.reason);
     else {
-      controller.signal.addEventListener(
-        'abort',
-        () => reject(controller.signal.reason),
-        { once: true },
-      );
+      controller.signal.addEventListener('abort', () => reject(controller.signal.reason), {
+        once: true,
+      });
     }
   });
   try {
@@ -193,19 +191,13 @@ export async function runProPreflight(
   const { derivedRoot, variants } = deriveRootVariants(submitted);
   let resolution: ProRootVersionResolution;
   try {
-    resolution = await runWithinDeadline(
-      options.deadlineAt,
-      options.signal,
-      (signal, timeoutMs) => options.checkRootVersions(variants, signal, timeoutMs),
+    resolution = await runWithinDeadline(options.deadlineAt, options.signal, (signal, timeoutMs) =>
+      options.checkRootVersions(variants, signal, timeoutMs),
     );
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;
     if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) {
-      return failure(
-        options.submittedUrl,
-        'execution_time_budget_reached',
-        derivedRoot,
-      );
+      return failure(options.submittedUrl, 'execution_time_budget_reached', derivedRoot);
     }
     return failure(
       options.submittedUrl,
@@ -215,12 +207,7 @@ export async function runProPreflight(
   }
 
   if (!resolution.ok) {
-    return failure(
-      options.submittedUrl,
-      resolution.stopReason,
-      derivedRoot,
-      resolution.variants,
-    );
+    return failure(options.submittedUrl, resolution.stopReason, derivedRoot, resolution.variants);
   }
 
   let primaryOrigin: string;
