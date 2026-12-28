@@ -183,7 +183,11 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     ).length,
     unavailablePages: graph.nodes.filter((node) => node.fetchState === 'unavailable').length,
     notFetchedPages: graph.nodes.filter((node) => node.fetchState === 'not_fetched').length,
-    selectionPolicy: 'Evidence-prioritized: hreflang groups, declared breadcrumbs, sitemap entries, internal links, URL-path candidates, then canonical targets; ties use shallow depth and stable URL order. Language groups are budgeted atomically.',
+    selectionPolicy: [
+      'Evidence-prioritized: hreflang groups, declared breadcrumbs, sitemap entries, internal links,',
+      'URL-path candidates, then canonical targets; ties use shallow depth and stable URL order.',
+      'Language groups are budgeted atomically.',
+    ].join(' '),
     templateFamilies: [...templateGroups.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([type, pages]) => ({
