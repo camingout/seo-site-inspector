@@ -22,6 +22,7 @@ export interface SiteDiscoveryOptions {
   maxSitemapDocuments?: number;
   timeoutMs?: number;
   userAgent?: string;
+  signal?: AbortSignal;
 }
 
 export interface SiteDiscoveryResult {
@@ -50,6 +51,7 @@ export async function discoverSiteUrls(
     startUrl,
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
+    ...(options.signal ? { signal: options.signal } : {}),
   };
   const robots = await fetchRobotsTxt(robotsOptions, fetchDocument);
   const sitemapOptions: SitemapFetchOptions = {
@@ -58,6 +60,7 @@ export async function discoverSiteUrls(
     maxDocuments: options.maxSitemapDocuments ?? 12,
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
+    ...(options.signal ? { signal: options.signal } : {}),
     ...(robots.status === 'available' && robots.sitemapUrls.length > 0
       ? { sitemapUrls: robots.sitemapUrls }
       : {}),
