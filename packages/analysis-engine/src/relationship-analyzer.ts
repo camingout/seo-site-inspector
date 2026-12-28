@@ -1,14 +1,37 @@
 import {
   evaluateRobotsAccess,
-  type CrawledPageResult,
   type RobotsFetchResult,
 } from '@seo-inspector/crawler';
 import { createUrlIdentityIndex, normalizeUrlIdentity } from './url-identity.js';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 
+export interface RelationshipParsedPageSnapshot {
+  canonical: string | null;
+  hreflang: readonly { lang: string; href: string; resolvedUrl: string | null }[];
+  htmlLang: string | null;
+  metaRobots: string | null;
+  links?: readonly {
+    href: string;
+    resolvedUrl: string | null;
+    isInternal: boolean | null;
+  }[];
+  semanticStructure?: { metadataTraversalTruncated: boolean };
+}
+
+export interface RelationshipPageSnapshot {
+  requestedUrl: string;
+  finalUrl: string | null;
+  status: number | null;
+  contentType: string | null;
+  xRobotsTag?: string | null;
+  redirectChain: readonly { from: string; to: string; status: number }[];
+  parsed: RelationshipParsedPageSnapshot | null;
+  error: string | null;
+}
+
 export interface AnalyzeUrlRelationshipsInput {
   startUrl: string;
-  pages: readonly CrawledPageResult[];
+  pages: readonly RelationshipPageSnapshot[];
   sitemapEntries: readonly {
     loc: string;
     sourceSitemap: string;
@@ -183,7 +206,7 @@ export function analyzeUrlRelationships(input: AnalyzeUrlRelationshipsInput): Ch
     });
 }
 
-type RelationshipPage = CrawledPageResult & { parsed: NonNullable<CrawledPageResult['parsed']> };
+type RelationshipPage = RelationshipPageSnapshot & { parsed: RelationshipParsedPageSnapshot };
 
 function primaryLanguage(value: string | null | undefined): string | null {
   const normalizedValue = value?.trim().toLowerCase().replaceAll('_', '-');
