@@ -54,7 +54,11 @@ export async function runProRouteAnalysis(
     deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
     checkRootVersions: async (variants, signal, timeoutMs) => {
-      const result = await options.checkRootVersions(variants, signal, timeoutMs);
+      const result = await options.checkRootVersions(
+        variants,
+        signal,
+        timeoutMs,
+      );
       if (result.ok) primaryOrigin = result.primaryOrigin;
       return result;
     },
@@ -115,7 +119,10 @@ export async function runProRouteAnalysis(
       });
       const sourceSitemap = entry?.sourceSitemap ?? sitemapDocuments[0]?.url;
       const languageGroupUrls = entry
-        ? [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
+        ? [
+            entry.loc,
+            ...(entry.alternates ?? []).map((alternate) => alternate.href),
+          ]
             .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
             .map((url) => new URL(url).toString())
         : undefined;
