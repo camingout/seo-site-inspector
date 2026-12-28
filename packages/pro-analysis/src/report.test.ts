@@ -362,10 +362,7 @@ describe('toProRouteAnalysisReport', () => {
           checkCodes: ['seo_relationship_redirected_url'],
           sourceUrls: ['https://www.example.com/product'],
           targetUrls: ['https://www.example.com/old-product'],
-          affectedPages: [
-            'https://www.example.com/product',
-            'https://www.example.com/old-product',
-          ],
+          affectedPages: ['https://www.example.com/product', 'https://www.example.com/old-product'],
           supportingFindings: [],
         },
       ],
