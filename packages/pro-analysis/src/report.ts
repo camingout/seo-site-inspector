@@ -37,7 +37,7 @@ export interface ProRouteAnalysisReport {
     pages: readonly {
       requestedUrl: string;
       finalUrl: string;
-      httpStatus: number;
+      httpStatus: number | null;
       contentType: string | null;
       analysisStatus: 'completed' | 'incomplete';
       context: AnalyzedPageSnapshot['context'] | null;
@@ -115,17 +115,25 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     throw new Error('A successful Pro preflight must include a route graph');
   }
 
-  const fetchedPages = graph.checkpoint?.fetchedPages ?? [];
-  const pageAnalysisPages = fetchedPages.map((page) => ({
-    requestedUrl: page.requestedUrl,
-    finalUrl: page.finalUrl,
-    httpStatus: page.status,
-    contentType: page.contentType,
-    analysisStatus: page.pageAnalysis ? 'completed' as const : 'incomplete' as const,
-    context: page.pageAnalysis?.context ?? null,
-    checkResults: page.pageAnalysis?.checkResults ?? [],
-    failureReason: page.failureReason ?? null,
-  }));
+  const checkpoint = graph.checkpoint;
+  const fetchedPagesByRequestedUrl = new Map(
+    (checkpoint?.fetchedPages ?? []).map((page) => [page.requestedUrl, page]),
+  );
+  const nodesByRequestedUrl = new Map(graph.nodes.map((node) => [node.requestedUrl, node]));
+  const pageAnalysisPages = (checkpoint?.fetchedUrls ?? []).map((requestedUrl) => {
+    const page = fetchedPagesByRequestedUrl.get(requestedUrl);
+    const node = nodesByRequestedUrl.get(requestedUrl);
+    return {
+      requestedUrl,
+      finalUrl: page?.finalUrl ?? node?.finalUrl ?? requestedUrl,
+      httpStatus: page?.status ?? node?.status ?? null,
+      contentType: page?.contentType ?? node?.contentType ?? null,
+      analysisStatus: page?.pageAnalysis ? 'completed' as const : 'incomplete' as const,
+      context: page?.pageAnalysis?.context ?? null,
+      checkResults: page?.pageAnalysis?.checkResults ?? [],
+      failureReason: page?.failureReason ?? node?.failureReason ?? null,
+    };
+  });
   const analyzedPages = pageAnalysisPages.filter((page) => page.analysisStatus === 'completed').length;
   const totalFindings = pageAnalysisPages.reduce((total, page) => total + page.checkResults.length, 0);
 
@@ -151,7 +159,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       findings: graph.findings,
     },
     pageAnalysis: {
-      fetchedPages: pageAnalysisPages.length,
+      fetchedPages: checkpoint?.fetchedUrls.length ?? 0,
       analyzedPages,
       incompletePages: pageAnalysisPages.length - analyzedPages,
       totalFindings,
