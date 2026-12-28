@@ -173,10 +173,13 @@ describe('runProRouteAnalysis', () => {
       }),
     );
     expect(result.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState).toBe('verified');
-    expect(result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc)).toContain(listedUrl);
-    expect(result.graph?.checkpoint?.crossPageContext?.robotsByOrigin[origin]?.status).toBe('not_found');
+    expect(
+      result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc),
+    ).toContain(listedUrl);
+    expect(result.graph?.checkpoint?.crossPageContext?.robotsByOrigin[origin]?.status).toBe(
+      'not_found',
+    );
     expect(result.crossPageAnalysis?.analyzedPages).toBeGreaterThan(0);
-
 
     const completedCheckpoint = result.graph?.checkpoint;
     expect(completedCheckpoint).toBeDefined();
@@ -192,7 +195,11 @@ describe('runProRouteAnalysis', () => {
       maxPages: 10,
     });
     expect(fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl)).toHaveLength(1);
-    expect(resumedWithValidCheckpoint.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc)).toContain(listedUrl);
+    expect(
+      resumedWithValidCheckpoint.graph?.checkpoint?.crossPageContext?.sitemapEntries.map(
+        (entry) => entry.loc,
+      ),
+    ).toContain(listedUrl);
 
     const invalidCheckpoint = {
       ...completedCheckpoint!,
