@@ -120,7 +120,7 @@ describe('parseSitemap', () => {
     (type) => {
       const entryTag = type === 'urlset' ? 'url' : 'sitemap';
       const xml = `<${type} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${`<${entryTag}><loc>https://example.com/a</loc></${entryTag}>`.repeat(50_001)}</${type}>`;
-      expect(() => parseSitemap(xml)).toThrow(/50\s*000-entry limit/);
+      expect(() => parseSitemap(xml)).toThrow(/50(?:,|\s)*000-entry limit/);
     },
   );
 
