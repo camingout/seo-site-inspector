@@ -96,8 +96,10 @@ function uniqueSorted(values: readonly string[]): string[] {
 
 function familyKey(node: ProGraphNode): string | null {
   if (!node.templateType) return null;
-  const fingerprint = uniqueSorted(node.templateFingerprint ?? []);
-  return JSON.stringify([node.templateType, fingerprint]) ?? null;
+  const hasConfidentRole =
+    node.templateType !== 'unknown' && (node.templateConfidence ?? 0) >= 0.6;
+  const fingerprint = hasConfidentRole ? uniqueSorted(node.templateFingerprint ?? []) : [];
+  return JSON.stringify([hasConfidentRole ? node.templateType : 'unknown', fingerprint]) ?? null;
 }
 
 function nodeForPage(
@@ -153,13 +155,17 @@ function analyzeTemplatePatterns(
       }
     }
 
-    const fingerprint = uniqueSorted(family.node.templateFingerprint ?? []);
-    const basis =
-      fingerprint.length > 0
+    const hasConfidentRole =
+      family.node.templateType !== 'unknown' && (family.node.templateConfidence ?? 0) >= 0.6;
+    const fingerprint = hasConfidentRole
+      ? uniqueSorted(family.node.templateFingerprint ?? [])
+      : [];
+    const basis = !hasConfidentRole
+      ? 'shared_symptoms'
+      : fingerprint.length > 0
         ? 'structural_fingerprint'
-        : family.node.templateType === 'unknown'
-          ? 'shared_symptoms'
-          : 'page_role';
+        : 'page_role';
+    const familyType = hasConfidentRole ? family.node.templateType! : 'unknown';
     const classifierConfidences = family.pages
       .map((page) => nodeForPage(page, nodesByRequestedUrl, nodesByUrl)?.templateConfidence)
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -204,7 +210,7 @@ function analyzeTemplatePatterns(
         severity: strongestSeverity(checkResults.map((check) => check.severity)),
         checkCode,
         templateFamily: {
-          type: family.node.templateType!,
+          type: familyType,
           basis,
           fingerprint,
           pageCount: family.pages.length,
