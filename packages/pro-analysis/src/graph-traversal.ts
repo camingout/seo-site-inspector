@@ -40,11 +40,7 @@ export interface ProFetchedRoutePage {
 }
 
 export type ProGraphNodeKind =
-  | 'terminal'
-  | 'parent'
-  | 'language_alternate'
-  | 'canonical_target'
-  | 'discovered_page';
+  'terminal' | 'parent' | 'language_alternate' | 'canonical_target' | 'discovered_page';
 
 export interface ProGraphNode {
   url: string;
@@ -352,7 +348,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       if (fetched.has(url) || (url === sourceItem.url && !includeCurrent)) continue;
       const existing = queue.find((queuedItem) => queuedItem.url === url);
       if (existing) {
-        existing.languageGroupUrls = [...new Set([...(existing.languageGroupUrls ?? []), ...groupUrls])];
+        existing.languageGroupUrls = [
+          ...new Set([...(existing.languageGroupUrls ?? []), ...groupUrls]),
+        ];
         continue;
       }
       const hreflangEdge = edges.find((edge) => edge.relation === 'hreflang' && edge.to === url);
@@ -383,7 +381,8 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     for (const url of groupUrls) {
       if (fetched.has(url)) continue;
       const queuedItem = queue.find((candidate) => candidate.url === url);
-      const kind = queuedItem?.kind ?? (url === sourceItem.url ? sourceItem.kind : 'language_alternate');
+      const kind =
+        queuedItem?.kind ?? (url === sourceItem.url ? sourceItem.kind : 'language_alternate');
       nodes.set(url, {
         url,
         kind,
@@ -744,7 +743,8 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     if (groupPending.length > 0 && !activeLanguageGroupUrls.has(item.url)) {
       ensureLanguageGroupQueued(groupPending, item, false);
       if (fetched.size + groupPending.length > maxPages) {
-        const reason = 'Not fetched because the complete language group does not fit in the remaining total-page budget';
+        const reason =
+          'Not fetched because the complete language group does not fit in the remaining total-page budget';
         stopReasons.push('A complete language group does not fit in the remaining page budget');
         markLanguageGroupNotFetched(groupPending, item, reason);
         queue.unshift(item);
@@ -753,8 +753,11 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       }
       const pendingLanguagePages = groupPending.filter((url) => languagePageUrls.has(url)).length;
       if (fetchedLanguagePageCount() + pendingLanguagePages > maxLanguagePages) {
-        const reason = 'Not fetched because the complete language group does not fit in the remaining language-page budget';
-        stopReasons.push('A complete language group does not fit in the remaining language-page budget');
+        const reason =
+          'Not fetched because the complete language group does not fit in the remaining language-page budget';
+        stopReasons.push(
+          'A complete language group does not fit in the remaining language-page budget',
+        );
         markLanguageGroupNotFetched(groupPending, item, reason);
         queue.unshift(item);
         queued.add(item.url);
@@ -877,7 +880,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       let verification: ProRouteVerification = success ? 'verified' : 'unavailable';
       let details =
         page.failureReason ??
-        (page.status === 200 && isHtml(page.contentType) && page.pageFacts !== null && !page.pageAnalysis
+        (page.status === 200 &&
+        isHtml(page.contentType) &&
+        page.pageFacts !== null &&
+        !page.pageAnalysis
           ? 'Standard page analysis did not complete'
           : undefined);
       if (success && item.relation === 'canonical') {
