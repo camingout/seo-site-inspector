@@ -289,6 +289,17 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       ? options.checkpoint
       : null;
   const nodes = new Map<string, ProGraphNode>((saved?.nodes ?? []).map((node) => [node.url, node]));
+  // Budget-skipped language variants remain excluded when other pages rediscover them,
+  // including after a checkpoint resume.
+  const skippedLanguageGroupUrls = new Set(
+    [...nodes.values()]
+      .filter(
+        (node) =>
+          node.fetchState === 'not_fetched' &&
+          node.failureReason?.startsWith('Not fetched because the complete language group'),
+      )
+      .map((node) => node.url),
+  );
   const edges: ProGraphEdge[] = [...(saved?.edges ?? [])];
   const findings: ProGraphFinding[] = [...(saved?.findings ?? [])];
   const addFinding = (finding: ProGraphFinding): void => {
@@ -352,7 +363,13 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     includeCurrent: boolean,
   ): void => {
     for (const url of groupUrls) {
-      if (fetched.has(url) || (url === sourceItem.url && !includeCurrent)) continue;
+      if (
+        fetched.has(url) ||
+        skippedLanguageGroupUrls.has(url) ||
+        (url === sourceItem.url && !includeCurrent)
+      ) {
+        continue;
+      }
       const existing = queue.find((queuedItem) => queuedItem.url === url);
       if (existing) {
         existing.languageGroupUrls = [
@@ -390,6 +407,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       const queuedItem = queue.find((candidate) => candidate.url === url);
       const kind =
         queuedItem?.kind ?? (url === sourceItem.url ? sourceItem.kind : 'language_alternate');
+      skippedLanguageGroupUrls.add(url);
       nodes.set(url, {
         url,
         kind,
@@ -442,6 +460,17 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         ? registerLanguageUrls([normalized])
         : undefined;
     if (item.relation === 'hreflang') languagePageUrls.add(normalized);
+
+    if (skippedLanguageGroupUrls.has(normalized)) {
+      if (languageGroupUrls?.length) {
+        const reason =
+          nodes.get(normalized)?.failureReason ??
+          'Not fetched because the complete language group exceeded the available budget';
+        markLanguageGroupNotFetched(languageGroupUrls, item, reason);
+      }
+      skippedDuplicates += 1;
+      return;
+    }
 
     if (queued.has(normalized)) {
       const existing = queue.find((queuedItem) => queuedItem.url === normalized);
@@ -754,6 +783,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         ? registerLanguageUrls([item.url])
         : [];
     const groupPending = groupUrls.filter((url) => !fetched.has(url));
+    const previouslySkippedUrl = groupPending.find((url) =>
+      skippedLanguageGroupUrls.has(url),
+    );
+    if (previouslySkippedUrl) {
+      const reason =
+        nodes.get(previouslySkippedUrl)?.failureReason ??
+        'Not fetched because the complete language group exceeded the available budget';
+      markLanguageGroupNotFetched(groupPending, item, reason);
+      continue;
+    }
     if (groupPending.length > 0 && !activeLanguageGroupUrls.has(item.url)) {
       ensureLanguageGroupQueued(groupPending, item, false);
       if (fetched.size + groupPending.length > maxPages) {
