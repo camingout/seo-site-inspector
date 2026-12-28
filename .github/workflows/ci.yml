@@ -33,6 +33,14 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
+      - name: Temporary Prettier diff diagnostics
+        if: matrix.check == 'format:check'
+        shell: bash
+        run: |
+          for file in packages/pro-analysis/src/cross-page-analysis.ts packages/pro-analysis/src/report.ts packages/pro-analysis/src/route-model.ts; do
+            echo "--- Prettier diff: $file ---"
+            pnpm exec prettier "$file" | diff -u "$file" - || true
+          done
       - name: Check formatting of changed files
         if: matrix.check == 'format:check'
         shell: bash
