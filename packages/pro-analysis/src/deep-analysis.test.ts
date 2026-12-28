@@ -198,8 +198,8 @@ describe('analyzeProDeepPatterns', () => {
     const nodes = urls.map((url, index) =>
       node(url, {
         templateFingerprint: index === 0 ? ['main:h1', 'section:2'] : ['main:h1', 'article:body'],
-        templateType: 'unknown',
-        templateConfidence: 0,
+        templateType: index === 0 ? 'unknown' : 'webpage',
+        templateConfidence: index === 0 ? 0 : 0.2,
       }),
     );
 
