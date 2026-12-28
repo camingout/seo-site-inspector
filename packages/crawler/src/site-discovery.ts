@@ -20,6 +20,7 @@ export interface SiteDiscoveryOptions {
   includeSubdomains?: boolean;
   /** Requested sitemap document budget; the fetcher enforces a hard ceiling of 12. */
   maxSitemapDocuments?: number;
+  maxDurationMs?: number;
   timeoutMs?: number;
   userAgent?: string;
   signal?: AbortSignal;
@@ -58,6 +59,7 @@ export async function discoverSiteUrls(
     startUrl,
     includeSubdomains: options.includeSubdomains ?? false,
     maxDocuments: options.maxSitemapDocuments ?? 12,
+    ...(options.maxDurationMs === undefined ? {} : { maxDurationMs: options.maxDurationMs }),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
     ...(options.signal ? { signal: options.signal } : {}),
