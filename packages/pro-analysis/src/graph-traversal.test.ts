@@ -410,7 +410,7 @@ describe('buildProRouteGraph', () => {
     expect(fetchPage).not.toHaveBeenCalledWith(externalSubdomain, expect.anything());
     expect(graph.edges).toContainEqual(expect.objectContaining({
       from: terminalUrl, to: aboutUrl, relation: 'internal_link',
-      source: 'internal_link', verification: 'candidate',
+      source: 'internal_link', verification: 'verified',
     }));
     expect(graph.nodes.map((node) => node.url)).toContain(aboutUrl);
     expect(graph.nodes.map((node) => node.url)).not.toContain(externalSubdomain);
