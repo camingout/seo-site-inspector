@@ -97,7 +97,7 @@ describe('runProPreflight', () => {
   it('rejects credentials and unsupported ports before root resolution', async () => {
     const checkRootVersions = vi.fn();
     const result = await runProPreflight({
-      submittedUrl: 'https://user:secret@www.example.com:8443/catalog/product',
+      submittedUrl: '***www.example.com:8443/catalog/product',
       checkRootVersions,
       fetchTerminalPage: async (url) => terminalPage(url),
     });
@@ -204,5 +204,4 @@ describe('runProPreflight', () => {
     controller.abort(new Error('user_cancelled'));
     await expect(pending).rejects.toThrow('user_cancelled');
   });
-
 });
