@@ -22,8 +22,8 @@ export default function AnalysisWorkspace() {
             onClick={() => setMode('standard')}
             className={
               mode === 'standard'
-                ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
-                : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'
+                ? 'min-h-12 cursor-pointer rounded-xl border border-accent bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
+                : 'min-h-12 cursor-pointer rounded-xl border border-border bg-surface-2 px-3 py-3 text-sm font-semibold text-text-primary shadow-sm transition-colors hover:bg-surface-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
             }
           >
             Звичайний аудит
@@ -37,8 +37,8 @@ export default function AnalysisWorkspace() {
             onClick={() => setMode('dependencies')}
             className={
               mode === 'dependencies'
-                ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
-                : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'
+                ? 'min-h-12 cursor-pointer rounded-xl border border-accent bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
+                : 'min-h-12 cursor-pointer rounded-xl border border-border bg-surface-2 px-3 py-3 text-sm font-semibold text-text-primary shadow-sm transition-colors hover:bg-surface-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
             }
           >
             Аналіз SEO-залежностей
