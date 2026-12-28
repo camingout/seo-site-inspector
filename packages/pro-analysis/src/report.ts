@@ -1,3 +1,4 @@
+import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
 import type {
   ProGraphEdge,
   ProGraphFinding,
@@ -28,6 +29,22 @@ export interface ProRouteAnalysisReport {
     edges: readonly ProGraphEdge[];
     findings: readonly ProGraphFinding[];
   };
+  pageAnalysis: {
+    fetchedPages: number;
+    analyzedPages: number;
+    incompletePages: number;
+    totalFindings: number;
+    pages: readonly {
+      requestedUrl: string;
+      finalUrl: string;
+      httpStatus: number | null;
+      contentType: string | null;
+      analysisStatus: 'completed' | 'incomplete';
+      context: AnalyzedPageSnapshot['context'] | null;
+      checkResults: AnalyzedPageSnapshot['checkResults'];
+      failureReason: string | null;
+    }[];
+  };
   execution: null | {
     limits: ProRouteGraph['limits'];
     stats: ProRouteGraph['stats'];
@@ -49,7 +66,11 @@ export interface ProRouteAnalysisReport {
   };
 }
 
-function summarize(nodes: readonly ProGraphNode[], edges: readonly ProGraphEdge[], findings: readonly ProGraphFinding[]) {
+function summarize(
+  nodes: readonly ProGraphNode[],
+  edges: readonly ProGraphEdge[],
+  findings: readonly ProGraphFinding[],
+) {
   return {
     nodes: nodes.length,
     verifiedNodes: nodes.filter((node) => node.fetchState === 'verified').length,
@@ -87,6 +108,13 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
         terminalRedirectChain: [],
       },
       graph: null,
+      pageAnalysis: {
+        fetchedPages: 0,
+        analyzedPages: 0,
+        incompletePages: 0,
+        totalFindings: 0,
+        pages: [],
+      },
       execution: null,
       summary: summarize([], [], []),
     };
@@ -97,9 +125,44 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     throw new Error('A successful Pro preflight must include a route graph');
   }
 
+  const checkpoint = graph.checkpoint;
+  const fetchedPagesByRequestedUrl = new Map(
+    (checkpoint?.fetchedPages ?? []).map((page) => [page.requestedUrl, page]),
+  );
+  const nodesByRequestedUrl = new Map(graph.nodes.map((node) => [node.requestedUrl, node]));
+  const pageAnalysisPages = (checkpoint?.fetchedUrls ?? []).map((requestedUrl) => {
+    const page = fetchedPagesByRequestedUrl.get(requestedUrl);
+    const node = nodesByRequestedUrl.get(requestedUrl);
+    return {
+      requestedUrl,
+      finalUrl: page?.finalUrl ?? node?.finalUrl ?? requestedUrl,
+      httpStatus: page?.status ?? node?.status ?? null,
+      contentType: page?.contentType ?? node?.contentType ?? null,
+      analysisStatus: page?.pageAnalysis ? ('completed' as const) : ('incomplete' as const),
+      context: page?.pageAnalysis?.context ?? null,
+      checkResults: page?.pageAnalysis?.checkResults ?? [],
+      failureReason: page?.failureReason ?? node?.failureReason ?? null,
+    };
+  });
+  const analyzedPages = pageAnalysisPages.filter(
+    (page) => page.analysisStatus === 'completed',
+  ).length;
+  const totalFindings = pageAnalysisPages.reduce(
+    (total, page) =>
+      total +
+      page.checkResults.filter(
+        (check) => check.status === 'failed' || check.status === 'insufficient_data',
+      ).length,
+    0,
+  );
+
   return {
     schemaVersion: '1',
-    status: graph.stats.truncated ? 'partial' : 'completed',
+    status:
+      graph.stats.truncated ||
+      pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete')
+        ? 'partial'
+        : 'completed',
     request: {
       submittedUrl: preflight.submittedUrl,
       derivedRoot: preflight.derivedRoot,
@@ -117,6 +180,13 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       nodes: graph.nodes,
       edges: graph.edges,
       findings: graph.findings,
+    },
+    pageAnalysis: {
+      fetchedPages: checkpoint?.fetchedUrls.length ?? 0,
+      analyzedPages,
+      incompletePages: pageAnalysisPages.length - analyzedPages,
+      totalFindings,
+      pages: pageAnalysisPages,
     },
     execution: {
       limits: graph.limits,

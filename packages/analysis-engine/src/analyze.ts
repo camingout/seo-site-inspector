@@ -1,7 +1,32 @@
-import { runPageChecks, type CheckResult } from '@seo-inspector/checks-engine';
+import {
+  runPageChecks,
+  type CheckResult,
+  type CheckRunOptions,
+} from '@seo-inspector/checks-engine';
+import type { ParsedPage } from '@seo-inspector/crawler';
 import { generateSeoAuditReport } from '@seo-inspector/report-engine';
 import { calculateHealthScore } from '@seo-inspector/scoring-engine';
-import type { AuditAnalysisResult, AnalyzeCrawledPagesInput } from './types.js';
+import { toCheckContext } from './crawler-adapter.js';
+import type {
+  AnalyzedPageSnapshot,
+  AuditAnalysisResult,
+  AnalyzeCrawledPagesInput,
+} from './types.js';
+
+/**
+ * Converts one parsed crawler page into the same compact context and page checks
+ * used by ordinary Full and Template audits. This function performs no I/O.
+ */
+export function analyzeParsedPage(
+  page: ParsedPage,
+  checkOptions?: CheckRunOptions,
+): AnalyzedPageSnapshot {
+  const context = toCheckContext(page);
+  return {
+    context,
+    checkResults: runPageChecks(context, checkOptions),
+  };
+}
 
 /**
  * Runs the analysis stage on facts already extracted by the crawler.

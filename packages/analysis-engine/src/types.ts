@@ -2,6 +2,12 @@ import type { CheckContext, CheckResult, CheckRunOptions } from '@seo-inspector/
 import type { ReportAuditMetadata, SeoAuditReport } from '@seo-inspector/report-engine';
 import type { CalculateHealthScoreInput, ScoreModuleId } from '@seo-inspector/scoring-engine';
 
+/** Compact, serializable page context and standard findings for resumable analysis. */
+export interface AnalyzedPageSnapshot {
+  context: CheckContext;
+  checkResults: CheckResult[];
+}
+
 export interface AnalyzeCrawledPagesInput {
   audit: ReportAuditMetadata;
   generatedAt: string;
@@ -27,7 +33,8 @@ export interface IeaShadowCrawlEvaluation {
     hardGatesPassed: boolean;
     error?: string;
   }>;
-  skippedReason?: 'inventory_exceeds_budget' | 'template_selection_exceeds_budget' | 'no_parsed_pages';
+  skippedReason?:
+    'inventory_exceeds_budget' | 'template_selection_exceeds_budget' | 'no_parsed_pages';
 }
 
 export interface AuditAnalysisResult {

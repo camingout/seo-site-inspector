@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckContext } from '@seo-inspector/checks-engine';
-import { analyzeCrawledPages } from './analyze.js';
+import { parseHtmlPage } from '@seo-inspector/crawler';
+import { analyzeCrawledPages, analyzeParsedPage } from './analyze.js';
 
 function page(url: string, overrides: Partial<CheckContext['page']> = {}): CheckContext {
   return {
@@ -70,6 +71,21 @@ describe('analyzeCrawledPages', () => {
       ]),
     );
     expect(result.report.healthScore.overallScore).not.toBeNull();
+  });
+
+  it('keeps parsed-page findings equivalent to the ordinary audit pipeline', () => {
+    const parsed = parseHtmlPage(
+      '<html lang="uk"><head><title>Example page</title><meta name="description" content="A useful description"><link rel="canonical" href="https://example.com/page/"></head><body><main><h1>Example heading</h1></main></body></html>',
+      'https://example.com/page/',
+    );
+    const pageAnalysis = analyzeParsedPage(parsed);
+    const ordinaryAudit = analyzeCrawledPages({
+      audit: { ...audit, totalPages: 1, discoveredUrls: 1, crawledPages: 1 },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      pages: [pageAnalysis.context],
+    });
+
+    expect(pageAnalysis.checkResults).toEqual(ordinaryAudit.checkResults);
   });
 
   it('respects selected check configuration', () => {

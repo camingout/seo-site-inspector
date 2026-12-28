@@ -33,6 +33,28 @@ function makeSliceResult(
     status: 200,
     contentType: 'text/html; charset=utf-8',
     pageFacts: { sourceUrl: submittedUrl, title: 'Worker integration fixture' },
+    pageAnalysis: {
+      context: {
+        url: submittedUrl,
+        page: {
+          title: 'Worker integration fixture',
+          metaDescription: null,
+          canonical: submittedUrl,
+          metaRobots: null,
+          htmlLang: 'uk',
+          hreflang: [],
+          headings: [],
+          images: [],
+          diagnostics: {
+            duplicateTitleElements: 0,
+            duplicateMetaDescriptions: 0,
+            duplicateCanonicals: 0,
+            duplicateH1: 0,
+          },
+        },
+      },
+      checkResults: [],
+    },
     internalLinks: [],
     indexable: true,
     robotsAllowed: true,

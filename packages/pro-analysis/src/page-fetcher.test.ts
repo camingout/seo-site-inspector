@@ -8,34 +8,57 @@ describe('createProRoutePageFetcher', () => {
     const html = `<html lang="uk"><head><title>Catalog</title><link rel="canonical" href="${url}"></head>
       <body><nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li></ol></nav>
       <main><a href="/catalog/item">Item</a><a href="/private" rel="nofollow">Private</a></main></body></html>`;
-    const fetchDocument = vi.fn(async (input: string, _options: HttpFetcherOptions): Promise<HttpFetchResult> => {
-      if (input.endsWith('/robots.txt')) {
+    const fetchDocument = vi.fn(
+      async (input: string, _options: HttpFetcherOptions): Promise<HttpFetchResult> => {
+        if (input.endsWith('/robots.txt')) {
+          return {
+            requestedUrl: input,
+            finalUrl: input,
+            status: 404,
+            headers: { 'content-type': 'text/plain' },
+            body: Buffer.alloc(0),
+            text: '',
+            redirectChain: [],
+          };
+        }
         return {
-          requestedUrl: input, finalUrl: input, status: 404,
-          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '', redirectChain: [],
+          requestedUrl: input,
+          finalUrl: input,
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+          body: Buffer.from(html),
+          text: html,
+          redirectChain: [],
         };
-      }
-      return {
-        requestedUrl: input, finalUrl: input, status: 200,
-        headers: { 'content-type': 'text/html; charset=utf-8' },
-        body: Buffer.from(html), text: html, redirectChain: [],
-      };
-    });
+      },
+    );
 
-    const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://www.example.com' }, fetchDocument);
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://www.example.com' },
+      fetchDocument,
+    );
     const result = await fetchPage(url);
 
     expect(fetchDocument).toHaveBeenCalledTimes(2);
     expect(fetchDocument.mock.calls[0]?.[0]).toBe('https://example.com/robots.txt');
     expect(fetchDocument.mock.calls[1]?.[1].startUrl).toBe('https://example.com');
-    expect(fetchDocument.mock.calls[1]?.[1].allowedRedirectOrigins).toContain('https://www.example.com');
+    expect(fetchDocument.mock.calls[1]?.[1].allowedRedirectOrigins).toContain(
+      'https://www.example.com',
+    );
+    expect(result.pageAnalysis?.context.url).toBe(url);
+    expect(result.pageAnalysis?.checkResults.length).toBeGreaterThan(0);
+    expect(result.pageAnalysis?.checkResults.map((check) => check.check)).toContain('missing_h1');
     expect(result.pageFacts?.htmlLang).toBe('uk');
-    expect(result.pageFacts?.breadcrumbs?.map((item) => item.targetUrl)).toEqual(['https://example.com/']);
-    expect(result.internalLinks).toEqual(expect.arrayContaining([
+    expect(result.pageFacts?.breadcrumbs?.map((item) => item.targetUrl)).toEqual([
       'https://example.com/',
-      'https://example.com/catalog',
-      'https://example.com/catalog/item',
-    ]));
+    ]);
+    expect(result.internalLinks).toEqual(
+      expect.arrayContaining([
+        'https://example.com/',
+        'https://example.com/catalog',
+        'https://example.com/catalog/item',
+      ]),
+    );
     expect(result.internalLinks).not.toContain('https://example.com/private');
     expect(result.indexable).toBe(true);
   });
@@ -51,7 +74,10 @@ describe('createProRoutePageFetcher', () => {
       text: 'User-agent: *\nDisallow: /private',
       redirectChain: [],
     }));
-    const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://example.com' }, fetchDocument);
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com' },
+      fetchDocument,
+    );
     const result = await fetchPage(url);
 
     expect(fetchDocument).toHaveBeenCalledOnce();
@@ -73,7 +99,10 @@ describe('createProRoutePageFetcher', () => {
       text: input.endsWith('/robots.txt') ? '' : '%PDF',
       redirectChain: [],
     }));
-    const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://example.com' }, fetchDocument);
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com' },
+      fetchDocument,
+    );
     const result = await fetchPage('https://example.com/file.pdf');
 
     expect(result.pageFacts).toBeNull();
