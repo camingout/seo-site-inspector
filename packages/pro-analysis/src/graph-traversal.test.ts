@@ -462,27 +462,28 @@ describe('buildProRouteGraph', () => {
   it(
     'prioritizes declared route evidence over weaker internal-link and URL-path candidates',
     async () => {
-    const breadcrumbUrl = origin + '/catalog';
-    const linkedUrl = origin + '/promotions';
-    const fetchPage = vi.fn(async (url: string) => page(url));
-    const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl, {
-        pageFacts: {
-          sourceUrl: terminalUrl,
-          breadcrumbs: [{ targetUrl: breadcrumbUrl, position: 1, label: 'Catalog' }],
-        },
-        internalLinks: [linkedUrl],
-      }),
-      maxPages: 2,
-      fetchPage,
-    });
+      const breadcrumbUrl = origin + '/catalog';
+      const linkedUrl = origin + '/promotions';
+      const fetchPage = vi.fn(async (url: string) => page(url));
+      const graph = await buildProRouteGraph({
+        preflight,
+        terminalPage: page(terminalUrl, {
+          pageFacts: {
+            sourceUrl: terminalUrl,
+            breadcrumbs: [{ targetUrl: breadcrumbUrl, position: 1, label: 'Catalog' }],
+          },
+          internalLinks: [linkedUrl],
+        }),
+        maxPages: 2,
+        fetchPage,
+      });
 
-    expect(fetchPage).toHaveBeenCalledTimes(1);
-    expect(fetchPage).toHaveBeenCalledWith(breadcrumbUrl, expect.any(AbortSignal));
-    expect(fetchPage).not.toHaveBeenCalledWith(linkedUrl, expect.anything());
-    expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
-  });
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+      expect(fetchPage).toHaveBeenCalledWith(breadcrumbUrl, expect.any(AbortSignal));
+      expect(fetchPage).not.toHaveBeenCalledWith(linkedUrl, expect.anything());
+      expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
+    },
+  );
 
   it(
     'does not partially fetch an in-scope language group when the complete group exceeds the remaining budget',
@@ -533,26 +534,27 @@ describe('buildProRouteGraph', () => {
   it(
     'retains the shared crawler template signal on verified graph nodes',
     async () => {
-    const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: page(terminalUrl, {
-        templateSignal: {
-          type: 'product',
-          confidence: 0.9,
-          evidence: ['Schema.org Product', 'Product price block'],
-          schemaTypes: ['product'],
-          platformHints: [],
-          structuralFingerprint: ['main', 'product-gallery'],
-        },
-      }),
-      fetchPage: async (url) => page(url),
-    });
+      const graph = await buildProRouteGraph({
+        preflight,
+        terminalPage: page(terminalUrl, {
+          templateSignal: {
+            type: 'product',
+            confidence: 0.9,
+            evidence: ['Schema.org Product', 'Product price block'],
+            schemaTypes: ['product'],
+            platformHints: [],
+            structuralFingerprint: ['main', 'product-gallery'],
+          },
+        }),
+        fetchPage: async (url) => page(url),
+      });
 
       expect(graph.nodes.find((node) => node.url === terminalUrl)).toMatchObject({
-      templateType: 'product',
-      templateConfidence: 0.9,
-      templateEvidence: ['Schema.org Product', 'Product price block'],
-    });
-  });
+        templateType: 'product',
+        templateConfidence: 0.9,
+        templateEvidence: ['Schema.org Product', 'Product price block'],
+      });
+    },
+  );
 
 });
