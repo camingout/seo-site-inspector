@@ -27,7 +27,12 @@ export interface ProPageFacts {
   htmlLang?: string | null;
   metaRobots?: string | null;
   metadataTraversalComplete?: boolean;
-  links?: readonly { href: string; resolvedUrl: string | null; text: string; isInternal: boolean | null }[];
+  links?: readonly {
+    href: string;
+    resolvedUrl: string | null;
+    text: string;
+    isInternal: boolean | null;
+  }[];
   breadcrumbs?: readonly ProBreadcrumbFact[];
   hreflang?: readonly ProHreflangFact[];
 }
