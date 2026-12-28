@@ -36,13 +36,18 @@ export function deriveUrlHierarchyCandidates(terminalUrl: string): string[] {
   const preserveTrailingSlash = parsed.pathname.endsWith('/');
   for (let depth = parentSegments.length; depth >= 0; depth -= 1) {
     const parent = new URL(parsed.origin);
-    parent.pathname = depth === 0
-      ? '/'
-      : '/' + parentSegments.slice(0, depth).join('/') + (preserveTrailingSlash ? '/' : '');
+    parent.pathname =
+      depth === 0
+        ? '/'
+        : '/' + parentSegments.slice(0, depth).join('/') + (preserveTrailingSlash ? '/' : '');
     parent.search = '';
     parent.hash = '';
     const normalized = safeNormalize(parent.toString());
-    if (normalized && normalized !== safeNormalize(terminalUrl) && !candidates.includes(normalized)) {
+    if (
+      normalized &&
+      normalized !== safeNormalize(terminalUrl) &&
+      !candidates.includes(normalized)
+    ) {
       candidates.push(normalized);
     }
   }
@@ -134,7 +139,9 @@ export function buildProRouteModel(input: {
     // point to another registrable domain. Safe fetching validates each target
     // independently; breadcrumb parents remain restricted to this site.
     if (!url || url === pageUrl) continue;
-    if (!terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)) {
+    if (
+      !terminalLanguageAlternates.some((item) => item.url === url && item.lang === alternate.lang)
+    ) {
       terminalLanguageAlternates.push({ lang: alternate.lang.trim(), url });
     }
     addEvidence(candidates, url, 'language_alternate', {
@@ -147,9 +154,12 @@ export function buildProRouteModel(input: {
   return {
     terminalUrl: pageUrl,
     requestedTerminalUrl: terminalUrl,
-    breadcrumbStatus: declaredRoute.length === 0
-      ? 'not_found'
-      : declaredRoute.some((item) => new URL(item.url).pathname === '/') ? 'found' : 'partial',
+    breadcrumbStatus:
+      declaredRoute.length === 0
+        ? 'not_found'
+        : declaredRoute.some((item) => new URL(item.url).pathname === '/')
+          ? 'found'
+          : 'partial',
     declaredRoute,
     urlHierarchyCandidates,
     candidates: [...candidates.values()],
