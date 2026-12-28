@@ -29,6 +29,9 @@ describe('createProRoutePageFetcher', () => {
     expect(fetchDocument.mock.calls[0]?.[0]).toBe('https://example.com/robots.txt');
     expect(fetchDocument.mock.calls[1]?.[1].startUrl).toBe('https://example.com');
     expect(fetchDocument.mock.calls[1]?.[1].allowedRedirectOrigins).toContain('https://www.example.com');
+    expect(result.pageAnalysis?.context.url).toBe(url);
+    expect(result.pageAnalysis?.checkResults.length).toBeGreaterThan(0);
+    expect(result.pageAnalysis?.checkResults.map((check) => check.check)).toContain('missing_h1');
     expect(result.pageFacts?.htmlLang).toBe('uk');
     expect(result.pageFacts?.breadcrumbs?.map((item) => item.targetUrl)).toEqual(['https://example.com/']);
     expect(result.internalLinks).toEqual(expect.arrayContaining([
