@@ -3,6 +3,7 @@ import {
   evaluateRobotsAccess,
   fetchHttpPage,
   fetchRobotsTxt,
+  isWithinCrawlScope,
   parseHtmlPage,
   type HttpFetchResult,
   type HttpFetcherOptions,
@@ -218,7 +219,9 @@ export function createProRoutePageFetcher(
       internalLinks: parsed.links
         .filter(
           (link) =>
-            link.isInternal === true && link.resolvedUrl !== null && !link.rel.includes('nofollow'),
+            link.resolvedUrl !== null &&
+            (link.isInternal === true || isWithinCrawlScope(link.resolvedUrl, result.finalUrl)) &&
+            !link.rel.includes('nofollow'),
         )
         .map((link) => link.resolvedUrl as string),
       indexable: isIndexable(parsed.metaRobots, xRobots),
