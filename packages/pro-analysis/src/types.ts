@@ -1,20 +1,10 @@
 export type ProBreadcrumbSource = 'json_ld' | 'microdata' | 'rdfa' | 'dom';
 
 export type ProRouteEvidenceSource =
-  | 'breadcrumb'
-  | 'url_path'
-  | 'internal_link'
-  | 'hreflang'
-  | 'canonical'
-  | 'sitemap';
+  'breadcrumb' | 'url_path' | 'internal_link' | 'hreflang' | 'canonical' | 'sitemap';
 
 export type ProRouteVerification =
-  | 'declared'
-  | 'candidate'
-  | 'verified'
-  | 'conflict'
-  | 'unavailable'
-  | 'not_observed';
+  'declared' | 'candidate' | 'verified' | 'conflict' | 'unavailable' | 'not_observed';
 
 export interface ProBreadcrumbFact {
   targetUrl: string;

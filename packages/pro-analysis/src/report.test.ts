@@ -274,7 +274,8 @@ describe('toProRouteAnalysisReport', () => {
 
   it('reports every unselected candidate URL with its specific reason', () => {
     const url = 'https://www.example.com/en/product';
-    const reason = 'Not fetched because the complete language group does not fit in the remaining language-page budget';
+    const reason =
+      'Not fetched because the complete language group does not fit in the remaining language-page budget';
     const report = toProRouteAnalysisReport(
       successfulResult({
         nodes: [
@@ -300,7 +301,9 @@ describe('toProRouteAnalysisReport', () => {
           },
         ],
         stats: { fetchedPages: 1, failedPages: 0, skippedDuplicates: 0, truncated: true },
-        stopReasons: ['A complete language group does not fit in the remaining language-page budget'],
+        stopReasons: [
+          'A complete language group does not fit in the remaining language-page budget',
+        ],
       }),
     );
 

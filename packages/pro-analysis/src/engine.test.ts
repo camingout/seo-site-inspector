@@ -18,7 +18,8 @@ function rootOutcomes(): ProRootVariantOutcome[] {
     variantUrl,
     finalUrl: origin + '/',
     status: 200,
-    redirectChain: variantUrl === origin + '/' ? [] : [{ from: variantUrl, to: origin + '/', status: 301 }],
+    redirectChain:
+      variantUrl === origin + '/' ? [] : [{ from: variantUrl, to: origin + '/', status: 301 }],
     failureReason: null,
   }));
 }
@@ -44,13 +45,19 @@ describe('runProRouteAnalysis', () => {
       [origin + '/catalog']: `<html lang="uk"><head><title>Catalog</title></head><body>
         <nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li>Catalog</li></ol></nav>
         <main><a href="/catalog/product?variant=blue">Product</a></main></body></html>`,
-      [origin + '/']: '<html lang="uk"><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>',
+      [origin + '/']:
+        '<html lang="uk"><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>',
     };
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
       if (url.endsWith('/robots.txt')) {
         return {
-          requestedUrl: url, finalUrl: url, status: 404,
-          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '', redirectChain: [],
+          requestedUrl: url,
+          finalUrl: url,
+          status: 404,
+          headers: { 'content-type': 'text/plain' },
+          body: Buffer.alloc(0),
+          text: '',
+          redirectChain: [],
         };
       }
       const html = pages[url];
@@ -77,12 +84,14 @@ describe('runProRouteAnalysis', () => {
     );
     expect(result.graph?.nodes.map((node) => node.url)).toContain(origin + '/catalog');
     expect(result.graph?.nodes.map((node) => node.url)).toContain(origin + '/');
-    expect(result.graph?.edges).toContainEqual(expect.objectContaining({
-      from: origin + '/catalog',
-      to: terminalUrl + '?variant=blue',
-      relation: 'internal_parent_child',
-      verification: 'verified',
-    }));
+    expect(result.graph?.edges).toContainEqual(
+      expect.objectContaining({
+        from: origin + '/catalog',
+        to: terminalUrl + '?variant=blue',
+        relation: 'internal_parent_child',
+        verification: 'verified',
+      }),
+    );
   });
 
   it('does not perform any HTTP fetch when root preflight is ambiguous', async () => {
@@ -105,22 +114,36 @@ describe('runProRouteAnalysis', () => {
     const sitemapUrl = origin + '/sitemap.xml';
     const listedUrl = origin + '/sitemap-category';
     const pages: Record<string, string> = {
-      [terminalUrl]: '<html lang="uk"><head><title>Product</title></head><body><main><h1>Product</h1></main></body></html>',
-      [listedUrl]: '<html lang="uk"><head><title>Category</title></head><body><main><h1>Category</h1></main></body></html>',
+      [terminalUrl]:
+        '<html lang="uk"><head><title>Product</title></head><body><main><h1>Product</h1></main></body></html>',
+      [listedUrl]:
+        '<html lang="uk"><head><title>Category</title></head><body><main><h1>Category</h1></main></body></html>',
     };
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
       if (url.endsWith('/robots.txt')) {
         return {
-          requestedUrl: url, finalUrl: url, status: 404,
-          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '', redirectChain: [],
+          requestedUrl: url,
+          finalUrl: url,
+          status: 404,
+          headers: { 'content-type': 'text/plain' },
+          body: Buffer.alloc(0),
+          text: '',
+          redirectChain: [],
         };
       }
       if (url === sitemapUrl) {
-        const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
-          listedUrl + '</loc></url></urlset>';
+        const xml =
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
+          listedUrl +
+          '</loc></url></urlset>';
         return {
-          requestedUrl: url, finalUrl: url, status: 200,
-          headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml, redirectChain: [],
+          requestedUrl: url,
+          finalUrl: url,
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+          body: Buffer.from(xml),
+          text: xml,
+          redirectChain: [],
         };
       }
       const html = pages[url];
@@ -140,14 +163,15 @@ describe('runProRouteAnalysis', () => {
     });
 
     expect(result.graph?.nodes.map((node) => node.url)).toContain(listedUrl);
-    expect(result.graph?.edges).toContainEqual(expect.objectContaining({
-      from: sitemapUrl,
-      to: listedUrl,
-      relation: 'sitemap_entry',
-      source: 'sitemap',
-      verification: 'verified',
-    }));
+    expect(result.graph?.edges).toContainEqual(
+      expect.objectContaining({
+        from: sitemapUrl,
+        to: listedUrl,
+        relation: 'sitemap_entry',
+        source: 'sitemap',
+        verification: 'verified',
+      }),
+    );
     expect(result.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState).toBe('verified');
   });
-
 });

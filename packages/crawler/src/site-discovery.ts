@@ -1,6 +1,14 @@
-import { fetchRobotsTxt, type RobotsFetchOptions, type RobotsFetchResult } from './robots-fetcher.js';
+import {
+  fetchRobotsTxt,
+  type RobotsFetchOptions,
+  type RobotsFetchResult,
+} from './robots-fetcher.js';
 import { evaluateRobotsAccess, type RobotsDecision } from './robots-parser.js';
-import { fetchSitemapTree, type SitemapFetchOptions, type SitemapTreeResult } from './sitemap-fetcher.js';
+import {
+  fetchSitemapTree,
+  type SitemapFetchOptions,
+  type SitemapTreeResult,
+} from './sitemap-fetcher.js';
 import type { HttpFetchResult, HttpFetcherOptions } from './http-fetcher.js';
 import { normalizeUrl } from './url-normalizer.js';
 import { isWithinCrawlScope } from './url-scope.js';
@@ -68,7 +76,10 @@ export async function discoverSiteUrls(
       : {}),
   };
   const sitemap = await fetchSitemapTree(sitemapOptions, fetchDocument);
-  const candidates = new Map<string, { sources: Array<'start_url' | 'sitemap'>; sitemapLastmod?: string }>();
+  const candidates = new Map<
+    string,
+    { sources: Array<'start_url' | 'sitemap'>; sitemapLastmod?: string }
+  >();
   candidates.set(startUrl, { sources: ['start_url'] });
 
   for (const entry of sitemap.entries) {
@@ -96,17 +107,22 @@ export async function discoverSiteUrls(
   };
   const candidateUrls = [...candidates.keys()];
   const origins = [...new Set(candidateUrls.map((url) => new URL(url).origin))];
-  await Promise.all(origins.map(async (origin) => {
-    if (robotsByOrigin[origin]) return;
-    const representativeUrl = candidateUrls.find((url) => new URL(url).origin === origin);
-    if (!representativeUrl) return;
-    robotsByOrigin[origin] = await fetchRobotsTxt({
-      startUrl: representativeUrl,
-      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
-      ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
-      ...(options.signal ? { signal: options.signal } : {}),
-    }, fetchDocument);
-  }));
+  await Promise.all(
+    origins.map(async (origin) => {
+      if (robotsByOrigin[origin]) return;
+      const representativeUrl = candidateUrls.find((url) => new URL(url).origin === origin);
+      if (!representativeUrl) return;
+      robotsByOrigin[origin] = await fetchRobotsTxt(
+        {
+          startUrl: representativeUrl,
+          ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+          ...(options.userAgent === undefined ? {} : { userAgent: options.userAgent }),
+          ...(options.signal ? { signal: options.signal } : {}),
+        },
+        fetchDocument,
+      );
+    }),
+  );
 
   const urls: SiteDiscoveryUrl[] = [...candidates.entries()].map(([normalizedUrl, value]) => {
     const originRobots = robotsByOrigin[new URL(normalizedUrl).origin]!;
@@ -119,7 +135,11 @@ export async function discoverSiteUrls(
     if (originRobots.status === 'not_found' || originRobots.status === 'unavailable') {
       return { normalizedUrl, ...value, robotsStatus: 'allowed', robotsDecision: null };
     }
-    const decision = evaluateRobotsAccess(originRobots.parsed!, normalizedUrl, options.userAgent ?? 'SEO-Site-Inspector');
+    const decision = evaluateRobotsAccess(
+      originRobots.parsed!,
+      normalizedUrl,
+      options.userAgent ?? 'SEO-Site-Inspector',
+    );
     return {
       normalizedUrl,
       ...value,
