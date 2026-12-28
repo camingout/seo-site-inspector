@@ -1,5 +1,5 @@
 import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
-import { isWithinCrawlScope } from '@seo-inspector/crawler';
+import { isWithinCrawlScope, type PageTemplateSignal } from '@seo-inspector/crawler';
 import { buildProRouteModel } from './route-model.js';
 import type { ProPageFacts, ProRouteEvidenceSource, ProRouteVerification } from './types.js';
 
@@ -35,6 +35,8 @@ export interface ProFetchedRoutePage {
   canonicalUrl: string | null;
   redirectChain: readonly { from: string; to: string; status: number }[];
   failureReason?: string | null;
+  /** Shared crawler classification evidence; unknown remains explicit. */
+  templateSignal?: PageTemplateSignal | null;
 }
 
 export type ProGraphNodeKind = 'terminal' | 'parent' | 'language_alternate' | 'canonical_target' | 'discovered_page';
@@ -57,6 +59,9 @@ export interface ProGraphNode {
   fetchState: 'verified' | 'unavailable' | 'not_fetched';
   failureReason: string | null;
   redirectChain: readonly { from: string; to: string; status: number }[];
+  templateType: PageTemplateSignal['type'] | null;
+  templateConfidence: number | null;
+  templateEvidence: readonly string[];
 }
 
 export interface ProGraphEdge {
@@ -126,6 +131,7 @@ export interface ProDiscoverySeed {
   relation: 'sitemap_entry' | 'hreflang';
   source: 'sitemap' | 'hreflang';
   language?: string;
+  languageGroupUrls?: readonly string[];
 }
 
 export interface ProRouteGraphOptions {
@@ -149,6 +155,8 @@ export interface ProRouteQueueItem {
   relation: ProGraphEdge['relation'] | null;
   source: ProGraphEdge['source'];
   language?: string;
+  /** All in-scope URLs in this language group; selection is atomic. */
+  languageGroupUrls?: readonly string[];
   depth: number;
 }
 
@@ -197,6 +205,9 @@ function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNo
           ? 'HTTP status ' + page.status
           : 'Response is not a parsed HTML page')),
     redirectChain: page.redirectChain,
+    templateType: page.templateSignal?.type ?? null,
+    templateConfidence: page.templateSignal?.confidence ?? null,
+    templateEvidence: page.templateSignal?.evidence ?? [],
   };
 }
 
@@ -297,7 +308,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       return;
     }
     queued.add(normalized);
-    queue.push({ ...item, url: normalized });
+    const languageGroupUrls = item.languageGroupUrls
+      ? [...new Set(item.languageGroupUrls.map(normalizeHttpUrl).filter((url): url is string => url !== null))]
+      : undefined;
+    queue.push({ ...item, url: normalized, ...(languageGroupUrls?.length ? { languageGroupUrls } : {}) });
   };
 
   const addEdge = (edge: ProGraphEdge): void => {
@@ -396,6 +410,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
     }
 
+    const languageGroupUrls = [nodeUrl, ...model.terminalLanguageAlternates
+      .filter((alternate) => isSameOrigin(alternate.url, primaryOrigin))
+      .map((alternate) => alternate.url)];
     for (const alternate of model.terminalLanguageAlternates) {
       addEdge({
         from: nodeUrl,
@@ -414,6 +431,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           relation: 'hreflang',
           source: 'hreflang',
           language: alternate.lang,
+          languageGroupUrls,
           depth: depth + 1,
         });
       } else {
@@ -527,6 +545,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         relation: seed.relation,
         source: seed.source,
         ...(seed.language ? { language: seed.language } : {}),
+        ...(seed.languageGroupUrls ? { languageGroupUrls: seed.languageGroupUrls } : {}),
         depth: 1,
       });
     }
@@ -534,10 +553,28 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
   while (queue.length > 0) {
     options.signal?.throwIfAborted();
+    queue.sort((left, right) => {
+      const priority = (candidate: ProRouteQueueItem): number => {
+        if (candidate.relation === 'hreflang') return 100;
+        if (candidate.relation === 'breadcrumb_parent') return 90;
+        if (candidate.relation === 'sitemap_entry') return 80;
+        if (candidate.relation === 'internal_link') return 50;
+        if (candidate.relation === 'url_parent_candidate') return 40;
+        if (candidate.relation === 'canonical') return 30;
+        return 0;
+      };
+      return priority(right) - priority(left) || left.depth - right.depth || left.url.localeCompare(right.url);
+    });
     const item = queue.shift();
     if (!item) continue;
     queued.delete(item.url);
     if (fetched.has(item.url)) continue;
+    const languageGroupPending = item.languageGroupUrls?.filter((url) => !fetched.has(url)) ?? [];
+    if (languageGroupPending.length > 0 && fetched.size + languageGroupPending.length > maxPages) {
+      stopReasons.push('A complete language group does not fit in the remaining page budget');
+      queue.unshift(item);
+      break;
+    }
     if (fetched.size >= maxPages) {
       stopReasons.push('Maximum fetched-page limit reached');
       queue.unshift(item);
@@ -588,6 +625,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           fetchState: 'not_fetched',
           failureReason: 'Not fetched because the execution time budget was reached',
           redirectChain: [],
+          templateType: null,
+          templateConfidence: null,
+          templateEvidence: [],
         });
         break;
       }
@@ -611,6 +651,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         fetchState: 'unavailable',
         failureReason: reason,
         redirectChain: [],
+        templateType: null,
+        templateConfidence: null,
+        templateEvidence: [],
       });
       failedPages += 1;
       if (item.from && item.relation)
@@ -774,6 +817,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       fetchState: 'not_fetched',
       failureReason: 'Not fetched because the traversal budget was reached',
       redirectChain: [],
+      templateType: null,
+      templateConfidence: null,
+      templateEvidence: [],
     });
   }
 
