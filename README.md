@@ -40,14 +40,24 @@ Foundation phase. Active development takes place on `foundation/bootstrap`. The 
 The audit modes differ in **how they discover and select pages**, not in how basic page-level SEO checks are implemented.
 
 - **Full audit** supplies the standard analysis engine with the pages collected by a full crawl.
-- **Template audit** selects representative pages for detected page templates and supplies them to the same standard analysis engine.
-- **Pro audit** performs deeper, graph-guided discovery and orchestration, then supplies every selected audit page that was successfully fetched to that same standard page-analysis pipeline. Discovery-only probe fetches are not automatically treated as fully analyzed audit pages. It additionally runs deeper cross-page and site-structure analysis.
+- **Template audit** selects representative pages for detected page templates and supplies them to
+  the same standard analysis engine.
+- **Pro audit** performs deeper, graph-guided discovery and orchestration, then supplies every
+  selected audit page that was successfully fetched to that same standard page-analysis pipeline.
+  Discovery-only probe fetches are not automatically treated as fully analyzed audit pages. It
+  additionally runs deeper cross-page and site-structure analysis.
 
 Do not create a separate implementation of basic SEO checks for Pro. A check that already exists in the standard analysis engine must be reused, extended through a shared implementation, or deliberately improved in that shared implementation—not independently reimplemented in Pro.
 
 ## Pro mode — mandatory architecture contract
 
-> **Mandatory instruction for every Pro-mode programming task:** before inspecting implementation details for a change, planning a code modification, or writing/changing Pro-mode code, read this entire **“Pro mode — mandatory architecture contract”** section in the repository README. Treat it as the source of truth for intended behavior and architecture. If the current code conflicts with this contract, identify the gap; do not silently redefine the contract to match the existing implementation. Re-read this section for every separate Pro-mode programming task, even if it was read in an earlier task or conversation.
+> **Mandatory instruction for every Pro-mode programming task:** before inspecting implementation
+> details for a change, planning a code modification, or writing/changing Pro-mode code, read this
+> entire **“Pro mode — mandatory architecture contract”** section in the repository README. Treat it
+> as the source of truth for intended behavior and architecture. If the current code conflicts with
+> this contract, identify the gap; do not silently redefine the contract to match the existing
+> implementation. Re-read this section for every separate Pro-mode programming task, even if it was
+> read in an earlier task or conversation.
 
 ### Product definition
 
@@ -58,8 +68,10 @@ For every page that Pro actually selects and successfully fetches, it must run t
 The intended pipeline has three distinct layers:
 
 1. **Discovery** — reconstruct enough of the site's structure to identify and select useful pages.
-2. **Page Analysis** — run the complete shared standard page-analysis pipeline on every selected audit page that was successfully fetched.
-3. **Cross-page Analysis** — analyze the combined page results and relationship graph to detect inconsistencies, recurring/template-level problems, dependencies, and likely root causes.
+2. **Page Analysis** — run the complete shared standard page-analysis pipeline on every selected
+   audit page that was successfully fetched.
+3. **Cross-page Analysis** — analyze the combined page results and relationship graph to detect
+   inconsistencies, recurring/template-level problems, dependencies, and likely root causes.
 
 Keep these responsibilities separate. Discovery decides *which pages to obtain*; standard Page Analysis decides *what is true about each individual page*; Cross-page Analysis decides *what the collected pages reveal when considered together*.
 
@@ -92,20 +104,40 @@ Keep discovery facts distinguishable from verified facts. A URL inferred from a 
 
 **URL scope and safety**
 
-- Analyze only the site's root host and its `www` equivalent. Do not expand into arbitrary subdomains.
-- Resolve and validate redirects and canonical targets under the crawler's security rules; do not let graph traversal bypass SSRF, DNS, redirect, or host-scope protections.
-- Preserve requested URL, redirect chain, and terminal URL so that relationships and findings can explain what was actually fetched.
-- Do not treat a redirect, failed request, blocked URL, or out-of-scope URL as a successfully analyzed page.
+- Analyze only the site's root host and its `www` equivalent. Do not expand into arbitrary
+  subdomains.
+- Resolve and validate redirects and canonical targets under the crawler's security rules; do not
+  let graph traversal bypass SSRF, DNS, redirect, or host-scope protections.
+- Preserve requested URL, redirect chain, and terminal URL so that relationships and findings can
+  explain what was actually fetched.
+- Do not treat a redirect, failed request, blocked URL, or out-of-scope URL as a successfully
+  analyzed page.
 
 **Centralized fetching and resource budgets**
 
-- Fetching, caching, deduplication, concurrency, rate limits, response limits, retries, cancellation, checkpoints, and resume are centralized orchestration responsibilities.
-- Individual analyzers must not independently crawl or fetch arbitrary pages. They consume the collected facts and analysis results provided to them.
-- Discovery and fetch orchestration must support bounded, resumable work. A Pro run may continue across worker sessions using the existing shared compute, queue, persistence, and Neon infrastructure; do not introduce a separate Pro infrastructure or scheduler without a demonstrated need and explicit approval.
-- Make the Pro page/fetch/time budgets explicit and enforce them centrally. Do not silently turn a bounded audit into an unbounded crawl.
-- **Analyze every discovered language version:** when Discovery finds language/locale versions of a page (through hreflang, internal links, sitemap, URL structure, or other reliable evidence), each in-scope discovered language page becomes part of the Pro audit set and must receive the full standard Page Analysis. Do not treat language versions as optional alternates, metadata-only probes, or pages that can be skipped because another language version was selected as the representative.
-- Keep related language versions together during selection and budget planning. Account for every discovered in-scope language page in the fetch/page budget; do not silently drop some language versions to fit the budget. If a version cannot be fetched or analyzed because of a limit, safety restriction, or request failure, report that exact version and its incomplete state explicitly.
-- Reuse existing crawler protections and standard audit limits where applicable. Do not assume the Template Audit's 25-fetch limit is automatically the correct Pro limit; Pro needs an explicit, documented budget appropriate to its discovery strategy.
+- Fetching, caching, deduplication, concurrency, rate limits, response limits, retries,
+  cancellation, checkpoints, and resume are centralized orchestration responsibilities.
+- Individual analyzers must not independently crawl or fetch arbitrary pages. They consume the
+  collected facts and analysis results provided to them.
+- Discovery and fetch orchestration must support bounded, resumable work. A Pro run may continue
+  across worker sessions using the existing shared compute, queue, persistence, and Neon
+  infrastructure; do not introduce a separate Pro infrastructure or scheduler without a demonstrated
+  need and explicit approval.
+- Make the Pro page/fetch/time budgets explicit and enforce them centrally. Do not silently turn a
+  bounded audit into an unbounded crawl.
+- **Analyze every discovered language version:** when Discovery finds language/locale versions of a
+  page (through hreflang, internal links, sitemap, URL structure, or other reliable evidence), each
+  in-scope discovered language page becomes part of the Pro audit set and must receive the full
+  standard Page Analysis. Do not treat language versions as optional alternates, metadata-only
+  probes, or pages that can be skipped because another language version was selected as the
+  representative.
+- Keep related language versions together during selection and budget planning. Account for every
+  discovered in-scope language page in the fetch/page budget; do not silently drop some language
+  versions to fit the budget. If a version cannot be fetched or analyzed because of a limit, safety
+  restriction, or request failure, report that exact version and its incomplete state explicitly.
+- Reuse existing crawler protections and standard audit limits where applicable. Do not assume the
+  Template Audit's 25-fetch limit is automatically the correct Pro limit; Pro needs an explicit,
+  documented budget appropriate to its discovery strategy.
 
 ### 2. Page Analysis contract
 
@@ -131,11 +163,18 @@ This list describes the expected coverage; it is not permission to duplicate che
 Requirements:
 
 - Do not reduce Pro page analysis to the small set of facts needed by its route graph.
-- A route/discovery facts model may remain intentionally small, but it must not become the only input available to page analysis.
+- A route/discovery facts model may remain intentionally small, but it must not become the only
+  input available to page analysis.
 - Preserve the full parsed-page context needed by standard checks.
-- Pro-specific selection must not change the meaning, severity, or scoring semantics of standard checks.
-- Findings for an individual page should be consistent with the same page analyzed through Full Audit or Template Audit, subject only to explicitly documented differences in available crawl context.
-- Report incomplete analysis honestly. A discovered candidate that was not selected, a selected page that was not fetched, and a selected/fetched page whose standard analysis did not complete are distinct states; none may be represented as fully checked. Discovery-only probe data must not be presented as a full page audit.
+- Pro-specific selection must not change the meaning, severity, or scoring semantics of standard
+  checks.
+- Findings for an individual page should be consistent with the same page analyzed through Full
+  Audit or Template Audit, subject only to explicitly documented differences in available crawl
+  context.
+- Report incomplete analysis honestly. A discovered candidate that was not selected, a selected page
+  that was not fetched, and a selected/fetched page whose standard analysis did not complete are
+  distinct states; none may be represented as fully checked. Discovery-only probe data must not be
+  presented as a full page audit.
 
 ### 3. Cross-page Analysis contract
 
@@ -143,9 +182,12 @@ Cross-page analysis runs after (or incrementally as) the relevant page facts and
 
 It should combine:
 
-- The standard relationship/dependency analysis already present in the repository (for example, `analyzeSeoRelationshipDependencies` and other shared relationship analyzers).
-- Pro-specific deeper autonomous analyzers where they provide genuinely additional cross-page reasoning.
-- A consistent URL identity/relationship graph and normalized facts from the shared parser and analysis engine.
+- The standard relationship/dependency analysis already present in the repository (for example,
+  `analyzeSeoRelationshipDependencies` and other shared relationship analyzers).
+- Pro-specific deeper autonomous analyzers where they provide genuinely additional cross-page
+  reasoning.
+- A consistent URL identity/relationship graph and normalized facts from the shared parser and
+  analysis engine.
 
 Cross-page coverage includes, where evidence permits:
 
@@ -161,13 +203,24 @@ Do not duplicate an existing standard relationship check merely because Pro has 
 
 **Evidence and uncertainty are mandatory**
 
-- Every cross-page finding must identify the relevant source and target pages and show the concrete evidence that supports the conclusion.
-- Distinguish at least these states where relevant: declared, candidate, verified, conflict, unavailable, and not observed.
-- A missing target snapshot, failed fetch, blocked target, or unobserved page is not evidence that the target lacks a reciprocal tag or other property.
-- Never report “not reciprocal”, “missing”, or “conflicting” solely because the other page was not fetched or its relevant facts were unavailable.
-- Normalize language/locale values consistently with the shared analysis semantics. For example, language tags such as `uk` and `uk-UA` must not be treated as contradictory solely because their strings differ.
-- Canonical pointing to another page can be valid. Evaluate the target's actual status and indexability; do not label every non-self canonical as an error. A canonical target that redirects instead of resolving to the expected successful terminal page is a distinct, evidence-backed issue.
-- Explain root cause separately from symptoms when the evidence supports that distinction. If the cause is uncertain, label it as a hypothesis and show confidence/evidence rather than asserting it as fact.
+- Every cross-page finding must identify the relevant source and target pages and show the concrete
+  evidence that supports the conclusion.
+- Distinguish at least these states where relevant: declared, candidate, verified, conflict,
+  unavailable, and not observed.
+- A missing target snapshot, failed fetch, blocked target, or unobserved page is not evidence that
+  the target lacks a reciprocal tag or other property.
+- Never report “not reciprocal”, “missing”, or “conflicting” solely because the other page was not
+  fetched or its relevant facts were unavailable.
+- Normalize language/locale values consistently with the shared analysis semantics. For example,
+  language tags such as `uk` and `uk-UA` must not be treated as contradictory solely because their
+  strings differ.
+- Canonical pointing to another page can be valid. Evaluate the target's actual status and
+  indexability; do not label every non-self canonical as an error. A canonical target that redirects
+  instead of resolving to the expected successful terminal page is a distinct, evidence-backed
+  issue.
+- Explain root cause separately from symptoms when the evidence supports that distinction. If the
+  cause is uncertain, label it as a hypothesis and show confidence/evidence rather than asserting it
+  as fact.
 
 ### Template understanding and representative selection
 
@@ -176,11 +229,17 @@ Pro must be able to infer page/template families from multiple signals, not only
 Use meaningful page evidence such as page role, content/fact patterns, parsed structure, metadata, structured data, and relationships. Do not use CSS class names, element IDs, or menu structure as the sole basis for declaring a template.
 
 - Identify likely template families and explain the evidence for grouping pages.
-- Select representative URLs deliberately to cover detected page roles/templates and important language variants.
+- Select representative URLs deliberately to cover detected page roles/templates and important
+  language variants.
 - Do not select an arbitrary first N URLs or silently omit important page types.
-- Keep representative selection separate from page analysis: once selected and fetched, every representative receives the full standard Page Analysis described above.
-- Include every discovered in-scope language version in the audit, not just one representative per template or the default language. Preserve language groups during selection and budget enforcement; every discovered version receives full standard page analysis and contributes to template and cross-page analysis.
-- If the available evidence cannot confidently classify a page or template, retain an unknown/uncertain classification rather than inventing one.
+- Keep representative selection separate from page analysis: once selected and fetched, every
+  representative receives the full standard Page Analysis described above.
+- Include every discovered in-scope language version in the audit, not just one representative per
+  template or the default language. Preserve language groups during selection and budget
+  enforcement; every discovered version receives full standard page analysis and contributes to
+  template and cross-page analysis.
+- If the available evidence cannot confidently classify a page or template, retain an
+  unknown/uncertain classification rather than inventing one.
 
 ### Unified results and reporting
 
@@ -188,10 +247,13 @@ Pro results should present one coherent audit, not disconnected outputs from unr
 
 The report should make it possible to distinguish:
 
-- Discovery coverage: pages/candidates found, evidence sources, selected pages, fetch outcomes, and limits reached.
+- Discovery coverage: pages/candidates found, evidence sources, selected pages, fetch outcomes, and
+  limits reached.
 - Per-page standard findings: the same categories and semantics used by the other audit modes.
-- Template-level findings: patterns repeated across a likely template family, with representative pages and supporting evidence.
-- Cross-page findings: relationships, source/target URLs, concrete mismatches, verification state, and confidence.
+- Template-level findings: patterns repeated across a likely template family, with representative
+  pages and supporting evidence.
+- Cross-page findings: relationships, source/target URLs, concrete mismatches, verification state,
+  and confidence.
 - Root causes versus downstream symptoms, when supported.
 - Analysis completeness: what was checked, what was not observed, what was unavailable, and why.
 
@@ -199,24 +261,33 @@ Do not hide standard page-level findings behind the relationship view. Pro's add
 
 ### Infrastructure, persistence, and execution
 
-- Use the same compute resources, Neon database, crawler infrastructure, and shared queue/checkpoint mechanisms as the other audit modes.
-- Persist enough state to resume discovery, fetching, page analysis, and cross-page analysis safely after interruption.
+- Use the same compute resources, Neon database, crawler infrastructure, and shared queue/checkpoint
+  mechanisms as the other audit modes.
+- Persist enough state to resume discovery, fetching, page analysis, and cross-page analysis safely
+  after interruption.
 - Make stages idempotent where practical; avoid duplicating fetches or findings on resume.
 - Centralize cancellation and resource accounting.
-- Do not create separate Pro-only infrastructure, database, or scheduler unless a concrete limitation is demonstrated and the change is explicitly approved.
+- Do not create separate Pro-only infrastructure, database, or scheduler unless a concrete
+  limitation is demonstrated and the change is explicitly approved.
 
 ### Acceptance criteria for Pro architecture changes
 
 A Pro implementation/change is not complete unless the relevant tests demonstrate that:
 
-1. Every selected audit page successfully fetched by Pro—including every discovered in-scope language version—is passed through the shared full standard page-analysis pipeline; Discovery-only probe fetches are clearly distinguished and are not reported as fully analyzed pages.
-2. Standard checks have the same semantics in Pro as in Full Audit/Template Audit for equivalent parsed-page input.
+1. Every selected audit page successfully fetched by Pro—including every discovered in-scope
+   language version—is passed through the shared full standard page-analysis pipeline;
+   Discovery-only probe fetches are clearly distinguished and are not reported as fully analyzed
+   pages.
+2. Standard checks have the same semantics in Pro as in Full Audit/Template Audit for equivalent
+   parsed-page input.
 3. Discovery works when breadcrumbs are absent, using other available evidence where possible.
 4. Candidate/declaration evidence is not confused with verified page facts.
 5. Missing or unfetched targets do not produce false reciprocal/canonical/indexability findings.
-6. Cross-page checks reuse shared relationship logic instead of maintaining divergent copies of basic SEO rules.
+6. Cross-page checks reuse shared relationship logic instead of maintaining divergent copies of
+   basic SEO rules.
 7. Fetch limits, host scope, cancellation, and checkpoint/resume are enforced centrally.
-8. Reports expose page-level, template-level, and cross-page results with evidence and honest coverage/completeness.
+8. Reports expose page-level, template-level, and cross-page results with evidence and honest
+   coverage/completeness.
 9. Uncertain page/template classifications and root-cause hypotheses remain explicitly uncertain.
 
 Before implementing a Pro change, identify which of the three layers it affects, which shared contracts it consumes, and which acceptance criteria/tests protect it. If the existing code does not satisfy this contract, first describe the gap and propose a bounded implementation plan; do not make an unapproved architectural change.
