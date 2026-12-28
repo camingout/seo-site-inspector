@@ -192,15 +192,10 @@ describe('runProRouteAnalysis', () => {
       maxPages: 10,
     });
 
+    expect(fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl)).toHaveLength(2);
+    expect(resumedWithInvalidCheckpoint.graph?.nodes.map((node) => node.url)).toContain(listedUrl);
     expect(
-      fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl),
-    ).toHaveLength(2);
-    expect(resumedWithInvalidCheckpoint.graph?.nodes.map((node) => node.url)).toContain(
-      listedUrl,
-    );
-    expect(
-      resumedWithInvalidCheckpoint.graph?.nodes.find((node) => node.url === listedUrl)
-        ?.fetchState,
+      resumedWithInvalidCheckpoint.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState,
     ).toBe('verified');
   });
 });
