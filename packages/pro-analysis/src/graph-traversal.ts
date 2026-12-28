@@ -1,4 +1,5 @@
 import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
+import type { RobotsFetchResult } from '@seo-inspector/crawler';
 import { isWithinCrawlScope, type PageTemplateSignal } from '@seo-inspector/crawler';
 import { buildProRouteModel } from './route-model.js';
 import type { ProPageFacts, ProRouteEvidenceSource, ProRouteVerification } from './types.js';
@@ -24,6 +25,7 @@ export interface ProFetchedRoutePage {
   status: number;
   contentType: string | null;
   pageFacts: ProPageFacts | null;
+  xRobotsTag?: string | null;
   /** Shared standard page checks plus the compact context required to resume/report them. */
   pageAnalysis?: AnalyzedPageSnapshot | null;
   internalLinks: readonly string[];
@@ -90,6 +92,17 @@ export interface ProGraphFinding {
   message: string;
 }
 
+export interface ProCrossPageContext {
+  sitemapEntries: Array<{
+    loc: string;
+    sourceSitemap: string;
+    alternates?: Array<{ lang: string; href: string }>;
+  }>;
+  sitemapInventoryComplete: boolean;
+  robotsByOrigin: Record<string, RobotsFetchResult>;
+  userAgent?: string;
+}
+
 export interface ProRouteGraphCheckpoint {
   version: 1;
   primaryOrigin: string;
@@ -111,6 +124,7 @@ export interface ProRouteGraphCheckpoint {
   languagePages: number;
   stopReasons: string[];
   resumable: boolean;
+  crossPageContext?: ProCrossPageContext;
 }
 
 export interface ProRouteGraph {
@@ -129,6 +143,7 @@ export interface ProRouteGraph {
   };
   stopReasons: string[];
   checkpoint?: ProRouteGraphCheckpoint;
+  crossPageContext?: ProCrossPageContext;
 }
 
 export interface ProDiscoverySeed {
@@ -154,6 +169,7 @@ export interface ProRouteGraphOptions {
   signal?: AbortSignal;
   checkpoint?: ProRouteGraphCheckpoint | null;
   discoverySeeds?: readonly ProDiscoverySeed[];
+  crossPageContext?: ProCrossPageContext;
 }
 
 export interface ProRouteQueueItem {
@@ -254,6 +270,7 @@ export function isCompatibleProRouteGraphCheckpoint(
 
   return (
     checkpoint.version === 1 &&
+    checkpoint.crossPageContext !== undefined &&
     checkpointHasPageAnalysis &&
     checkpoint.primaryOrigin === new URL(expected.primaryOrigin).origin &&
     checkpoint.requestedTerminalUrl === requestedTerminalUrl &&
@@ -312,6 +329,12 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   })
     ? options.checkpoint
     : null;
+  const crossPageContext: ProCrossPageContext =
+    options.crossPageContext ?? saved?.crossPageContext ?? {
+      sitemapEntries: [],
+      sitemapInventoryComplete: false,
+      robotsByOrigin: {},
+    };
   const nodes = new Map<string, ProGraphNode>((saved?.nodes ?? []).map((node) => [node.url, node]));
   // Budget-skipped language variants remain excluded when other pages rediscover them,
   // including after a checkpoint resume.
@@ -1124,6 +1147,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     languagePages: fetchedLanguagePageCount(),
     stopReasons: resumableStopReasons,
     resumable: queue.length > 0 && fetched.size < maxPages,
+    crossPageContext,
   };
 
   return {
@@ -1142,5 +1166,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     },
     stopReasons: [...new Set(stopReasons)],
     checkpoint,
+    crossPageContext,
   };
 }
