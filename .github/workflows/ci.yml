@@ -33,6 +33,9 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
+      - name: Print formatted Pro preflight for one-time inspection
+        if: matrix.check == 'format:check'
+        run: pnpm exec prettier packages/pro-analysis/src/preflight.ts
       - name: Check formatting of changed files
         if: matrix.check == 'format:check'
         shell: bash
