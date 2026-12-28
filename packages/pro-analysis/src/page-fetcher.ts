@@ -205,6 +205,8 @@ export function createProRoutePageFetcher(
         status: result.status,
         contentType,
         pageFacts: null,
+        xRobotsTag: null,
+        xRobotsTag: null,
         internalLinks: [],
         indexable: null,
         robotsAllowed: true,
@@ -227,6 +229,7 @@ export function createProRoutePageFetcher(
       status: result.status,
       contentType,
       pageFacts: toProPageFacts(parsed),
+      xRobotsTag: Array.isArray(xRobots) ? xRobots.join(', ') : (xRobots ?? null),
       templateSignal: parsed.pageTemplateSignal,
       pageAnalysis,
       internalLinks: parsed.links
