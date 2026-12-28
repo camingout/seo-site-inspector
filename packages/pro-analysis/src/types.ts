@@ -16,6 +16,7 @@ export interface ProBreadcrumbFact {
 
 export interface ProHreflangFact {
   lang: string;
+  href: string;
   resolvedUrl: string | null;
 }
 
@@ -24,6 +25,9 @@ export interface ProPageFacts {
   title?: string | null;
   canonical?: string | null;
   htmlLang?: string | null;
+  metaRobots?: string | null;
+  metadataTraversalComplete?: boolean;
+  links?: readonly { href: string; resolvedUrl: string | null; isInternal: boolean | null }[];
   breadcrumbs?: readonly ProBreadcrumbFact[];
   hreflang?: readonly ProHreflangFact[];
 }
