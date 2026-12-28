@@ -212,7 +212,10 @@ export async function fetchSitemapTree(
   const maxDecompressedBytes = boundedInteger(options.maxDecompressedBytes, 10 * 1024 * 1024, 1_024, 10 * 1024 * 1024);
   const maxTotalCompressedBytes = boundedInteger(options.maxTotalCompressedBytes, 20 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
   const maxTotalDecompressedBytes = boundedInteger(options.maxTotalDecompressedBytes, 30 * 1024 * 1024, 1_024, 30 * 1024 * 1024);
-  const maxDurationMs = Math.max(0, Math.min(60_000, Math.floor(options.maxDurationMs ?? 30_000)));
+  const maxDurationMs = Math.max(
+    0,
+    Math.min(60_000, Math.floor(options.maxDurationMs ?? 30_000)),
+  );
   const localDeadlineAt = Date.now() + maxDurationMs;
   const deadlineAt = Math.min(options.deadlineAt ?? Number.POSITIVE_INFINITY, localDeadlineAt);
   const controller = new AbortController();

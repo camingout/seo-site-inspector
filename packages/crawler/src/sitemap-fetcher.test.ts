@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fetchSitemapTree } from './sitemap-fetcher.js';
 import type { HttpFetchResult } from './http-fetcher.js';
 
