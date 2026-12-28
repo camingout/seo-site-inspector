@@ -168,6 +168,40 @@ describe('toProRouteAnalysisReport', () => {
     });
   });
 
+  it('includes compact standard page context and findings in the page-analysis report', () => {
+    const context = {
+      url: terminalPage.finalUrl,
+      page: {
+        title: 'Product', metaDescription: 'Product description', canonical: terminalPage.finalUrl,
+        metaRobots: null, htmlLang: 'uk', hreflang: [], headings: [{ level: 1, text: 'Product' }],
+        images: [], diagnostics: {
+          duplicateTitleElements: 0, duplicateMetaDescriptions: 0, duplicateCanonicals: 0, duplicateH1: 0,
+        },
+      },
+    };
+    const checkResults = [{
+      check: 'missing_meta_description', category: 'metadata', scope: 'page' as const,
+      severity: 'warning' as const, status: 'failed' as const, url: terminalPage.finalUrl,
+      message: 'Missing meta description', recommendation: 'Add a description', evidence: {}, ruleVersion: '1.0',
+    }];
+    const report = toProRouteAnalysisReport(successfulResult({
+      checkpoint: {
+        version: 1,
+        primaryOrigin: 'https://www.example.com',
+        requestedTerminalUrl: terminalPage.requestedUrl,
+        terminalUrl: terminalPage.finalUrl,
+        nodes: [], edges: [], findings: [], queue: [], fetchedUrls: [terminalPage.requestedUrl],
+        fetchedPages: [{ ...terminalPage, pageAnalysis: { context, checkResults } }],
+        failedPages: 0, skippedDuplicates: 0, languagePages: 0, stopReasons: [], resumable: false,
+      },
+    }));
+
+    expect(report.pageAnalysis).toMatchObject({
+      fetchedPages: 1, analyzedPages: 1, incompletePages: 0, totalFindings: 1,
+      pages: [{ analysisStatus: 'completed', context, checkResults }],
+    });
+  });
+
   it('marks a report partial when traversal was truncated', () => {
     const report = toProRouteAnalysisReport(
       successfulResult({
