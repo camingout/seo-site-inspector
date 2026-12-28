@@ -327,6 +327,28 @@ describe('buildProRouteGraph', () => {
     );
   });
 
+  it('does not start another fetch after the external signal aborts an active page', async () => {
+    const controller = new AbortController();
+    const fetchPage = vi.fn(async (url: string, _signal: AbortSignal) => {
+      controller.abort(new Error('Pro traversal cancelled'));
+      return page(url);
+    });
+
+    await expect(
+      buildProRouteGraph({
+        preflight,
+        terminalPage: page(terminalUrl, {
+          internalLinks: [origin + '/first', origin + '/second'],
+        }),
+        signal: controller.signal,
+        fetchPage,
+      }),
+    ).rejects.toThrow('Pro traversal cancelled');
+
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage.mock.calls[0]?.[1].aborted).toBe(true);
+  });
+
   it('keeps queued candidates visible when the overall execution time budget is exhausted', async () => {
     const now = vi.spyOn(Date, 'now');
     now.mockReturnValueOnce(0).mockReturnValue(1_001);
