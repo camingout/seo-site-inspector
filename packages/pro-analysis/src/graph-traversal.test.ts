@@ -600,12 +600,12 @@ describe('buildProRouteGraph', () => {
       fetchPage,
     });
 
-    expect(
-      fetchPage.mock.calls.filter(([url]) => url === alternateUrl),
-    ).toHaveLength(1);
+    expect(fetchPage.mock.calls.filter(([url]) => url === alternateUrl)).toHaveLength(1);
     expect(fetchPage).toHaveBeenCalledWith(alternateUrl, expect.any(AbortSignal));
     expect(graph.checkpoint?.languagePages).toBe(2);
-    expect(graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl)).toHaveLength(1);
+    expect(
+      graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl),
+    ).toHaveLength(1);
   });
 
   it(
