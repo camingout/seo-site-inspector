@@ -108,7 +108,9 @@ function summarize(
     crossPageFindings: crossPageChecks.filter(
       (check) => check.status === 'failed' || check.status === 'insufficient_data',
     ).length,
-    crossPageErrorFindings: crossPageChecks.filter((check) => check.severity === 'error').length,
+    crossPageErrorFindings: crossPageChecks.filter(
+      (check) => check.severity === 'error',
+    ).length,
     crossPageWarningFindings: crossPageChecks.filter(
       (check) => check.severity === 'warning',
     ).length,
@@ -242,12 +244,14 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     0,
   );
 
-  const reportStatus =
+  let reportStatus: ProRouteAnalysisReport['status'] = 'completed';
+  if (
     graph.stats.truncated ||
     pageAnalysisPages.some((page) => page.analysisStatus === 'incomplete') ||
     (result.crossPageAnalysis !== undefined && crossPageAnalysis.status !== 'completed')
-      ? 'partial'
-      : 'completed';
+  ) {
+    reportStatus = 'partial';
+  }
 
   return {
     schemaVersion: '1',
