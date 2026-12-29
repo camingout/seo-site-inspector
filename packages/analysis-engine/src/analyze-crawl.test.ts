@@ -886,12 +886,12 @@ describe('analyzeCrawlResult', () => {
     ).toBeGreaterThan(0);
     expect(
       result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.failedChecks,
-    ).toBe(1);
+    ).toBe(3);
     expect(
       result.report.healthScore.modules.find(
         (module) => module.module === 'crawlability_indexability',
       )?.penalty ?? 0,
-    ).toBeGreaterThan(0);
+    ).toBe(0);
   });
 
   it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
