@@ -1,3 +1,4 @@
+import { normalizeUrl } from '@seo-inspector/crawler';
 import type { ProCrossPageAnalysisResult, ProRelationshipEvidence } from './cross-page-analysis.js';
 import type { ProFetchedRoutePage, ProGraphNode, ProRouteGraph } from './graph-traversal.js';
 
@@ -62,7 +63,7 @@ export interface ProRelationshipDependencyPattern {
   sourceUrls: readonly string[];
   affectedPages: readonly string[];
   relationshipTypes: readonly ProRelationshipEvidence['relation'][];
-  verifiedRelationshipCount: number;
+  verifiedEndpointRelationshipCount: number;
   supportingFindings: readonly {
     check: string;
     url: string;
@@ -260,7 +261,7 @@ function evidenceUrls(evidence: Record<string, unknown>, property: string): stri
 
 function normalizeEvidenceUrl(value: string): string | null {
   try {
-    return new URL(value).href.replace(/\/$/u, '');
+    return normalizeUrl(value);
   } catch {
     return null;
   }
@@ -321,9 +322,12 @@ function analyzeRelationshipDependencies(
     const supportingRelationships = relationships.filter((relationship) => {
       const from = normalizeEvidenceUrl(relationship.from);
       const to = normalizeEvidenceUrl(relationship.to);
+      const targetMatches = [relationship.to, relationship.targetFinalUrl].some(
+        (value) => value !== null && normalizeEvidenceUrl(value) === targetIdentity,
+      );
       return (
         from !== null &&
-        to === targetIdentity &&
+        targetMatches &&
         sourceIdentities.has(from) &&
         relationship.sourceState === 'verified' &&
         relationship.targetState === 'verified'
@@ -335,7 +339,7 @@ function analyzeRelationshipDependencies(
         .filter((value): value is string => value !== null),
     );
     // A shared target is a meaningful Pro dependency only when at least two
-    // distinct analyzed source pages have verified graph edges to that target.
+    // distinct source pages and the target have verified fetch states in the graph.
     if (verifiedSources.size < 2) continue;
 
     const sourceUrls = uniqueSorted(
@@ -344,20 +348,13 @@ function analyzeRelationshipDependencies(
     const relationshipTypes = [
       ...new Set(supportingRelationships.map((item) => item.relation)),
     ].sort();
-    const allSourcesHaveFindings = sourceUrls.every((sourceUrl) =>
-      group.findings.some(
-        (finding) =>
-          normalizeEvidenceUrl(asString(finding.evidence.sourceUrl) ?? finding.url) ===
-          normalizeEvidenceUrl(sourceUrl),
-      ),
-    );
     const confidenceScore = rounded(
       Math.min(
         0.85,
         0.5 +
           (verifiedSources.size >= 3 ? 0.1 : 0) +
           (relationshipTypes.length > 1 ? 0.05 : 0) +
-          (allSourcesHaveFindings ? 0.1 : 0),
+          (supportingRelationships.length >= 3 ? 0.1 : 0),
       ),
     );
     const supportingFindings = group.findings
@@ -389,7 +386,7 @@ function analyzeRelationshipDependencies(
       sourceUrls,
       affectedPages,
       relationshipTypes,
-      verifiedRelationshipCount: supportingRelationships.length,
+      verifiedEndpointRelationshipCount: supportingRelationships.length,
       supportingFindings,
       supportingRelationships: supportingRelationships.sort(
         (left, right) =>
