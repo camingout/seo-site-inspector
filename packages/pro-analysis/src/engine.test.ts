@@ -195,6 +195,7 @@ describe('runProRouteAnalysis', () => {
       maxPages: 10,
     });
     expect(fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl)).toHaveLength(1);
+    expect(fetchDocument.mock.calls.filter(([url]) => url === terminalUrl)).toHaveLength(1);
     expect(
       resumedWithValidCheckpoint.graph?.checkpoint?.crossPageContext?.sitemapEntries.map(
         (entry) => entry.loc,

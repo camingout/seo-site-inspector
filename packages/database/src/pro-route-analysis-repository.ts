@@ -269,20 +269,22 @@ export class PostgresProRouteAnalysisRepository {
     return mapRow(rows[0]);
   }
 
-  async fail(id: string, leaseToken: string, error: string, retryDelayMs = 30_000): Promise<void> {
+  async fail(id: string, leaseToken: string, error: string, retryDelayMs = 30_000): Promise<boolean> {
     if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 3_600_000) {
       throw new RangeError('retryDelayMs must be between 0 and 3600000');
     }
-    await this.client.unsafe(
+    const rows = await this.client.unsafe<Array<{ id: string }>>(
       `UPDATE pro_route_analyses SET
         status=CASE WHEN attempts < max_attempts THEN 'queued'::pro_route_analysis_status ELSE 'failed'::pro_route_analysis_status END,
         available_at=CASE WHEN attempts < max_attempts THEN now()+($1::int * interval '1 millisecond') ELSE available_at END,
         error_message=$2,checkpoint=CASE WHEN attempts < max_attempts THEN checkpoint ELSE NULL END,
         lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,
         completed_at=CASE WHEN attempts < max_attempts THEN NULL ELSE now() END,updated_at=now()
-       WHERE id=$3::uuid AND status='running' AND lease_token=$4::uuid`,
+       WHERE id=$3::uuid AND status='running' AND lease_token=$4::uuid
+       RETURNING id`,
       [retryDelayMs, error.slice(0, 1000), id, leaseToken],
     );
+    return rows.length > 0;
   }
 
   async cancel(id: string): Promise<boolean> {

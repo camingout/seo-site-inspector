@@ -747,7 +747,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     // Parent-to-child links are verified only after both endpoints are fetched.
     for (const parentNode of nodes.values()) {
       if (parentNode.kind !== 'parent' || parentNode.fetchState !== 'verified') continue;
-      const parentPage = fetchedPages.get(parentNode.url);
+      const parentPage = getFetchedPage(parentNode.url);
       if (parentPage?.internalLinks.some((link) => normalizeHttpUrl(link) === nodeUrl)) {
         addEdge({
           from: parentNode.url,
@@ -760,14 +760,15 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
   };
 
+  // Requested URLs identify fetch attempts; multiple requests may converge on one final URL.
   const fetchedPages = new Map<string, ProFetchedRoutePage>(
-    (saved?.fetchedPages ?? []).map((page) => [
-      normalizeHttpUrl(page.finalUrl) ?? page.requestedUrl,
-      page,
-    ]),
+    (saved?.fetchedPages ?? []).map((page) => [page.requestedUrl, page]),
   );
+  const getFetchedPage = (url: string): ProFetchedRoutePage | undefined =>
+    fetchedPages.get(url) ??
+    [...fetchedPages.values()].find((page) => normalizeHttpUrl(page.finalUrl) === url);
   if (!saved) {
-    fetchedPages.set(terminal.url, options.terminalPage);
+    fetchedPages.set(options.terminalPage.requestedUrl, options.terminalPage);
     inspectPage(options.terminalPage, 'terminal', 0);
     for (const seed of options.discoverySeeds ?? []) {
       if (seed.languageGroupUrls?.length) registerLanguageUrls(seed.languageGroupUrls);
@@ -972,8 +973,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
 
     fetched.add(item.url);
     activeLanguageGroupUrls.delete(item.url);
-    const fetchedNodeUrl = normalizeHttpUrl(page.finalUrl) ?? item.url;
-    fetchedPages.set(fetchedNodeUrl, page);
+    fetchedPages.set(page.requestedUrl, page);
     inspectPage(page, item.kind, item.depth);
 
     if (item.from && item.relation) {
@@ -1059,7 +1059,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   // Reconcile parent-to-child links after the complete bounded fetch pass.
   for (const parent of nodes.values()) {
     if (parent.kind !== 'parent' || parent.fetchState !== 'verified') continue;
-    const page = fetchedPages.get(parent.url);
+    const page = getFetchedPage(parent.url);
     if (!page) continue;
     for (const child of nodes.values()) {
       if (child.url === parent.url || child.fetchState !== 'verified') continue;
@@ -1082,7 +1082,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     if (edge.relation !== 'hreflang') continue;
     const sourceNode = nodes.get(edge.from);
     const targetNode = nodes.get(edge.to);
-    const targetPage = fetchedPages.get(edge.to);
+    const targetPage = getFetchedPage(edge.to);
     if (!targetNode || targetNode.fetchState !== 'verified' || !targetPage?.pageFacts) {
       if (targetNode?.fetchState === 'unavailable') edge.verification = 'unavailable';
       continue;

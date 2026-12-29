@@ -13,7 +13,9 @@ export interface ProRouteWorkerResult {
     | 'checkpoint_saved'
     | 'deferred_fairness_slot'
     | 'retry_scheduled_or_failed'
-    | 'deferred_no_budget';
+    | 'deferred_no_budget'
+    | 'cancelled'
+    | 'lease_lost';
   analysisId?: string;
   analysisStatus?: string;
   attempts?: number;
@@ -114,15 +116,37 @@ export async function executeProRouteWorkerOnce(
     const errorMessage = (
       error instanceof Error ? error.message : 'Unknown Pro route worker error'
     ).slice(0, 1000);
-    // Persist the diagnostic before releasing/failing the lease: even if the
-    // state transition itself fails, the original worker error remains visible.
+    // The conditional transition is race-safe: cancellation may revoke the lease
+    // while the analysis promise is still unwinding.
+    const failed = await repository.fail(claim.analysis.id, claim.leaseToken, errorMessage);
+    if (!failed) {
+      const current = await repository.get(claim.analysis.id);
+      const cancelled = current?.status === 'cancelled';
+      await repository.appendEvent({
+        analysisId: claim.analysis.id, invocationId,
+        event: cancelled ? 'analysis_cancelled' : 'worker_lease_lost',
+        level: cancelled ? 'info' : 'warning',
+        message: cancelled
+          ? 'Аудит скасовано користувачем'
+          : 'Worker припинив роботу після втрати lease',
+        details: { errorName: error instanceof Error ? error.name : 'UnknownError' },
+        durationMs: Math.round(performance.now() - startedAt),
+      });
+      return {
+        status: cancelled ? 'cancelled' : 'lease_lost',
+        analysisId: claim.analysis.id,
+        ...(current ? { analysisStatus: current.status } : {}),
+        attempts: claim.analysis.attempts,
+        elapsedMs: Math.round(performance.now() - startedAt),
+      };
+    }
+
     await repository.appendEvent({
       analysisId: claim.analysis.id, invocationId, event: 'worker_error', level: 'error',
       message: 'Помилка під час ітерації Pro',
       details: { errorName: error instanceof Error ? error.name : 'UnknownError', message: errorMessage },
       durationMs: Math.round(performance.now() - startedAt),
     });
-    await repository.fail(claim.analysis.id, claim.leaseToken, errorMessage);
     console.error('[pro-route-worker] analysis failed', {
       invocationId,
       analysisId: claim.analysis.id,

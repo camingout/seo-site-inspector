@@ -63,6 +63,7 @@ export async function runProRouteAnalysis(
   const preflight = await runProPreflight({
     submittedUrl: options.submittedUrl,
     deadlineAt,
+    ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     checkRootVersions: async (variants, signal, timeoutMs) => {
       const result = await options.checkRootVersions(variants, signal, timeoutMs);

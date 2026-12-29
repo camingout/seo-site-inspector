@@ -181,6 +181,72 @@ describe('runProPreflight', () => {
     expect(fetchTerminalPage).toHaveBeenCalledOnce();
   });
 
+  it('reuses a compatible cached terminal page after revalidating the root origin', async () => {
+    const normalizedUrl = 'https://www.example.com/catalog/product?color=red';
+    const cached = terminalPage(normalizedUrl, {
+      pageAnalysis: {
+        context: {
+          url: normalizedUrl,
+          page: {
+            title: 'Cached Product',
+            metaDescription: null,
+            canonical: normalizedUrl,
+            metaRobots: null,
+            htmlLang: 'uk',
+            hreflang: [],
+            headings: [],
+            images: [],
+            diagnostics: {
+              duplicateTitleElements: 0,
+              duplicateMetaDescriptions: 0,
+              duplicateCanonicals: 0,
+              duplicateH1: 0,
+            },
+          },
+        },
+        checkResults: [],
+      },
+    });
+    const checkpoint = {
+      version: 2 as const,
+      primaryOrigin,
+      requestedTerminalUrl: normalizedUrl,
+      terminalUrl: cached.finalUrl,
+      nodes: [],
+      edges: [],
+      findings: [],
+      queue: [],
+      fetchedUrls: [normalizedUrl],
+      fetchedPages: [cached],
+      failedPages: 0,
+      skippedDuplicates: 0,
+      languagePages: 0,
+      stopReasons: [],
+      resumable: true,
+      crossPageContext: {
+        sitemapEntries: [],
+        sitemapInventoryComplete: true,
+        robotsByOrigin: {},
+      },
+    };
+    const fetchTerminalPage = vi.fn();
+
+    const result = await runProPreflight({
+      submittedUrl,
+      checkpoint,
+      checkRootVersions: async (variants) => ({
+        ok: true,
+        primaryOrigin,
+        variants: convergedVariants(variants),
+      }),
+      fetchTerminalPage,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.terminalPage).toBe(cached);
+    expect(fetchTerminalPage).not.toHaveBeenCalled();
+  });
+
   it('keeps user cancellation distinct from deadline exhaustion', async () => {
     const controller = new AbortController();
     const pending = runProPreflight({
