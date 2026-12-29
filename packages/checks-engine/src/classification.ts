@@ -133,18 +133,17 @@ function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassi
             ? 'heuristic_signal'
             : undefined
       : undefined;
-  const inferredClass =
-    indexabilityClass ??
-    sitemapFetchabilityClass ??
-    relationshipRedirectClass ??
-    (result.severity === 'critical'
+  const fallbackClass =
+    result.severity === 'critical'
       ? 'critical_problem'
       : (CHECK_RESULT_CLASSES[result.check] ??
         (result.severity === 'error'
           ? 'serious_problem'
           : result.severity === 'recommendation'
             ? 'recommendation'
-            : 'heuristic_signal')));
+            : 'heuristic_signal'));
+  const inferredClass =
+    indexabilityClass ?? sitemapFetchabilityClass ?? relationshipRedirectClass ?? fallbackClass;
   return result.classification?.resultClass ?? inferredClass;
 }
 
