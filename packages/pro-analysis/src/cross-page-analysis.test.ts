@@ -152,7 +152,15 @@ describe('analyzeProCrossPageRelationships', () => {
       indexable: false,
     });
 
-    const result = analyzeProCrossPageRelationships(graph([source, target]));
+    const graphResult = graph([source, target]);
+    graphResult.edges.push({
+      from: sourceUrl,
+      to: targetUrl,
+      relation: 'canonical',
+      source: 'canonical',
+      verification: 'declared',
+    });
+    const result = analyzeProCrossPageRelationships(graphResult);
     const finding = result.checkResults.find(
       (check) => check.check === 'seo_relationship_canonical_noindex',
     );
@@ -161,6 +169,16 @@ describe('analyzeProCrossPageRelationships', () => {
     expect(finding?.evidence).toMatchObject({
       xRobotsTag: 'noindex',
       noindexSources: ['X-Robots-Tag'],
+      discoveryRelationships: [
+        expect.objectContaining({
+          from: sourceUrl,
+          to: targetUrl,
+          relation: 'canonical',
+          verification: 'declared',
+          sourceState: 'verified',
+          targetState: 'verified',
+        }),
+      ],
     });
     expect(result.analyzedPages).toBe(2);
     expect(result.status).toBe('completed');
