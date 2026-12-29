@@ -197,6 +197,85 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('separates confirmed crawl problems from access and intent signals', () => {
+    expect(
+      classifyCheckResult(
+        result({ check: 'crawl_http_status_availability', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      scoringEligibility: 'included',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'hreflang_reciprocity', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      scoringEligibility: 'included',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'robots_txt_access', severity: 'error' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'robots_page_access', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'page_indexability_directives', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'heuristic_signal',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'internal_link_redirect', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'internal_link_target_blocked', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'internal_link_target_status', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      scoringEligibility: 'included',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'sitemap_url_fetchability',
+          severity: 'warning',
+          evidence: { skipClassification: 'robots_forbidden' },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+  });
+
   it('preserves the hreflang self-reference-only recommendation policy', () => {
     const classified = classifyCheckResult(
       result({
