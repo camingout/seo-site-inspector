@@ -38,9 +38,10 @@ function resolveConfig(input?: CalculateHealthScoreInput['config']): ScoringConf
 }
 
 function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | undefined {
-  // Recommendations remain visible in reports but never affect technical Health Score,
-  // even when a caller explicitly assigns them to a scoring module.
-  if (result.severity === 'recommendation') return null;
+  // The shared result class is authoritative when present; legacy callers fall back to severity.
+  if (result.status === 'failed' && result.resultClass !== undefined
+    && result.resultClass !== 'critical_problem' && result.resultClass !== 'serious_problem') return null;
+  if (result.resultClass === undefined && result.severity === 'recommendation') return null;
   if (result.scoringOwner !== undefined) return result.scoringOwner;
 
   // Crawl diagnostics need explicit ownership: generic `crawl` is not an SEO score module.
@@ -124,12 +125,17 @@ function scoreModule(
   let siteWideFailure = false;
 
   for (const ruleResults of failedByRule.values()) {
-    const firstSeverity = ruleResults[0]?.severity;
+    const effectiveSeverity = (result: ScoringCheckResult): ScoringCheckResult['severity'] => {
+      if (result.resultClass === 'critical_problem') return 'critical';
+      if (result.resultClass === 'serious_problem') return 'error';
+      return result.severity;
+    };
+    const firstSeverity = ruleResults[0] ? effectiveSeverity(ruleResults[0]) : undefined;
     if (!firstSeverity) continue;
     // A rule's penalty must not depend on the order in which page results arrive.
     const severity = ruleResults.reduce(
-      (highest, result) => SEVERITY_ORDER[result.severity] < SEVERITY_ORDER[highest]
-        ? result.severity
+      (highest, result) => SEVERITY_ORDER[effectiveSeverity(result)] < SEVERITY_ORDER[highest]
+        ? effectiveSeverity(result)
         : highest,
       firstSeverity,
     );
