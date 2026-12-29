@@ -9,7 +9,7 @@ export type {
   ScoreModuleId,
 } from '@seo-inspector/scoring-engine';
 export type { CheckResultClassification } from '@seo-inspector/checks-engine';
-export { analyzeCrawlResult } from './analyze-crawl.js';
+export { analyzeCrawlResult, resolveRelationshipScoringOwner } from './analyze-crawl.js';
 export { analyzeUrlRelationships } from './relationship-analyzer.js';
 export { analyzeSeoRelationshipDependencies } from './relationship-analyzer.js';
 export type {
