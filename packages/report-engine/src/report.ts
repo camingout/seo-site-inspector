@@ -25,12 +25,15 @@ function severityForClass(
   return severity;
 }
 
-function findingKey(result: CheckResult, resultClass: string): string {
+function findingKey(
+  result: CheckResult,
+  resultClass: CheckResultClassification['resultClass'],
+): string {
   return JSON.stringify([
     result.check,
     result.category,
     result.scope,
-    severityForClass(result.severity, resultClass as CheckResultClassification['resultClass']),
+    severityForClass(result.severity, resultClass),
     result.status,
     resultClass,
     result.message,
