@@ -39,6 +39,8 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   // Additional crawl, sitemap and relationship policies introduced in this stage.
   crawl_blocked: 'coverage_note',
   crawl_skipped_urls: 'coverage_note',
+  crawl_http_status_availability: 'serious_problem',
+  robots_txt_access: 'serious_problem',
   sitemap_truncated: 'coverage_note',
   sitemap_discovered_url_coverage: 'recommendation',
   sitemap_url_fetchability: 'coverage_note',

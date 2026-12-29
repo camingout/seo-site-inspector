@@ -677,8 +677,8 @@ describe('analyzeCrawlResult', () => {
     expect(result.report.healthScore.modules.find((module) => module.module === 'http_status_availability'))
       .toMatchObject({
         status: 'issues_found',
-        totalChecks: 3,
-        testedChecks: 3,
+        totalChecks: 2,
+        testedChecks: 2,
         failedChecks: 1,
         penalty: 2.75,
       });
