@@ -276,6 +276,57 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('classifies aggregate crawl and sitemap diagnostics without score penalties', () => {
+    expect(
+      classifyCheckResult(
+        result({ check: 'crawl_partial_content_responses', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'internal_link_target_unverified', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'duplicate_title_across_pages', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'sitemap_duplicate_urls', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'sitemap_url_redirect', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      scoringEligibility: 'excluded',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'sitemap_url_http_status', severity: 'error' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      scoringEligibility: 'included',
+    });
+  });
+
   it('preserves the hreflang self-reference-only recommendation policy', () => {
     const classified = classifyCheckResult(
       result({
