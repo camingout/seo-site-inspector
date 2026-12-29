@@ -203,6 +203,46 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('preserves the hreflang self-reference-only recommendation policy', () => {
+    const classified = classifyCheckResult(
+      result({
+        check: 'hreflang_consistency',
+        severity: 'warning',
+        evidence: {
+          missingSelfReference: true,
+          invalidTargets: [],
+          duplicateLanguages: [],
+        },
+      }),
+    );
+
+    expect(classified).toMatchObject({
+      resultClass: 'recommendation',
+      scoringEligibility: 'excluded',
+      confidence: 'medium',
+      guidance: {
+        source: 'google',
+        reference: 'Search Central: localized versions',
+      },
+    });
+  });
+
+  it('preserves Google guidance and low confidence for approved page checks', () => {
+    expect(
+      classifyCheckResult(result({ check: 'missing_title', severity: 'error' })),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      guidance: { source: 'google', reference: 'Search Central: title links' },
+    });
+    expect(
+      classifyCheckResult(result({ check: 'title_quality', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'heuristic_signal',
+      confidence: 'low',
+      guidance: { source: 'internal' },
+    });
+  });
+
   it('does not promote incomplete data through overrides', () => {
     const classified = classifyCheckResult(
       result({
