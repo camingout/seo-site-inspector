@@ -42,8 +42,17 @@ function compareFindings(a: ReportFinding, b: ReportFinding): number {
 }
 
 
-function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInput['audit']): ReportFinding {
-  if (audit.auditType !== 'template_deep' || !audit.templateAudit || finding.scope !== 'page') return finding;
+function assessTemplateFinding(
+  finding: ReportFinding,
+  audit: GenerateReportInput['audit'],
+): ReportFinding {
+  if (
+    audit.auditType !== 'template_deep' ||
+    !audit.templateAudit ||
+    finding.scope !== 'page'
+  ) {
+    return finding;
+  }
 
   const affected = new Set(finding.affectedUrls);
   const representativeGroupMap = new Map<string, {
@@ -59,7 +68,9 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
       const checkedUrls = urls.filter((url) => checked.has(url)).sort();
       if (checkedUrls.length === 0) continue;
       const key = JSON.stringify(checkedUrls);
-      if (!representativeGroupMap.has(key)) representativeGroupMap.set(key, { template, urls: checkedUrls });
+      if (!representativeGroupMap.has(key)) {
+        representativeGroupMap.set(key, { template, urls: checkedUrls });
+      }
     }
   }
   const representativeGroups = [...representativeGroupMap.values()];
@@ -68,7 +79,10 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   );
   if (matchedGroups.length === 0) return finding;
 
-  const signalSignature = (template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number], urls: string[]) => {
+  const signalSignature = (
+    template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number],
+    urls: string[],
+  ) => {
     if (!template.detectedSignals) return null;
     const urlSet = new Set(urls);
     const keys = template.detectedSignals
@@ -83,7 +97,9 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   const signatures = matchedGroups.map((group) => signalSignature(group.template, group.urls));
   const allMatchedHaveSameExplicitSignature = signatures.length >= 2
     && signatures.every((signature) => signature !== null && signature === signatures[0]);
-  const hasConflictingExplicitSignals = new Set(signatures.filter((value): value is string => value !== null)).size > 1;
+  const hasConflictingExplicitSignals = new Set(
+    signatures.filter((value): value is string => value !== null),
+  ).size > 1;
   const classification = allMatchedHaveSameExplicitSignature
     ? 'confirmed_template_problem'
     : matchedGroups.length >= 2 && !hasConflictingExplicitSignals
@@ -159,10 +175,17 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     .map((finding) => assessTemplateFinding(finding, audit))
     .sort(compareFindings);
 
-  const rootCauseGroups = new Map<string, {
+  type RootCauseFinding = {
+    check: string;
+    message: string;
+    relationshipRoles: Set<string>;
+    affectedUrls: Set<string>;
+  };
+  type RootCauseGroup = {
     confidence: 'confirmed' | 'probable' | 'unknown';
-    findings: Map<string, { check: string; message: string; relationshipRoles: Set<string>; affectedUrls: Set<string> }>;
-  }>();
+    findings: Map<string, RootCauseFinding>;
+  };
+  const rootCauseGroups = new Map<string, RootCauseGroup>();
   for (const result of checkResults) {
     if (result.status !== 'failed') continue;
     const classification = classifyCheckResult(result);
@@ -174,14 +197,24 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     }
     const rootCauseId = result.evidence.rootCauseId;
     if (typeof rootCauseId !== 'string' || rootCauseId.length === 0) continue;
-    const confidence = result.evidence.confidence === 'confirmed' || result.evidence.confidence === 'probable'
-      ? result.evidence.confidence
-      : 'unknown';
+    const confidence =
+      result.evidence.confidence === 'confirmed' ||
+      result.evidence.confidence === 'probable'
+        ? result.evidence.confidence
+        : 'unknown';
     const group = rootCauseGroups.get(rootCauseId) ?? { confidence, findings: new Map() };
-    if (confidence === 'confirmed' || (confidence === 'probable' && group.confidence === 'unknown')) group.confidence = confidence;
+    if (
+      confidence === 'confirmed' ||
+      (confidence === 'probable' && group.confidence === 'unknown')
+    ) {
+      group.confidence = confidence;
+    }
     const key = JSON.stringify([result.check, result.message]);
     const finding = group.findings.get(key) ?? {
-      check: result.check, message: result.message, relationshipRoles: new Set<string>(), affectedUrls: new Set<string>(),
+      check: result.check,
+      message: result.message,
+      relationshipRoles: new Set<string>(),
+      affectedUrls: new Set<string>(),
     };
     const role = result.evidence.relationshipRole;
     if (typeof role === 'string') finding.relationshipRoles.add(role);
@@ -200,19 +233,31 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         }))
         .sort((a, b) => a.check.localeCompare(b.check) || a.message.localeCompare(b.message));
       const affectedUrls = [...new Set(findings.flatMap((finding) => finding.affectedUrls))].sort();
-      return { id, confidence: group.confidence, findingCount: findings.length, affectedUrls, findings };
+      return {
+        id,
+        confidence: group.confidence,
+        findingCount: findings.length,
+        affectedUrls,
+        findings,
+      };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const sitemapCoverageResult = checkResults.find((result) => result.check === 'sitemap_discovered_url_coverage');
+  const sitemapCoverageResult = checkResults.find(
+    (result) => result.check === 'sitemap_discovered_url_coverage',
+  );
   const sitemapCoverage = sitemapCoverageResult ? {
     status: sitemapCoverageResult.status,
     discoveredUrlCount: Number(sitemapCoverageResult.evidence.discoveredUrlCount ?? 0),
     inSitemapCount: Number(sitemapCoverageResult.evidence.inSitemapCount ?? 0),
     missingFromSitemapCount: Number(sitemapCoverageResult.evidence.missingFromSitemapCount ?? 0),
-    missingFromSitemapPercent: Number(sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0),
+    missingFromSitemapPercent: Number(
+      sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0,
+    ),
     missingUrls: Array.isArray(sitemapCoverageResult.evidence.missingUrls)
-      ? sitemapCoverageResult.evidence.missingUrls.filter((url): url is string => typeof url === 'string').slice(0, 100)
+      ? sitemapCoverageResult.evidence.missingUrls
+          .filter((url): url is string => typeof url === 'string')
+          .slice(0, 100)
       : [],
     missingUrlsTruncated: sitemapCoverageResult.evidence.missingUrlsTruncated === true,
     coverageComplete: sitemapCoverageResult.evidence.coverageComplete === true,
@@ -232,7 +277,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     const pageGroup = assessment && assessment.templateKeys.length === 1
       ? {
         key: assessment.templateKeys[0]!,
-        label: audit.templateAudit?.templates.find((template) => template.key === assessment.templateKeys[0])?.label
+        label: audit.templateAudit?.templates.find(
+          (template) => template.key === assessment.templateKeys[0],
+        )?.label
           ?? assessment.templateKeys[0]!,
         classification: assessment.classification,
       }
@@ -265,7 +312,8 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       resultClass: finding.resultClass,
       confidence: finding.confidence,
       visibility: finding.visibility,
-      observationConfidence: finding.status === 'failed' ? 'confirmed' as const : 'insufficient_data' as const,
+      observationConfidence:
+        finding.status === 'failed' ? 'confirmed' as const : 'insufficient_data' as const,
       causeConfidence,
       representativeUrl,
       similarUrls,
@@ -301,7 +349,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       passedChecks: checkResults.filter((result) => result.status === 'passed').length,
       failedChecks: checkResults.filter((result) => result.status === 'failed').length,
       skippedChecks: checkResults.filter((result) => result.status === 'skipped').length,
-      insufficientDataChecks: checkResults.filter((result) => result.status === 'insufficient_data').length,
+      insufficientDataChecks: checkResults.filter(
+        (result) => result.status === 'insufficient_data',
+      ).length,
       findingGroups: findings.length,
       affectedPages: affectedPages.size,
     },
