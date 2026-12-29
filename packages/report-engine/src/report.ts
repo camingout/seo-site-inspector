@@ -1,5 +1,5 @@
 import { classifyCheckResult } from '@seo-inspector/checks-engine';
-import type { CheckResult } from '@seo-inspector/checks-engine';
+import type { CheckResult, CheckResultClassification } from '@seo-inspector/checks-engine';
 import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
 import type {
   ActionableIssue,
@@ -16,12 +16,21 @@ const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
   recommendation: 4,
 };
 
+function severityForClass(
+  severity: CheckResult['severity'],
+  resultClass: CheckResultClassification['resultClass'],
+): CheckResult['severity'] {
+  if (resultClass === 'critical_problem') return 'critical';
+  if (resultClass === 'serious_problem') return 'error';
+  return severity;
+}
+
 function findingKey(result: CheckResult, resultClass: string): string {
   return JSON.stringify([
     result.check,
     result.category,
     result.scope,
-    result.severity,
+    severityForClass(result.severity, resultClass as CheckResultClassification['resultClass']),
     result.status,
     resultClass,
     result.message,
@@ -164,7 +173,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         check: result.check,
         category: result.category,
         scope: result.scope,
-        severity: result.severity,
+        severity: severityForClass(result.severity, classification.resultClass),
         message: result.message,
         recommendation: result.recommendation,
         occurrences: 1,
