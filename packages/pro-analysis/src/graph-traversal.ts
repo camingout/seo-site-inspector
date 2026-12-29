@@ -151,7 +151,6 @@ export interface ProRouteGraph {
   crossPageContext?: ProCrossPageContext;
 }
 
-
 export interface ProRouteGraphOptions {
   preflight: ProPreflightResult;
   /** Must be the successful terminal response fetched during preflight; it is not fetched twice. */
