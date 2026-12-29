@@ -146,7 +146,6 @@ export async function runProRouteAnalysis(
       robotsByOrigin: siteDiscovery?.robotsByOrigin ?? {},
       userAgent: options.fetcher?.userAgent ?? 'SEO-Site-Inspector',
     };
-
   }
   const fetchPage = createProRoutePageFetcher(
     {
