@@ -175,6 +175,10 @@ interface AuditReportResponse {
   }>;
   actionableIssues?: ActionableIssueView[];
   findings: Array<{
+    status?: 'failed' | 'insufficient_data';
+    resultClass?: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+    confidence?: 'high' | 'medium' | 'low';
+    visibility?: 'main' | 'details' | 'hidden';
     templateAssessment?: {
       classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
       templateKeys: string[];
@@ -1041,10 +1045,19 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     className="scroll-mt-24 border-b border-slate-800 pb-4 last:border-0 sm:rounded-xl sm:border sm:bg-slate-950/50 sm:p-4"
                   >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
-                    {severityLabels[finding.severity]}
+                  {finding.status === 'insufficient_data' ? (
+                    <span className="rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-xs text-slate-300">
+                      Недостатньо даних · примітка про покриття
+                    </span>
+                  ) : (
+                    <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
+                      {severityLabels[finding.severity]}
+                    </span>
+                  )}
+                  <span className="text-xs text-slate-500">
+                    {finding.status === 'insufficient_data' ? 'URL у цій діагностиці: ' : 'Знайдено на '}
+                    {finding.affectedUrlCount} сторінках
                   </span>
-                  <span className="text-xs text-slate-500">Знайдено на {finding.affectedUrlCount} сторінках</span>
                   {finding.templateAssessment ? (
                     <>
                       <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">
