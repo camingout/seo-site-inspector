@@ -679,9 +679,9 @@ describe('buildProRouteGraph', () => {
 
     expect(fetchPage.mock.calls.filter(([url]) => url === alternateUrl)).toHaveLength(1);
     expect(graph.checkpoint?.languagePages).toBe(2);
-    expect(
-      graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl),
-    ).toHaveLength(1);
+    expect(graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl)).toHaveLength(
+      1,
+    );
   });
 
   it('retains the shared crawler template signal on verified graph nodes', async () => {
