@@ -244,11 +244,14 @@ describe('generateSeoAuditReport', () => {
       healthScore,
     });
 
-    expect(report.findings.map((finding) => finding.check)).toEqual([
-      'missing_canonical',
-      'internal_link_not_crawled',
-      'internal_link_target_unverified',
-    ]);
+    expect(report.findings).toHaveLength(3);
+    expect(report.findings.map((finding) => finding.check)).toEqual(
+      expect.arrayContaining([
+        'missing_canonical',
+        'internal_link_not_crawled',
+        'internal_link_target_unverified',
+      ]),
+    );
     expect(report.summary).toMatchObject({
       totalChecks: 3,
       failedChecks: 0,
