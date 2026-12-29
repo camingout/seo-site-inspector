@@ -136,7 +136,11 @@ export async function GET(
         report.findings.filter(
           (finding) =>
             finding.status === 'failed' &&
-            finding.resultClass !== 'coverage_note' &&
+            (
+              finding.resultClass === 'critical_problem' ||
+              finding.resultClass === 'serious_problem' ||
+              (finding.resultClass === undefined && finding.severity !== 'recommendation')
+            ) &&
             finding.severity === severity,
         ).length,
       ]),
