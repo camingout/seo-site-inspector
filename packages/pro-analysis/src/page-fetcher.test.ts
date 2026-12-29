@@ -80,4 +80,17 @@ describe('createProRoutePageFetcher', () => {
     expect(result.failureReason).toBe('Terminal response is not HTML');
     expect(result.indexable).toBeNull();
   });
+  it('rejects external hosts and arbitrary subdomains before any network request', async () => {
+    const fetchDocument = vi.fn();
+    const fetchPage = createProRoutePageFetcher({ primaryOrigin: 'https://www.example.com' }, fetchDocument);
+
+    await expect(fetchPage('https://example.de/produkt')).rejects.toThrow(
+      'Pro route target is outside the root/www host scope',
+    );
+    await expect(fetchPage('https://shop.example.com/product')).rejects.toThrow(
+      'Pro route target is outside the root/www host scope',
+    );
+    expect(fetchDocument).not.toHaveBeenCalled();
+  });
+
 });
