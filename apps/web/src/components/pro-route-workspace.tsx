@@ -197,7 +197,7 @@ function PageAnalysisReport({
                             Health Score у межах Pro-вибірки
                           </p>
                           <p className="mt-1 text-xs text-text-muted">
-                            Оцінка розрахована за стандартними перевірками сторінок, які вдалося повністю проаналізувати.
+                            Оцінка враховує стандартні перевірки повністю проаналізованих сторінок і підтверджені міжсторінкові проблеми, для яких визначено модуль Health Score.
                           </p>
                         </div>
                         <p className="text-2xl font-semibold tabular-nums text-text-primary">
