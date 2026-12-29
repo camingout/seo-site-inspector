@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import ScheduleCountdown from './schedule-countdown';
+import { classifyCheckResult } from '@seo-inspector/checks-engine';
 
 type ProStatus =
   'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
@@ -41,7 +42,7 @@ interface ProFinding {
 interface ProPageCheckResult {
   check: string;
   category: string;
-  severity: string;
+  severity: 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
   status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
   message: string;
   recommendation: string | null;
@@ -137,9 +138,12 @@ function PageAnalysisReport({
                   {pageAnalysis.pages.length ? (
                     <div className="mt-3 space-y-3">
                       {pageAnalysis.pages.map((page) => {
-                        const pageFindings = page.checkResults.filter(
-                          (check) =>
-                            check.status === 'failed' || check.status === 'insufficient_data',
+                        const classifiedChecks = page.checkResults.map((check) => ({
+                          ...check,
+                          ...classifyCheckResult(check),
+                        }));
+                        const pageFindings = classifiedChecks.filter(
+                          (check) => check.visibility === 'main',
                         );
                         return (
                           <article
@@ -163,7 +167,7 @@ function PageAnalysisReport({
                               </span>
                               {page.analysisStatus === 'completed' ? (
                                 <span className="text-[11px] text-text-muted">
-                                  Перевірок: {page.checkResults.length} · Проблем:{' '}
+                                  Перевірок: {page.checkResults.length} · Критичних проблем:{' '}
                                   {pageFindings.length}
                                 </span>
                               ) : null}
@@ -218,7 +222,7 @@ function PageAnalysisReport({
                                   </div>
                                 ) : (
                                   <p className="mt-2 text-xs text-emerald-300">
-                                    Проблем стандартними перевірками не виявлено.
+                                    Критичних проблем не виявлено; інші діагностики доступні в переліку перевірок.
                                   </p>
                                 )}
                                 <details className="mt-3">
@@ -226,7 +230,7 @@ function PageAnalysisReport({
                                     Усі перевірки ({page.checkResults.length})
                                   </summary>
                                   <div className="mt-2 space-y-1">
-                                    {page.checkResults.map((check, index) => (
+                                    {classifiedChecks.map((check, index) => (
                                       <div
                                         key={check.check + index}
                                         className="flex flex-wrap items-baseline gap-x-2 rounded-md bg-canvas p-2 text-[11px]"
