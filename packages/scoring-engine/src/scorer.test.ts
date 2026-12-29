@@ -373,36 +373,36 @@ describe('calculateHealthScore', () => {
     expect(withRecommendation.criticalIssues).toBe(0);
   });
 
-
   it(
     'excludes classified recommendations, heuristics, information, and coverage notes from score and coverage',
     () => {
-    const baseline = calculateHealthScore({
-      totalPages: 1,
-      results: [result({ status: 'passed' })],
-    });
-    const withNonProblems = calculateHealthScore({
-      totalPages: 1,
-      results: [
-        result({ status: 'passed' }),
-        result({ check: 'title_hint', resultClass: 'recommendation', severity: 'error' }),
-        result({ check: 'weak_heading_signal', resultClass: 'heuristic_signal', severity: 'critical' }),
-        result({ check: 'audit_note', resultClass: 'information', severity: 'critical' }),
-        result({ check: 'coverage_note', resultClass: 'coverage_note', severity: 'critical' }),
-      ],
-    });
+      const baseline = calculateHealthScore({
+        totalPages: 1,
+        results: [result({ status: 'passed' })],
+      });
+      const withNonProblems = calculateHealthScore({
+        totalPages: 1,
+        results: [
+          result({ status: 'passed' }),
+          result({ check: 'title_hint', resultClass: 'recommendation', severity: 'error' }),
+          result({ check: 'weak_heading_signal', resultClass: 'heuristic_signal', severity: 'critical' }),
+          result({ check: 'audit_note', resultClass: 'information', severity: 'critical' }),
+          result({ check: 'coverage_note', resultClass: 'coverage_note', severity: 'critical' }),
+        ],
+      });
 
-    expect(withNonProblems.overallScore).toBe(baseline.overallScore);
-    expect(withNonProblems.coverage).toBe(baseline.coverage);
-    expect(withNonProblems.testedWeight).toBe(baseline.testedWeight);
-    expect(withNonProblems.modules.find((item) => item.module === 'metadata')).toMatchObject({
-      status: 'passed',
-      penalty: 0,
-      totalChecks: 1,
-      testedChecks: 1,
-    });
-    expect(withNonProblems.criticalIssues).toBe(0);
-  });
+      expect(withNonProblems.overallScore).toBe(baseline.overallScore);
+      expect(withNonProblems.coverage).toBe(baseline.coverage);
+      expect(withNonProblems.testedWeight).toBe(baseline.testedWeight);
+      expect(withNonProblems.modules.find((item) => item.module === 'metadata')).toMatchObject({
+        status: 'passed',
+        penalty: 0,
+        totalChecks: 1,
+        testedChecks: 1,
+      });
+      expect(withNonProblems.criticalIssues).toBe(0);
+    },
+  );
 
   it('counts only classified critical problems in the critical issue summary', () => {
     const score = calculateHealthScore({
@@ -467,6 +467,4 @@ describe('calculateHealthScore', () => {
       affectedPages: 2,
     });
   });
-
-
 });
