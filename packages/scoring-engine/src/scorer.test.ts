@@ -404,7 +404,8 @@ describe('calculateHealthScore', () => {
       totalPages: 1,
       results: [
         result({ check: 'false_critical_signal', severity: 'critical', resultClass: 'heuristic_signal' }),
-        result({ check: 'real_critical_problem', severity: 'warning', resultClass: 'critical_problem' }),
+        result({ check: 'real_critical_problem', severity: 'warning', resultClass: 'critical_problem', scoringGroupId: 'critical-root' }),
+        result({ check: 'same_root_cause_second_check', severity: 'critical', resultClass: 'critical_problem', scoringGroupId: 'critical-root' }),
       ],
     });
 
