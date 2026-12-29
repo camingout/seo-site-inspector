@@ -825,5 +825,4 @@ describe('buildProRouteGraph', () => {
     expect(graph.stats.fetchedPages).toBe(1);
     expect(graph.edges).toEqual([]);
   });
-
 });
