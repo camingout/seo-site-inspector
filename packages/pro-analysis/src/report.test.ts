@@ -400,7 +400,7 @@ describe('toProRouteAnalysisReport', () => {
             'https://www.example.com/shared-target',
           ],
           relationshipTypes: ['canonical'],
-          verifiedRelationshipCount: 1,
+          verifiedEndpointRelationshipCount: 1,
           supportingFindings: [],
           supportingRelationships: [],
         },
