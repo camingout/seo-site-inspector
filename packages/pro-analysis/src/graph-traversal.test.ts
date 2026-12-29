@@ -85,7 +85,7 @@ describe('buildProRouteGraph', () => {
     expect(graph.stats.fetchedPages).toBe(3);
   });
 
-  it('keeps hreflang as a parallel branch and does not treat it as a parent', async () => {
+  it('keeps cross-domain hreflang as declared evidence without fetching outside root/www scope', async () => {
     const alternateUrl = 'https://example.de/produkt';
     const terminal = page(terminalUrl, {
       pageFacts: {
@@ -93,20 +93,48 @@ describe('buildProRouteGraph', () => {
         hreflang: [{ lang: 'de', resolvedUrl: alternateUrl }],
       },
     });
-    const graph = await buildProRouteGraph({
-      preflight,
-      terminalPage: terminal,
-      fetchPage: async (url) => page(url),
-    });
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({ preflight, terminalPage: terminal, fetchPage });
 
+    expect(fetchPage).not.toHaveBeenCalled();
     expect(graph.edges).toContainEqual(expect.objectContaining({
       from: terminalUrl, to: alternateUrl, relation: 'hreflang',
-      source: 'hreflang', verification: 'not_observed', language: 'de',
+      source: 'hreflang', verification: 'declared', language: 'de',
+      details: expect.stringContaining('outside the root/www host scope'),
     }));
     expect(graph.nodes).toContainEqual(expect.objectContaining({
-      url: alternateUrl, kind: 'language_alternate', fetchState: 'verified',
+      url: alternateUrl, kind: 'language_alternate', fetchState: 'not_fetched',
+      failureReason: expect.stringContaining('outside the root/www host scope'),
     }));
     expect(graph.edges.some((edge) => edge.to === alternateUrl && edge.relation === 'breadcrumb_parent')).toBe(false);
+  });
+
+  it('counts unique language URLs, not duplicate hreflang declarations, against the language budget', async () => {
+    const germanUrl = origin + '/de/catalog/product';
+    const frenchUrl = origin + '/fr/catalog/product';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        htmlLang: 'uk',
+        hreflang: [
+          { lang: 'de', resolvedUrl: germanUrl },
+          { lang: 'de', resolvedUrl: germanUrl },
+          { lang: 'de', resolvedUrl: germanUrl },
+          { lang: 'fr', resolvedUrl: frenchUrl },
+        ],
+      },
+    });
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({
+      preflight, terminalPage: terminal, fetchPage, maxLanguagePages: 3,
+    });
+
+    expect(fetchPage).toHaveBeenCalledWith(germanUrl, expect.any(AbortSignal));
+    expect(fetchPage).toHaveBeenCalledWith(frenchUrl, expect.any(AbortSignal));
+    expect(fetchPage.mock.calls.filter(([url]) => url === germanUrl)).toHaveLength(1);
+    expect(fetchPage.mock.calls.filter(([url]) => url === frenchUrl)).toHaveLength(1);
+    expect(graph.nodes.filter((node) => node.kind === 'language_alternate' && node.fetchState === 'verified'))
+      .toHaveLength(2);
   });
 
   it('confirms hreflang reciprocity only when the target points back with the source language', async () => {
@@ -123,7 +151,7 @@ describe('buildProRouteGraph', () => {
       fetchPage: async (url) => page(url, {
         pageFacts: {
           sourceUrl: url, htmlLang: 'de',
-          hreflang: [{ lang: 'uk', resolvedUrl: terminalUrl }],
+          hreflang: [{ lang: 'uk-UA', resolvedUrl: terminalUrl }],
         },
       }),
     });
@@ -131,6 +159,33 @@ describe('buildProRouteGraph', () => {
     expect(graph.edges).toContainEqual(expect.objectContaining({
       from: terminalUrl, to: alternateUrl, relation: 'hreflang',
       verification: 'verified', language: 'de',
+    }));
+  });
+
+  it('does not treat conflicting explicit locale regions as equivalent', async () => {
+    const alternateUrl = origin + '/en-gb/product';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl, htmlLang: 'en-US',
+        hreflang: [{ lang: 'en-GB', resolvedUrl: alternateUrl }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) => page(url, {
+        pageFacts: {
+          sourceUrl: url, htmlLang: 'en-GB',
+          hreflang: [{ lang: 'en-GB', resolvedUrl: terminalUrl }],
+        },
+      }),
+    });
+
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl, to: alternateUrl, relation: 'hreflang', verification: 'not_observed',
+    }));
+    expect(graph.findings).toContainEqual(expect.objectContaining({
+      code: 'hreflang_not_reciprocal', from: terminalUrl, to: alternateUrl,
     }));
   });
 
