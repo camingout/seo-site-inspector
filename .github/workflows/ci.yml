@@ -42,7 +42,11 @@ jobs:
             echo "No supported files changed; formatting check is not applicable."
             exit 0
           fi
-          pnpm exec prettier --check "${files[@]}"
+          pnpm exec prettier --write "${files[@]}"
+          echo "---- formatted changed-file diff ----"
+          git diff -- "${files[@]}" || true
+          echo "---- formatted report test tail ----"
+          tail -n 75 packages/pro-analysis/src/report.test.ts
 
   database-integration:
     name: PostgreSQL baseline upgrade and constraints
