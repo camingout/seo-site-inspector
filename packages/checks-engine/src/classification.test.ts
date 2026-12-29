@@ -137,7 +137,8 @@ describe('classifyCheckResult', () => {
     expect(
       classifyCheckResult(result({ check: 'page_indexability_directives', severity: 'warning' })),
     ).toMatchObject({
-      resultClass: 'serious_problem',
+      resultClass: 'heuristic_signal',
+      scoringEligibility: 'excluded',
       visibility: 'details',
     });
     expect(
