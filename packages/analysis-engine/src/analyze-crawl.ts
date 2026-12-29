@@ -1574,6 +1574,26 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       }
     }),
   );
+  const httpStatusScoringPages = input.crawl.pages.filter((page) => {
+    if (page.status === null) return false;
+    try {
+      return !sitemapUrlsForScoring.has(normalizeUrl(page.requestedUrl));
+    } catch {
+      return true;
+    }
+  });
+  const httpStatusFailureRatio =
+    httpStatusScoringPages.length > 0
+      ? httpStatusScoringPages.filter((page) => {
+          const status = page.status;
+          return (
+            status !== null &&
+            (status < 200 ||
+              status >= 300 ||
+              [204, 205, 206, 304].includes(status))
+          );
+        }).length / httpStatusScoringPages.length
+      : 0;
   const healthScore = calculateHealthScore({
     totalPages: pages.length,
     ...(input.notApplicableModules === undefined
@@ -1601,6 +1621,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'crawl_page_errors' ||
         result.check === 'sitemap_url_http_status' ||
         result.check === 'sitemap_url_fetchability'
+          ? { scoringOwner: null }
+          : {}),
+        ...(result.check === 'crawl_http_status_availability' &&
+        sitemapUrlsForScoring.has(normalizeUrl(result.url))
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status' ? { scoringOwner: 'sitemap' as const } : {}),
@@ -1634,7 +1658,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           ? { affectedRatio: Number(result.evidence.affectedRatio ?? 1) }
           : {}),
         ...(result.check === 'crawl_http_status_availability' && result.status === 'failed'
-          ? { affectedRatio: Number(result.evidence.failureRatio ?? 0) }
+          ? { affectedRatio: httpStatusFailureRatio }
           : {}),
         ...(result.check === 'sitemap_discovered_url_coverage'
           ? {
