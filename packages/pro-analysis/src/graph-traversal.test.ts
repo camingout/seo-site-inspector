@@ -309,14 +309,20 @@ describe('buildProRouteGraph', () => {
     const graph = await buildProRouteGraph({ preflight, terminalPage: terminal, fetchPage });
 
     expect(fetchPage).not.toHaveBeenCalledWith(canonicalUrl, expect.anything());
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl, to: canonicalUrl, relation: 'canonical',
-      verification: 'declared',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: canonicalUrl,
+        relation: 'canonical',
+        verification: 'declared',
+      }),
+    );
     expect(graph.nodes.map((node) => node.url)).not.toContain(canonicalUrl);
-    expect(graph.findings).not.toContainEqual(expect.objectContaining({
-      code: 'canonical_target_redirects',
-    }));
+    expect(graph.findings).not.toContainEqual(
+      expect.objectContaining({
+        code: 'canonical_target_redirects',
+      }),
+    );
   });
 
   it('stops at the page budget and reports truncation instead of implying a complete graph', async () => {
