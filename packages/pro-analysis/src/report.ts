@@ -107,6 +107,7 @@ export interface ProRouteAnalysisReport {
     deepAnalysisGroups: number;
     templatePatternGroups: number;
     relationshipRootCauseGroups: number;
+    relationshipDependencyGroups: number;
     confirmedRootCauses: number;
     deepAnalysisHypotheses: number;
   };
@@ -122,6 +123,7 @@ function summarize(
     analyzedPages: 0,
     templatePatterns: [],
     relationshipRootCauses: [],
+    relationshipDependencies: [],
     totalGroups: 0,
     confirmedRootCauses: 0,
     hypotheses: 0,
@@ -149,6 +151,7 @@ function summarize(
     deepAnalysisGroups: deepAnalysis.totalGroups,
     templatePatternGroups: deepAnalysis.templatePatterns.length,
     relationshipRootCauseGroups: deepAnalysis.relationshipRootCauses.length,
+    relationshipDependencyGroups: deepAnalysis.relationshipDependencies.length,
     confirmedRootCauses: deepAnalysis.confirmedRootCauses,
     deepAnalysisHypotheses: deepAnalysis.hypotheses,
   };
