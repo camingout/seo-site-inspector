@@ -83,6 +83,22 @@ describe('classifyCheckResult', () => {
       visibility: 'details',
     });
     expect(
+      classifyCheckResult(
+        result({ check: 'seo_relationship_redirected_url', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'sitemap_discovered_url_coverage', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+    });
+    expect(
       classifyCheckResult(result({ check: 'hreflang_consistency', severity: 'warning' })),
     ).toMatchObject({
       resultClass: 'serious_problem',
