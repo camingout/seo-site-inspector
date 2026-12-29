@@ -514,11 +514,18 @@ describe('analyzeCrawlResult', () => {
           return response(
             url,
             200,
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/gone</loc></url></urlset>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/gone</loc></url><url><loc>https://example.com/noindex</loc></url></urlset>',
             'application/xml',
           );
         }
         if (url.endsWith('/gone')) return response(url, 404, 'Not found', 'text/plain');
+        if (url.endsWith('/noindex')) {
+          return response(
+            url,
+            200,
+            '<html><head><meta name="robots" content="noindex"><title>Noindex</title></head><body><h1>Noindex</h1></body></html>',
+          );
+        }
         return response(
           url,
           200,
@@ -548,6 +555,9 @@ describe('analyzeCrawlResult', () => {
     expect(
       result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty,
     ).toBeGreaterThan(0);
+    expect(
+      result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.failedChecks,
+    ).toBe(2);
   });
 
   it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
