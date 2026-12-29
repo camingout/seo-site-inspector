@@ -76,16 +76,21 @@ function resolveRootCausePenalties(
       explicitAffectedRatio === undefined &&
       affectedUrls.size === 0 &&
       group.some((result) => result.scope === 'site');
-    const affectedRatio =
-      explicitAffectedRatio !== undefined
-        ? clamp(explicitAffectedRatio, 0, 1)
-        : affectedUrls.size > 0
-          ? totalPages > 0
-            ? clamp(affectedUrls.size / totalPages, 0, 1)
-            : 1
-          : siteWideFailure
-            ? 1
-            : 0;
+    const inferredAffectedRatio =
+      affectedUrls.size > 0
+        ? totalPages > 0
+          ? affectedUrls.size / totalPages
+          : 1
+        : 0;
+    const affectedRatio = clamp(
+      Math.max(
+        explicitAffectedRatio ?? 0,
+        inferredAffectedRatio,
+        siteWideFailure ? 1 : 0,
+      ),
+      0,
+      1,
+    );
     const candidateImpacts = new Map<ScoreModuleId, number>();
     for (const result of group) {
       const ownerModule = resolveOwnerModule(result);
