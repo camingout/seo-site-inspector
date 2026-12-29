@@ -1,0 +1,76 @@
+name: Temporary Prettier formatter
+
+on:
+  push:
+    branches:
+      - feat/health-score-scoring-eligibility
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.event.head_commit.message != 'chore: apply Prettier formatting'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Format the Health Score PR files
+        run: |
+          pnpm exec prettier --write \
+            apps/web/src/app/api/audits/[auditId]/report/route.ts \
+            apps/web/src/components/audit-report-panel.tsx \
+            apps/web/src/components/pro-route-workspace.tsx \
+            apps/web/src/lib/audit-report.ts \
+            packages/analysis-engine/src/analyze-crawl.test.ts \
+            packages/analysis-engine/src/analyze-crawl.ts \
+            packages/analysis-engine/src/analyze.ts \
+            packages/analysis-engine/src/index.ts \
+            packages/checks-engine/src/classification.test.ts \
+            packages/checks-engine/src/classification.ts \
+            packages/checks-engine/src/types.ts \
+            packages/pro-analysis/src/report.test.ts \
+            packages/pro-analysis/src/report.ts \
+            packages/report-engine/src/report.test.ts \
+            packages/report-engine/src/report.ts \
+            packages/scoring-engine/src/index.ts \
+            packages/scoring-engine/src/scorer.test.ts \
+            packages/scoring-engine/src/scorer.ts \
+            packages/scoring-engine/src/types.ts
+      - name: Commit formatting changes
+        run: |
+          if git diff --quiet; then
+            echo "All targeted files are already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/src/app/api/audits/[auditId]/report/route.ts \
+            apps/web/src/components/audit-report-panel.tsx \
+            apps/web/src/components/pro-route-workspace.tsx \
+            apps/web/src/lib/audit-report.ts \
+            packages/analysis-engine/src/analyze-crawl.test.ts \
+            packages/analysis-engine/src/analyze-crawl.ts \
+            packages/analysis-engine/src/analyze.ts \
+            packages/analysis-engine/src/index.ts \
+            packages/checks-engine/src/classification.test.ts \
+            packages/checks-engine/src/classification.ts \
+            packages/checks-engine/src/types.ts \
+            packages/pro-analysis/src/report.test.ts \
+            packages/pro-analysis/src/report.ts \
+            packages/report-engine/src/report.test.ts \
+            packages/report-engine/src/report.ts \
+            packages/scoring-engine/src/index.ts \
+            packages/scoring-engine/src/scorer.test.ts \
+            packages/scoring-engine/src/scorer.ts \
+            packages/scoring-engine/src/types.ts
+          git commit -m "chore: apply Prettier formatting"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
