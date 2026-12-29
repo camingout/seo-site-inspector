@@ -266,9 +266,7 @@ function resolveScoringEligibility(
     return 'excluded';
   }
   if (result.check === 'sitemap_url_fetchability') {
-    return result.evidence?.skipClassification === 'robots_disallow'
-      ? 'included'
-      : 'excluded';
+    return result.evidence?.skipClassification === 'robots_disallow' ? 'included' : 'excluded';
   }
   if (result.check === 'seo_relationship_redirected_url') {
     const signalTypes = signalTypesFor(result);
