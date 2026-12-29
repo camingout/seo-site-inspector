@@ -4,7 +4,7 @@ import type { CheckResult } from './types.js';
 
 function result(overrides: Partial<CheckResult> = {}): CheckResult {
   return {
-    check: 'missing_title',
+    check: 'legacy_check',
     category: 'metadata',
     scope: 'page',
     severity: 'error',
@@ -122,5 +122,44 @@ describe('classifyCheckResult', () => {
       visibility: 'details',
       guidance: { source: 'google', reference: 'Search Central' },
     });
+  });
+});
+
+
+describe('per-check classification policy', () => {
+  it('treats a missing hreflang self-reference as a recommendation', () => {
+    const classified = classifyCheckResult(
+      result({
+        check: 'hreflang_consistency',
+        severity: 'warning',
+        evidence: {
+          missingSelfReference: true,
+          invalidTargets: [],
+          duplicateLanguages: [],
+        },
+      }),
+    );
+
+    expect(classified).toMatchObject({
+      resultClass: 'recommendation',
+      confidence: 'medium',
+      visibility: 'details',
+    });
+  });
+
+  it('keeps malformed hreflang targets as serious problems', () => {
+    const classified = classifyCheckResult(
+      result({
+        check: 'hreflang_consistency',
+        severity: 'warning',
+        evidence: {
+          missingSelfReference: true,
+          invalidTargets: [{ lang: 'uk', href: '/missing/' }],
+          duplicateLanguages: [],
+        },
+      }),
+    );
+
+    expect(classified.resultClass).toBe('serious_problem');
   });
 });
