@@ -3,7 +3,14 @@ import type { SeoAuditReport } from '@seo-inspector/report-engine';
 
 import { isAuditId } from '@/lib/audit-progress';
 import { restoreLegacyHttpAvailability, type LegacyHttpUrlRow } from '@/lib/legacy-http-module';
-import { getFindingModulePages, getFindingModuleSeverities, getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from '@/lib/audit-report';
+import {
+  getFindingModulePages,
+  getFindingModuleSeverities,
+  getSitemapFindingDetails,
+  isInternalLinkFinding,
+  isReportSeverity,
+  paginateReportFindings,
+} from '@/lib/audit-report';
 
 export const runtime = 'nodejs';
 
@@ -39,13 +46,22 @@ export async function GET(request: Request, context: {
   const affectedUrlPageSize = 20;
   for (const [key, value] of params.entries()) {
     if (key.startsWith('affectedPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
-      return Response.json({ error: 'Affected URL pagination value is out of range' }, { status: 400 });
+      return Response.json(
+        { error: 'Affected URL pagination value is out of range' },
+        { status: 400 },
+      );
     }
     if (key.startsWith('linkPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
       return Response.json({ error: 'Link pagination value is out of range' }, { status: 400 });
     }
   }
-  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 100
+  ) {
     return Response.json({ error: 'Pagination values are out of range' }, { status: 400 });
   }
 
@@ -72,7 +88,12 @@ export async function GET(request: Request, context: {
     if (!row) return Response.json({ error: 'Audit not found' }, { status: 404 });
     if (!row.report) {
       return Response.json(
-        { error: row.status === 'failed' ? 'Audit did not produce a report' : 'Report is not ready' },
+        {
+          error:
+            row.status === 'failed'
+              ? 'Audit did not produce a report'
+              : 'Report is not ready',
+        },
         { status: row.status === 'failed' ? 404 : 409 },
       );
     }
@@ -136,7 +157,10 @@ export async function GET(request: Request, context: {
         recommendation: finding.recommendation,
         occurrences: finding.occurrences,
         affectedUrlCount: finding.affectedUrls.length,
-        affectedUrls: finding.affectedUrls.slice(affectedUrlOffset, affectedUrlOffset + affectedUrlPageSize),
+        affectedUrls: finding.affectedUrls.slice(
+          affectedUrlOffset,
+          affectedUrlOffset + affectedUrlPageSize,
+        ),
         affectedUrlsPage: affectedUrlPage,
         affectedUrlsPageSize: affectedUrlPageSize,
         affectedUrlsHasMore: affectedUrlOffset + affectedUrlPageSize < finding.affectedUrls.length,
@@ -146,24 +170,46 @@ export async function GET(request: Request, context: {
           sitemapDetailsTotal: getSitemapFindingDetails(finding).length,
         } : {}),
         ...(finding.check.startsWith('seo_relationship_') ? {
-          relationshipDetails: finding.evidence.slice(0, 50).map((item) => ({ url: item.url, evidence: item.evidence })),
+          relationshipDetails: finding.evidence.slice(0, 50).map((item) => ({
+            url: item.url,
+            evidence: item.evidence,
+          })),
         } : {}),
         ...((finding.check.startsWith('hreflang_') || finding.check === 'html_lang_consistency') ? {
-          hreflangDetails: finding.evidence.slice(0, 50).map((item) => ({ url: item.url, evidence: item.evidence })),
+          hreflangDetails: finding.evidence.slice(0, 50).map((item) => ({
+            url: item.url,
+            evidence: item.evidence,
+          })),
         } : {}),
         ...(isInternalLinkFinding(finding.check) ? {
           linkDetails: finding.evidence.slice(linkOffset, linkOffset + linkPageSize).map((item) => ({
             sourceUrl: typeof item.evidence.sourceUrl === 'string' ? item.evidence.sourceUrl : null,
-            targetUrl: typeof item.evidence.targetUrl === 'string' ? item.evidence.targetUrl : item.url,
+            targetUrl:
+              typeof item.evidence.targetUrl === 'string'
+                ? item.evidence.targetUrl
+                : item.url,
             anchorTexts: Array.isArray(item.evidence.anchorTexts)
-              ? item.evidence.anchorTexts.filter((value): value is string => typeof value === 'string').slice(0, 5)
+              ? item.evidence.anchorTexts
+                  .filter((value): value is string => typeof value === 'string')
+                  .slice(0, 5)
               : [],
             occurrences: Number(item.evidence.occurrences ?? 1),
-            targetStatus: typeof item.evidence.targetStatus === 'number' ? item.evidence.targetStatus : null,
+            targetStatus:
+              typeof item.evidence.targetStatus === 'number'
+                ? item.evidence.targetStatus
+                : null,
             finalUrl: typeof item.evidence.finalUrl === 'string' ? item.evidence.finalUrl : null,
-            redirectChain: Array.isArray(item.evidence.redirectChain) ? item.evidence.redirectChain.slice(0, 5) : [],
-            robotsStatus: typeof item.evidence.robotsStatus === 'string' ? item.evidence.robotsStatus : null,
-            robotsMatchedRule: typeof item.evidence.robotsMatchedRule === 'string' ? item.evidence.robotsMatchedRule : null,
+            redirectChain: Array.isArray(item.evidence.redirectChain)
+              ? item.evidence.redirectChain.slice(0, 5)
+              : [],
+            robotsStatus:
+              typeof item.evidence.robotsStatus === 'string'
+                ? item.evidence.robotsStatus
+                : null,
+            robotsMatchedRule:
+              typeof item.evidence.robotsMatchedRule === 'string'
+                ? item.evidence.robotsMatchedRule
+                : null,
           })),
           linkDetailsTotal: finding.evidence.length,
           linkDetailsPage: linkPage,
@@ -175,7 +221,10 @@ export async function GET(request: Request, context: {
             failureCount: Number(finding.evidence[0]?.evidence.failureCount ?? 0),
             failures: Array.isArray(finding.evidence[0]?.evidence.failures)
               ? (finding.evidence[0].evidence.failures as Array<{
-                  requestedUrl: string; finalUrl: string | null; status: number | null; error: string | null;
+                  requestedUrl: string;
+                  finalUrl: string | null;
+                  status: number | null;
+                  error: string | null;
                 }>).slice(0, 50)
               : [],
           },
@@ -198,7 +247,12 @@ export async function GET(request: Request, context: {
         ...(finding.check === 'sitemap_invalid_lastmod' ? {
           sitemapWarningDetails: finding.evidence.flatMap((item) => {
             const warnings = Array.isArray(item.evidence.warnings) ? item.evidence.warnings : [];
-            return warnings.filter((warning): warning is { url: string; reason: string; sourceSitemap?: string } =>
+            return warnings.filter(
+              (warning): warning is {
+                url: string;
+                reason: string;
+                sourceSitemap?: string;
+              } =>
               typeof warning === 'object' && warning !== null &&
               typeof (warning as { url?: unknown }).url === 'string' &&
               typeof (warning as { reason?: unknown }).reason === 'string',
@@ -217,11 +271,25 @@ export async function GET(request: Request, context: {
           crawlDetails: {
             skippedCount: Number(finding.evidence[0]?.evidence.skippedCount ?? 0),
             skippedUrls: Array.isArray(finding.evidence[0]?.evidence.skippedUrls)
-              ? (finding.evidence[0].evidence.skippedUrls as Array<{ url: string; reason: string }>).slice(0, 10)
+              ? (
+                  finding.evidence[0].evidence.skippedUrls as Array<{
+                    url: string;
+                    reason: string;
+                  }>
+                ).slice(0, 10)
               : [],
-            overflowInternalLinkCount: Number(finding.evidence[0]?.evidence.overflowInternalLinkCount ?? 0),
-            overflowInternalLinkSamples: Array.isArray(finding.evidence[0]?.evidence.overflowInternalLinkSamples)
-              ? (finding.evidence[0].evidence.overflowInternalLinkSamples as Array<{ url: string; reason: string }>).slice(0, 10)
+            overflowInternalLinkCount: Number(
+              finding.evidence[0]?.evidence.overflowInternalLinkCount ?? 0,
+            ),
+            overflowInternalLinkSamples: Array.isArray(
+              finding.evidence[0]?.evidence.overflowInternalLinkSamples,
+            )
+              ? (
+                  finding.evidence[0].evidence.overflowInternalLinkSamples as Array<{
+                    url: string;
+                    reason: string;
+                  }>
+                ).slice(0, 10)
               : [],
           },
         } : {}),
