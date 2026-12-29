@@ -231,6 +231,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     analyzedPages: 0,
     templatePatterns: [],
     relationshipRootCauses: [],
+    relationshipDependencies: [],
     totalGroups: 0,
     confirmedRootCauses: 0,
     hypotheses: 0,
