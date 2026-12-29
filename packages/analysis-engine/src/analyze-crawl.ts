@@ -91,6 +91,10 @@ export function extractAffectedSourceUrls(result: CheckResult): string[] | undef
     : [];
   if (referenceUrls.length > 0) return [...new Set(referenceUrls)];
 
+  if (typeof result.evidence.rootCauseId === 'string' && result.url) {
+    return [result.url];
+  }
+
   if (result.check.startsWith('seo_relationship_')) {
     const relationshipSourceUrl = result.evidence.sourceUrl;
     const targetUrl = result.evidence.targetUrl;
