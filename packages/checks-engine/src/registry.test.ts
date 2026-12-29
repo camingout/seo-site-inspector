@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { classifyCheckResult } from './classification.js';
 import { runPageChecks } from './runner.js';
 import type { CheckContext } from './types.js';
 
@@ -83,9 +84,9 @@ describe('registered check classifications', () => {
 
     expect(results).toHaveLength(21);
     for (const result of results) {
-      expect(result.classification, result.check).toBeDefined();
-      expect(result.classification?.resultClass, result.check).toBeTruthy();
-      expect(result.classification?.visibility, result.check).toBe('details');
+      const classified = classifyCheckResult(result);
+      expect(classified.resultClass, result.check).toBeTruthy();
+      expect(classified.visibility, result.check).toBe('details');
     }
   });
 
@@ -97,6 +98,6 @@ describe('registered check classifications', () => {
     })[0]!;
 
     expect(result.status).toBe('failed');
-    expect(result.classification?.resultClass).toBe('coverage_note');
+    expect(classifyCheckResult(result).resultClass).toBe('coverage_note');
   });
 });
