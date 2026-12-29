@@ -356,10 +356,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   });
 
   const recommendations = findings
-    .filter(
-      (finding) =>
-        finding.resultClass === 'recommendation' && finding.recommendation !== null,
-    )
+    .filter((finding) => finding.recommendation !== null)
     .map((finding) => ({
       check: finding.check,
       severity: finding.severity,
