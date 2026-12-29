@@ -231,6 +231,49 @@ describe('classifyCheckResult', () => {
     );
   });
 
+  it('classifies HTTP availability and broken internal links by observed outcome', () => {
+    expectClassification(
+      {
+        check: 'crawl_http_status_availability',
+        severity: 'notice',
+        status: 'passed',
+        evidence: { status: 200, error: null },
+      },
+      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+    );
+    expectClassification(
+      {
+        check: 'crawl_http_status_availability',
+        severity: 'error',
+        status: 'failed',
+        evidence: { status: 404, error: null },
+      },
+      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+    );
+    expectClassification(
+      {
+        check: 'crawl_http_status_availability',
+        severity: 'error',
+        status: 'failed',
+        evidence: { status: null, error: 'Connection reset' },
+      },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      {
+        check: 'crawl_http_status_availability',
+        severity: 'warning',
+        status: 'failed',
+        evidence: { status: 302, error: null },
+      },
+      { resultClass: 'recommendation', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'internal_link_broken', severity: 'error' },
+      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+    );
+  });
+
   it('separates technical sitemap fetch failures from crawl coverage', () => {
     expectClassification(
       { check: 'sitemap_fetch_errors', severity: 'error' },
