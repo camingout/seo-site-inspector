@@ -1309,6 +1309,17 @@ describe('analyzeCrawlResult', () => {
     });
     expect(
       result.checkResults.find(
+        (item) => item.check === 'sitemap_url_noindex' && item.url?.endsWith('/header-noindex'),
+      )?.evidence.rootCauseId,
+    ).toBe(
+      result.checkResults.find(
+        (item) =>
+          item.check === 'seo_relationship_sitemap_noindex' &&
+          item.evidence.targetUrl === 'https://example.com/header-noindex',
+      )?.evidence.rootCauseId,
+    );
+    expect(
+      result.checkResults.find(
         (item) =>
           item.check === 'page_indexability_directives' && item.url?.endsWith('/header-noindex'),
       ),
@@ -1951,6 +1962,19 @@ describe('analyzeCrawlResult', () => {
         'internal_link_redirect',
         'internal_link_target_blocked',
       ]),
+    );
+    expect(
+      result.checkResults.find(
+        (item) =>
+          item.check === 'internal_link_broken' &&
+          item.evidence.targetUrl === 'https://example.com/missing',
+      )?.evidence.rootCauseId,
+    ).toBe(
+      result.checkResults.find(
+        (item) =>
+          item.check === 'seo_relationship_internal_link_target_http_error' &&
+          item.evidence.targetUrl === 'https://example.com/missing',
+      )?.evidence.rootCauseId,
     );
     expect(
       result.report.healthScore.modules.find((module) => module.module === 'internal_links')
