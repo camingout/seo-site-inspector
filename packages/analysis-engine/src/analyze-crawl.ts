@@ -52,17 +52,40 @@ export function resolveRelationshipScoringOwner(result: CheckResult): ScoreModul
   return null;
 }
 
-function extractAffectedSourceUrls(result: CheckResult): string[] | undefined {
+export function extractAffectedSourceUrls(result: CheckResult): string[] | undefined {
+  const explicitUrls = result.evidence.affectedUrls;
+  if (Array.isArray(explicitUrls)) {
+    const urls = explicitUrls.filter((value): value is string => typeof value === 'string');
+    if (urls.length > 0) return [...new Set(urls)];
+  }
+
   const references = result.evidence.references;
-  if (!Array.isArray(references)) return undefined;
-  const urls = references.flatMap((reference) => {
-    if (!reference || typeof reference !== 'object' || Array.isArray(reference)) {
-      return [];
+  const referenceUrls = Array.isArray(references)
+    ? references.flatMap((reference) => {
+        if (!reference || typeof reference !== 'object' || Array.isArray(reference)) {
+          return [];
+        }
+        const sourceUrl = (reference as Record<string, unknown>).sourceUrl;
+        return typeof sourceUrl === 'string' ? [sourceUrl] : [];
+      })
+    : [];
+  if (referenceUrls.length > 0) return [...new Set(referenceUrls)];
+
+  if (result.check.startsWith('seo_relationship_')) {
+    const sourceUrl = result.evidence.sourceUrl;
+    const targetUrl = result.evidence.targetUrl;
+    if (
+      result.check === 'seo_relationship_hreflang_reciprocity' &&
+      typeof sourceUrl === 'string' &&
+      typeof targetUrl === 'string'
+    ) {
+      return [...new Set([sourceUrl, targetUrl])];
     }
-    const sourceUrl = (reference as Record<string, unknown>).sourceUrl;
-    return typeof sourceUrl === 'string' ? [sourceUrl] : [];
-  });
-  return urls.length > 0 ? [...new Set(urls)] : undefined;
+    if (typeof sourceUrl === 'string') return [sourceUrl];
+    return result.url ? [result.url] : undefined;
+  }
+
+  return undefined;
 }
 function hasNoIndexDirective(value: string | null | undefined): boolean {
   return (value ?? '').split(/[,\s:;]+/).some((directive) => {
