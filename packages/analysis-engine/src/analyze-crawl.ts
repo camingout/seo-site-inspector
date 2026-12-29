@@ -1530,8 +1530,6 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'sitemap_url_http_status' ||
         result.check === 'sitemap_url_noindex' ||
         result.check === 'sitemap_url_fetchability' ||
-        result.check === 'internal_link_broken' ||
-        result.check === 'internal_link_target_status'
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status'
