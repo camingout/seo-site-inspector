@@ -36,6 +36,7 @@ function resolveRootCausePenalties(
   results: ScoringCheckResult[],
   totalPages: number,
   config: ScoringConfig,
+  notApplicable: Set<ScoreModuleId>,
 ): RootCausePenalty[] {
   const groups = new Map<string, ScoringCheckResult[]>();
   for (const result of results) {
@@ -88,7 +89,7 @@ function resolveRootCausePenalties(
     const candidateImpacts = new Map<ScoreModuleId, number>();
     for (const result of group) {
       const ownerModule = resolveOwnerModule(result);
-      if (!ownerModule) continue;
+      if (!ownerModule || notApplicable.has(ownerModule)) continue;
       const impact =
         config.moduleWeights[ownerModule] *
         config.severityPenaltyFactors[severity] *
@@ -342,10 +343,12 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   }
 
   const normalizedResults = input.results.map(normalizeScoringResult);
+  const notApplicable = new Set(input.notApplicableModules ?? []);
   const rootCausePenalties = resolveRootCausePenalties(
     normalizedResults,
     input.totalPages,
     config,
+    notApplicable,
   );
   const byModule = new Map<ScoreModuleId, ScoringCheckResult[]>();
   for (const result of normalizedResults) {
@@ -356,7 +359,6 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     byModule.set(ownerModule, group);
   }
 
-  const notApplicable = new Set(input.notApplicableModules ?? []);
   const modules = MODULE_IDS.map((moduleId) =>
     scoreModule(
       moduleId,
