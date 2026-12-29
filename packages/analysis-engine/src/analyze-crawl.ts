@@ -1534,6 +1534,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'internal_link_target_status'
           ? { scoringOwner: null }
           : {}),
+        ...(result.check === 'sitemap_url_fetchability' &&
+        (result.evidence.skipClassification === 'robots_disallow' ||
+          result.evidence.skipClassification === 'robots_forbidden')
+          ? { scoringOwner: 'crawlability_indexability' as const }
+          : {}),
         ...(result.check === 'seo_relationship_redirected_url'
           ? { scoringOwner: resolveRelationshipScoringOwner(result) }
           : {}),
