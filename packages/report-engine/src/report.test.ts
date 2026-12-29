@@ -731,8 +731,18 @@ describe('generateSeoAuditReport', () => {
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
       checkResults: [
-        check({ check: 'critical_page', severity: 'critical', url: 'https://example.com/a/', recommendation: null }),
-        check({ check: 'serious_page', severity: 'error', url: 'https://example.com/b/', recommendation: null }),
+        check({
+          check: 'critical_page',
+          severity: 'critical',
+          url: 'https://example.com/a/',
+          recommendation: null,
+        }),
+        check({
+          check: 'serious_page',
+          severity: 'error',
+          url: 'https://example.com/b/',
+          recommendation: null,
+        }),
         check({
           check: 'recommendation_page',
           severity: 'error',
