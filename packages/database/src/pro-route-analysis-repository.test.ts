@@ -126,15 +126,72 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
         id, firstClaim!.leaseToken, checkpoint, report,
       );
       expect(saved).toMatchObject({
-        id, status: 'queued', attempts: 0, checkpoint, report, completedAt: null,
+        id, status: 'queued', attempts: 1, checkpoint, report, completedAt: null,
       });
 
       const secondClaim = await repository!.claimNext({
         workerId: 'slice-worker-2', leaseMs: 60_000, analysisId: id,
       });
       expect(secondClaim?.analysis.checkpoint).toEqual(checkpoint);
-      expect(secondClaim?.analysis.attempts).toBe(1);
+      expect(secondClaim?.analysis.attempts).toBe(2);
       expect((await repository!.get(id))?.checkpoint).toBeNull();
+    } finally {
+      if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+    }
+  });
+
+  it('finishes as partial after the maximum number of resumable worker slices', async () => {
+    const id = randomUUID();
+    const domain = id + '.example';
+    const submittedUrl = 'https://' + domain + '/catalog/item';
+    const checkpoint = {
+      version: 2,
+      primaryOrigin: 'https://' + domain,
+      requestedTerminalUrl: submittedUrl,
+      terminalUrl: submittedUrl,
+      queue: [{ url: 'https://' + domain + '/catalog', kind: 'parent' }],
+      fetchedUrls: [submittedUrl],
+      resumable: true,
+    };
+    const report = {
+      schemaVersion: '1',
+      status: 'partial',
+      request: {
+        submittedUrl,
+        primaryOrigin: 'https://' + domain,
+        normalizedTerminalUrl: submittedUrl,
+      },
+      execution: { stopReasons: [] },
+      summary: { nodes: 1, notFetchedNodes: 1 },
+    };
+
+    try {
+      await repository!.create({
+        id, submittedUrl, engineVersion: 'test-engine', maxAttempts: 1,
+      });
+      const claim = await repository!.claimNext({
+        workerId: 'slice-limit-worker', leaseMs: 60_000, analysisId: id,
+      });
+      expect(claim?.analysis.attempts).toBe(1);
+
+      const saved = await repository!.saveCheckpoint(id, claim!.leaseToken, checkpoint, report);
+
+      expect(saved).toMatchObject({
+        id,
+        status: 'partial',
+        attempts: 1,
+        checkpoint: null,
+        completedAt: expect.anything(),
+        report: {
+          status: 'partial',
+          execution: {
+            stopReasons: ['Maximum worker slice limit reached'],
+          },
+        },
+      });
+      expect(await repository!.claimNext({
+        workerId: 'slice-limit-worker-2', leaseMs: 60_000, analysisId: id,
+      })).toBeNull();
     } finally {
       if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
     }
