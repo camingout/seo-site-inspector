@@ -45,13 +45,25 @@ export async function GET(request: Request, context: {
   const linkPageSize = 20;
   const affectedUrlPageSize = 20;
   for (const [key, value] of params.entries()) {
-    if (key.startsWith('affectedPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
+    if (
+      key.startsWith('affectedPage:') &&
+      (!/^\d+$/.test(value) ||
+        !Number.isSafeInteger(Number(value)) ||
+        Number(value) < 1 ||
+        Number(value) > 10000)
+    ) {
       return Response.json(
         { error: 'Affected URL pagination value is out of range' },
         { status: 400 },
       );
     }
-    if (key.startsWith('linkPage:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1 || Number(value) > 10000)) {
+    if (
+      key.startsWith('linkPage:') &&
+      (!/^\d+$/.test(value) ||
+        !Number.isSafeInteger(Number(value)) ||
+        Number(value) < 1 ||
+        Number(value) > 10000)
+    ) {
       return Response.json({ error: 'Link pagination value is out of range' }, { status: 400 });
     }
   }
@@ -182,7 +194,9 @@ export async function GET(request: Request, context: {
           })),
         } : {}),
         ...(isInternalLinkFinding(finding.check) ? {
-          linkDetails: finding.evidence.slice(linkOffset, linkOffset + linkPageSize).map((item) => ({
+          linkDetails: finding.evidence
+            .slice(linkOffset, linkOffset + linkPageSize)
+            .map((item) => ({
             sourceUrl: typeof item.evidence.sourceUrl === 'string' ? item.evidence.sourceUrl : null,
             targetUrl:
               typeof item.evidence.targetUrl === 'string'
