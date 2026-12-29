@@ -26,18 +26,28 @@ export function getSitemapFindingDetails(finding: ReportFinding): SitemapFinding
   const details: SitemapFindingDetail[] = [];
   for (const item of finding.evidence) {
     const evidence = item.evidence;
-    const key = finding.check === 'sitemap_duplicate_urls' ? 'duplicates'
-      : finding.check === 'sitemap_duplicate_documents' ? 'duplicates'
-        : finding.check === 'sitemap_duplicate_references' ? 'duplicates'
-          : finding.check === 'sitemap_document_aliases' ? 'aliases' : null;
+    const key =
+      finding.check === 'sitemap_duplicate_urls'
+        ? 'duplicates'
+        : finding.check === 'sitemap_duplicate_documents'
+          ? 'duplicates'
+          : finding.check === 'sitemap_duplicate_references'
+            ? 'duplicates'
+            : finding.check === 'sitemap_document_aliases'
+              ? 'aliases'
+              : null;
     if (key) {
       const groups = Array.isArray(evidence[key]) ? evidence[key] : [];
       for (const group of groups) {
         if (typeof group !== 'object' || group === null) continue;
         const value = group as Record<string, unknown>;
         details.push({
-          url: typeof value.normalizedUrl === 'string' ? value.normalizedUrl
-            : typeof value.normalizedFinalUrl === 'string' ? value.normalizedFinalUrl : item.url,
+          url:
+            typeof value.normalizedUrl === 'string'
+              ? value.normalizedUrl
+              : typeof value.normalizedFinalUrl === 'string'
+                ? value.normalizedFinalUrl
+                : item.url,
           count: typeof value.occurrenceCount === 'number' ? value.occurrenceCount : null,
           sources: asStrings(value.sources),
           sourceSitemaps: asStrings(value.sourceSitemaps),
@@ -72,7 +82,6 @@ export function isInternalLinkFinding(check: string): boolean {
   ].includes(check);
 }
 
-
 const findingModuleByCategory: Record<string, string> = {
   crawlability: 'crawlability_indexability',
   indexability: 'crawlability_indexability',
@@ -94,22 +103,30 @@ export function findingModuleId(category: string): string | null {
   return findingModuleByCategory[category.trim().toLowerCase()] ?? null;
 }
 
-
 /** Returns the highest finding severity for each module across the filtered report. */
 export function getFindingModuleSeverities(
   findings: ReportFinding[],
   severity: ReportSeverity | null = null,
 ): Record<string, ReportSeverity> {
   const rank: Record<ReportSeverity, number> = {
-    critical: 0, error: 1, warning: 2, notice: 3, recommendation: 4,
+    critical: 0,
+    error: 1,
+    warning: 2,
+    notice: 3,
+    recommendation: 4,
   };
-  const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+  const problemFindings = findings.filter((finding) => finding.status !== 'insufficient_data');
+  const filtered =
+    severity === null
+      ? problemFindings
+      : problemFindings.filter((finding) => finding.severity === severity);
   const severities: Record<string, ReportSeverity> = {};
   for (const finding of filtered) {
     const moduleId = findingModuleId(finding.category);
-    if (moduleId !== null && (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])) {
+    if (
+      moduleId !== null &&
+      (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])
+    ) {
       severities[moduleId] = finding.severity;
     }
   }
@@ -125,9 +142,8 @@ export function getFindingModulePages(
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
     throw new RangeError('pageSize must be an integer between 1 and 100');
   }
-  const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+  const filtered =
+    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
   const pages: Record<string, number> = {};
   filtered.forEach((finding, index) => {
     const moduleId = findingModuleId(finding.category);
@@ -161,9 +177,8 @@ export function paginateReportFindings(
     throw new RangeError('pageSize must be an integer between 1 and 100');
   }
 
-  const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+  const filtered =
+    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
   const total = filtered.length;
   const totalPages = Math.ceil(total / pageSize);
   const start = (page - 1) * pageSize;

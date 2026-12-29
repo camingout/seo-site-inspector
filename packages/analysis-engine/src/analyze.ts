@@ -1,5 +1,6 @@
 import {
   runPageChecks,
+  classifyCheckResult,
   type CheckResult,
   type CheckRunOptions,
 } from '@seo-inspector/checks-engine';
@@ -49,6 +50,8 @@ export function analyzeCrawledPages(input: AnalyzeCrawledPagesInput): AuditAnaly
       scope: result.scope,
       severity: result.severity,
       status: result.status,
+      resultClass: classifyCheckResult(result).resultClass,
+      ...(result.scoringGroupId === undefined ? {} : { scoringGroupId: result.scoringGroupId }),
       url: result.url,
     })),
   });

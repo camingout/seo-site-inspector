@@ -38,9 +38,16 @@ function resolveConfig(input?: CalculateHealthScoreInput['config']): ScoringConf
 }
 
 function resolveOwnerModule(result: ScoringCheckResult): ScoreModuleId | null | undefined {
-  // Recommendations remain visible in reports but never affect technical Health Score,
-  // even when a caller explicitly assigns them to a scoring module.
-  if (result.severity === 'recommendation') return null;
+  // The shared result class is authoritative when present; legacy callers fall back to severity.
+  if (
+    result.status === 'failed' &&
+    result.resultClass !== undefined &&
+    result.resultClass !== 'critical_problem' &&
+    result.resultClass !== 'serious_problem'
+  ) {
+    return null;
+  }
+  if (result.resultClass === undefined && result.severity === 'recommendation') return null;
   if (result.scoringOwner !== undefined) return result.scoringOwner;
 
   // Crawl diagnostics need explicit ownership: generic `crawl` is not an SEO score module.
@@ -72,26 +79,51 @@ function scoreModule(
   config: ScoringConfig,
   notApplicable: boolean,
 ): ScoreModuleResult {
-  const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
+  const insufficientDataChecks = results.filter(
+    (result) => result.status === 'insufficient_data',
+  ).length;
   const skippedChecks = results.filter((result) => result.status === 'skipped').length;
+
+  // Advisory and informational failed checks must not dilute coverage or change the score.
+  // Coverage notes remain in the denominator only when the execution status is incomplete.
+  const scoreRelevantResults = results.filter((result) => {
+    if (result.status !== 'failed' || result.resultClass === undefined) return true;
+    return result.resultClass === 'critical_problem' || result.resultClass === 'serious_problem';
+  });
 
   if (notApplicable) {
     return {
-      module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
-      totalChecks: results.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
-      failedChecks: 0, affectedPages: 0,
+      module: moduleId,
+      weight,
+      score: null,
+      penalty: 0,
+      status: 'not_applicable',
+      totalChecks: scoreRelevantResults.length,
+      testedChecks: 0,
+      insufficientDataChecks,
+      skippedChecks,
+      failedChecks: 0,
+      affectedPages: 0,
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
   }
-
-  const tested = results.filter((result) => result.status === 'passed' || result.status === 'failed');
+  const tested = scoreRelevantResults.filter(
+    (result) => result.status === 'passed' || result.status === 'failed',
+  );
   if (tested.length === 0) {
     const hasInsufficientData = insufficientDataChecks > 0;
     return {
-      module: moduleId, weight, score: null, penalty: 0,
+      module: moduleId,
+      weight,
+      score: null,
+      penalty: 0,
       status: hasInsufficientData ? 'insufficient_data' : 'not_tested',
-      totalChecks: results.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
-      failedChecks: 0, affectedPages: 0,
+      totalChecks: scoreRelevantResults.length,
+      testedChecks: 0,
+      insufficientDataChecks,
+      skippedChecks,
+      failedChecks: 0,
+      affectedPages: 0,
       explanation: hasInsufficientData
         ? `Недостатньо даних для оцінювання модуля; пропущено перевірок: ${skippedChecks}.`
         : skippedChecks > 0
@@ -100,12 +132,19 @@ function scoreModule(
     };
   }
 
-  const failed = tested.filter((result) => result.status === 'failed');
+  const failed = tested.filter(
+    (result) =>
+      result.status === 'failed' &&
+      (result.resultClass === undefined
+        ? result.severity !== 'recommendation'
+        : result.resultClass === 'critical_problem' || result.resultClass === 'serious_problem'),
+  );
   const failedByRule = new Map<string, ScoringCheckResult[]>();
   for (const result of failed) {
-    const group = failedByRule.get(result.check) ?? [];
+    const groupKey = result.scoringGroupId ?? result.check;
+    const group = failedByRule.get(groupKey) ?? [];
     group.push(result);
-    failedByRule.set(result.check, group);
+    failedByRule.set(groupKey, group);
   }
 
   let penalty = 0;
@@ -113,13 +152,19 @@ function scoreModule(
   let siteWideFailure = false;
 
   for (const ruleResults of failedByRule.values()) {
-    const firstSeverity = ruleResults[0]?.severity;
+    const effectiveSeverity = (result: ScoringCheckResult): ScoringCheckResult['severity'] => {
+      if (result.resultClass === 'critical_problem') return 'critical';
+      if (result.resultClass === 'serious_problem') return 'error';
+      return result.severity;
+    };
+    const firstSeverity = ruleResults[0] ? effectiveSeverity(ruleResults[0]) : undefined;
     if (!firstSeverity) continue;
     // A rule's penalty must not depend on the order in which page results arrive.
     const severity = ruleResults.reduce(
-      (highest, result) => SEVERITY_ORDER[result.severity] < SEVERITY_ORDER[highest]
-        ? result.severity
-        : highest,
+      (highest, result) =>
+        SEVERITY_ORDER[effectiveSeverity(result)] < SEVERITY_ORDER[highest]
+          ? effectiveSeverity(result)
+          : highest,
       firstSeverity,
     );
 
@@ -131,18 +176,20 @@ function scoreModule(
     const explicitRatios = ruleResults
       .map((result) => result.affectedRatio)
       .filter((ratio): ratio is number => ratio !== undefined);
-    const explicitAffectedRatio = explicitRatios.length > 0
-      ? Math.max(...explicitRatios)
-      : undefined;
+    const explicitAffectedRatio =
+      explicitRatios.length > 0 ? Math.max(...explicitRatios) : undefined;
     const affectsWholeSite = ruleResults.some((result) => result.scope === 'site');
     siteWideFailure ||= affectsWholeSite && explicitAffectedRatio === undefined;
-    const affectedRatio = explicitAffectedRatio !== undefined
-      ? clamp(explicitAffectedRatio, 0, 1)
-      : affectsWholeSite
-        ? 1
-        : totalPages > 0
-          ? clamp(urls.size / totalPages, 0, 1)
-          : (urls.size > 0 ? 1 : 0);
+    const affectedRatio =
+      explicitAffectedRatio !== undefined
+        ? clamp(explicitAffectedRatio, 0, 1)
+        : affectsWholeSite
+          ? 1
+          : totalPages > 0
+            ? clamp(urls.size / totalPages, 0, 1)
+            : urls.size > 0
+              ? 1
+              : 0;
 
     penalty += weight * config.severityPenaltyFactors[severity] * affectedRatio;
   }
@@ -156,21 +203,32 @@ function scoreModule(
     weight,
     score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
-    status: failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
-    totalChecks: results.length,
+    status:
+      failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
+    totalChecks: scoreRelevantResults.length,
     testedChecks: tested.length,
     insufficientDataChecks,
     skippedChecks,
     failedChecks,
     affectedPages: siteWideFailure
       ? totalPages
-      : Math.max(affectedUrls.size, Math.round(totalPages * [...failedByRule.values()]
-        .reduce((maximum, ruleResults) => Math.max(maximum, ...ruleResults.map((result) => result.affectedRatio ?? 0)), 0))),
-    explanation: failedChecks > 0
-      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
-      : incompleteChecks > 0
-        ? `Виконано ${tested.length} із ${results.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
-        : 'Усі виконані перевірки модуля пройдено.',
+      : Math.max(
+          affectedUrls.size,
+          Math.round(
+            totalPages *
+              [...failedByRule.values()].reduce(
+                (maximum, ruleResults) =>
+                  Math.max(maximum, ...ruleResults.map((result) => result.affectedRatio ?? 0)),
+                0,
+              ),
+          ),
+        ),
+    explanation:
+      failedChecks > 0
+        ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
+        : incompleteChecks > 0
+          ? `Виконано ${tested.length} із ${scoreRelevantResults.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
+          : 'Усі виконані перевірки модуля пройдено.',
   };
 }
 
@@ -189,7 +247,10 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
       throw new RangeError(`Weight for ${module} must be a finite non-negative number`);
     }
   }
-  const totalConfiguredWeight = Object.values(config.moduleWeights).reduce((sum, weight) => sum + weight, 0);
+  const totalConfiguredWeight = Object.values(config.moduleWeights).reduce(
+    (sum, weight) => sum + weight,
+    0,
+  );
   if (!Number.isFinite(totalConfiguredWeight) || Math.abs(totalConfiguredWeight - 100) > 0.001) {
     throw new RangeError('Configured module weights must sum to 100');
   }
@@ -235,19 +296,25 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     const checkCoverage = item.testedChecks / item.totalChecks;
     return sum + item.score * checkCoverage;
   }, 0);
-  const overallScore = testedWeight > 0
-    ? round(clamp((earnedPoints / testedWeight) * 100, 0, 100))
-    : null;
-  const coverage = applicableWeight > 0
-    ? round((testedWeight / applicableWeight) * 100)
-    : 100;
-  const criticalIssues = input.results.filter((result) => {
-    const ownerModule = resolveOwnerModule(result);
-    return ownerModule != null
-      && !notApplicable.has(ownerModule)
-      && result.status === 'failed'
-      && result.severity === 'critical';
-  }).length;
+  const overallScore =
+    testedWeight > 0 ? round(clamp((earnedPoints / testedWeight) * 100, 0, 100)) : null;
+  const coverage = applicableWeight > 0 ? round((testedWeight / applicableWeight) * 100) : 100;
+  const criticalIssueKeys = new Set(
+    input.results.flatMap((result) => {
+      const ownerModule = resolveOwnerModule(result);
+      const isCritical =
+        result.resultClass === undefined
+          ? result.severity === 'critical'
+          : result.resultClass === 'critical_problem';
+      return ownerModule != null &&
+        !notApplicable.has(ownerModule) &&
+        result.status === 'failed' &&
+        isCritical
+        ? [result.scoringGroupId ?? result.check]
+        : [];
+    }),
+  );
+  const criticalIssues = criticalIssueKeys.size;
 
   return {
     version: config.version,
@@ -257,8 +324,9 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     testedWeight: round(testedWeight),
     criticalIssues,
     modules,
-    explanation: overallScore === null
-      ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
-      : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
+    explanation:
+      overallScore === null
+        ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
+        : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
   };
 }

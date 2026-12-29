@@ -38,11 +38,22 @@ interface ProFinding {
   to?: string;
   message: string;
 }
+type ProCheckResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+
 interface ProPageCheckResult {
   check: string;
   category: string;
-  severity: string;
+  severity: 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
   status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
+  resultClass?: ProCheckResultClass;
+  confidence?: 'high' | 'medium' | 'low';
+  visibility?: 'main' | 'details' | 'hidden';
   message: string;
   recommendation: string | null;
 }
@@ -139,7 +150,10 @@ function PageAnalysisReport({
                       {pageAnalysis.pages.map((page) => {
                         const pageFindings = page.checkResults.filter(
                           (check) =>
-                            check.status === 'failed' || check.status === 'insufficient_data',
+                            check.visibility === 'main' ||
+                            (check.visibility === undefined &&
+                              check.status === 'failed' &&
+                              check.severity === 'critical'),
                         );
                         return (
                           <article
@@ -163,7 +177,7 @@ function PageAnalysisReport({
                               </span>
                               {page.analysisStatus === 'completed' ? (
                                 <span className="text-[11px] text-text-muted">
-                                  Перевірок: {page.checkResults.length} · Проблем:{' '}
+                                  Перевірок: {page.checkResults.length} · Критичних проблем:{' '}
                                   {pageFindings.length}
                                 </span>
                               ) : null}
@@ -218,7 +232,7 @@ function PageAnalysisReport({
                                   </div>
                                 ) : (
                                   <p className="mt-2 text-xs text-emerald-300">
-                                    Проблем стандартними перевірками не виявлено.
+                                    Критичних проблем не виявлено; інші діагностики доступні в переліку перевірок.
                                   </p>
                                 )}
                                 <details className="mt-3">

@@ -63,16 +63,23 @@ describe('generateSeoAuditReport', () => {
       failedChecks: 2,
       skippedChecks: 1,
       insufficientDataChecks: 1,
-      findingGroups: 1,
+      criticalProblemChecks: 0,
+      seriousProblemChecks: 2,
+      recommendationChecks: 0,
+      heuristicSignalChecks: 0,
+      coverageNoteChecks: 1,
+      informationChecks: 2,
+      findingGroups: 2,
       affectedPages: 2,
     });
-    expect(report.findings[0]?.occurrences).toBe(2);
-    expect(report.findings[0]?.affectedUrls).toEqual([
+    const titleFinding = report.findings.find((finding) => finding.check === 'missing_title');
+    expect(titleFinding?.occurrences).toBe(2);
+    expect(titleFinding?.affectedUrls).toEqual([
       'https://example.com/a/',
       'https://example.com/b/',
     ]);
-    expect(report.findings[0]?.evidence).toHaveLength(2);
-    expect(report.recommendations).toHaveLength(1);
+    expect(titleFinding?.evidence).toHaveLength(2);
+    expect(report.recommendations).toHaveLength(2);
     expect(report.healthScore).toBe(healthScore);
   });
 
@@ -86,13 +93,23 @@ describe('generateSeoAuditReport', () => {
           check: 'internal_link_broken',
           scope: 'link',
           url: targetUrl,
-          evidence: { sourceUrl: 'https://example.com/a/', targetUrl, anchorTexts: ['Каталог'], occurrences: 1 },
+          evidence: {
+            sourceUrl: 'https://example.com/a/',
+            targetUrl,
+            anchorTexts: ['Каталог'],
+            occurrences: 1,
+          },
         }),
         check({
           check: 'internal_link_broken',
           scope: 'link',
           url: targetUrl,
-          evidence: { sourceUrl: 'https://example.com/b/', targetUrl, anchorTexts: ['Детальніше'], occurrences: 2 },
+          evidence: {
+            sourceUrl: 'https://example.com/b/',
+            targetUrl,
+            anchorTexts: ['Детальніше'],
+            occurrences: 2,
+          },
         }),
       ],
       healthScore,
@@ -108,7 +125,7 @@ describe('generateSeoAuditReport', () => {
     ]);
   });
 
-  it('includes internal-link diagnostics with insufficient data without counting them as failures', () => {
+  it('keeps incomplete link diagnostics out of failed-check counts', () => {
     const report = generateSeoAuditReport({
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
@@ -122,7 +139,10 @@ describe('generateSeoAuditReport', () => {
           url: 'https://example.com/not-crawled/',
           message: 'Не вдалося перевірити ціль внутрішнього посилання',
           recommendation: 'Ціль не була перевірена в межах цього обходу.',
-          evidence: { sourceUrl: 'https://example.com/a/', targetUrl: 'https://example.com/not-crawled/' },
+          evidence: {
+            sourceUrl: 'https://example.com/a/',
+            targetUrl: 'https://example.com/not-crawled/',
+          },
         }),
         check({
           check: 'internal_link_target_unverified',
@@ -133,7 +153,10 @@ describe('generateSeoAuditReport', () => {
           url: 'https://example.com/robots-unavailable/',
           message: 'Не вдалося перевірити дозвіл robots.txt для цільового URL',
           recommendation: 'Повторіть перевірку, коли robots.txt стане доступним.',
-          evidence: { sourceUrl: 'https://example.com/b/', targetUrl: 'https://example.com/robots-unavailable/' },
+          evidence: {
+            sourceUrl: 'https://example.com/b/',
+            targetUrl: 'https://example.com/robots-unavailable/',
+          },
         }),
         check({
           check: 'missing_canonical',
@@ -145,6 +168,7 @@ describe('generateSeoAuditReport', () => {
     });
 
     expect(report.findings.map((finding) => finding.check)).toEqual([
+      'missing_canonical',
       'internal_link_not_crawled',
       'internal_link_target_unverified',
     ]);
@@ -152,11 +176,17 @@ describe('generateSeoAuditReport', () => {
       totalChecks: 3,
       failedChecks: 0,
       insufficientDataChecks: 3,
-      findingGroups: 2,
+      criticalProblemChecks: 0,
+      seriousProblemChecks: 0,
+      recommendationChecks: 0,
+      heuristicSignalChecks: 0,
+      coverageNoteChecks: 3,
+      informationChecks: 0,
+      findingGroups: 3,
       affectedPages: 0,
     });
-    expect(report.recommendations).toHaveLength(2);
-    expect(report.findings.every((finding) => finding.scope === 'link')).toBe(true);
+    expect(report.recommendations).toHaveLength(3);
+    expect(report.findings.filter((finding) => finding.scope === 'link')).toHaveLength(2);
   });
 
   it('groups findings only when they share an explicit root cause ID', () => {
@@ -168,12 +198,20 @@ describe('generateSeoAuditReport', () => {
         check({
           check: 'seo_relationship_canonical_target_http_error',
           url: 'https://example.com/source-a/',
-          evidence: { rootCauseId: sharedRootCauseId, confidence: 'confirmed', relationshipRole: 'consequence' },
+          evidence: {
+            rootCauseId: sharedRootCauseId,
+            confidence: 'confirmed',
+            relationshipRole: 'consequence',
+          },
         }),
         check({
           check: 'seo_relationship_hreflang_target_http_error',
           url: 'https://example.com/source-b/',
-          evidence: { rootCauseId: sharedRootCauseId, confidence: 'confirmed', relationshipRole: 'consequence' },
+          evidence: {
+            rootCauseId: sharedRootCauseId,
+            confidence: 'confirmed',
+            relationshipRole: 'consequence',
+          },
         }),
         check({
           check: 'seo_relationship_language_conflict',
@@ -184,26 +222,28 @@ describe('generateSeoAuditReport', () => {
       healthScore,
     });
 
-    expect(report.relationshipRootCauses).toEqual([{
-      id: sharedRootCauseId,
-      confidence: 'confirmed',
-      findingCount: 2,
-      affectedUrls: ['https://example.com/source-a/', 'https://example.com/source-b/'],
-      findings: [
-        {
-          check: 'seo_relationship_canonical_target_http_error',
-          message: 'Відсутній Title',
-          relationshipRoles: ['consequence'],
-          affectedUrls: ['https://example.com/source-a/'],
-        },
-        {
-          check: 'seo_relationship_hreflang_target_http_error',
-          message: 'Відсутній Title',
-          relationshipRoles: ['consequence'],
-          affectedUrls: ['https://example.com/source-b/'],
-        },
-      ],
-    }]);
+    expect(report.relationshipRootCauses).toEqual([
+      {
+        id: sharedRootCauseId,
+        confidence: 'confirmed',
+        findingCount: 2,
+        affectedUrls: ['https://example.com/source-a/', 'https://example.com/source-b/'],
+        findings: [
+          {
+            check: 'seo_relationship_canonical_target_http_error',
+            message: 'Відсутній Title',
+            relationshipRoles: ['consequence'],
+            affectedUrls: ['https://example.com/source-a/'],
+          },
+          {
+            check: 'seo_relationship_hreflang_target_http_error',
+            message: 'Відсутній Title',
+            relationshipRoles: ['consequence'],
+            affectedUrls: ['https://example.com/source-b/'],
+          },
+        ],
+      },
+    ]);
   });
 
   it('prioritizes severity before affected page count', () => {
@@ -237,29 +277,30 @@ describe('generateSeoAuditReport', () => {
     expect(report.findings).toHaveLength(2);
   });
 
-
   it('exposes sitemap coverage metrics even when the check passes and creates no finding', () => {
     const report = generateSeoAuditReport({
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
-      checkResults: [check({
-        check: 'sitemap_discovered_url_coverage',
-        category: 'sitemap',
-        scope: 'site',
-        severity: 'notice',
-        status: 'passed',
-        message: 'Усі виявлені URL присутні в sitemap',
-        recommendation: null,
-        evidence: {
-          discoveredUrlCount: 12,
-          inSitemapCount: 12,
-          missingFromSitemapCount: 0,
-          missingFromSitemapPercent: 0,
-          missingUrls: [],
-          missingUrlsTruncated: false,
-          coverageComplete: true,
-        },
-      })],
+      checkResults: [
+        check({
+          check: 'sitemap_discovered_url_coverage',
+          category: 'sitemap',
+          scope: 'site',
+          severity: 'notice',
+          status: 'passed',
+          message: 'Усі виявлені URL присутні в sitemap',
+          recommendation: null,
+          evidence: {
+            discoveredUrlCount: 12,
+            inSitemapCount: 12,
+            missingFromSitemapCount: 0,
+            missingFromSitemapPercent: 0,
+            missingUrls: [],
+            missingUrlsTruncated: false,
+            coverageComplete: true,
+          },
+        }),
+      ],
       healthScore,
     });
 
@@ -276,29 +317,30 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
-
   it('classifies findings only against checked Template Deep Audit representatives', () => {
     const templateAudit = {
       inventoryUrlCount: 60,
       selectedUrlCount: 3,
       checkedUrlCount: 3,
-      templates: [{
-        key: '/product/:slug',
-        label: 'Product',
-        urlCount: 60,
-        selectedUrls: [
-          'https://example.com/product/a/',
-          'https://example.com/product/b/',
-          'https://example.com/product/c/',
-        ],
-        checkedUrls: [
-          'https://example.com/product/a/',
-          'https://example.com/product/b/',
-          'https://example.com/product/c/',
-        ],
-        checkedUrlCount: 3,
-        selectionReason: 'Representative group',
-      }],
+      templates: [
+        {
+          key: '/product/:slug',
+          label: 'Product',
+          urlCount: 60,
+          selectedUrls: [
+            'https://example.com/product/a/',
+            'https://example.com/product/b/',
+            'https://example.com/product/c/',
+          ],
+          checkedUrls: [
+            'https://example.com/product/a/',
+            'https://example.com/product/b/',
+            'https://example.com/product/c/',
+          ],
+          checkedUrlCount: 3,
+          selectionReason: 'Representative group',
+        },
+      ],
     };
     const templateAuditInput = {
       ...audit,
@@ -323,7 +365,9 @@ describe('generateSeoAuditReport', () => {
     const likely = generateSeoAuditReport({
       audit: templateAuditInput,
       generatedAt,
-      checkResults: templateAudit.templates[0]!.checkedUrls.slice(0, 2).map((url) => check({ url })),
+      checkResults: templateAudit.templates[0]!.checkedUrls.slice(0, 2).map((url) =>
+        check({ url }),
+      ),
       healthScore,
     });
     expect(likely.findings[0]?.templateAssessment?.classification).toBe('likely_systemic_problem');
@@ -354,32 +398,37 @@ describe('generateSeoAuditReport', () => {
       inventoryUrlCount: 4,
       selectedUrlCount: 4,
       checkedUrlCount: 4,
-      templates: [{
-        key: '/product/:slug',
-        label: 'Product',
-        urlCount: 4,
-        selectedUrls: [englishOne, ukrainianOne, englishTwo, ukrainianTwo],
-        checkedUrls: [englishOne, ukrainianOne, englishTwo, ukrainianTwo],
-        checkedUrlCount: 4,
-        representativeGroups: [[englishOne, ukrainianOne], [englishTwo, ukrainianTwo]],
-        selectionReason: 'Complete hreflang groups',
-        detectedSignals: [
-          {
-            key: 'product-schema-fingerprint',
-            type: 'product',
-            confidence: 0.92,
-            evidence: ['Schema.org Product'],
-            representativeUrls: [englishOne, englishTwo],
-          },
-          {
-            key: 'webpage-structural-fingerprint',
-            type: 'webpage',
-            confidence: 0.61,
-            evidence: ['Generic page structure'],
-            representativeUrls: [ukrainianOne, ukrainianTwo],
-          },
-        ],
-      }],
+      templates: [
+        {
+          key: '/product/:slug',
+          label: 'Product',
+          urlCount: 4,
+          selectedUrls: [englishOne, ukrainianOne, englishTwo, ukrainianTwo],
+          checkedUrls: [englishOne, ukrainianOne, englishTwo, ukrainianTwo],
+          checkedUrlCount: 4,
+          representativeGroups: [
+            [englishOne, ukrainianOne],
+            [englishTwo, ukrainianTwo],
+          ],
+          selectionReason: 'Complete hreflang groups',
+          detectedSignals: [
+            {
+              key: 'product-schema-fingerprint',
+              type: 'product',
+              confidence: 0.92,
+              evidence: ['Schema.org Product'],
+              representativeUrls: [englishOne, englishTwo],
+            },
+            {
+              key: 'webpage-structural-fingerprint',
+              type: 'webpage',
+              confidence: 0.61,
+              evidence: ['Generic page structure'],
+              representativeUrls: [ukrainianOne, ukrainianTwo],
+            },
+          ],
+        },
+      ],
     };
 
     const report = generateSeoAuditReport({
@@ -404,29 +453,31 @@ describe('generateSeoAuditReport', () => {
       inventoryUrlCount: 20,
       selectedUrlCount: 2,
       checkedUrlCount: 2,
-      templates: [{
-        key: '/:page',
-        label: 'Flat page',
-        urlCount: 20,
-        selectedUrls: [firstUrl, secondUrl],
-        checkedUrls: [firstUrl, secondUrl],
-        checkedUrlCount: 2,
-        selectionReason: 'Representative group',
-        detectedSignals: [
-          {
-            type: 'article',
-            confidence: 0.91,
-            evidence: ['Schema.org Article'],
-            representativeUrls: [firstUrl],
-          },
-          {
-            type: 'product',
-            confidence: 0.88,
-            evidence: ['Schema.org Product', 'product gallery'],
-            representativeUrls: [secondUrl],
-          },
-        ],
-      }],
+      templates: [
+        {
+          key: '/:page',
+          label: 'Flat page',
+          urlCount: 20,
+          selectedUrls: [firstUrl, secondUrl],
+          checkedUrls: [firstUrl, secondUrl],
+          checkedUrlCount: 2,
+          selectionReason: 'Representative group',
+          detectedSignals: [
+            {
+              type: 'article',
+              confidence: 0.91,
+              evidence: ['Schema.org Article'],
+              representativeUrls: [firstUrl],
+            },
+            {
+              type: 'product',
+              confidence: 0.88,
+              evidence: ['Schema.org Product', 'product gallery'],
+              representativeUrls: [secondUrl],
+            },
+          ],
+        },
+      ],
     };
 
     const report = generateSeoAuditReport({
@@ -496,15 +547,17 @@ describe('generateSeoAuditReport', () => {
       inventoryUrlCount: 3,
       selectedUrlCount: 2,
       checkedUrlCount: 2,
-      templates: [{
-        key: '/:page',
-        label: 'Flat page',
-        urlCount: 3,
-        selectedUrls: [firstUrl, secondUrl],
-        checkedUrls: [firstUrl, secondUrl],
-        checkedUrlCount: 2,
-        selectionReason: 'Representative group',
-      }],
+      templates: [
+        {
+          key: '/:page',
+          label: 'Flat page',
+          urlCount: 3,
+          selectedUrls: [firstUrl, secondUrl],
+          checkedUrls: [firstUrl, secondUrl],
+          checkedUrlCount: 2,
+          selectionReason: 'Representative group',
+        },
+      ],
     };
 
     const report = generateSeoAuditReport({
@@ -534,7 +587,6 @@ describe('generateSeoAuditReport', () => {
     expect(report.recommendations).toEqual([]);
   });
 
-
   it('counts only page-scoped URLs as affected pages', () => {
     const report = generateSeoAuditReport({
       audit,
@@ -549,16 +601,21 @@ describe('generateSeoAuditReport', () => {
 
     expect(report.summary.affectedPages).toBe(2);
     expect(report.summary.failedChecks).toBe(3);
+    expect(report.summary.seriousProblemChecks).toBe(3);
+    expect(report.summary.recommendationChecks).toBe(0);
+    expect(report.summary.heuristicSignalChecks).toBe(0);
     expect(report.summary.findingGroups).toBe(2);
   });
 
   it('rejects invalid audit page counts', () => {
-    expect(() => generateSeoAuditReport({
-      audit: { ...audit, totalPages: -1 },
-      generatedAt: '2026-12-18T00:02:00.000Z',
-      checkResults: [],
-      healthScore,
-    })).toThrow(RangeError);
+    expect(() =>
+      generateSeoAuditReport({
+        audit: { ...audit, totalPages: -1 },
+        generatedAt: '2026-12-18T00:02:00.000Z',
+        checkResults: [],
+        healthScore,
+      }),
+    ).toThrow(RangeError);
   });
 
   it('creates one actionable issue with a representative URL and similar pages', () => {
@@ -587,21 +644,23 @@ describe('generateSeoAuditReport', () => {
     expect(report.actionableIssues[0]?.evidence).toHaveLength(3);
   });
 
-  it('labels repeated unclassified symptoms as a CMS/template hypothesis, not a confirmed cause', () => {
+  it('labels repeated symptoms as a CMS/template hypothesis', () => {
     const urls = ['https://example.com/one/', 'https://example.com/two/'];
     const templateAudit = {
       inventoryUrlCount: 20,
       selectedUrlCount: 2,
       checkedUrlCount: 2,
-      templates: [{
-        key: '/:page',
-        label: 'Unclassified pages',
-        urlCount: 20,
-        selectedUrls: urls,
-        checkedUrls: urls,
-        checkedUrlCount: 2,
-        selectionReason: 'Representative sample',
-      }],
+      templates: [
+        {
+          key: '/:page',
+          label: 'Unclassified pages',
+          urlCount: 20,
+          selectedUrls: urls,
+          checkedUrls: urls,
+          checkedUrlCount: 2,
+          selectionReason: 'Representative sample',
+        },
+      ],
     };
     const report = generateSeoAuditReport({
       audit: { ...audit, auditType: 'template_deep', templateAudit },
@@ -616,23 +675,132 @@ describe('generateSeoAuditReport', () => {
       observationConfidence: 'confirmed',
       causeConfidence: 'hypothesis',
       affectedUrlCount: 2,
-      causeNote: 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.',
+      causeNote:
+        'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.',
     });
+  });
+
+  it('shows only critical problems in the main summary', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ check: 'critical_issue', severity: 'critical' }),
+        check({ check: 'serious_issue', severity: 'error' }),
+        check({ check: 'recommendation_issue', severity: 'recommendation' }),
+        check({ check: 'heuristic_issue', severity: 'warning' }),
+        check({ check: 'incomplete_check', status: 'insufficient_data' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.actionableIssues).toHaveLength(5);
+    const byCheck = new Map(report.actionableIssues.map((issue) => [issue.checks[0], issue]));
+    expect(byCheck.get('critical_issue')).toMatchObject({
+      resultClass: 'critical_problem',
+      visibility: 'main',
+      disposition: 'problem',
+    });
+    expect(byCheck.get('serious_issue')).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+      disposition: 'problem',
+    });
+    expect(byCheck.get('recommendation_issue')).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+      disposition: 'recommendation',
+    });
+    expect(byCheck.get('heuristic_issue')).toMatchObject({
+      resultClass: 'heuristic_signal',
+      visibility: 'details',
+      disposition: 'heuristic_signal',
+    });
+    const incompleteIssue = report.actionableIssues.find(
+      (issue) => issue.checks[0] === 'incomplete_check',
+    );
+    expect(incompleteIssue).toMatchObject({
+      resultClass: 'coverage_note',
+      visibility: 'details',
+      disposition: 'coverage_note',
+    });
+  });
+
+  it('counts affected pages and recommendation summaries by classification, not failed status alone', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({
+          check: 'critical_page',
+          severity: 'critical',
+          url: 'https://example.com/a/',
+          recommendation: null,
+        }),
+        check({
+          check: 'serious_page',
+          severity: 'error',
+          url: 'https://example.com/b/',
+          recommendation: null,
+        }),
+        check({
+          check: 'recommendation_page',
+          severity: 'error',
+          url: 'https://example.com/c/',
+          recommendation: 'Розгляньте покращення.',
+          classification: {
+            resultClass: 'recommendation',
+            confidence: 'medium',
+            visibility: 'details',
+          },
+        }),
+        check({
+          check: 'heuristic_page',
+          severity: 'warning',
+          url: 'https://example.com/d/',
+          recommendation: null,
+        }),
+        check({
+          check: 'coverage_page',
+          status: 'insufficient_data',
+          url: 'https://example.com/e/',
+          recommendation: null,
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.summary).toMatchObject({
+      failedChecks: 4,
+      insufficientDataChecks: 1,
+      criticalProblemChecks: 1,
+      seriousProblemChecks: 1,
+      recommendationChecks: 1,
+      heuristicSignalChecks: 1,
+      coverageNoteChecks: 1,
+      informationChecks: 0,
+      findingGroups: 5,
+      affectedPages: 2,
+    });
+    expect(report.recommendations).toHaveLength(1);
+    expect(report.recommendations[0]?.check).toBe('recommendation_page');
   });
 
   it('keeps insufficient-data link observations as coverage notes, not problems', () => {
     const report = generateSeoAuditReport({
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
-      checkResults: [check({
-        check: 'internal_link_not_crawled',
-        category: 'internal links',
-        scope: 'link',
-        severity: 'notice',
-        status: 'insufficient_data',
-        message: 'Ціль посилання не перевірена',
-        recommendation: 'Перевірте ціль окремо.',
-      })],
+      checkResults: [
+        check({
+          check: 'internal_link_not_crawled',
+          category: 'internal links',
+          scope: 'link',
+          severity: 'notice',
+          status: 'insufficient_data',
+          message: 'Ціль посилання не перевірена',
+          recommendation: 'Перевірте ціль окремо.',
+        }),
+      ],
       healthScore,
     });
 
@@ -643,28 +811,32 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
-  it('confirms a template cause only when multiple affected representatives share an explicit fingerprint', () => {
+  it('confirms template causes only with a shared representative fingerprint', () => {
     const urls = ['https://example.com/item-a/', 'https://example.com/item-b/'];
     const templateAudit = {
       inventoryUrlCount: 10,
       selectedUrlCount: 2,
       checkedUrlCount: 2,
-      templates: [{
-        key: '/item/:slug',
-        label: 'Item pages',
-        urlCount: 10,
-        selectedUrls: urls,
-        checkedUrls: urls,
-        checkedUrlCount: 2,
-        selectionReason: 'Representative sample',
-        detectedSignals: [{
-          key: 'same-item-template-v1',
-          type: 'product',
-          confidence: 0.94,
-          evidence: ['Product schema', 'product price block'],
-          representativeUrls: urls,
-        }],
-      }],
+      templates: [
+        {
+          key: '/item/:slug',
+          label: 'Item pages',
+          urlCount: 10,
+          selectedUrls: urls,
+          checkedUrls: urls,
+          checkedUrlCount: 2,
+          selectionReason: 'Representative sample',
+          detectedSignals: [
+            {
+              key: 'same-item-template-v1',
+              type: 'product',
+              confidence: 0.94,
+              evidence: ['Product schema', 'product price block'],
+              representativeUrls: urls,
+            },
+          ],
+        },
+      ],
     };
     const report = generateSeoAuditReport({
       audit: { ...audit, auditType: 'template_deep', templateAudit },
@@ -683,5 +855,4 @@ describe('generateSeoAuditReport', () => {
       },
     });
   });
-
 });

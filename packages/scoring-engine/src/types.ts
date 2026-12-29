@@ -23,12 +23,24 @@ export type ScoreModuleId =
   | 'structured_data'
   | 'international_seo';
 
+export type ScoringResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+
 export interface ScoringCheckResult {
   check: string;
   category: string;
   scope: 'page' | 'site' | 'link';
   severity: ScoringSeverity;
   status: ScoringResultStatus;
+  /** Shared checks-engine classification; omitted only for legacy direct callers. */
+  resultClass?: ScoringResultClass;
+  /** Explicit shared root-cause key; checks without one are grouped by check ID. */
+  scoringGroupId?: string;
   url?: string | null;
   /** Explicit null excludes audit-quality diagnostics from SEO scoring. */
   scoringOwner?: ScoreModuleId | null;

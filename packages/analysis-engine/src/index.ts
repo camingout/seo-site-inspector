@@ -1,6 +1,8 @@
 export const PACKAGE_NAME = '@seo-inspector/analysis-engine';
 
 export { analyzeCrawledPages, analyzeParsedPage } from './analyze.js';
+export { classifyCheckResult } from '@seo-inspector/checks-engine';
+export type { CheckResultClassification } from '@seo-inspector/checks-engine';
 export { analyzeCrawlResult } from './analyze-crawl.js';
 export { analyzeUrlRelationships } from './relationship-analyzer.js';
 export { analyzeSeoRelationshipDependencies } from './relationship-analyzer.js';

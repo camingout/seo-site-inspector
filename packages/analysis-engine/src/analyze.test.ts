@@ -60,7 +60,7 @@ describe('analyzeCrawledPages', () => {
     expect(result.checkResults.length).toBeGreaterThan(0);
     expect(result.report.summary.totalChecks).toBe(result.checkResults.length);
     expect(result.report.summary.failedChecks).toBeGreaterThan(0);
-    expect(result.report.summary.affectedPages).toBe(2);
+    expect(result.report.summary.affectedPages).toBe(1);
     expect(result.report.findings.map((finding) => finding.check)).toEqual(
       expect.arrayContaining([
         'missing_title',
