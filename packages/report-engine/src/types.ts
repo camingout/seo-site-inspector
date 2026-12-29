@@ -122,6 +122,9 @@ export interface ReportFindingEvidence {
 
 export interface ReportFinding {
   status: 'failed' | 'insufficient_data';
+  resultClass: import('@seo-inspector/checks-engine').CheckResultClass;
+  confidence: import('@seo-inspector/checks-engine').CheckConfidence;
+  visibility: import('@seo-inspector/checks-engine').CheckVisibility;
   templateAssessment?: {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
@@ -166,7 +169,10 @@ export interface ActionableIssue {
   recommendedAction: string | null;
   severity: CheckResult['severity'];
   scope: CheckResult['scope'];
-  disposition: 'problem' | 'coverage_note';
+  disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
+  resultClass: import('@seo-inspector/checks-engine').CheckResultClass;
+  confidence: import('@seo-inspector/checks-engine').CheckConfidence;
+  visibility: import('@seo-inspector/checks-engine').CheckVisibility;
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: ActionableIssueCauseConfidence;
   /** One URL used to explain the complete evidence chain. */
