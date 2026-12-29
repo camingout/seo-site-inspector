@@ -374,7 +374,9 @@ describe('calculateHealthScore', () => {
   });
 
 
-  it('excludes classified recommendations, heuristics, information, and coverage notes from score and coverage', () => {
+  it(
+    'excludes classified recommendations, heuristics, information, and coverage notes from score and coverage',
+    () => {
     const baseline = calculateHealthScore({
       totalPages: 1,
       results: [result({ status: 'passed' })],
@@ -394,7 +396,10 @@ describe('calculateHealthScore', () => {
     expect(withNonProblems.coverage).toBe(baseline.coverage);
     expect(withNonProblems.testedWeight).toBe(baseline.testedWeight);
     expect(withNonProblems.modules.find((item) => item.module === 'metadata')).toMatchObject({
-      status: 'passed', penalty: 0, totalChecks: 1, testedChecks: 1,
+      status: 'passed',
+      penalty: 0,
+      totalChecks: 1,
+      testedChecks: 1,
     });
     expect(withNonProblems.criticalIssues).toBe(0);
   });
@@ -404,13 +409,26 @@ describe('calculateHealthScore', () => {
       totalPages: 1,
       results: [
         result({ check: 'false_critical_signal', severity: 'critical', resultClass: 'heuristic_signal' }),
-        result({ check: 'real_critical_problem', severity: 'warning', resultClass: 'critical_problem', scoringGroupId: 'critical-root' }),
-        result({ check: 'same_root_cause_second_check', severity: 'critical', resultClass: 'critical_problem', scoringGroupId: 'critical-root' }),
+        result({
+          check: 'real_critical_problem',
+          severity: 'warning',
+          resultClass: 'critical_problem',
+          scoringGroupId: 'critical-root',
+        }),
+        result({
+          check: 'same_root_cause_second_check',
+          severity: 'critical',
+          resultClass: 'critical_problem',
+          scoringGroupId: 'critical-root',
+        }),
       ],
     });
 
     expect(score.criticalIssues).toBe(1);
-    expect(score.modules.find((item) => item.module === 'metadata')).toMatchObject({ failedChecks: 1, penalty: 7 });
+    expect(score.modules.find((item) => item.module === 'metadata')).toMatchObject({
+      failedChecks: 1,
+      penalty: 7,
+    });
   });
 
   it('deduplicates different checks only when they share an explicit scoring root-cause key', () => {
