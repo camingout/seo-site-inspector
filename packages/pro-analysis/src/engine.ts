@@ -3,7 +3,6 @@ import {
   isCompatibleProRouteGraphCheckpoint,
   type ProRouteGraph,
   type ProRouteGraphCheckpoint,
-  type ProDiscoverySeed,
   type ProCrossPageContext,
 } from './graph-traversal.js';
 import { discoverSiteUrls, isWithinCrawlScope } from '@seo-inspector/crawler';
@@ -91,7 +90,6 @@ export async function runProRouteAnalysis(
 
   if (!preflight.ok) return { preflight, graph: null };
 
-  const discoverySeeds: ProDiscoverySeed[] = [];
   const availableDiscoveryMs = remainingMs();
   const checkpointCanResume = isCompatibleProRouteGraphCheckpoint(options.checkpoint, {
     primaryOrigin: preflight.primaryOrigin,
@@ -133,7 +131,6 @@ export async function runProRouteAnalysis(
       }
       throw error;
     });
-    const discoveredUrls = siteDiscovery?.urls ?? [];
     const sitemapEntries = siteDiscovery?.sitemap.entries ?? [];
     crossPageContext = {
       sitemapEntries: sitemapEntries
@@ -150,50 +147,7 @@ export async function runProRouteAnalysis(
       robotsByOrigin: siteDiscovery?.robotsByOrigin ?? {},
       userAgent: options.fetcher?.userAgent ?? 'SEO-Site-Inspector',
     };
-    const sitemapDocuments = siteDiscovery?.sitemap.documents ?? [];
-    for (const candidate of discoveredUrls) {
-      if (!candidate.sources.includes('sitemap')) continue;
-      const entry = sitemapEntries.find((item) => {
-        try {
-          return new URL(item.loc).toString() === candidate.normalizedUrl;
-        } catch {
-          return false;
-        }
-      });
-      const sourceSitemap = entry?.sourceSitemap ?? sitemapDocuments[0]?.url;
-      const languageGroupUrls = entry
-        ? [entry.loc, ...(entry.alternates ?? []).map((alternate) => alternate.href)]
-            .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
-            .map((url) => new URL(url).toString())
-        : undefined;
-      if (sourceSitemap) {
-        discoverySeeds.push({
-          url: candidate.normalizedUrl,
-          from: sourceSitemap,
-          relation: 'sitemap_entry',
-          source: 'sitemap',
-          ...(languageGroupUrls?.length ? { languageGroupUrls } : {}),
-        });
-      }
-    }
-    for (const entry of sitemapEntries) {
-      const languageGroupUrls = [
-        entry.loc,
-        ...(entry.alternates ?? []).map((alternate) => alternate.href),
-      ]
-        .filter((url) => isWithinCrawlScope(url, preflight.primaryOrigin))
-        .map((url) => new URL(url).toString());
-      for (const alternate of entry.alternates ?? []) {
-        discoverySeeds.push({
-          url: alternate.href,
-          from: entry.loc,
-          relation: 'hreflang',
-          source: 'hreflang',
-          language: alternate.lang,
-          ...(languageGroupUrls.length ? { languageGroupUrls } : {}),
-        });
-      }
-    }
+
   }
   const fetchPage = createProRoutePageFetcher(
     {
@@ -216,7 +170,6 @@ export async function runProRouteAnalysis(
     deadlineAt,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(checkpointCanResume && options.checkpoint ? { checkpoint: options.checkpoint } : {}),
-    discoverySeeds,
     crossPageContext,
   });
 
