@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import { toProRouteAnalysisReport } from './report.js';
+import type { ProRouteAnalysisResult } from './engine.js';
+import type { ProFetchedRoutePage, ProRouteGraph } from './graph-traversal.js';
+
+const terminalPage: ProFetchedRoutePage = {
+  requestedUrl: 'https://www.example.com/product',
+  finalUrl: 'https://www.example.com/product',
+  status: 200,
+  contentType: 'text/html; charset=utf-8',
+  pageFacts: { sourceUrl: 'https://www.example.com/product', title: 'Product' },
+  internalLinks: [],
+  indexable: true,
+  robotsAllowed: true,
+  robotsStatus: 'not_found',
+  robotsHttpStatus: 404,
+  robotsMatchedRule: null,
+  canonicalUrl: 'https://www.example.com/product',
+  redirectChain: [],
+  failureReason: null,
+};
+
+function successfulResult(graphOverrides: Partial<ProRouteGraph> = {}): ProRouteAnalysisResult {
+  return {
+    preflight: {
+      ok: true,
+      submittedUrl: 'http://example.com/product',
+      derivedRoot: 'http://example.com/',
+      rootVariants: [],
+      primaryOrigin: 'https://www.example.com',
+      normalizedTerminalUrl: 'https://www.example.com/product',
+      terminalStatus: 200,
+      terminalRedirectChain: [],
+      finalTerminalUrl: 'https://www.example.com/product',
+      terminalPage,
+    },
+    graph: {
+      primaryOrigin: 'https://www.example.com',
+      requestedTerminalUrl: 'https://www.example.com/product',
+      terminalUrl: 'https://www.example.com/product',
+      nodes: [{
+        url: 'https://www.example.com/product',
+        kind: 'terminal',
+        requestedUrl: 'https://www.example.com/product',
+        finalUrl: 'https://www.example.com/product',
+        status: 200,
+        contentType: 'text/html',
+        title: 'Product',
+        htmlLang: 'uk',
+        indexable: true,
+        robotsAllowed: true,
+        robotsStatus: 'not_found',
+        robotsHttpStatus: 404,
+        robotsMatchedRule: null,
+        canonicalUrl: 'https://www.example.com/product',
+        fetchState: 'verified',
+        failureReason: null,
+        redirectChain: [],
+      }],
+      edges: [],
+      findings: [],
+      limits: { maxPages: 100, maxLanguagePages: 30, maxDurationMs: 240000 },
+      stats: { fetchedPages: 1, failedPages: 0, skippedDuplicates: 0, truncated: false },
+      stopReasons: [],
+      ...graphOverrides,
+    },
+  };
+}
+
+describe('toProRouteAnalysisReport', () => {
+  it('returns a blocked report when preflight fails without exposing a graph', () => {
+    const result: ProRouteAnalysisResult = {
+      preflight: {
+        ok: false,
+        submittedUrl: 'https://example.com/product',
+        derivedRoot: 'https://example.com/',
+        stopReason: 'ambiguous_host_configuration',
+        rootVariants: [],
+        terminalPage: null,
+      },
+      graph: null,
+    };
+
+    const report = toProRouteAnalysisReport(result);
+
+    expect(report.status).toBe('blocked');
+    expect(report.preflight.stopReason).toBe('ambiguous_host_configuration');
+    expect(report.graph).toBeNull();
+    expect(report.summary.nodes).toBe(0);
+  });
+
+  it('preserves the graph, execution limits, findings and relationship counts', () => {
+    const baseNodes = successfulResult().graph?.nodes ?? [];
+    const result = successfulResult({
+      nodes: [
+        ...baseNodes,
+        {
+          url: 'https://www.example.com/catalog',
+          kind: 'parent',
+          requestedUrl: 'https://www.example.com/catalog',
+          finalUrl: 'https://www.example.com/catalog',
+          status: 200,
+          contentType: 'text/html',
+          title: 'Catalog',
+          htmlLang: 'uk',
+          indexable: true,
+          robotsAllowed: true,
+          robotsStatus: 'not_found',
+          robotsHttpStatus: 404,
+          robotsMatchedRule: null,
+          canonicalUrl: 'https://www.example.com/catalog',
+          fetchState: 'verified',
+          failureReason: null,
+          redirectChain: [],
+        },
+      ],
+      edges: [
+        {
+          from: 'https://www.example.com/product',
+          to: 'https://www.example.com/catalog',
+          relation: 'breadcrumb_parent',
+          source: 'breadcrumb',
+          verification: 'verified',
+        },
+        {
+          from: 'https://www.example.com/product',
+          to: 'https://www.example.com/category',
+          relation: 'url_parent_candidate',
+          source: 'url_path',
+          verification: 'candidate',
+        },
+        {
+          from: 'https://www.example.com/product',
+          to: 'https://en.example.com/product',
+          relation: 'hreflang',
+          source: 'hreflang',
+          verification: 'conflict',
+          language: 'en',
+        },
+      ],
+      findings: [{
+        code: 'hreflang_not_reciprocal',
+        severity: 'warning',
+        from: 'https://www.example.com/product',
+        to: 'https://en.example.com/product',
+        message: 'Missing reciprocal alternate',
+      }],
+      stats: { fetchedPages: 2, failedPages: 0, skippedDuplicates: 1, truncated: false },
+    });
+
+    const report = toProRouteAnalysisReport(result);
+
+    expect(report.status).toBe('completed');
+    expect(report.graph?.edges).toHaveLength(3);
+    expect(report.execution?.limits.maxDurationMs).toBe(240000);
+    expect(report.summary).toMatchObject({
+      nodes: 2,
+      verifiedNodes: 2,
+      verifiedRelationships: 1,
+      candidateRelationships: 1,
+      conflictingRelationships: 1,
+      languageRelationships: 1,
+      warningFindings: 1,
+    });
+  });
+
+  it('marks a report partial when traversal was truncated', () => {
+    const report = toProRouteAnalysisReport(successfulResult({
+      stats: { fetchedPages: 100, failedPages: 0, skippedDuplicates: 0, truncated: true },
+      stopReasons: ['Maximum fetched-page limit reached'],
+    }));
+
+    expect(report.status).toBe('partial');
+    expect(report.execution?.stopReasons).toEqual(['Maximum fetched-page limit reached']);
+  });
+
+  it('marks a report partial when an in-scope route page could not be fetched', () => {
+    const report = toProRouteAnalysisReport(successfulResult({
+      stats: { fetchedPages: 2, failedPages: 1, skippedDuplicates: 0, truncated: false },
+    }));
+
+    expect(report.status).toBe('partial');
+  });
+
+  it('rejects a successful preflight result without a graph', () => {
+    const result = successfulResult();
+    result.graph = null;
+
+    expect(() => toProRouteAnalysisReport(result)).toThrow(
+      'A successful Pro preflight must include a route graph',
+    );
+  });
+});

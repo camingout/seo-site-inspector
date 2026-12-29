@@ -41,3 +41,6 @@ export type {
 
 export { runProRouteAnalysis } from './engine.js';
 export type { ProRouteAnalysisOptions, ProRouteAnalysisResult } from './engine.js';
+
+export { toProRouteAnalysisReport } from './report.js';
+export type { ProRouteAnalysisReport } from './report.js';
