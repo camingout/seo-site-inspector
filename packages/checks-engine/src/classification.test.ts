@@ -253,6 +253,49 @@ describe('classifyCheckResult', () => {
     );
   });
 
+  it('classifies shared cross-page relationship findings by evidence type', () => {
+    expectClassification(
+      { check: 'seo_relationship_canonical_target_http_error', severity: 'warning' },
+      {
+        resultClass: 'serious_problem',
+        scoringEligibility: 'included',
+        guidance: { source: 'google', reference: 'Search Central: canonical URLs' },
+      },
+    );
+    expectClassification(
+      { check: 'seo_relationship_hreflang_reciprocity', severity: 'warning' },
+      {
+        resultClass: 'serious_problem',
+        scoringEligibility: 'included',
+        guidance: { source: 'google', reference: 'Search Central: localized versions' },
+      },
+    );
+    expectClassification(
+      { check: 'seo_relationship_internal_link_target_http_error', severity: 'warning' },
+      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+    );
+    expectClassification(
+      { check: 'seo_relationship_sitemap_noindex', severity: 'warning' },
+      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+    );
+    expectClassification(
+      { check: 'seo_relationship_canonical_target_fetch_failed', severity: 'error' },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'seo_relationship_canonical_target_missing_from_sitemap', severity: 'warning' },
+      { resultClass: 'recommendation', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'seo_relationship_internal_link_target_noindex', severity: 'warning' },
+      { resultClass: 'heuristic_signal', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'seo_relationship_sitemap_hreflang_mismatch', severity: 'warning' },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+  });
+
   it('preserves the hreflang self-reference-only recommendation policy', () => {
     expectClassification(
       {
