@@ -100,6 +100,19 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
   const signalTypes = Array.isArray(rawSignalTypes)
     ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
     : [];
+  const path = result.url?.split(/[?#]/, 1)[0]?.toLowerCase() ?? '';
+  const isAuthUtilityPage = /(?:^|\/)(?:sign-in|signin|login)(?:\/|$)/.test(path);
+  const indexabilityClass =
+    result.check === 'page_indexability_directives' && isAuthUtilityPage
+      ? 'heuristic_signal'
+      : undefined;
+  const skipClassification = result.evidence?.skipClassification;
+  const sitemapFetchabilityClass =
+    result.check === 'sitemap_url_fetchability'
+      ? skipClassification === 'robots_disallow' || skipClassification === 'robots_forbidden'
+        ? 'serious_problem'
+        : 'coverage_note'
+      : undefined;
   const relationshipRedirectClass =
     result.check === 'seo_relationship_redirected_url'
       ? signalTypes.includes('canonical') || signalTypes.includes('hreflang')
@@ -111,6 +124,8 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
             : undefined
       : undefined;
   const inferredClass =
+    indexabilityClass ??
+    sitemapFetchabilityClass ??
     relationshipRedirectClass ??
     CHECK_RESULT_CLASSES[result.check] ??
     (result.severity === 'critical'
