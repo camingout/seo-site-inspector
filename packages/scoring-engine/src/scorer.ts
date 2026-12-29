@@ -79,7 +79,9 @@ function scoreModule(
   config: ScoringConfig,
   notApplicable: boolean,
 ): ScoreModuleResult {
-  const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
+  const insufficientDataChecks = results.filter(
+    (result) => result.status === 'insufficient_data',
+  ).length;
   const skippedChecks = results.filter((result) => result.status === 'skipped').length;
 
   // Advisory and informational failed checks must not dilute coverage or change the score.
@@ -91,20 +93,37 @@ function scoreModule(
 
   if (notApplicable) {
     return {
-      module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
-      totalChecks: scoreRelevantResults.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
-      failedChecks: 0, affectedPages: 0,
+      module: moduleId,
+      weight,
+      score: null,
+      penalty: 0,
+      status: 'not_applicable',
+      totalChecks: scoreRelevantResults.length,
+      testedChecks: 0,
+      insufficientDataChecks,
+      skippedChecks,
+      failedChecks: 0,
+      affectedPages: 0,
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
   }
-  const tested = scoreRelevantResults.filter((result) => result.status === 'passed' || result.status === 'failed');
+  const tested = scoreRelevantResults.filter(
+    (result) => result.status === 'passed' || result.status === 'failed',
+  );
   if (tested.length === 0) {
     const hasInsufficientData = insufficientDataChecks > 0;
     return {
-      module: moduleId, weight, score: null, penalty: 0,
+      module: moduleId,
+      weight,
+      score: null,
+      penalty: 0,
       status: hasInsufficientData ? 'insufficient_data' : 'not_tested',
-      totalChecks: scoreRelevantResults.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
-      failedChecks: 0, affectedPages: 0,
+      totalChecks: scoreRelevantResults.length,
+      testedChecks: 0,
+      insufficientDataChecks,
+      skippedChecks,
+      failedChecks: 0,
+      affectedPages: 0,
       explanation: hasInsufficientData
         ? `Недостатньо даних для оцінювання модуля; пропущено перевірок: ${skippedChecks}.`
         : skippedChecks > 0
@@ -184,7 +203,8 @@ function scoreModule(
     weight,
     score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
-    status: failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
+    status:
+      failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
     totalChecks: scoreRelevantResults.length,
     testedChecks: tested.length,
     insufficientDataChecks,
@@ -203,11 +223,12 @@ function scoreModule(
               ),
           ),
         ),
-    explanation: failedChecks > 0
-      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
-      : incompleteChecks > 0
-        ? `Виконано ${tested.length} із ${scoreRelevantResults.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
-        : 'Усі виконані перевірки модуля пройдено.',
+    explanation:
+      failedChecks > 0
+        ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
+        : incompleteChecks > 0
+          ? `Виконано ${tested.length} із ${scoreRelevantResults.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
+          : 'Усі виконані перевірки модуля пройдено.',
   };
 }
 
@@ -226,7 +247,10 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
       throw new RangeError(`Weight for ${module} must be a finite non-negative number`);
     }
   }
-  const totalConfiguredWeight = Object.values(config.moduleWeights).reduce((sum, weight) => sum + weight, 0);
+  const totalConfiguredWeight = Object.values(config.moduleWeights).reduce(
+    (sum, weight) => sum + weight,
+    0,
+  );
   if (!Number.isFinite(totalConfiguredWeight) || Math.abs(totalConfiguredWeight - 100) > 0.001) {
     throw new RangeError('Configured module weights must sum to 100');
   }
@@ -275,18 +299,21 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   const overallScore =
     testedWeight > 0 ? round(clamp((earnedPoints / testedWeight) * 100, 0, 100)) : null;
   const coverage = applicableWeight > 0 ? round((testedWeight / applicableWeight) * 100) : 100;
-  const criticalIssueKeys = new Set(input.results.flatMap((result) => {
-    const ownerModule = resolveOwnerModule(result);
-    const isCritical = result.resultClass === undefined
-      ? result.severity === 'critical'
-      : result.resultClass === 'critical_problem';
-    return ownerModule != null &&
-      !notApplicable.has(ownerModule) &&
-      result.status === 'failed' &&
-      isCritical
-      ? [result.scoringGroupId ?? result.check]
-      : [];
-  }));
+  const criticalIssueKeys = new Set(
+    input.results.flatMap((result) => {
+      const ownerModule = resolveOwnerModule(result);
+      const isCritical =
+        result.resultClass === undefined
+          ? result.severity === 'critical'
+          : result.resultClass === 'critical_problem';
+      return ownerModule != null &&
+        !notApplicable.has(ownerModule) &&
+        result.status === 'failed' &&
+        isCritical
+        ? [result.scoringGroupId ?? result.check]
+        : [];
+    }),
+  );
   const criticalIssues = criticalIssueKeys.size;
 
   return {
@@ -297,8 +324,9 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     testedWeight: round(testedWeight),
     criticalIssues,
     modules,
-    explanation: overallScore === null
-      ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
-      : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
+    explanation:
+      overallScore === null
+        ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
+        : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
   };
 }
