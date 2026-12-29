@@ -12,7 +12,10 @@ interface ActionableIssueView {
   explanation: string;
   recommendedAction: string | null;
   severity: Severity;
-  disposition: 'problem' | 'coverage_note';
+  disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
+  resultClass: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+  confidence: 'high' | 'medium' | 'low';
+  visibility: 'main' | 'details' | 'hidden';
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
   representativeUrl: string;
@@ -438,13 +441,13 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   <p className="mt-1 text-sm text-slate-400">Рекомендації згруповані за однаковими результатами перевірок. Вони не змінюють технічну оцінку.</p>
                 </div>
                 <div className="flex gap-4 text-sm">
-                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issue.disposition === 'problem').length}</strong> проблем</span>
+                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issue.disposition === 'problem' && issue.visibility === 'main').length}</strong> проблем</span>
                   <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').length}</strong> приміток про покриття</span>
                 </div>
               </div>
-              {report.actionableIssues.some((issue) => issue.disposition === 'problem') ? (
+              {report.actionableIssues.some((issue) => issue.disposition === 'problem' && issue.visibility === 'main') ? (
                 <div className="mt-5 space-y-5">
-                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
+                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem' && issue.visibility === 'main').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
                     <article key={issue.id} className="border-l-2 border-accent/40 py-1 pl-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
@@ -473,9 +476,44 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       </details>
                     </article>
                   ))}
-                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
+                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem' && issue.visibility === 'main').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
                 </div>
               ) : <p className="mt-4 text-sm text-slate-400">Підтверджених проблем у сформованих групах немає.</p>}
+              {report.actionableIssues.some(
+                (issue) =>
+                  issue.visibility === 'details' &&
+                  (issue.disposition === 'problem' ||
+                    issue.disposition === 'recommendation' ||
+                    issue.disposition === 'heuristic_signal'),
+              ) ? (
+                <details className="mt-4 border-t border-slate-800 pt-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-300">
+                    Інші діагностики та рекомендації
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {report.actionableIssues
+                      .filter(
+                        (issue) =>
+                          issue.visibility === 'details' &&
+                          (issue.disposition === 'problem' ||
+                            issue.disposition === 'recommendation' ||
+                            issue.disposition === 'heuristic_signal'),
+                      )
+                      .map((issue) => (
+                        <article key={issue.id} className="border-b border-border/70 pb-3 last:border-0">
+                          <p className="text-sm font-medium text-slate-200">{issue.title}</p>
+                          <p className="mt-1 text-sm text-slate-400">{issue.explanation}</p>
+                          {issue.recommendedAction ? (
+                            <p className="mt-1 text-sm text-slate-300">{issue.recommendedAction}</p>
+                          ) : null}
+                          <p className="mt-1 text-xs text-slate-500">
+                            {issue.affectedUrlCount} URL · впевненість: {issue.confidence}
+                          </p>
+                        </article>
+                      ))}
+                  </div>
+                </details>
+              ) : null}
               {report.actionableIssues.some((issue) => issue.disposition === 'coverage_note') ? (
                 <div className="mt-4 border-t border-slate-800 pt-3">
                   <h5 className="font-semibold text-slate-200">Що не вдалося повністю перевірити</h5>
