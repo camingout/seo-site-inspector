@@ -622,13 +622,15 @@ describe('buildProRouteGraph', () => {
           })),
         },
       }),
-      maxPages: 1,
+      maxPages: 100,
       maxLanguagePages: 30,
       fetchPage,
     });
 
-    expect(graph.limits).toMatchObject({ maxPages: 1, maxLanguagePages: 30 });
-    expect(fetchPage).not.toHaveBeenCalled();
+    expect(graph.limits).toMatchObject({ maxPages: 100, maxLanguagePages: 30 });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).toHaveBeenCalledWith(origin + '/', expect.any(AbortSignal));
+    for (const url of alternateUrls) expect(fetchPage).not.toHaveBeenCalledWith(url, expect.anything());
     expect(graph.checkpoint?.languagePages).toBe(1);
     expect(graph.checkpoint?.languagePageUrls).toEqual(
       expect.arrayContaining([rootTerminalUrl, ...alternateUrls]),
