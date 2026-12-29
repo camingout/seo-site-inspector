@@ -356,9 +356,9 @@ function analyzeRelationshipDependencies(
     const sourceUrls = uniqueSorted(
       [...verifiedSources].map((identity) => sourceByIdentity.get(identity) ?? identity),
     );
-    const relationshipTypes = uniqueSorted(
-      supportingRelationships.map((relationship) => relationship.relation),
-    );
+    const relationshipTypes = [
+      ...new Set(supportingRelationships.map((relationship) => relationship.relation)),
+    ].sort((left, right) => left.localeCompare(right));
     const confidenceScore = rounded(
       Math.min(
         0.85,
