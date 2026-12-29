@@ -136,7 +136,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         evidence: [{ url: result.url, evidence: result.evidence }],
       });
     }
-    if (result.scope === 'page') affectedPages.add(result.url);
+    if (result.status === 'failed' && result.scope === 'page') affectedPages.add(result.url);
   }
 
   const findings = [...grouped.values()]
