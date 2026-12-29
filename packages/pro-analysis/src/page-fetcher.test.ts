@@ -77,7 +77,7 @@ describe('createProRoutePageFetcher', () => {
     expect(result.indexable).toBe(true);
   });
 
-  it('queues only navigational links and keeps resource and SEO declarations out of internalLinks', async () => {
+  it('queues navigational links but excludes resources and SEO declarations', async () => {
     const url = 'https://example.com/';
     const html = `<html lang="uk"><head>
       <link rel="stylesheet" href="/assets/site.css">
