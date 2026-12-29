@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyCheckResult } from './classification.js';
+import { listChecks } from './registry.js';
 import type { CheckResult, CheckResultClassification } from './types.js';
 
 function result(overrides: Partial<CheckResult> = {}): CheckResult {
@@ -26,6 +27,19 @@ function expectClassification(
 }
 
 describe('classifyCheckResult', () => {
+  it('has explicit classifications for every registered page check', () => {
+    const checks = listChecks();
+
+    expect(checks).toHaveLength(21);
+    for (const definition of checks) {
+      expect(
+        classifyCheckResult(
+          result({ check: definition.id, severity: 'critical' }),
+        ).resultClass,
+      ).not.toBe('critical_problem');
+    }
+  });
+
   it('classifies critical failures for the main summary', () => {
     expectClassification(
       { severity: 'critical' },
