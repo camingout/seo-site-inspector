@@ -92,15 +92,16 @@ describe('calculateHealthScore', () => {
       totalPages: 2,
       results: [
         result({
-          check: 'html_extraction_incomplete',
+          check: 'missing_title',
+          category: 'metadata',
           severity: 'critical',
           resultClass: 'coverage_note',
         }),
       ],
     });
-    const crawl = score.modules.find((item) => item.module === 'crawlability_indexability');
+    const metadata = score.modules.find((item) => item.module === 'metadata');
 
-    expect(crawl).toMatchObject({
+    expect(metadata).toMatchObject({
       status: 'insufficient_data',
       failedChecks: 0,
       insufficientDataChecks: 1,
