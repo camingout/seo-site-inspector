@@ -505,6 +505,51 @@ describe('analyzeCrawlResult', () => {
   });
 
 
+  it('scores failed HTTP statuses for sitemap URLs in the sitemap module', async () => {
+    const crawl = await runCrawl(
+      { startUrl: 'https://example.com/', mode: 'combined' },
+      async (url) => {
+        if (url.endsWith('/robots.txt')) return response(url, 404, '', 'text/plain');
+        if (url.endsWith('/sitemap.xml')) {
+          return response(
+            url,
+            200,
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/gone</loc></url></urlset>',
+            'application/xml',
+          );
+        }
+        if (url.endsWith('/gone')) return response(url, 404, 'Not found', 'text/plain');
+        return response(
+          url,
+          200,
+          '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>',
+        );
+      },
+    );
+    const result = analyzeCrawlResult({
+      audit: {
+        id: 'audit-sitemap-http-status',
+        siteUrl: 'https://example.com/',
+        startedAt: '2026-12-18T00:00:00.000Z',
+        completedAt: '2026-12-18T00:01:00.000Z',
+        totalPages: 0,
+        discoveredUrls: 0,
+        crawledPages: 0,
+      },
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      crawl,
+    });
+
+    expect(
+      result.checkResults.find(
+        (item) => item.check === 'sitemap_url_http_status' && item.url === 'https://example.com/gone',
+      ),
+    ).toMatchObject({ status: 'failed', severity: 'error' });
+    expect(
+      result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty,
+    ).toBeGreaterThan(0);
+  });
+
   it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
     const requested: string[] = [];
     const landingUrl = 'https://example.com/z-landing';

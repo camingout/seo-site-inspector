@@ -251,7 +251,8 @@ describe('toProRouteAnalysisReport', () => {
         resultClass: 'recommendation',
         confidence: 'medium',
         visibility: 'details',
-        guidance: { source: 'google' },
+        guidance: { source: 'internal' },
+        scoringEligibility: 'excluded',
       },
     ];
     const report = toProRouteAnalysisReport(
@@ -476,4 +477,88 @@ describe('toProRouteAnalysisReport', () => {
       'Legacy B',
     ]);
   });
+  it('calculates the shared Health Score from standard page and cross-page checks', () => {
+    const url = terminalPage.requestedUrl;
+    const context = {
+      url,
+      page: {
+        title: null,
+        metaDescription: null,
+        canonical: url,
+        metaRobots: null,
+        htmlLang: 'uk',
+        hreflang: [],
+        headings: [],
+        images: [],
+        diagnostics: {
+          duplicateTitleElements: 0,
+          duplicateMetaDescriptions: 0,
+          duplicateCanonicals: 0,
+          duplicateH1: 0,
+        },
+      },
+    };
+    const checkResults = [
+      {
+        check: 'missing_title',
+        category: 'metadata',
+        scope: 'page' as const,
+        severity: 'error' as const,
+        status: 'failed' as const,
+        url,
+        message: 'Missing title',
+        recommendation: 'Add a title',
+        evidence: {},
+        ruleVersion: '1.0',
+      },
+      {
+        check: 'missing_meta_description',
+        category: 'metadata',
+        scope: 'page' as const,
+        severity: 'warning' as const,
+        status: 'failed' as const,
+        url,
+        message: 'Missing meta description',
+        recommendation: 'Add a description',
+        evidence: {},
+        ruleVersion: '1.0',
+      },
+    ];
+    const report = toProRouteAnalysisReport(
+      successfulResult({
+        checkpoint: {
+          version: 3,
+          primaryOrigin: 'https://www.example.com',
+          requestedTerminalUrl: url,
+          terminalUrl: url,
+          nodes: [],
+          edges: [],
+          findings: [],
+          queue: [],
+          fetchedUrls: [url],
+          fetchedPages: [{ ...terminalPage, pageAnalysis: { context, checkResults } }],
+          failedPages: 0,
+          skippedDuplicates: 0,
+          languagePages: 0,
+          stopReasons: [],
+          resumable: false,
+        },
+      }),
+    );
+
+    expect(report.healthScore?.overallScore).toBe(72.5);
+    expect(report.healthScore?.coverage).toBe(10);
+    expect(report.healthScore?.modules.find((module) => module.module === 'metadata')).toMatchObject({
+      status: 'issues_found',
+      totalChecks: 1,
+      testedChecks: 1,
+      penalty: 2.75,
+    });
+    expect(report.healthScoreScope).toEqual({
+      fetchedPages: 1,
+      analyzedPages: 1,
+      incompletePages: 0,
+    });
+  });
+
 });

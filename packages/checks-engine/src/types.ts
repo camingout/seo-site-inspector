@@ -11,9 +11,11 @@ export type CheckResultClass =
   | 'coverage_note';
 export type CheckConfidence = 'high' | 'medium' | 'low';
 export type CheckVisibility = 'main' | 'details' | 'hidden';
+export type CheckScoringEligibility = 'included' | 'excluded';
 
 export interface CheckResultClassification {
   resultClass: CheckResultClass;
+  scoringEligibility: CheckScoringEligibility;
   confidence: CheckConfidence;
   visibility: CheckVisibility;
   guidance: {
@@ -68,8 +70,6 @@ export interface CheckResult {
   ruleVersion: string;
   /** Optional explicit override during migration to the shared result contract. */
   classification?: Partial<CheckResultClassification>;
-  /** Explicit root-cause key shared by checks that describe the same underlying issue. */
-  scoringGroupId?: string;
 }
 
 export interface CheckDefinition {

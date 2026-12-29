@@ -134,7 +134,14 @@ export async function GET(
       ['critical', 'error', 'warning', 'notice', 'recommendation'].map((severity) => [
         severity,
         report.findings.filter(
-          (finding) => finding.status === 'failed' && finding.severity === severity,
+          (finding) =>
+            finding.status === 'failed' &&
+            (
+              finding.resultClass === 'critical_problem' ||
+              finding.resultClass === 'serious_problem' ||
+              (finding.resultClass === undefined && finding.severity !== 'recommendation')
+            ) &&
+            finding.severity === severity,
         ).length,
       ]),
     );

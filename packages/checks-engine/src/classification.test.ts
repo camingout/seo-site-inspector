@@ -4,7 +4,7 @@ import type { CheckResult } from './types.js';
 
 function result(overrides: Partial<CheckResult> = {}): CheckResult {
   return {
-    check: 'legacy_check',
+    check: 'missing_title',
     category: 'metadata',
     scope: 'page',
     severity: 'error',
@@ -69,6 +69,138 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('applies the approved check-specific classifications', () => {
+    expect(
+      classifyCheckResult(result({ check: 'missing_h1', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(result({ check: 'duplicate_canonical', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'seo_relationship_redirected_url',
+          severity: 'warning',
+          evidence: { signalTypes: ['canonical'] },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'sitemap_discovered_url_coverage', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'seo_relationship_redirected_url',
+          severity: 'warning',
+          evidence: { signalTypes: ['internal-link'] },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'heuristic_signal',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'seo_relationship_redirected_url',
+          severity: 'warning',
+          evidence: { signalTypes: ['sitemap'] },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(result({ check: 'hreflang_consistency', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'page_indexability_directives', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'page_indexability_directives',
+          severity: 'warning',
+          url: 'https://example.com/sign-in',
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'heuristic_signal',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'sitemap_url_fetchability',
+          severity: 'warning',
+          evidence: { skipClassification: 'robots_disallow' },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'sitemap_url_fetchability',
+          severity: 'warning',
+          evidence: { skipClassification: 'audit_limit_or_policy' },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'internal_link_redirect', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'html_extraction_incomplete', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      confidence: 'low',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(result({ check: 'sitemap_truncated', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      visibility: 'details',
+    });
+  });
+
   it('does not promote incomplete data through overrides', () => {
     const classified = classifyCheckResult(
       result({
@@ -103,6 +235,53 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('keeps Health Score eligibility stable across passed, skipped and failed states', () => {
+    expect(classifyCheckResult(result({
+      check: 'missing_title',
+      status: 'passed',
+      severity: 'error',
+    }))).toMatchObject({
+      resultClass: 'information',
+      scoringEligibility: 'included',
+    });
+
+    expect(classifyCheckResult(result({
+      check: 'missing_meta_description',
+      status: 'passed',
+      severity: 'warning',
+    }))).toMatchObject({
+      resultClass: 'information',
+      scoringEligibility: 'excluded',
+    });
+
+    expect(classifyCheckResult(result({
+      check: 'missing_title',
+      status: 'skipped',
+      severity: 'error',
+    }))).toMatchObject({
+      resultClass: 'information',
+      scoringEligibility: 'included',
+    });
+
+    expect(classifyCheckResult(result({
+      check: 'missing_title',
+      status: 'insufficient_data',
+      severity: 'error',
+    }))).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'included',
+    });
+
+    expect(classifyCheckResult(result({
+      check: 'sitemap_truncated',
+      status: 'failed',
+      severity: 'warning',
+    }))).toMatchObject({
+      resultClass: 'coverage_note',
+      scoringEligibility: 'excluded',
+    });
+  });
+
   it('allows explicit classification overrides for failed checks', () => {
     const classified = classifyCheckResult(
       result({
@@ -122,43 +301,5 @@ describe('classifyCheckResult', () => {
       visibility: 'details',
       guidance: { source: 'google', reference: 'Search Central' },
     });
-  });
-});
-
-describe('per-check classification policy', () => {
-  it('treats a missing hreflang self-reference as a recommendation', () => {
-    const classified = classifyCheckResult(
-      result({
-        check: 'hreflang_consistency',
-        severity: 'warning',
-        evidence: {
-          missingSelfReference: true,
-          invalidTargets: [],
-          duplicateLanguages: [],
-        },
-      }),
-    );
-
-    expect(classified).toMatchObject({
-      resultClass: 'recommendation',
-      confidence: 'medium',
-      visibility: 'details',
-    });
-  });
-
-  it('keeps malformed hreflang targets as serious problems', () => {
-    const classified = classifyCheckResult(
-      result({
-        check: 'hreflang_consistency',
-        severity: 'warning',
-        evidence: {
-          missingSelfReference: true,
-          invalidTargets: [{ lang: 'uk', href: '/missing/' }],
-          duplicateLanguages: [],
-        },
-      }),
-    );
-
-    expect(classified.resultClass).toBe('serious_problem');
   });
 });

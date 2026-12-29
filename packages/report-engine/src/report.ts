@@ -143,7 +143,6 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   }
 
   const grouped = new Map<string, ReportFinding>();
-  // Count only page URLs with classified problems; raw failed-check totals remain separate.
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
@@ -175,9 +174,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     }
     if (
       result.status === 'failed' &&
-      result.scope === 'page' &&
       (classification.resultClass === 'critical_problem' ||
-        classification.resultClass === 'serious_problem')
+        classification.resultClass === 'serious_problem') &&
+      result.scope === 'page'
     ) {
       affectedPages.add(result.url);
     }
@@ -315,6 +314,8 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
             ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     const classification = classifyCheckResult({
+      check: finding.check,
+      ...(finding.affectedUrls[0] ? { url: finding.affectedUrls[0] } : {}),
       status: finding.status,
       severity: finding.severity,
       classification: {
@@ -383,24 +384,6 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       skippedChecks: checkResults.filter((result) => result.status === 'skipped').length,
       insufficientDataChecks: checkResults.filter((result) => result.status === 'insufficient_data')
         .length,
-      criticalProblemChecks: checkResults.filter(
-        (result) => classifyCheckResult(result).resultClass === 'critical_problem',
-      ).length,
-      seriousProblemChecks: checkResults.filter(
-        (result) => classifyCheckResult(result).resultClass === 'serious_problem',
-      ).length,
-      recommendationChecks: checkResults.filter(
-        (result) => classifyCheckResult(result).resultClass === 'recommendation',
-      ).length,
-      heuristicSignalChecks: checkResults.filter(
-        (result) => classifyCheckResult(result).resultClass === 'heuristic_signal',
-      ).length,
-      coverageNoteChecks: checkResults.filter(
-        (result) => classifyCheckResult(result).resultClass === 'coverage_note',
-      ).length,
-      informationChecks: checkResults.filter(
-        (result) => classifyCheckResult(result).resultClass === 'information',
-      ).length,
       findingGroups: findings.length,
       affectedPages: affectedPages.size,
     },

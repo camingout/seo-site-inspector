@@ -1,6 +1,6 @@
 import {
-  runPageChecks,
   classifyCheckResult,
+  runPageChecks,
   type CheckResult,
   type CheckRunOptions,
 } from '@seo-inspector/checks-engine';
@@ -44,16 +44,29 @@ export function analyzeCrawledPages(input: AnalyzeCrawledPagesInput): AuditAnaly
       ? {}
       : { notApplicableModules: input.notApplicableModules }),
     ...(input.scoringConfig === undefined ? {} : { config: input.scoringConfig }),
-    results: checkResults.map((result) => ({
-      check: result.check,
-      category: result.category,
-      scope: result.scope,
-      severity: result.severity,
-      status: result.status,
-      resultClass: classifyCheckResult(result).resultClass,
-      ...(result.scoringGroupId === undefined ? {} : { scoringGroupId: result.scoringGroupId }),
-      url: result.url,
-    })),
+    results: checkResults.map((result) => {
+      const classification = classifyCheckResult(result);
+      return {
+        check: result.check,
+        category: result.category,
+        scope: result.scope,
+        severity: result.severity,
+        status: result.status,
+        url: result.url,
+        resultClass: classification.resultClass,
+        scoringEligibility: classification.scoringEligibility,
+        ...(typeof result.evidence.rootCauseId === 'string'
+          ? { scoringGroupId: result.evidence.rootCauseId }
+          : {}),
+        ...(Array.isArray(result.evidence.affectedUrls)
+          ? {
+              affectedUrls: result.evidence.affectedUrls.filter(
+                (url): url is string => typeof url === 'string',
+              ),
+            }
+          : {}),
+      };
+    }),
   });
 
   const report = generateSeoAuditReport({

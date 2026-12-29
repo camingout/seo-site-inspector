@@ -3,222 +3,163 @@ import type { CheckResult, CheckResultClassification } from './types.js';
 export type { CheckConfidence, CheckResultClass, CheckVisibility } from './types.js';
 
 export type ClassifiedCheckResult = CheckResult & CheckResultClassification;
-export type CheckClassificationInput = Pick<CheckResult, 'status' | 'severity'> & {
-  check?: string;
+export type CheckClassificationInput = Pick<
+  CheckResult,
+  'check' | 'status' | 'severity'
+> & {
+  url?: string;
   evidence?: Record<string, unknown>;
   classification?: Partial<CheckResultClassification>;
 };
 
-/**
- * Explicit presentation policy for registered page checks.
- * Classes describe the nature of a finding, not its Health Score weight.
- */
-const CHECK_CLASSIFICATIONS: Record<string, CheckResultClassification> = {
-  missing_title: {
-    resultClass: 'serious_problem',
-    confidence: 'high',
-    visibility: 'details',
-    guidance: { source: 'google', reference: 'Search Central: title links' },
-  },
-  missing_meta_description: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'google', reference: 'Search Central: snippets' },
-  },
-  title_quality: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'internal' },
-  },
-  meta_description_quality: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'internal' },
-  },
-  missing_h1: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  multiple_h1: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  missing_canonical: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'google', reference: 'Search Central: canonical URLs' },
-  },
-  images_missing_alt: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'google', reference: 'Search Central: image SEO' },
-  },
-  html_extraction_incomplete: {
-    resultClass: 'coverage_note',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'internal' },
-  },
-  duplicate_title: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  duplicate_meta_description: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'internal' },
-  },
-  duplicate_canonical: {
-    resultClass: 'serious_problem',
-    confidence: 'high',
-    visibility: 'details',
-    guidance: { source: 'google', reference: 'Search Central: canonical URLs' },
-  },
-  duplicate_ids: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  heading_hierarchy: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  semantic_structure: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  missing_main_landmark: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  semantic_section_headings: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  semantic_article_headings: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
-  h1_quality: {
-    resultClass: 'heuristic_signal',
-    confidence: 'low',
-    visibility: 'details',
-    guidance: { source: 'internal' },
-  },
-  hreflang_consistency: {
-    resultClass: 'serious_problem',
-    confidence: 'high',
-    visibility: 'details',
-    guidance: { source: 'google', reference: 'Search Central: localized versions' },
-  },
-  html_lang_consistency: {
-    resultClass: 'recommendation',
-    confidence: 'medium',
-    visibility: 'details',
-    guidance: { source: 'web_standard' },
-  },
+const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['resultClass']>> = {
+  // Approved baseline policy from the unified classification contract.
+  missing_title: 'serious_problem',
+  missing_meta_description: 'recommendation',
+  title_quality: 'heuristic_signal',
+  meta_description_quality: 'heuristic_signal',
+  missing_h1: 'recommendation',
+  multiple_h1: 'heuristic_signal',
+  missing_canonical: 'recommendation',
+  images_missing_alt: 'recommendation',
+  html_extraction_incomplete: 'coverage_note',
+  duplicate_title: 'recommendation',
+  duplicate_meta_description: 'heuristic_signal',
+  duplicate_canonical: 'serious_problem',
+  duplicate_ids: 'recommendation',
+  heading_hierarchy: 'heuristic_signal',
+  semantic_structure: 'heuristic_signal',
+  missing_main_landmark: 'recommendation',
+  semantic_section_headings: 'recommendation',
+  semantic_article_headings: 'recommendation',
+  h1_quality: 'heuristic_signal',
+  hreflang_consistency: 'serious_problem',
+  html_lang_consistency: 'recommendation',
+
+  // Additional crawl, sitemap and relationship policies introduced in this stage.
+  crawl_blocked: 'coverage_note',
+  crawl_skipped_urls: 'coverage_note',
+  sitemap_truncated: 'coverage_note',
+  sitemap_discovered_url_coverage: 'recommendation',
+  sitemap_url_fetchability: 'coverage_note',
+  sitemap_url_noindex: 'serious_problem',
+  sitemap_url_canonical_mismatch: 'serious_problem',
+  page_indexability_directives: 'serious_problem',
+  internal_link_redirect: 'serious_problem',
+  internal_link_target_blocked: 'serious_problem',
+  internal_link_target_status: 'serious_problem',
 };
+
+function presentationFor(
+  resultClass: CheckResultClassification['resultClass'],
+  status: CheckResult['status'],
+): Omit<CheckResultClassification, 'scoringEligibility'> {
+  switch (resultClass) {
+    case 'critical_problem':
+      return {
+        resultClass,
+        confidence: 'high',
+        visibility: 'main',
+        guidance: { source: 'internal' },
+      };
+    case 'serious_problem':
+      return {
+        resultClass,
+        confidence: 'high',
+        visibility: 'details',
+        guidance: { source: 'internal' },
+      };
+    case 'recommendation':
+      return {
+        resultClass,
+        confidence: 'medium',
+        visibility: 'details',
+        guidance: { source: 'internal' },
+      };
+    case 'heuristic_signal':
+      return {
+        resultClass,
+        confidence: 'medium',
+        visibility: 'details',
+        guidance: { source: 'internal' },
+      };
+    case 'coverage_note':
+      return {
+        resultClass,
+        confidence: 'low',
+        visibility: 'details',
+        guidance: { source: 'internal' },
+      };
+    case 'information':
+      return {
+        resultClass,
+        confidence: status === 'passed' ? 'high' : 'low',
+        visibility: 'hidden',
+        guidance: { source: 'internal' },
+      };
+  }
+}
 
 /**
  * Applies the shared, conservative presentation policy to a check result.
- * Explicit result metadata takes precedence over the per-check policy, which
- * takes precedence over the legacy severity fallback. Non-failed states remain
- * informational or coverage-only regardless of any override.
+ * Explicit metadata can refine failed checks; non-failed states remain
+ * informational or coverage-only regardless of legacy severity.
  */
 export function classifyCheckResult(result: CheckClassificationInput): CheckResultClassification {
-  const explicit = result.classification;
-  const policy = result.check ? CHECK_CLASSIFICATIONS[result.check] : undefined;
-  const evidence = result.evidence ?? {};
-  const isHreflangSelfReferenceOnly =
-    result.check === 'hreflang_consistency' &&
-    evidence.missingSelfReference === true &&
-    Array.isArray(evidence.invalidTargets) &&
-    evidence.invalidTargets.length === 0 &&
-    Array.isArray(evidence.duplicateLanguages) &&
-    evidence.duplicateLanguages.length === 0;
-  const checkPolicy = isHreflangSelfReferenceOnly
-    ? {
-        resultClass: 'recommendation' as const,
-        confidence: 'medium' as const,
-        visibility: 'details' as const,
-        guidance: { source: 'google' as const, reference: 'Search Central: localized versions' },
-      }
-    : policy;
-  let fallback: CheckResultClassification;
-
   if (result.status === 'insufficient_data') {
-    fallback = {
-      resultClass: 'coverage_note',
-      confidence: 'low',
-      visibility: 'details',
-      guidance: { source: 'internal' },
-    };
-  } else if (result.status === 'skipped' || result.status === 'passed') {
-    fallback = {
-      resultClass: 'information',
-      confidence: result.status === 'passed' ? 'high' : 'low',
-      visibility: 'hidden',
-      guidance: { source: 'internal' },
-    };
-  } else if (result.severity === 'critical') {
-    fallback = {
-      resultClass: 'critical_problem',
-      confidence: 'high',
-      visibility: 'main',
-      guidance: { source: 'internal' },
-    };
-  } else if (result.severity === 'error') {
-    fallback = {
-      resultClass: 'serious_problem',
-      confidence: 'high',
-      visibility: 'details',
-      guidance: { source: 'internal' },
-    };
-  } else if (result.severity === 'recommendation') {
-    fallback = {
-      resultClass: 'recommendation',
-      confidence: 'medium',
-      visibility: 'details',
-      guidance: { source: 'internal' },
-    };
-  } else {
-    fallback = {
-      resultClass: 'heuristic_signal',
-      confidence: 'medium',
-      visibility: 'details',
-      guidance: { source: 'internal' },
-    };
+    return presentationFor('coverage_note', result.status);
   }
 
-  if (result.status !== 'failed') return fallback;
+  if (result.status === 'skipped' || result.status === 'passed') {
+    return presentationFor('information', result.status);
+  }
+
+  const rawSignalTypes = result.evidence?.signalTypes;
+  const signalTypes = Array.isArray(rawSignalTypes)
+    ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
+    : [];
+  const path = result.url?.split(/[?#]/, 1)[0]?.toLowerCase() ?? '';
+  const isAuthUtilityPage = /(?:^|\/)(?:sign-in|signin|login)(?:\/|$)/.test(path);
+  const indexabilityClass =
+    result.check === 'page_indexability_directives' && isAuthUtilityPage
+      ? 'heuristic_signal'
+      : undefined;
+  const skipClassification = result.evidence?.skipClassification;
+  const sitemapFetchabilityClass =
+    result.check === 'sitemap_url_fetchability'
+      ? skipClassification === 'robots_disallow' || skipClassification === 'robots_forbidden'
+        ? 'serious_problem'
+        : 'coverage_note'
+      : undefined;
+  const relationshipRedirectClass =
+    result.check === 'seo_relationship_redirected_url'
+      ? signalTypes.includes('canonical') || signalTypes.includes('hreflang')
+        ? 'serious_problem'
+        : signalTypes.includes('sitemap')
+          ? 'recommendation'
+          : signalTypes.includes('internal-link')
+            ? 'heuristic_signal'
+            : undefined
+      : undefined;
+  const inferredClass =
+    indexabilityClass ??
+    sitemapFetchabilityClass ??
+    relationshipRedirectClass ??
+    CHECK_RESULT_CLASSES[result.check] ??
+    (result.severity === 'critical'
+      ? 'critical_problem'
+      : result.severity === 'error'
+        ? 'serious_problem'
+        : result.severity === 'recommendation'
+          ? 'recommendation'
+          : 'heuristic_signal');
+  const fallback = presentationFor(inferredClass, result.status);
+  const explicit = result.classification;
 
   return {
-    resultClass: explicit?.resultClass ?? checkPolicy?.resultClass ?? fallback.resultClass,
-    confidence: explicit?.confidence ?? checkPolicy?.confidence ?? fallback.confidence,
-    visibility: explicit?.visibility ?? checkPolicy?.visibility ?? fallback.visibility,
-    guidance: explicit?.guidance ?? checkPolicy?.guidance ?? fallback.guidance,
+    resultClass: explicit?.resultClass ?? fallback.resultClass,
+    confidence: explicit?.confidence ?? fallback.confidence,
+    visibility: explicit?.visibility ?? fallback.visibility,
+    guidance: explicit?.guidance ?? fallback.guidance,
   };
 }
