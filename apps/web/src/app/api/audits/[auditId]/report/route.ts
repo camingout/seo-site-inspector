@@ -134,7 +134,10 @@ export async function GET(
       ['critical', 'error', 'warning', 'notice', 'recommendation'].map((severity) => [
         severity,
         report.findings.filter(
-          (finding) => finding.status === 'failed' && finding.severity === severity,
+          (finding) =>
+            finding.status === 'failed' &&
+            finding.resultClass !== 'coverage_note' &&
+            finding.severity === severity,
         ).length,
       ]),
     );
