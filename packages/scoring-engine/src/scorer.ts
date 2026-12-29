@@ -23,6 +23,9 @@ function normalizeScoringResult(result: ScoringCheckResult): ScoringCheckResult 
   if (result.resultClass === 'critical_problem') {
     return { ...result, severity: 'critical' };
   }
+  if (result.resultClass === 'serious_problem') {
+    return { ...result, severity: 'error' };
+  }
   if (result.resultClass === 'coverage_note' && result.status === 'failed') {
     return { ...result, status: 'insufficient_data' };
   }
