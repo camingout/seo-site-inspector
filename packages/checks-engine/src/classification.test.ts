@@ -97,6 +97,12 @@ describe('classifyCheckResult', () => {
       confidence: 'low',
       visibility: 'details',
     });
+    expect(
+      classifyCheckResult(result({ check: 'sitemap_truncated', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      visibility: 'details',
+    });
   });
 
   it('does not promote incomplete data through overrides', () => {
