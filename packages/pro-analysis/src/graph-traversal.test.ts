@@ -85,6 +85,31 @@ describe('buildProRouteGraph', () => {
     expect(graph.stats.fetchedPages).toBe(3);
   });
 
+  it('fetches apex and www variants as the same in-scope site', async () => {
+    const apexCategory = 'https://example.com/catalog';
+    const apexLanguage = 'https://example.com/en/product';
+    const apexCanonical = 'https://example.com/canonical';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [{ targetUrl: apexCategory, position: 1, label: 'Catalog' }],
+        hreflang: [{ lang: 'en', resolvedUrl: apexLanguage }],
+      },
+      canonicalUrl: apexCanonical,
+    });
+    const fetchPage = vi.fn(async (url: string) => page(url));
+    const graph = await buildProRouteGraph({ preflight, terminalPage: terminal, fetchPage });
+
+    expect(fetchPage).toHaveBeenCalledWith(apexCategory, expect.any(AbortSignal));
+    expect(fetchPage).toHaveBeenCalledWith(apexLanguage, expect.any(AbortSignal));
+    expect(fetchPage).toHaveBeenCalledWith(apexCanonical, expect.any(AbortSignal));
+    expect(graph.nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ url: apexCategory, fetchState: 'verified' }),
+      expect.objectContaining({ url: apexLanguage, fetchState: 'verified' }),
+      expect.objectContaining({ url: apexCanonical, fetchState: 'verified' }),
+    ]));
+  });
+
   it('keeps cross-domain hreflang as declared evidence without fetching outside root/www scope', async () => {
     const alternateUrl = 'https://example.de/produkt';
     const terminal = page(terminalUrl, {
