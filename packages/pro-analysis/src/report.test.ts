@@ -195,6 +195,7 @@ describe('toProRouteAnalysisReport', () => {
       totalFindings: 0,
       checkResults: [],
       sitemapInventoryComplete: true,
+      sitemapPresence: [],
       robotsOrigins: 1,
     };
 
@@ -247,7 +248,7 @@ describe('toProRouteAnalysisReport', () => {
     const report = toProRouteAnalysisReport(
       successfulResult({
         checkpoint: {
-          version: 2,
+          version: 3,
           primaryOrigin: 'https://www.example.com',
           requestedTerminalUrl: terminalPage.requestedUrl,
           terminalUrl: terminalPage.finalUrl,
@@ -434,7 +435,7 @@ describe('toProRouteAnalysisReport', () => {
       makeFetchedPage(requestedUrls[1]!, 'Legacy B'),
     ];
     const checkpoint = {
-      version: 2 as const,
+      version: 3 as const,
       primaryOrigin: 'https://www.example.com',
       requestedTerminalUrl: 'https://www.example.com/product',
       terminalUrl: finalUrl,
