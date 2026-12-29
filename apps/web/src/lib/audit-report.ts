@@ -103,7 +103,7 @@ export function getFindingModuleSeverities(
   const rank: Record<ReportSeverity, number> = {
     critical: 0, error: 1, warning: 2, notice: 3, recommendation: 4,
   };
-  const problemFindings = findings.filter((finding) => finding.status === 'failed');
+  const problemFindings = findings.filter((finding) => finding.status !== 'insufficient_data');
   const filtered = severity === null
     ? problemFindings
     : problemFindings.filter((finding) => finding.severity === severity);
