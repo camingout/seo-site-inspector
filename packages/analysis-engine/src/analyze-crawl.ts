@@ -1,5 +1,5 @@
 import { evaluateRobotsAccess, normalizeUrl, type CrawlRunnerResult } from '@seo-inspector/crawler';
-import { runSitemapChecks, type CheckResult, type CheckRunOptions } from '@seo-inspector/checks-engine';
+import { classifyCheckResult, runSitemapChecks, type CheckResult, type CheckRunOptions } from '@seo-inspector/checks-engine';
 import { generateSeoAuditReport, type ReportAuditMetadata } from '@seo-inspector/report-engine';
 import { calculateHealthScore, type CalculateHealthScoreInput, type ScoreModuleId } from '@seo-inspector/scoring-engine';
 import { analyzeCrawledPages } from './analyze.js';
@@ -11,6 +11,30 @@ import { extractIeaPageSnapshot } from './intelligent-express/snapshot-extractor
 import { assessIeaPageRoleSnapshot } from './intelligent-express/page-role-runtime.js';
 import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './intelligent-express/page-role-scoring-policy.js';
 
+function resolveRelationshipScoringOwner(result: CheckResult): ScoreModuleId | null {
+  const rawSignalTypes = result.evidence.signalTypes;
+  const signalTypes = Array.isArray(rawSignalTypes)
+    ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
+    : [];
+  if (signalTypes.includes('canonical')) return 'canonical';
+  if (signalTypes.includes('hreflang')) return 'international_seo';
+  if (signalTypes.includes('internal-link')) return 'internal_links';
+  if (signalTypes.includes('sitemap')) return 'sitemap';
+  return null;
+}
+
+function extractAffectedSourceUrls(result: CheckResult): string[] | undefined {
+  const references = result.evidence.references;
+  if (!Array.isArray(references)) return undefined;
+  const urls = references.flatMap((reference) => {
+    if (!reference || typeof reference !== 'object' || Array.isArray(reference)) {
+      return [];
+    }
+    const sourceUrl = (reference as Record<string, unknown>).sourceUrl;
+    return typeof sourceUrl === 'string' ? [sourceUrl] : [];
+  });
+  return urls.length > 0 ? [...new Set(urls)] : undefined;
+}
 function hasNoIndexDirective(value: string | null | undefined): boolean {
   return (value ?? '').split(/[,\s:;]+/).some((directive) => {
     const normalized = directive.toLowerCase();
