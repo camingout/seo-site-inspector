@@ -1,6 +1,7 @@
 import {
   calculateHealthScore,
   classifyCheckResult,
+  extractAffectedSourceUrls,
   resolveRelationshipScoringOwner,
   resolveScoreModule,
   type AnalyzedPageSnapshot,
@@ -180,15 +181,7 @@ function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult 
     scoringOwner = null;
   }
 
-  const evidenceUrls = Array.isArray(result.evidence.affectedUrls)
-    ? result.evidence.affectedUrls.filter((value): value is string => typeof value === 'string')
-    : Array.isArray(result.evidence.references)
-      ? result.evidence.references.flatMap((reference) => {
-          if (!reference || typeof reference !== 'object' || Array.isArray(reference)) return [];
-          const sourceUrl = (reference as Record<string, unknown>).sourceUrl;
-          return typeof sourceUrl === 'string' ? [sourceUrl] : [];
-        })
-      : [];
+  const evidenceUrls = extractAffectedSourceUrls(result) ?? [];
   const scoringGroupId = result.evidence.rootCauseId;
 
   return {
