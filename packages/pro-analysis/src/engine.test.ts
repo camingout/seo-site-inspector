@@ -202,8 +202,12 @@ describe('runProRouteAnalysis', () => {
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
       if (url.endsWith('/robots.txt')) {
         return {
-          requestedUrl: url, finalUrl: url, status: 404,
-          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '',
+          requestedUrl: url,
+          finalUrl: url,
+          status: 404,
+          headers: { 'content-type': 'text/plain' },
+          body: Buffer.alloc(0),
+          text: '',
           redirectChain: [],
         };
       }
@@ -215,8 +219,12 @@ describe('runProRouteAnalysis', () => {
           alternateUrl +
           '</loc></url></urlset>';
         return {
-          requestedUrl: url, finalUrl: url, status: 200,
-          headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml,
+          requestedUrl: url,
+          finalUrl: url,
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+          body: Buffer.from(xml),
+          text: xml,
           redirectChain: [],
         };
       }
