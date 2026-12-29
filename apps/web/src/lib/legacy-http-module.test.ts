@@ -16,7 +16,10 @@ function legacyReport(): SeoAuditReport {
       crawledPages: 8,
     },
     summary: {
-      totalChecks: 10, passedChecks: 9, failedChecks: 1, skippedChecks: 0,
+      totalChecks: 10,
+      passedChecks: 9,
+      failedChecks: 1,
+      skippedChecks: 0,
       insufficientDataChecks: 0,
       criticalProblemChecks: 0,
       seriousProblemChecks: 0,
