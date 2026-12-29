@@ -125,7 +125,6 @@ describe('classifyCheckResult', () => {
   });
 });
 
-
 describe('per-check classification policy', () => {
   it('treats a missing hreflang self-reference as a recommendation', () => {
     const classified = classifyCheckResult(
