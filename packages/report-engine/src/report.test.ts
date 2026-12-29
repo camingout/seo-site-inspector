@@ -63,6 +63,12 @@ describe('generateSeoAuditReport', () => {
       failedChecks: 2,
       skippedChecks: 1,
       insufficientDataChecks: 1,
+      criticalProblemChecks: 0,
+      seriousProblemChecks: 2,
+      recommendationChecks: 0,
+      heuristicSignalChecks: 0,
+      coverageNoteChecks: 1,
+      informationChecks: 2,
       findingGroups: 2,
       affectedPages: 2,
     });
@@ -170,6 +176,12 @@ describe('generateSeoAuditReport', () => {
       totalChecks: 3,
       failedChecks: 0,
       insufficientDataChecks: 3,
+      criticalProblemChecks: 0,
+      seriousProblemChecks: 0,
+      recommendationChecks: 0,
+      heuristicSignalChecks: 0,
+      coverageNoteChecks: 3,
+      informationChecks: 0,
       findingGroups: 3,
       affectedPages: 0,
     });
@@ -589,6 +601,9 @@ describe('generateSeoAuditReport', () => {
 
     expect(report.summary.affectedPages).toBe(2);
     expect(report.summary.failedChecks).toBe(3);
+    expect(report.summary.seriousProblemChecks).toBe(3);
+    expect(report.summary.recommendationChecks).toBe(0);
+    expect(report.summary.heuristicSignalChecks).toBe(0);
     expect(report.summary.findingGroups).toBe(2);
   });
 
@@ -709,6 +724,53 @@ describe('generateSeoAuditReport', () => {
       visibility: 'details',
       disposition: 'coverage_note',
     });
+  });
+
+  it('counts affected pages and recommendation summaries by classification, not failed status alone', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ check: 'critical_page', severity: 'critical', url: 'https://example.com/a/' }),
+        check({ check: 'serious_page', severity: 'error', url: 'https://example.com/b/' }),
+        check({
+          check: 'recommendation_page',
+          severity: 'error',
+          url: 'https://example.com/c/',
+          classification: {
+            resultClass: 'recommendation',
+            confidence: 'medium',
+            visibility: 'details',
+          },
+        }),
+        check({
+          check: 'heuristic_page',
+          severity: 'warning',
+          url: 'https://example.com/d/',
+        }),
+        check({
+          check: 'coverage_page',
+          status: 'insufficient_data',
+          url: 'https://example.com/e/',
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.summary).toMatchObject({
+      failedChecks: 4,
+      insufficientDataChecks: 1,
+      criticalProblemChecks: 1,
+      seriousProblemChecks: 1,
+      recommendationChecks: 1,
+      heuristicSignalChecks: 1,
+      coverageNoteChecks: 1,
+      informationChecks: 0,
+      findingGroups: 5,
+      affectedPages: 2,
+    });
+    expect(report.recommendations).toHaveLength(1);
+    expect(report.recommendations[0]?.check).toBe('recommendation_page');
   });
 
   it('keeps insufficient-data link observations as coverage notes, not problems', () => {
