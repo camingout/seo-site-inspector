@@ -319,7 +319,6 @@ describe('buildProRouteGraph', () => {
     }));
   });
 
-
   it('stops at the page budget and reports truncation instead of implying a complete graph', async () => {
     const terminal = page(terminalUrl, {
       pageFacts: {
@@ -549,15 +548,18 @@ describe('buildProRouteGraph', () => {
 
     expect(fetchPage).not.toHaveBeenCalledWith(aboutUrl, expect.anything());
     expect(fetchPage).not.toHaveBeenCalledWith(externalSubdomain, expect.anything());
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      from: terminalUrl, to: aboutUrl, relation: 'internal_link',
-      source: 'internal_link', verification: 'candidate',
-    }));
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: terminalUrl,
+        to: aboutUrl,
+        relation: 'internal_link',
+        source: 'internal_link',
+        verification: 'candidate',
+      }),
+    );
     expect(graph.nodes.map((node) => node.url)).not.toContain(aboutUrl);
     expect(graph.nodes.map((node) => node.url)).not.toContain(externalSubdomain);
   });
-
-
 
   it('does not fetch hreflang targets outside the root/www site scope', async () => {
     const externalUrl = 'https://other.example.net/page';
@@ -605,9 +607,6 @@ describe('buildProRouteGraph', () => {
     expect(graph.nodes.map((node) => node.url)).not.toContain(linkedUrl);
   });
 
-
-
-
   it('enforces the independent language-page budget without partially fetching a group', async () => {
     const alternateUrls = Array.from({ length: 30 }, (_, index) => origin + '/language-' + index);
     const fetchPage = vi.fn(async (url: string) => page(url));
@@ -630,7 +629,9 @@ describe('buildProRouteGraph', () => {
     expect(graph.limits).toMatchObject({ maxPages: 100, maxLanguagePages: 30 });
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(fetchPage).toHaveBeenCalledWith(origin + '/', expect.any(AbortSignal));
-    for (const url of alternateUrls) expect(fetchPage).not.toHaveBeenCalledWith(url, expect.anything());
+    for (const url of alternateUrls) {
+      expect(fetchPage).not.toHaveBeenCalledWith(url, expect.anything());
+    }
     expect(graph.checkpoint?.languagePages).toBe(1);
     expect(graph.checkpoint?.languagePageUrls).toEqual(
       expect.arrayContaining([rootTerminalUrl, ...alternateUrls]),
@@ -649,7 +650,6 @@ describe('buildProRouteGraph', () => {
       );
     }
   });
-
 
   it('counts unique language URLs rather than duplicate hreflang declarations', async () => {
     const alternateUrl = origin + '/en/product';
@@ -674,7 +674,6 @@ describe('buildProRouteGraph', () => {
     expect(graph.checkpoint?.languagePages).toBe(2);
     expect(graph.checkpoint?.languagePageUrls?.filter((url) => url === alternateUrl)).toHaveLength(1);
   });
-
 
   it('retains the shared crawler template signal on verified graph nodes', async () => {
     const graph = await buildProRouteGraph({
