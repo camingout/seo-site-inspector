@@ -52,4 +52,142 @@ export function getSitemapFindingDetails(finding: ReportFinding): SitemapFinding
           sources: asStrings(value.sources),
           sourceSitemaps: asStrings(value.sourceSitemaps),
           relatedUrls: asStrings(value.requestedUrls),
-          finalUrl: typeof value.normalizedFinalUrl ===...[truncated]
+          finalUrl: typeof value.normalizedFinalUrl === 'string' ? value.normalizedFinalUrl : null,
+          redirectCount: null,
+        });
+      }
+    } else if (finding.check === 'sitemap_document_redirect') {
+      details.push({
+        url: item.url,
+        count: null,
+        sources: [],
+        sourceSitemaps: [],
+        relatedUrls: [],
+        finalUrl: typeof evidence.finalUrl === 'string' ? evidence.finalUrl : null,
+        redirectCount: typeof evidence.redirectCount === 'number' ? evidence.redirectCount : null,
+      });
+    }
+  }
+  return details;
+}
+
+export function isInternalLinkFinding(check: string): boolean {
+  return [
+    'internal_link_broken',
+    'internal_link_redirect',
+    'internal_link_target_blocked',
+    'internal_link_target_unverified',
+    'internal_link_target_status',
+    'internal_link_not_crawled',
+  ].includes(check);
+}
+
+const findingModuleByCategory: Record<string, string> = {
+  crawlability: 'crawlability_indexability',
+  indexability: 'crawlability_indexability',
+  'http & status codes': 'http_status_availability',
+  'http status': 'http_status_availability',
+  canonical: 'canonical',
+  metadata: 'metadata',
+  'internal links': 'internal_links',
+  'external links': 'internal_links',
+  sitemap: 'sitemap',
+  headings: 'headings',
+  'semantic structure': 'semantic_structure',
+  images: 'images',
+  'structured data': 'structured_data',
+  'international seo': 'international_seo',
+};
+
+export function findingModuleId(category: string): string | null {
+  return findingModuleByCategory[category.trim().toLowerCase()] ?? null;
+}
+
+/** Returns the highest finding severity for each module across the filtered report. */
+export function getFindingModuleSeverities(
+  findings: ReportFinding[],
+  severity: ReportSeverity | null = null,
+): Record<string, ReportSeverity> {
+  const rank: Record<ReportSeverity, number> = {
+    critical: 0,
+    error: 1,
+    warning: 2,
+    notice: 3,
+    recommendation: 4,
+  };
+  const problemFindings = findings.filter((finding) => finding.status !== 'insufficient_data');
+  const filtered =
+    severity === null
+      ? problemFindings
+      : problemFindings.filter((finding) => finding.severity === severity);
+  const severities: Record<string, ReportSeverity> = {};
+  for (const finding of filtered) {
+    const moduleId = findingModuleId(finding.category);
+    if (
+      moduleId !== null &&
+      (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])
+    ) {
+      severities[moduleId] = finding.severity;
+    }
+  }
+  return severities;
+}
+
+/** Maps each module to the first findings page containing one of its findings. */
+export function getFindingModulePages(
+  findings: ReportFinding[],
+  pageSize: number,
+  severity: ReportSeverity | null = null,
+): Record<string, number> {
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new RangeError('pageSize must be an integer between 1 and 100');
+  }
+  const filtered =
+    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
+  const pages: Record<string, number> = {};
+  filtered.forEach((finding, index) => {
+    const moduleId = findingModuleId(finding.category);
+    if (moduleId !== null && pages[moduleId] === undefined) {
+      pages[moduleId] = Math.floor(index / pageSize) + 1;
+    }
+  });
+  return pages;
+}
+
+export interface ReportFindingPage {
+  findings: ReportFinding[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export function isReportSeverity(value: string): value is ReportSeverity {
+  return REPORT_SEVERITIES.includes(value as ReportSeverity);
+}
+
+export function paginateReportFindings(
+  findings: ReportFinding[],
+  page: number,
+  pageSize: number,
+  severity: ReportSeverity | null = null,
+): ReportFindingPage {
+  if (!Number.isInteger(page) || page < 1) throw new RangeError('page must be a positive integer');
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new RangeError('pageSize must be an integer between 1 and 100');
+  }
+
+  const filtered =
+    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
+  const total = filtered.length;
+  const totalPages = Math.ceil(total / pageSize);
+  const start = (page - 1) * pageSize;
+
+  return {
+    findings: filtered.slice(start, start + pageSize),
+    page,
+    pageSize,
+    total,
+    totalPages,
+  };
+}
