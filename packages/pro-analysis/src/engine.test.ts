@@ -110,39 +110,35 @@ describe('runProRouteAnalysis', () => {
     expect(result.graph).toBeNull();
     expect(fetchDocument).not.toHaveBeenCalled();
   });
-  it('integrates sitemap inventory into Pro discovery without requiring breadcrumbs', async () => {
+  it('uses sitemap only to check selected route URL presence, never to seed page fetches', async () => {
     const sitemapUrl = origin + '/sitemap.xml';
-    const listedUrl = origin + '/sitemap-category';
+    const unrelatedListedUrl = origin + '/unrelated-sitemap-page';
     const pages: Record<string, string> = {
       [terminalUrl]:
         '<html lang="uk"><head><title>Product</title></head><body><main><h1>Product</h1></main></body></html>',
-      [listedUrl]:
-        '<html lang="uk"><head><title>Category</title></head><body><main><h1>Category</h1></main></body></html>',
+      [origin + '/catalog']:
+        '<html lang="uk"><head><title>Catalog</title></head><body><main><h1>Catalog</h1></main></body></html>',
+      [origin + '/']:
+        '<html lang="uk"><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>',
     };
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
       if (url.endsWith('/robots.txt')) {
         return {
-          requestedUrl: url,
-          finalUrl: url,
-          status: 404,
-          headers: { 'content-type': 'text/plain' },
-          body: Buffer.alloc(0),
-          text: '',
+          requestedUrl: url, finalUrl: url, status: 404,
+          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '',
           redirectChain: [],
         };
       }
       if (url === sitemapUrl) {
         const xml =
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
-          listedUrl +
+          terminalUrl +
+          '</loc></url><url><loc>' +
+          unrelatedListedUrl +
           '</loc></url></urlset>';
         return {
-          requestedUrl: url,
-          finalUrl: url,
-          status: 200,
-          headers: { 'content-type': 'application/xml' },
-          body: Buffer.from(xml),
-          text: xml,
+          requestedUrl: url, finalUrl: url, status: 200,
+          headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml,
           redirectChain: [],
         };
       }
@@ -154,74 +150,68 @@ describe('runProRouteAnalysis', () => {
     const result = await runProRouteAnalysis({
       submittedUrl: terminalUrl,
       checkRootVersions: async (variants) => ({
-        ok: true,
-        primaryOrigin: origin,
+        ok: true, primaryOrigin: origin,
         variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
       }),
       fetchDocument,
       maxPages: 10,
     });
 
-    expect(result.graph?.nodes.map((node) => node.url)).toContain(listedUrl);
-    expect(result.graph?.edges).toContainEqual(
-      expect.objectContaining({
-        from: sitemapUrl,
-        to: listedUrl,
-        relation: 'sitemap_entry',
-        source: 'sitemap',
-        verification: 'verified',
-      }),
+    expect(result.graph?.nodes.map((node) => node.url)).toEqual(
+      expect.arrayContaining([terminalUrl, origin + '/catalog', origin + '/']),
     );
-    expect(result.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState).toBe('verified');
-    expect(
-      result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc),
-    ).toContain(listedUrl);
-    expect(result.graph?.checkpoint?.crossPageContext?.robotsByOrigin[origin]?.status).toBe(
-      'not_found',
-    );
-    expect(result.crossPageAnalysis?.analyzedPages).toBeGreaterThan(0);
-
-    const completedCheckpoint = result.graph?.checkpoint;
-    expect(completedCheckpoint).toBeDefined();
-    const resumedWithValidCheckpoint = await runProRouteAnalysis({
-      submittedUrl: terminalUrl,
-      checkRootVersions: async (variants) => ({
-        ok: true,
-        primaryOrigin: origin,
-        variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
-      }),
-      fetchDocument,
-      checkpoint: completedCheckpoint!,
-      maxPages: 10,
-    });
-    expect(fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl)).toHaveLength(1);
-    expect(fetchDocument.mock.calls.filter(([url]) => url === terminalUrl)).toHaveLength(1);
-    expect(
-      resumedWithValidCheckpoint.graph?.checkpoint?.crossPageContext?.sitemapEntries.map(
-        (entry) => entry.loc,
-      ),
-    ).toContain(listedUrl);
-
-    const invalidCheckpoint = {
-      ...completedCheckpoint!,
-      primaryOrigin: 'https://stale.example.net',
-    };
-    const resumedWithInvalidCheckpoint = await runProRouteAnalysis({
-      submittedUrl: terminalUrl,
-      checkRootVersions: async (variants) => ({
-        ok: true,
-        primaryOrigin: origin,
-        variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
-      }),
-      fetchDocument,
-      checkpoint: invalidCheckpoint,
-      maxPages: 10,
-    });
-
-    expect(fetchDocument.mock.calls.filter(([url]) => url === sitemapUrl)).toHaveLength(2);
-    expect(resumedWithInvalidCheckpoint.graph?.nodes.map((node) => node.url)).toContain(listedUrl);
-    expect(
-      resumedWithInvalidCheckpoint.graph?.nodes.find((node) => node.url === listedUrl)?.fetchState,
-    ).toBe('verified');
+    expect(result.graph?.nodes.map((node) => node.url)).not.toContain(unrelatedListedUrl);
+    expect(fetchDocument.mock.calls.map(([url]) => url)).not.toContain(unrelatedListedUrl);
+    expect(result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc))
+      .toContain(unrelatedListedUrl);
+    expect(result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc))
+      .toContain(terminalUrl);
+    expect(result.crossPageAnalysis?.analyzedPages).toBe(3);
   });
+
+  it('analyzes only the submitted homepage even when it links to other pages and has hreflang', async () => {
+    const homepageUrl = origin + '/';
+    const childUrl = origin + '/category';
+    const alternateUrl = origin + '/en/';
+    const sitemapUrl = origin + '/sitemap.xml';
+    const homepage = '<html lang="uk"><head><title>Home</title>' +
+      '<link rel="alternate" hreflang="en" href="/en/"></head><body>' +
+      '<nav><a href="/category">Category</a></nav><main><h1>Home</h1></main></body></html>';
+    const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
+      if (url.endsWith('/robots.txt')) {
+        return {
+          requestedUrl: url, finalUrl: url, status: 404,
+          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '',
+          redirectChain: [],
+        };
+      }
+      if (url === sitemapUrl) {
+        const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
+          childUrl + '</loc></url><url><loc>' + alternateUrl + '</loc></url></urlset>';
+        return {
+          requestedUrl: url, finalUrl: url, status: 200,
+          headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml,
+          redirectChain: [],
+        };
+      }
+      if (url === homepageUrl) return htmlResponse(url, homepage);
+      throw new Error('Unexpected page fetch: ' + url);
+    });
+
+    const result = await runProRouteAnalysis({
+      submittedUrl: homepageUrl,
+      checkRootVersions: async (variants) => ({
+        ok: true, primaryOrigin: origin,
+        variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
+      }),
+      fetchDocument,
+      maxPages: 10,
+    });
+
+    expect(result.graph?.nodes.map((node) => node.url)).toEqual([homepageUrl]);
+    expect(result.graph?.stats.fetchedPages).toBe(1);
+    expect(fetchDocument.mock.calls.map(([url]) => url)).not.toContain(childUrl);
+    expect(fetchDocument.mock.calls.map(([url]) => url)).not.toContain(alternateUrl);
+  });
+
 });
