@@ -1,5 +1,5 @@
 import { classifyCheckResult } from '@seo-inspector/checks-engine';
-import type { CheckResult } from '@seo-inspector/checks-engine';
+import type { CheckResult, CheckResultClassification } from '@seo-inspector/checks-engine';
 import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
 import type {
   ActionableIssue,
@@ -16,12 +16,35 @@ const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
   recommendation: 4,
 };
 
-function findingKey(result: CheckResult, resultClass: string): string {
+function severityForClass(
+  severity: CheckResult['severity'],
+  resultClass: CheckResultClassification['resultClass'],
+): CheckResult['severity'] {
+  switch (resultClass) {
+    case 'critical_problem':
+      return 'critical';
+    case 'serious_problem':
+      return 'error';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+    case 'coverage_note':
+    case 'information':
+      return 'notice';
+    default:
+      return severity;
+  }
+}
+
+function findingKey(
+  result: CheckResult,
+  resultClass: CheckResultClassification['resultClass'],
+): string {
   return JSON.stringify([
     result.check,
     result.category,
     result.scope,
-    result.severity,
+    severityForClass(result.severity, resultClass),
     result.status,
     resultClass,
     result.message,
@@ -143,7 +166,6 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   }
 
   const grouped = new Map<string, ReportFinding>();
-  // Count only page URLs with classified problems; raw failed-check totals remain separate.
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
@@ -165,7 +187,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         check: result.check,
         category: result.category,
         scope: result.scope,
-        severity: result.severity,
+        severity: severityForClass(result.severity, classification.resultClass),
         message: result.message,
         recommendation: result.recommendation,
         occurrences: 1,
@@ -175,9 +197,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     }
     if (
       result.status === 'failed' &&
-      result.scope === 'page' &&
       (classification.resultClass === 'critical_problem' ||
-        classification.resultClass === 'serious_problem')
+        classification.resultClass === 'serious_problem') &&
+      result.scope === 'page'
     ) {
       affectedPages.add(result.url);
     }
@@ -315,6 +337,8 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
             ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     const classification = classifyCheckResult({
+      check: finding.check,
+      ...(finding.affectedUrls[0] ? { url: finding.affectedUrls[0] } : {}),
       status: finding.status,
       severity: finding.severity,
       classification: {

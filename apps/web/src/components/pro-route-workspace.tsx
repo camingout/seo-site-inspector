@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { effectiveFindingSeverity } from '@/lib/audit-report';
 import ScheduleCountdown from './schedule-countdown';
 
 type ProStatus =
@@ -46,12 +47,32 @@ type ProCheckResultClass =
   | 'information'
   | 'coverage_note';
 
+function proResultClassLabel(resultClass?: ProCheckResultClass): string {
+  switch (resultClass) {
+    case 'critical_problem':
+      return 'Критична проблема';
+    case 'serious_problem':
+      return 'Серйозна проблема';
+    case 'recommendation':
+      return 'Рекомендація';
+    case 'heuristic_signal':
+      return 'Евристичний сигнал';
+    case 'information':
+      return 'Інформація';
+    case 'coverage_note':
+      return 'Покриття';
+    default:
+      return 'Не класифіковано';
+  }
+}
+
 interface ProPageCheckResult {
   check: string;
   category: string;
   severity: 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
   status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
   resultClass?: ProCheckResultClass;
+  scoringEligibility?: 'included' | 'excluded';
   confidence?: 'high' | 'medium' | 'low';
   visibility?: 'main' | 'details' | 'hidden';
   message: string;
@@ -90,6 +111,25 @@ interface ProReport {
     terminalRedirectChain: Array<{ from: string; to: string; status: number }>;
   };
   graph: null | { nodes: ProNode[]; edges: ProEdge[]; findings: ProFinding[] };
+  healthScore: null | {
+    overallScore: number | null;
+    coverage: number;
+    criticalIssues: number;
+    modules: Array<{
+      module: string;
+      score: number | null;
+      status: string;
+      weight: number;
+      penalty: number;
+      testedChecks: number;
+      totalChecks: number;
+    }>;
+  };
+  healthScoreScope: null | {
+    fetchedPages: number;
+    analyzedPages: number;
+    incompletePages: number;
+  };
   pageAnalysis?: {
     fetchedPages: number;
     analyzedPages: number;
@@ -125,8 +165,12 @@ interface ProReport {
 // prettier-ignore
 function PageAnalysisReport({
   pageAnalysis,
+  healthScore,
+  healthScoreScope,
 }: {
   pageAnalysis: NonNullable<ProReport['pageAnalysis']>;
+  healthScore: ProReport['healthScore'];
+  healthScoreScope: ProReport['healthScoreScope'];
 }) {
   return (
                 <div className="rounded-xl border border-border p-4">
@@ -145,6 +189,57 @@ function PageAnalysisReport({
                       Неповний аналіз: {pageAnalysis.incompletePages}
                     </span>
                   </div>
+                  {healthScore ? (
+                    <div className="mt-3 rounded-lg bg-surface-2 p-3">
+                      <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold text-text-primary">
+                            Health Score у межах Pro-вибірки
+                          </p>
+                          <p className="mt-1 text-xs text-text-muted">
+                            Оцінка враховує стандартні перевірки повністю проаналізованих сторінок і підтверджені міжсторінкові проблеми, для яких визначено модуль Health Score.
+                          </p>
+                        </div>
+                        <p className="text-2xl font-semibold tabular-nums text-text-primary">
+                          {healthScore.overallScore === null
+                            ? '—'
+                            : `${healthScore.overallScore}/100`}
+                        </p>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
+                        <span>Покриття оцінюваних перевірок: {healthScore.coverage}%</span>
+                        <span>Критичних проблем: {healthScore.criticalIssues}</span>
+                        {healthScoreScope ? (
+                          <span>
+                            Повний аналіз сторінок: {healthScoreScope.analyzedPages}/
+                            {healthScoreScope.fetchedPages}
+                          </span>
+                        ) : null}
+                      </div>
+                      <details className="mt-3">
+                        <summary className="cursor-pointer text-xs text-text-muted">
+                          Модулі Health Score
+                        </summary>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          {healthScore.modules
+                            .filter((module) => module.totalChecks > 0)
+                            .map((module) => (
+                              <div
+                                key={module.module}
+                                className="flex items-center justify-between gap-2 rounded-md border border-border p-2 text-xs"
+                              >
+                                <span className="text-text-secondary">{module.module}</span>
+                                <span className="tabular-nums text-text-primary">
+                                  {module.score === null ? '—' : module.score.toFixed(2)}
+                                  {' · '}
+                                  {module.status}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      </details>
+                    </div>
+                  ) : null}
                   {pageAnalysis.pages.length ? (
                     <div className="mt-3 space-y-3">
                       {pageAnalysis.pages.map((page) => {
@@ -211,13 +306,13 @@ function PageAnalysisReport({
                                       >
                                         <p
                                           className={
-                                            check.severity === 'critical' ||
-                                            check.severity === 'error'
+                                            effectiveFindingSeverity(check) === 'critical' ||
+                                            effectiveFindingSeverity(check) === 'error'
                                               ? 'text-xs font-semibold text-rose-300'
                                               : 'text-xs font-semibold text-amber-300'
                                           }
                                         >
-                                          {check.severity.toUpperCase()} · {check.check}
+                                          {effectiveFindingSeverity(check).toUpperCase()} · {check.check}
                                         </p>
                                         <p className="mt-1 text-xs text-text-secondary">
                                           {check.message}
@@ -247,6 +342,9 @@ function PageAnalysisReport({
                                       >
                                         <span className="font-medium text-text-primary">
                                           {check.check}
+                                        </span>
+                                        <span className="text-text-muted">
+                                          {proResultClassLabel(check.resultClass)}
                                         </span>
                                         <span className="text-text-muted">{check.status}</span>
                                         <span className="text-text-secondary">
@@ -628,7 +726,11 @@ export default function ProRouteWorkspace() {
               </div>
 
               {report.pageAnalysis ? (
-                <PageAnalysisReport pageAnalysis={report.pageAnalysis} />
+                <PageAnalysisReport
+                  pageAnalysis={report.pageAnalysis}
+                  healthScore={report.healthScore}
+                  healthScoreScope={report.healthScoreScope}
+                />
               ) : null}
 
               <div className="grid gap-4 lg:grid-cols-2">

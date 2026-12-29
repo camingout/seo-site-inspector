@@ -9,6 +9,34 @@ export const REPORT_SEVERITIES: ReportSeverity[] = [
   'recommendation',
 ];
 
+export function effectiveFindingSeverity(
+  finding: Pick<ReportFinding, 'severity' | 'resultClass'>,
+): ReportSeverity {
+  switch (finding.resultClass) {
+    case 'critical_problem':
+      return 'critical';
+    case 'serious_problem':
+      return 'error';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+    case 'coverage_note':
+    case 'information':
+      return 'notice';
+    default:
+      return finding.severity;
+  }
+}
+
+export function isProblemFinding(
+  finding: Pick<ReportFinding, 'severity' | 'resultClass'>,
+): boolean {
+  if (finding.resultClass !== undefined) {
+    return finding.resultClass === 'critical_problem' || finding.resultClass === 'serious_problem';
+  }
+  return finding.severity === 'critical' || finding.severity === 'error';
+}
+
 export interface SitemapFindingDetail {
   url: string;
   count: number | null;
@@ -115,19 +143,22 @@ export function getFindingModuleSeverities(
     notice: 3,
     recommendation: 4,
   };
-  const problemFindings = findings.filter((finding) => finding.status !== 'insufficient_data');
+  const problemFindings = findings.filter(
+    (finding) => finding.status !== 'insufficient_data' && isProblemFinding(finding),
+  );
   const filtered =
     severity === null
       ? problemFindings
-      : problemFindings.filter((finding) => finding.severity === severity);
+      : problemFindings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const severities: Record<string, ReportSeverity> = {};
   for (const finding of filtered) {
     const moduleId = findingModuleId(finding.category);
     if (
       moduleId !== null &&
-      (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])
+      (severities[moduleId] === undefined ||
+        rank[effectiveFindingSeverity(finding)] < rank[severities[moduleId]])
     ) {
-      severities[moduleId] = finding.severity;
+      severities[moduleId] = effectiveFindingSeverity(finding);
     }
   }
   return severities;
@@ -143,7 +174,9 @@ export function getFindingModulePages(
     throw new RangeError('pageSize must be an integer between 1 and 100');
   }
   const filtered =
-    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
+    severity === null
+      ? findings
+      : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const pages: Record<string, number> = {};
   filtered.forEach((finding, index) => {
     const moduleId = findingModuleId(finding.category);
@@ -178,7 +211,9 @@ export function paginateReportFindings(
   }
 
   const filtered =
-    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
+    severity === null
+      ? findings
+      : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const total = filtered.length;
   const totalPages = Math.ceil(total / pageSize);
   const start = (page - 1) * pageSize;

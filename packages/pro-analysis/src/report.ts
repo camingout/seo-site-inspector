@@ -1,4 +1,14 @@
-import { classifyCheckResult, type AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
+import {
+  calculateHealthScore,
+  classifyCheckResult,
+  extractAffectedSourceUrls,
+  resolveRelationshipScoringOwner,
+  resolveScoreModule,
+  type AnalyzedPageSnapshot,
+  type HealthScoreResult,
+  type ScoreModuleId,
+  type ScoringCheckResult,
+} from '@seo-inspector/analysis-engine';
 import type {
   ProGraphEdge,
   ProGraphFinding,
@@ -66,6 +76,13 @@ export interface ProRouteAnalysisReport {
   };
   crossPageAnalysis: ProCrossPageAnalysisResult;
   deepAnalysis: ProDeepAnalysisResult;
+  /** Score for the subset of fetched Pro pages that completed standard page analysis. */
+  healthScore: HealthScoreResult | null;
+  healthScoreScope: null | {
+    fetchedPages: number;
+    analyzedPages: number;
+    incompletePages: number;
+  };
   execution: null | {
     limits: ProRouteGraph['limits'];
     stats: ProRouteGraph['stats'];
@@ -137,6 +154,56 @@ function summarize(
   };
 }
 
+type ProScoringSourceResult = AnalyzedPageSnapshot['checkResults'][number];
+
+function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult {
+  const classification = classifyCheckResult(result);
+  let scoringOwner: ScoreModuleId | null = resolveScoreModule(result.category) ?? null;
+
+  if (result.check.startsWith('seo_relationship_')) {
+    scoringOwner = resolveRelationshipScoringOwner(result);
+  } else if (result.check === 'sitemap_url_http_status') {
+    scoringOwner = 'sitemap';
+  } else if (result.check === 'sitemap_url_noindex') {
+    scoringOwner = 'crawlability_indexability';
+  } else if (result.check === 'sitemap_url_canonical_mismatch') {
+    scoringOwner = 'canonical';
+  } else if (result.check === 'sitemap_url_fetchability') {
+    scoringOwner =
+      result.evidence.skipClassification === 'robots_disallow' ||
+      result.evidence.skipClassification === 'robots_forbidden'
+        ? 'crawlability_indexability'
+        : null;
+  } else if (
+    result.check === 'sitemap_truncated' ||
+    result.check === 'crawl_blocked' ||
+    result.check === 'crawl_skipped_urls' ||
+    result.check === 'html_extraction_incomplete'
+  ) {
+    scoringOwner = null;
+  }
+
+  const evidenceUrls = extractAffectedSourceUrls(result) ?? [];
+  const scoringGroupId = result.evidence.rootCauseId;
+
+  return {
+    check: result.check,
+    category: result.category,
+    scope: result.scope,
+    severity: result.severity,
+    status: result.status,
+    url: result.url,
+    resultClass: classification.resultClass,
+    scoringEligibility: classification.scoringEligibility,
+    scoringOwner,
+    ...(typeof scoringGroupId === 'string' && scoringGroupId.trim() ? { scoringGroupId } : {}),
+    ...(evidenceUrls.length > 0 ? { affectedUrls: [...new Set(evidenceUrls)] } : {}),
+    ...(typeof result.evidence.affectedRatio === 'number'
+      ? { affectedRatio: result.evidence.affectedRatio }
+      : {}),
+  };
+}
+
 export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRouteAnalysisReport {
   const preflight = result.preflight;
   const crossPageAnalysis: ProCrossPageAnalysisResult = result.crossPageAnalysis ?? {
@@ -194,6 +261,8 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       },
       crossPageAnalysis,
       deepAnalysis,
+      healthScore: null,
+      healthScoreScope: null,
       execution: null,
       summary: summarize([], [], [], crossPageAnalysis.checkResults, deepAnalysis),
     };
@@ -229,6 +298,19 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
   const analyzedPages = pageAnalysisPages.filter(
     (page) => page.analysisStatus === 'completed',
   ).length;
+  const scoringResults = [
+    ...pageAnalysisPages.flatMap((page) => page.checkResults),
+    ...crossPageAnalysis.checkResults,
+  ].map(toProScoringResult);
+  const healthScore = calculateHealthScore({
+    totalPages: analyzedPages,
+    results: scoringResults,
+  });
+  const healthScoreScope = {
+    fetchedPages: pageAnalysisPages.length,
+    analyzedPages,
+    incompletePages: pageAnalysisPages.length - analyzedPages,
+  };
   const templateGroups = new Map<NonNullable<ProGraphNode['templateType']>, ProGraphNode[]>();
   for (const node of graph.nodes) {
     if (!node.templateType || node.templateType === 'unknown') continue;
@@ -319,6 +401,8 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     },
     crossPageAnalysis,
     deepAnalysis,
+    healthScore,
+    healthScoreScope,
     execution: {
       limits: graph.limits,
       stats: graph.stats,

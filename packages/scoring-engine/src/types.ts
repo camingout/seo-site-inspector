@@ -2,6 +2,16 @@ export type ScoringSeverity = 'critical' | 'error' | 'warning' | 'notice' | 'rec
 
 export type ScoringResultStatus = 'passed' | 'failed' | 'skipped' | 'insufficient_data';
 
+export type ScoringResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+
+export type ScoringEligibility = 'included' | 'excluded';
+
 export type ScoreModuleStatus =
   | 'passed'
   | 'issues_found'
@@ -23,27 +33,23 @@ export type ScoreModuleId =
   | 'structured_data'
   | 'international_seo';
 
-export type ScoringResultClass =
-  | 'critical_problem'
-  | 'serious_problem'
-  | 'recommendation'
-  | 'heuristic_signal'
-  | 'information'
-  | 'coverage_note';
-
 export interface ScoringCheckResult {
   check: string;
   category: string;
   scope: 'page' | 'site' | 'link';
   severity: ScoringSeverity;
   status: ScoringResultStatus;
-  /** Shared checks-engine classification; omitted only for legacy direct callers. */
-  resultClass?: ScoringResultClass;
-  /** Explicit shared root-cause key; checks without one are grouped by check ID. */
-  scoringGroupId?: string;
   url?: string | null;
   /** Explicit null excludes audit-quality diagnostics from SEO scoring. */
   scoringOwner?: ScoreModuleId | null;
+  /** Shared presentation class; presentation and score eligibility are independent. */
+  resultClass?: ScoringResultClass;
+  /** Whether this result contributes to Health Score scoring and score coverage; excluded diagnostics remain reportable. */
+  scoringEligibility?: ScoringEligibility;
+  /** Stable identity used to deduplicate findings with the same scoring root cause. */
+  scoringGroupId?: string;
+  /** Distinct source pages affected by an aggregate/root-cause finding. */
+  affectedUrls?: string[];
   /** Optional affected-page ratio for aggregate findings whose scope is site-level. */
   affectedRatio?: number;
 }

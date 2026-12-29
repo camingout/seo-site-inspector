@@ -15,7 +15,8 @@ export type {
   ScoreModuleStatus,
   ScoringCheckResult,
   ScoringConfig,
-  ScoringResultStatus,
   ScoringResultClass,
+  ScoringEligibility,
+  ScoringResultStatus,
   ScoringSeverity,
 } from './types.js';

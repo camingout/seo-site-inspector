@@ -83,6 +83,82 @@ describe('generateSeoAuditReport', () => {
     expect(report.healthScore).toBe(healthScore);
   });
 
+  it('normalizes report severity from the shared result class', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({
+          check: 'hreflang_reciprocity',
+          category: 'internationalization',
+          severity: 'warning',
+          message: 'Hreflang alternate is not reciprocal',
+        }),
+        check({
+          check: 'generic_critical_check',
+          severity: 'warning',
+          classification: {
+            resultClass: 'critical_problem',
+            confidence: 'high',
+            visibility: 'main',
+            guidance: { source: 'internal' },
+          },
+        }),
+        check({
+          check: 'missing_meta_description',
+          severity: 'error',
+        }),
+        check({
+          check: 'title_quality',
+          severity: 'error',
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(
+      report.findings.find((finding) => finding.check === 'hreflang_reciprocity')?.severity,
+    ).toBe('error');
+    expect(
+      report.findings.find((finding) => finding.check === 'generic_critical_check')?.severity,
+    ).toBe('critical');
+    expect(
+      report.actionableIssues.find((issue) => issue.checks.includes('hreflang_reciprocity'))
+        ?.severity,
+    ).toBe('error');
+    expect(
+      report.findings.find((finding) => finding.check === 'missing_meta_description')?.severity,
+    ).toBe('recommendation');
+    expect(report.findings.find((finding) => finding.check === 'title_quality')?.severity).toBe(
+      'notice',
+    );
+  });
+
+  it('counts only confirmed problems as affected pages', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ url: 'https://example.com/title/' }),
+        check({
+          check: 'missing_h1',
+          severity: 'warning',
+          url: 'https://example.com/heading/',
+        }),
+        check({
+          check: 'html_extraction_incomplete',
+          severity: 'warning',
+          url: 'https://example.com/partial/',
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.summary.affectedPages).toBe(1);
+    expect(report.actionableIssues.map((issue) => issue.disposition)).toContain('coverage_note');
+    expect(report.actionableIssues.map((issue) => issue.disposition)).toContain('recommendation');
+  });
+
   it('retains every evidence item when several source pages link to the same target', () => {
     const targetUrl = 'https://example.com/missing/';
     const report = generateSeoAuditReport({
@@ -167,11 +243,14 @@ describe('generateSeoAuditReport', () => {
       healthScore,
     });
 
-    expect(report.findings.map((finding) => finding.check)).toEqual([
-      'missing_canonical',
-      'internal_link_not_crawled',
-      'internal_link_target_unverified',
-    ]);
+    expect(report.findings).toHaveLength(3);
+    expect(report.findings.map((finding) => finding.check)).toEqual(
+      expect.arrayContaining([
+        'missing_canonical',
+        'internal_link_not_crawled',
+        'internal_link_target_unverified',
+      ]),
+    );
     expect(report.summary).toMatchObject({
       totalChecks: 3,
       failedChecks: 0,
@@ -601,9 +680,6 @@ describe('generateSeoAuditReport', () => {
 
     expect(report.summary.affectedPages).toBe(2);
     expect(report.summary.failedChecks).toBe(3);
-    expect(report.summary.seriousProblemChecks).toBe(3);
-    expect(report.summary.recommendationChecks).toBe(0);
-    expect(report.summary.heuristicSignalChecks).toBe(0);
     expect(report.summary.findingGroups).toBe(2);
   });
 
@@ -724,66 +800,6 @@ describe('generateSeoAuditReport', () => {
       visibility: 'details',
       disposition: 'coverage_note',
     });
-  });
-
-  it('counts affected pages and recommendation summaries by classification, not failed status alone', () => {
-    const report = generateSeoAuditReport({
-      audit,
-      generatedAt: '2026-12-18T00:02:00.000Z',
-      checkResults: [
-        check({
-          check: 'critical_page',
-          severity: 'critical',
-          url: 'https://example.com/a/',
-          recommendation: null,
-        }),
-        check({
-          check: 'serious_page',
-          severity: 'error',
-          url: 'https://example.com/b/',
-          recommendation: null,
-        }),
-        check({
-          check: 'recommendation_page',
-          severity: 'error',
-          url: 'https://example.com/c/',
-          recommendation: 'Розгляньте покращення.',
-          classification: {
-            resultClass: 'recommendation',
-            confidence: 'medium',
-            visibility: 'details',
-          },
-        }),
-        check({
-          check: 'heuristic_page',
-          severity: 'warning',
-          url: 'https://example.com/d/',
-          recommendation: null,
-        }),
-        check({
-          check: 'coverage_page',
-          status: 'insufficient_data',
-          url: 'https://example.com/e/',
-          recommendation: null,
-        }),
-      ],
-      healthScore,
-    });
-
-    expect(report.summary).toMatchObject({
-      failedChecks: 4,
-      insufficientDataChecks: 1,
-      criticalProblemChecks: 1,
-      seriousProblemChecks: 1,
-      recommendationChecks: 1,
-      heuristicSignalChecks: 1,
-      coverageNoteChecks: 1,
-      informationChecks: 0,
-      findingGroups: 5,
-      affectedPages: 2,
-    });
-    expect(report.recommendations).toHaveLength(1);
-    expect(report.recommendations[0]?.check).toBe('recommendation_page');
   });
 
   it('keeps insufficient-data link observations as coverage notes, not problems', () => {

@@ -27,19 +27,35 @@ const report = {
     fetchFailureCount: 1,
     truncated: true,
     lastmod: { validCount: 4, invalidCount: 1, missingCount: 3, validCoveragePercent: 50 },
-    pathDepthDistribution: [{ depth: 1, urlCount: 5 }, { depth: 2, urlCount: 3 }],
+    pathDepthDistribution: [
+      { depth: 1, urlCount: 5 },
+      { depth: 2, urlCount: 3 },
+    ],
     localePrefixHints: [{ prefix: 'uk', urlCount: 4 }],
   },
   siteDiagnostics: {
     generatedAt: '2026-12-21T12:00:00.000Z',
-    signals: [{
-      kind: 'google_presence', status: 'available', checkedAt: '2026-12-21T11:55:00.000Z',
-      source: 'Google Search Console', note: null, checkedUrlCount: 10, indexedUrlCount: 4, evidenceUrls: ['https://example.com/'],
-    }],
-    insights: [{
-      code: 'google_presence_sample', severity: 'info', confidence: 'medium',
-      message: 'Діагностичне спостереження', evidence: ['Перевірено URL: 10'],
-    }],
+    signals: [
+      {
+        kind: 'google_presence',
+        status: 'available',
+        checkedAt: '2026-12-21T11:55:00.000Z',
+        source: 'Google Search Console',
+        note: null,
+        checkedUrlCount: 10,
+        indexedUrlCount: 4,
+        evidenceUrls: ['https://example.com/'],
+      },
+    ],
+    insights: [
+      {
+        code: 'google_presence_sample',
+        severity: 'info',
+        confidence: 'medium',
+        message: 'Діагностичне спостереження',
+        evidence: ['Перевірено URL: 10'],
+      },
+    ],
   },
   findings: [],
 };
@@ -59,12 +75,14 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('prefers the final Full report when both final and provisional reports exist', async () => {
-    mocks.unsafe.mockResolvedValue([{
-      site_url: 'https://example.com/',
-      status: 'completed',
-      report,
-      report_kind: 'final_full',
-    }]);
+    mocks.unsafe.mockResolvedValue([
+      {
+        site_url: 'https://example.com/',
+        status: 'completed',
+        report,
+        report_kind: 'final_full',
+      },
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -80,32 +98,36 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('returns explicit relationship root cause groups for the report overview', async () => {
-    const relationshipRootCauses = [{
-      id: 'http-target:https://example.com/missing/',
-      confidence: 'confirmed',
-      findingCount: 2,
-      affectedUrls: ['https://example.com/en/', 'https://example.com/uk/'],
-      findings: [
-        {
-          check: 'seo_relationship_canonical_target_http_error',
-          message: 'Canonical target returns HTTP 404',
-          relationshipRoles: ['consequence'],
-          affectedUrls: ['https://example.com/en/'],
-        },
-        {
-          check: 'seo_relationship_hreflang_target_http_error',
-          message: 'Hreflang target returns HTTP 404',
-          relationshipRoles: ['consequence'],
-          affectedUrls: ['https://example.com/uk/'],
-        },
-      ],
-    }];
-    mocks.unsafe.mockResolvedValue([{
-      site_url: 'https://example.com/',
-      status: 'completed',
-      report: { ...report, relationshipRootCauses },
-      report_kind: 'final_full',
-    }]);
+    const relationshipRootCauses = [
+      {
+        id: 'http-target:https://example.com/missing/',
+        confidence: 'confirmed',
+        findingCount: 2,
+        affectedUrls: ['https://example.com/en/', 'https://example.com/uk/'],
+        findings: [
+          {
+            check: 'seo_relationship_canonical_target_http_error',
+            message: 'Canonical target returns HTTP 404',
+            relationshipRoles: ['consequence'],
+            affectedUrls: ['https://example.com/en/'],
+          },
+          {
+            check: 'seo_relationship_hreflang_target_http_error',
+            message: 'Hreflang target returns HTTP 404',
+            relationshipRoles: ['consequence'],
+            affectedUrls: ['https://example.com/uk/'],
+          },
+        ],
+      },
+    ];
+    mocks.unsafe.mockResolvedValue([
+      {
+        site_url: 'https://example.com/',
+        status: 'completed',
+        report: { ...report, relationshipRootCauses },
+        report_kind: 'final_full',
+      },
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -119,23 +141,27 @@ describe('GET /api/audits/[auditId]/report', () => {
       inventoryUrlCount: 120,
       selectedUrlCount: 4,
       checkedUrlCount: 4,
-      templates: [{
-        key: '/product/:slug',
-        label: 'Product detail',
-        urlCount: 60,
-        selectedUrls: ['https://example.com/product/a', 'https://example.com/ru/product/a'],
-        checkedUrls: ['https://example.com/product/a', 'https://example.com/ru/product/a'],
-        checkedUrlCount: 2,
-        selectionReason: 'Повна мовна група',
-        detectedSignals: [{
-          type: 'product',
-          confidence: 0.92,
-          evidence: ['schema:Product', 'product price'],
-          representativeUrls: ['https://example.com/product/a'],
-        }],
-        hreflangGroups: [['https://example.com/product/a', 'https://example.com/ru/product/a']],
-        hreflangOnlyUrls: ['https://example.com/ru/product/a'],
-      }],
+      templates: [
+        {
+          key: '/product/:slug',
+          label: 'Product detail',
+          urlCount: 60,
+          selectedUrls: ['https://example.com/product/a', 'https://example.com/ru/product/a'],
+          checkedUrls: ['https://example.com/product/a', 'https://example.com/ru/product/a'],
+          checkedUrlCount: 2,
+          selectionReason: 'Повна мовна група',
+          detectedSignals: [
+            {
+              type: 'product',
+              confidence: 0.92,
+              evidence: ['schema:Product', 'product price'],
+              representativeUrls: ['https://example.com/product/a'],
+            },
+          ],
+          hreflangGroups: [['https://example.com/product/a', 'https://example.com/ru/product/a']],
+          hreflangOnlyUrls: ['https://example.com/ru/product/a'],
+        },
+      ],
     };
     const templateFinding = {
       check: 'metadata_missing_title',
@@ -155,15 +181,17 @@ describe('GET /api/audits/[auditId]/report', () => {
         templateUrlCount: 60,
       },
     };
-    mocks.unsafe.mockResolvedValue([{
-      status: 'completed',
-      report: {
-        ...report,
-        audit: { ...report.audit, auditType: 'template_deep', templateAudit },
-        findings: [templateFinding],
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'completed',
+        report: {
+          ...report,
+          audit: { ...report.audit, auditType: 'template_deep', templateAudit },
+          findings: [templateFinding],
+        },
+        report_kind: 'final_full',
       },
-      report_kind: 'final_full',
-    }]);
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -176,11 +204,13 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('returns the provisional Express report while Full Audit is running', async () => {
-    mocks.unsafe.mockResolvedValue([{
-      status: 'running',
-      report,
-      report_kind: 'provisional_express',
-    }]);
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'running',
+        report,
+        report_kind: 'provisional_express',
+      },
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -191,11 +221,13 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('retains access to a provisional report when Full Audit has failed', async () => {
-    mocks.unsafe.mockResolvedValue([{
-      status: 'failed',
-      report,
-      report_kind: 'provisional_express',
-    }]);
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'failed',
+        report,
+        report_kind: 'provisional_express',
+      },
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -205,11 +237,13 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('keeps the existing not-ready response when no report exists', async () => {
-    mocks.unsafe.mockResolvedValue([{
-      status: 'running',
-      report: null,
-      report_kind: null,
-    }]);
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'running',
+        report: null,
+        report_kind: null,
+      },
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     expect(response.status).toBe(409);
@@ -218,36 +252,59 @@ describe('GET /api/audits/[auditId]/report', () => {
     const legacyReport = {
       ...report,
       summary: {
-        totalChecks: 4, passedChecks: 4, failedChecks: 0, skippedChecks: 0,
-        insufficientDataChecks: 0, findingGroups: 0, affectedPages: 0,
+        totalChecks: 4,
+        passedChecks: 4,
+        failedChecks: 0,
+        skippedChecks: 0,
+        insufficientDataChecks: 0,
+        findingGroups: 0,
+        affectedPages: 0,
       },
       healthScore: {
-        version: '1.0', overallScore: null, coverage: 0,
-        applicableWeight: 100, testedWeight: 0, criticalIssues: 0,
+        version: '1.0',
+        overallScore: null,
+        coverage: 0,
+        applicableWeight: 100,
+        testedWeight: 0,
+        criticalIssues: 0,
         explanation: 'Legacy score',
-        modules: [{
-          module: 'http_status_availability', weight: 15, score: null, penalty: 0,
-          status: 'not_tested', totalChecks: 0, testedChecks: 0,
-          insufficientDataChecks: 0, skippedChecks: 0, failedChecks: 0,
-          affectedPages: 0, explanation: 'У цьому аудиті модуль не перевірявся.',
-        }],
+        modules: [
+          {
+            module: 'http_status_availability',
+            weight: 15,
+            score: null,
+            penalty: 0,
+            status: 'not_tested',
+            totalChecks: 0,
+            testedChecks: 0,
+            insufficientDataChecks: 0,
+            skippedChecks: 0,
+            failedChecks: 0,
+            affectedPages: 0,
+            explanation: 'У цьому аудиті модуль не перевірявся.',
+          },
+        ],
       },
       findings: [],
       recommendations: [],
     };
     mocks.unsafe
-      .mockResolvedValueOnce([{
-        status: 'completed',
-        report: legacyReport,
-        report_kind: 'final_full',
-      }])
-      .mockResolvedValueOnce([{
-        normalized_url: 'https://example.com/',
-        crawl_status: 'completed',
-        http_status: 200,
-        failure_reason: null,
-        redirect_target: null,
-      }]);
+      .mockResolvedValueOnce([
+        {
+          status: 'completed',
+          report: legacyReport,
+          report_kind: 'final_full',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          normalized_url: 'https://example.com/',
+          crawl_status: 'completed',
+          http_status: 200,
+          failure_reason: null,
+          redirect_target: null,
+        },
+      ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -276,11 +333,13 @@ describe('GET /api/audits/[auditId]/report', () => {
       affectedUrls: ['https://example.com/' + index],
       evidence: [],
     }));
-    mocks.unsafe.mockResolvedValue([{
-      status: 'completed',
-      report: { ...report, findings },
-      report_kind: 'final_full',
-    }]);
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'completed',
+        report: { ...report, findings },
+        report_kind: 'final_full',
+      },
+    ]);
 
     const response = await GET(
       new Request(`https://inspector.example/api/audits/${auditId}/report?page=1&pageSize=100`),
@@ -291,29 +350,36 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(response.status).toBe(200);
     expect(payload.findings).toHaveLength(100);
     expect(payload.modulePages).toEqual({ metadata: 1, semantic_structure: 2 });
-    expect(payload.moduleSeverities).toEqual({ metadata: 'warning', semantic_structure: 'warning' });
+    expect(payload.moduleSeverities).toEqual({});
   });
 
   it('returns all 16 affected URLs instead of truncating the visible list at five', async () => {
-    const affectedUrls = Array.from({ length: 16 }, (_, index) => `https://example.com/page-${index + 1}/`);
-    mocks.unsafe.mockResolvedValue([{
-      status: 'completed',
-      report: {
-        ...report,
-        findings: [{
-          check: 'metadata_missing_title',
-          category: 'Metadata',
-          scope: 'page',
-          severity: 'warning',
-          message: 'Missing title',
-          recommendation: null,
-          occurrences: 16,
-          affectedUrls,
-          evidence: [],
-        }],
+    const affectedUrls = Array.from(
+      { length: 16 },
+      (_, index) => `https://example.com/page-${index + 1}/`,
+    );
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'completed',
+        report: {
+          ...report,
+          findings: [
+            {
+              check: 'metadata_missing_title',
+              category: 'Metadata',
+              scope: 'page',
+              severity: 'warning',
+              message: 'Missing title',
+              recommendation: null,
+              occurrences: 16,
+              affectedUrls,
+              evidence: [],
+            },
+          ],
+        },
+        report_kind: 'final_full',
       },
-      report_kind: 'final_full',
-    }]);
+    ]);
 
     const response = await GET(request(), { params: Promise.resolve({ auditId }) });
     const payload = await response.json();
@@ -325,25 +391,32 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('paginates affected URLs in batches of 20 when a finding has more than 20 pages', async () => {
-    const affectedUrls = Array.from({ length: 26 }, (_, index) => `https://example.com/page-${index + 1}/`);
-    mocks.unsafe.mockResolvedValue([{
-      status: 'completed',
-      report: {
-        ...report,
-        findings: [{
-          check: 'metadata_missing_title',
-          category: 'Metadata',
-          scope: 'page',
-          severity: 'warning',
-          message: 'Missing title',
-          recommendation: null,
-          occurrences: 26,
-          affectedUrls,
-          evidence: [],
-        }],
+    const affectedUrls = Array.from(
+      { length: 26 },
+      (_, index) => `https://example.com/page-${index + 1}/`,
+    );
+    mocks.unsafe.mockResolvedValue([
+      {
+        status: 'completed',
+        report: {
+          ...report,
+          findings: [
+            {
+              check: 'metadata_missing_title',
+              category: 'Metadata',
+              scope: 'page',
+              severity: 'warning',
+              message: 'Missing title',
+              recommendation: null,
+              occurrences: 26,
+              affectedUrls,
+              evidence: [],
+            },
+          ],
+        },
+        report_kind: 'final_full',
       },
-      report_kind: 'final_full',
-    }]);
+    ]);
 
     const response = await GET(
       new Request(`https://inspector.example/api/audits/${auditId}/report?affectedPage:0=2`),
@@ -357,5 +430,4 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(payload.findings[0].affectedUrlsPage).toBe(2);
     expect(payload.findings[0].affectedUrlsHasMore).toBe(false);
   });
-
 });
