@@ -32,14 +32,27 @@ const report = {
   },
   siteDiagnostics: {
     generatedAt: '2026-12-21T12:00:00.000Z',
-    signals: [{
-      kind: 'google_presence', status: 'available', checkedAt: '2026-12-21T11:55:00.000Z',
-      source: 'Google Search Console', note: null, checkedUrlCount: 10, indexedUrlCount: 4, evidenceUrls: ['https://example.com/'],
-    }],
-    insights: [{
-      code: 'google_presence_sample', severity: 'info', confidence: 'medium',
-      message: 'Діагностичне спостереження', evidence: ['Перевірено URL: 10'],
-    }],
+    signals: [
+      {
+        kind: 'google_presence',
+        status: 'available',
+        checkedAt: '2026-12-21T11:55:00.000Z',
+        source: 'Google Search Console',
+        note: null,
+        checkedUrlCount: 10,
+        indexedUrlCount: 4,
+        evidenceUrls: ['https://example.com/'],
+      },
+    ],
+    insights: [
+      {
+        code: 'google_presence_sample',
+        severity: 'info',
+        confidence: 'medium',
+        message: 'Діагностичне спостереження',
+        evidence: ['Перевірено URL: 10'],
+      },
+    ],
   },
   findings: [],
 };
@@ -114,7 +127,9 @@ describe('GET /api/audits/[auditId]/report', () => {
     expect(payload.relationshipRootCauses).toEqual(relationshipRootCauses);
   });
 
-  it('preserves Template Deep Audit metadata and representative-level finding assessments', async () => {
+  it(
+    'preserves Template Deep Audit metadata and representative-level finding assessments',
+    async () => {
     const templateAudit = {
       inventoryUrlCount: 120,
       selectedUrlCount: 4,
@@ -295,7 +310,10 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('returns all 16 affected URLs instead of truncating the visible list at five', async () => {
-    const affectedUrls = Array.from({ length: 16 }, (_, index) => `https://example.com/page-${index + 1}/`);
+    const affectedUrls = Array.from(
+      { length: 16 },
+      (_, index) => `https://example.com/page-${index + 1}/`,
+    );
     mocks.unsafe.mockResolvedValue([{
       status: 'completed',
       report: {
@@ -325,7 +343,10 @@ describe('GET /api/audits/[auditId]/report', () => {
   });
 
   it('paginates affected URLs in batches of 20 when a finding has more than 20 pages', async () => {
-    const affectedUrls = Array.from({ length: 26 }, (_, index) => `https://example.com/page-${index + 1}/`);
+    const affectedUrls = Array.from(
+      { length: 26 },
+      (_, index) => `https://example.com/page-${index + 1}/`,
+    );
     mocks.unsafe.mockResolvedValue([{
       status: 'completed',
       report: {
