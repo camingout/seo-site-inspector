@@ -419,7 +419,7 @@ export function runSitemapChecks(
           sourceSitemap: entry.sourceSitemap,
           rootCauseId:
             page.status !== null && page.status >= 400
-              ? `http-target:${normalized(page.finalUrl) ?? url}`
+              ? `http-target:${(page.finalUrl ? normalized(page.finalUrl) : null) ?? url}`
               : null,
         },
       ),
