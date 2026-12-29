@@ -39,6 +39,9 @@ export function resolveRelationshipScoringOwner(result: CheckResult): ScoreModul
   if (result.check === 'seo_relationship_canonical_target_missing_from_sitemap') {
     return 'sitemap';
   }
+  if (result.check === 'seo_relationship_sitemap_noindex') {
+    return 'crawlability_indexability';
+  }
   if (result.check.startsWith('seo_relationship_canonical_')) return 'canonical';
   if (
     result.check.startsWith('seo_relationship_hreflang_') ||
@@ -1265,6 +1268,10 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       robotsStatus: targetRobots?.status ?? 'unknown',
       robotsAllowed: robotsDecision?.allowed ?? null,
       robotsMatchedRule: robotsDecision?.matchedRule ?? null,
+      rootCauseId:
+        target && (target.error !== null || (target.status !== null && target.status >= 400))
+          ? `http-target:${normalizeUrl(target.finalUrl ?? observation.targetUrl)}`
+          : null,
     };
     const push = (
       check: string,
@@ -1573,7 +1580,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status' ? { scoringOwner: 'sitemap' as const } : {}),
-        ...(result.check === 'sitemap_url_noindex' ? { scoringOwner: 'sitemap' as const } : {}),
+        ...(result.check === 'sitemap_url_noindex'
+          ? { scoringOwner: 'crawlability_indexability' as const }
+          : {}),
         ...(result.check === 'sitemap_url_fetchability' &&
         (result.evidence.skipClassification === 'robots_disallow' ||
           result.evidence.skipClassification === 'robots_forbidden')
