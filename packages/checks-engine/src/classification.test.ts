@@ -4,7 +4,7 @@ import type { CheckResult } from './types.js';
 
 function result(overrides: Partial<CheckResult> = {}): CheckResult {
   return {
-    check: 'missing_title',
+    check: 'generic_check',
     category: 'metadata',
     scope: 'page',
     severity: 'error',
