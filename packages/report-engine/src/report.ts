@@ -174,10 +174,8 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     }
     if (
       result.status === 'failed' &&
-      (
-        classification.resultClass === 'critical_problem' ||
-        classification.resultClass === 'serious_problem'
-      ) &&
+      (classification.resultClass === 'critical_problem' ||
+        classification.resultClass === 'serious_problem') &&
       result.scope === 'page'
     ) {
       affectedPages.add(result.url);
@@ -317,9 +315,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     const classification = classifyCheckResult({
       check: finding.check,
-      ...(finding.affectedUrls[0]
-        ? { url: finding.affectedUrls[0] }
-        : {}),
+      ...(finding.affectedUrls[0] ? { url: finding.affectedUrls[0] } : {}),
       status: finding.status,
       severity: finding.severity,
       classification: {
