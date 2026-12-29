@@ -41,9 +41,11 @@ function result(
   evidence: Record<string, unknown> = {},
   classification: ResultClass = CHECK_CLASSIFICATIONS[check],
 ): CheckResult {
+  const explicitClassification = classification ?? CHECK_CLASSIFICATIONS[check];
   return {
     check, category, scope: 'page', severity, status, url: context.url,
-    message, recommendation, evidence, ruleVersion: '1.0', classification,
+    message, recommendation, evidence, ruleVersion: '1.0',
+    ...(explicitClassification ? { classification: explicitClassification } : {}),
   };
 }
 
