@@ -191,7 +191,9 @@ function scoreModule(
   config: ScoringConfig,
   notApplicable: boolean,
 ): ScoreModuleResult {
-  const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
+  const insufficientDataChecks = results.filter(
+    (result) => result.status === 'insufficient_data',
+  ).length;
   const skippedChecks = results.filter((result) => result.status === 'skipped').length;
 
   if (notApplicable) {
@@ -203,7 +205,9 @@ function scoreModule(
     };
   }
 
-  const tested = results.filter((result) => result.status === 'passed' || result.status === 'failed');
+  const tested = results.filter(
+    (result) => result.status === 'passed' || result.status === 'failed',
+  );
   if (tested.length === 0) {
     const hasInsufficientData = insufficientDataChecks > 0;
     return {
@@ -305,7 +309,12 @@ function scoreModule(
     weight,
     score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
-    status: failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
+    status:
+      failedChecks > 0
+        ? 'issues_found'
+        : incompleteChecks > 0
+          ? 'partially_tested'
+          : 'passed',
     totalChecks: results.length,
     testedChecks: tested.length,
     insufficientDataChecks,
@@ -314,11 +323,12 @@ function scoreModule(
     affectedPages: siteWideFailure
       ? totalPages
       : Math.max(affectedUrls.size, Math.round(totalPages * maxAffectedRatio)),
-    explanation: failedChecks > 0
-      ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
-      : incompleteChecks > 0
-        ? `Виконано ${tested.length} із ${results.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
-        : 'Усі виконані перевірки модуля пройдено.',
+    explanation:
+      failedChecks > 0
+        ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
+        : incompleteChecks > 0
+          ? `Виконано ${tested.length} із ${results.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
+          : 'Усі виконані перевірки модуля пройдено.',
   };
 }
 
@@ -337,7 +347,10 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
       throw new RangeError(`Weight for ${module} must be a finite non-negative number`);
     }
   }
-  const totalConfiguredWeight = Object.values(config.moduleWeights).reduce((sum, weight) => sum + weight, 0);
+  const totalConfiguredWeight = Object.values(config.moduleWeights).reduce(
+    (sum, weight) => sum + weight,
+    0,
+  );
   if (!Number.isFinite(totalConfiguredWeight) || Math.abs(totalConfiguredWeight - 100) > 0.001) {
     throw new RangeError('Configured module weights must sum to 100');
   }
@@ -424,8 +437,9 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     testedWeight: round(testedWeight),
     criticalIssues,
     modules,
-    explanation: overallScore === null
-      ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
-      : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
+    explanation:
+      overallScore === null
+        ? 'Оцінку не розраховано: немає модулів із достатніми результатами перевірок.'
+        : `Оцінка ${overallScore}/100 розрахована за ${round(coverage)}% покриття перевірок. Критичні проблеми: ${criticalIssues}.`,
   };
 }
