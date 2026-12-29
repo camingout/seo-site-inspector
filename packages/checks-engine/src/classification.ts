@@ -137,14 +137,14 @@ function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassi
     indexabilityClass ??
     sitemapFetchabilityClass ??
     relationshipRedirectClass ??
-    CHECK_RESULT_CLASSES[result.check] ??
     (result.severity === 'critical'
       ? 'critical_problem'
-      : result.severity === 'error'
-        ? 'serious_problem'
-        : result.severity === 'recommendation'
-          ? 'recommendation'
-          : 'heuristic_signal');
+      : (CHECK_RESULT_CLASSES[result.check] ??
+        (result.severity === 'error'
+          ? 'serious_problem'
+          : result.severity === 'recommendation'
+            ? 'recommendation'
+            : 'heuristic_signal')));
   return result.classification?.resultClass ?? inferredClass;
 }
 
