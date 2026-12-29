@@ -1529,7 +1529,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'crawl_page_errors' ||
         result.check === 'sitemap_url_http_status' ||
         result.check === 'sitemap_url_noindex' ||
-        result.check === 'sitemap_url_fetchability' ||
+        result.check === 'sitemap_url_fetchability'
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status'
