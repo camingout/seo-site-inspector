@@ -76,9 +76,14 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
   // Pro uses sitemap exclusively for selected-page membership. Do not pass
   // its inventory into shared relationship analyzers, which also evaluate
   // sitemap redirects, noindex, canonical and xhtml:link consistency.
-  const sitemapPresence = pages.map((page): ProSitemapPresence => {
+  const sitemapPresence = graph.nodes.map((node): ProSitemapPresence => {
     const aliases = new Set(
-      [page.requestedUrl, page.finalUrl ?? '', ...page.redirectChain.flatMap((hop) => [hop.from, hop.to])]
+      [
+        node.url,
+        node.requestedUrl,
+        node.finalUrl ?? '',
+        ...node.redirectChain.flatMap((hop) => [hop.from, hop.to]),
+      ]
         .map((value) => {
           try {
             return value ? normalizeUrl(value) : null;
@@ -96,7 +101,7 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
       }
     });
     return {
-      url: page.finalUrl ?? page.requestedUrl,
+      url: node.url,
       status: matchingEntries.length > 0 ? 'present' : sitemapInventoryComplete ? 'missing' : 'unverified',
       matchingSitemapUrls: matchingEntries.map((entry) => entry.loc),
       sourceSitemaps: [...new Set(matchingEntries.map((entry) => entry.sourceSitemap))],
