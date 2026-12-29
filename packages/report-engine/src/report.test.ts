@@ -195,7 +195,11 @@ describe('generateSeoAuditReport', () => {
         check({
           check: 'seo_relationship_hreflang_target_http_error',
           url: 'https://example.com/source-b/',
-          evidence: { rootCauseId: sharedRootCauseId, confidence: 'confirmed', relationshipRole: 'consequence' },
+          evidence: {
+            rootCauseId: sharedRootCauseId,
+            confidence: 'confirmed',
+            relationshipRole: 'consequence',
+          },
         }),
         check({
           check: 'seo_relationship_language_conflict',
