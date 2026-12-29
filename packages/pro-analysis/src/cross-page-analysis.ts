@@ -61,21 +61,30 @@ function toRelationshipPageSnapshot(
   const analyzedPage = page.pageAnalysis?.context.page;
   let parsed: RelationshipPageSnapshot['parsed'] = null;
   if (facts || analyzedPage) {
-    const hreflang = analyzedPage?.hreflang ?? facts?.hreflang ?? [];
-    const metadataTraversalTruncated =
-      analyzedPage?.diagnostics.metadataTraversalTruncated ??
-      (facts?.metadataTraversalComplete !== true);
-    parsed = {
+    let canonical = facts?.canonical ?? null;
+    let htmlLang = facts?.htmlLang ?? null;
+    let metaRobots = facts?.metaRobots ?? null;
+    const hreflang = facts?.hreflang ?? [];
+    let metadataTraversalTruncated = facts?.metadataTraversalComplete !== true;
+    if (analyzedPage) {
       // The shared Page Analysis context is authoritative when available.
       // Compact Discovery facts are a fallback for incomplete legacy snapshots.
-      canonical: analyzedPage ? analyzedPage.canonical : (facts?.canonical ?? null),
-      hreflang: hreflang.map((alternate) => ({
+      canonical = analyzedPage.canonical;
+      htmlLang = analyzedPage.htmlLang ?? null;
+      metaRobots = analyzedPage.metaRobots;
+      metadataTraversalTruncated =
+        analyzedPage.diagnostics.metadataTraversalTruncated ?? metadataTraversalTruncated;
+    }
+    const resolvedHreflang = analyzedPage?.hreflang ?? hreflang;
+    parsed = {
+      canonical,
+      hreflang: resolvedHreflang.map((alternate) => ({
         lang: alternate.lang,
         href: alternate.href ?? alternate.resolvedUrl ?? '',
         resolvedUrl: alternate.resolvedUrl,
       })),
-      htmlLang: analyzedPage ? (analyzedPage.htmlLang ?? null) : (facts?.htmlLang ?? null),
-      metaRobots: analyzedPage ? analyzedPage.metaRobots : (facts?.metaRobots ?? null),
+      htmlLang,
+      metaRobots,
       links: (facts?.links ?? []).map((link) => ({
         href: link.href,
         resolvedUrl: link.resolvedUrl,
