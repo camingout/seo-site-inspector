@@ -381,8 +381,7 @@ function analyzeRelationshipDependencies(
         evidence: finding.evidence,
       }))
       .sort(
-        (left, right) =>
-          left.url.localeCompare(right.url) || left.check.localeCompare(right.check),
+        (left, right) => left.url.localeCompare(right.url) || left.check.localeCompare(right.check),
       );
     const affectedPages = uniqueSorted([...sourceUrls, group.targetUrl]);
 
