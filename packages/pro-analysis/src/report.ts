@@ -74,10 +74,10 @@ export interface ProRouteAnalysisReport {
   };
   crossPageAnalysis: ProCrossPageAnalysisResult;
   deepAnalysis: ProDeepAnalysisResult;
-  /** Score for the bounded set of Pro pages selected and fetched in this run. */
+  /** Score for the subset of fetched Pro pages that completed standard page analysis. */
   healthScore: HealthScoreResult | null;
   healthScoreScope: null | {
-    selectedPages: number;
+    fetchedPages: number;
     analyzedPages: number;
     incompletePages: number;
   };
