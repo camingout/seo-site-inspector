@@ -211,7 +211,7 @@ export interface ActionableIssue {
   pageGroup?: {
     key: string;
     label: string;
-    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+    classification: TemplateFindingClassification;
   };
   causeNote: string;
 }
