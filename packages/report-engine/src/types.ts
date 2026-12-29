@@ -1,4 +1,9 @@
-import type { CheckResult } from '@seo-inspector/checks-engine';
+import type {
+  CheckConfidence,
+  CheckResult,
+  CheckResultClass,
+  CheckVisibility,
+} from '@seo-inspector/checks-engine';
 import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
 import type { SiteDiagnostics } from '@seo-inspector/shared';
 
@@ -122,9 +127,9 @@ export interface ReportFindingEvidence {
 
 export interface ReportFinding {
   status: 'failed' | 'insufficient_data';
-  resultClass: import('@seo-inspector/checks-engine').CheckResultClass;
-  confidence: import('@seo-inspector/checks-engine').CheckConfidence;
-  visibility: import('@seo-inspector/checks-engine').CheckVisibility;
+  resultClass: CheckResultClass;
+  confidence: CheckConfidence;
+  visibility: CheckVisibility;
   templateAssessment?: {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
@@ -170,9 +175,9 @@ export interface ActionableIssue {
   severity: CheckResult['severity'];
   scope: CheckResult['scope'];
   disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
-  resultClass: import('@seo-inspector/checks-engine').CheckResultClass;
-  confidence: import('@seo-inspector/checks-engine').CheckConfidence;
-  visibility: import('@seo-inspector/checks-engine').CheckVisibility;
+  resultClass: CheckResultClass;
+  confidence: CheckConfidence;
+  visibility: CheckVisibility;
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: ActionableIssueCauseConfidence;
   /** One URL used to explain the complete evidence chain. */
