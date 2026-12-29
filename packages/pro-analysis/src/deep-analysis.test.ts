@@ -354,12 +354,14 @@ describe('analyzeProDeepPatterns', () => {
       confidence: 'hypothesis',
       targetUrl,
       sourceUrls,
-      affectedPages: [...sourceUrls, targetUrl],
+      affectedPages: [...sourceUrls, targetUrl].sort((left, right) => left.localeCompare(right)),
       relationshipTypes: ['canonical'],
       verifiedRelationshipCount: 2,
       supportingRelationships: relationships,
     });
-    expect(result.totalGroups).toBe(result.templatePatterns.length + result.relationshipRootCauses.length + 1);
+    expect(result.totalGroups).toBe(
+      result.templatePatterns.length + result.relationshipRootCauses.length + 1,
+    );
     expect(result.confirmedRootCauses).toBe(0);
     expect(result.hypotheses).toBe(result.totalGroups);
   });
