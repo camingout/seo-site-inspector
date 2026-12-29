@@ -172,7 +172,14 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         evidence: [{ url: result.url, evidence: result.evidence }],
       });
     }
-    if (result.status === 'failed' && result.scope === 'page') affectedPages.add(result.url);
+    if (
+      result.status === 'failed' &&
+      result.scope === 'page' &&
+      (classification.resultClass === 'critical_problem' ||
+        classification.resultClass === 'serious_problem')
+    ) {
+      affectedPages.add(result.url);
+    }
   }
 
   const findings = [...grouped.values()]
@@ -349,7 +356,10 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   });
 
   const recommendations = findings
-    .filter((finding) => finding.recommendation !== null)
+    .filter(
+      (finding) =>
+        finding.resultClass === 'recommendation' && finding.recommendation !== null,
+    )
     .map((finding) => ({
       check: finding.check,
       severity: finding.severity,
@@ -375,6 +385,24 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       skippedChecks: checkResults.filter((result) => result.status === 'skipped').length,
       insufficientDataChecks: checkResults.filter((result) => result.status === 'insufficient_data')
         .length,
+      criticalProblemChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'critical_problem',
+      ).length,
+      seriousProblemChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'serious_problem',
+      ).length,
+      recommendationChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'recommendation',
+      ).length,
+      heuristicSignalChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'heuristic_signal',
+      ).length,
+      coverageNoteChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'coverage_note',
+      ).length,
+      informationChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'information',
+      ).length,
       findingGroups: findings.length,
       affectedPages: affectedPages.size,
     },
