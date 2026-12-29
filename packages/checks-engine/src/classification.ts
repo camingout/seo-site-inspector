@@ -7,10 +7,7 @@ export type {
 } from './types.js';
 
 export type ClassifiedCheckResult = CheckResult & CheckResultClassification;
-export type CheckClassificationInput = Pick<
-  CheckResult,
-  'status' | 'severity'
-> & {
+export type CheckClassificationInput = Pick<CheckResult, 'status' | 'severity'> & {
   classification?: Partial<CheckResultClassification>;
 };
 
@@ -19,9 +16,7 @@ export type CheckClassificationInput = Pick<
  * Explicit metadata can refine failed checks; non-failed states remain
  * informational or coverage-only regardless of legacy severity.
  */
-export function classifyCheckResult(
-  result: CheckClassificationInput,
-): CheckResultClassification {
+export function classifyCheckResult(result: CheckClassificationInput): CheckResultClassification {
   const explicit = result.classification;
   let fallback: CheckResultClassification;
 
