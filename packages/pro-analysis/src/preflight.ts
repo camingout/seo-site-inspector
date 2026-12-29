@@ -241,7 +241,8 @@ export async function runProPreflight(
     cachedTerminalPage.pageFacts != null &&
     cachedTerminalPage.status === 200 &&
     cachedTerminalPage.contentType !== null &&
-    /(?:text\\/html|application\\/xhtml\\+xml)/i.test(cachedTerminalPage.contentType) &&
+    (cachedTerminalPage.contentType.toLowerCase().includes('text/html') ||
+      cachedTerminalPage.contentType.toLowerCase().includes('application/xhtml+xml')) &&
     isCompatibleProRouteGraphCheckpoint(options.checkpoint, {
       primaryOrigin,
       requestedTerminalUrl: normalizedTerminalUrl,
