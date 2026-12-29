@@ -55,6 +55,7 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   internal_link_redirect: 'recommendation',
   internal_link_target_blocked: 'coverage_note',
   internal_link_target_status: 'serious_problem',
+  internal_link_broken: 'serious_problem',
   seo_relationship_canonical_target_missing_from_sitemap: 'recommendation',
   seo_relationship_canonical_target_http_error: 'serious_problem',
   seo_relationship_canonical_target_fetch_failed: 'coverage_note',
@@ -139,6 +140,7 @@ const CHECK_SCORING_ELIGIBILITY: Readonly<
   internal_link_redirect: 'excluded',
   internal_link_target_blocked: 'excluded',
   internal_link_target_status: 'included',
+  internal_link_broken: 'included',
   seo_relationship_canonical_target_missing_from_sitemap: 'excluded',
   seo_relationship_canonical_target_http_error: 'included',
   seo_relationship_canonical_target_fetch_failed: 'excluded',
@@ -266,6 +268,14 @@ function resolvePolicyClass(
         ? 'serious_problem'
         : 'coverage_note'
       : undefined;
+  const crawlHttpStatusClass =
+    result.check === 'crawl_http_status_availability'
+      ? result.evidence.error !== null && result.evidence.status === null
+        ? 'coverage_note'
+        : result.status === 'failed' && result.severity === 'warning'
+          ? 'recommendation'
+          : 'serious_problem'
+      : undefined;
   const sitemapFetchErrorClass =
     result.check === 'sitemap_fetch_errors'
       ? result.severity === 'error'
@@ -293,6 +303,7 @@ function resolvePolicyClass(
           : 'heuristic_signal');
   const inferredClass =
     (isHreflangSelfReferenceOnly(result) ? 'recommendation' : undefined) ??
+    crawlHttpStatusClass ??
     sitemapFetchErrorClass ??
     indexabilityClass ??
     sitemapFetchabilityClass ??
@@ -320,6 +331,13 @@ function resolveScoringEligibility(
   if (result.check === 'page_indexability_directives' && isAuthUtilityPage(result)) {
     return 'excluded';
   }
+  if (
+    result.check === 'crawl_http_status_availability' &&
+    result.evidence.error !== null &&
+    result.evidence.status === null
+  ) {
+    return 'excluded';
+  }
   if (result.check === 'sitemap_fetch_errors' && result.severity !== 'error') {
     return 'excluded';
   }
@@ -339,6 +357,7 @@ function guidanceFor(
   check: string,
   evidence?: Record<string, unknown>,
 ): CheckResultClassification['guidance'] {
+  if (check === 'internal_link_broken') return { source: 'web_standard' };
   if (check === 'sitemap_fetch_errors' || check === 'sitemap_missing_recommendation') {
     return { source: 'google', reference: 'Search Central: sitemaps' };
   }
