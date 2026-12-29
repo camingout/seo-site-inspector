@@ -1,4 +1,7 @@
-import type { AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
+import {
+  classifyCheckResult,
+  type AnalyzedPageSnapshot,
+} from '@seo-inspector/analysis-engine';
 import type {
   ProGraphEdge,
   ProGraphFinding,
@@ -58,7 +61,10 @@ export interface ProRouteAnalysisReport {
       contentType: string | null;
       analysisStatus: 'completed' | 'incomplete';
       context: AnalyzedPageSnapshot['context'] | null;
-      checkResults: AnalyzedPageSnapshot['checkResults'];
+      checkResults: Array<
+        AnalyzedPageSnapshot['checkResults'][number] &
+        ReturnType<typeof classifyCheckResult>
+      >;
       failureReason: string | null;
     }[];
   };
@@ -217,7 +223,10 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
       contentType: page?.contentType ?? node?.contentType ?? null,
       analysisStatus: page?.pageAnalysis ? ('completed' as const) : ('incomplete' as const),
       context: page?.pageAnalysis?.context ?? null,
-      checkResults: page?.pageAnalysis?.checkResults ?? [],
+      checkResults: (page?.pageAnalysis?.checkResults ?? []).map((check) => ({
+        ...check,
+        ...classifyCheckResult(check),
+      })),
       failureReason: page?.failureReason ?? node?.failureReason ?? null,
     };
   });
