@@ -70,12 +70,63 @@ describe('createProRoutePageFetcher', () => {
     expect(result.internalLinks).toEqual(
       expect.arrayContaining([
         'https://example.com/',
-        'https://example.com/catalog',
         'https://example.com/catalog/item',
       ]),
     );
     expect(result.internalLinks).not.toContain('https://example.com/private');
     expect(result.indexable).toBe(true);
+  });
+
+  it('queues only navigational links and keeps resource and SEO declarations out of internalLinks', async () => {
+    const url = 'https://example.com/';
+    const html = `<html lang="uk"><head>
+      <link rel="stylesheet" href="/assets/site.css">
+      <link rel="preload" as="script" href="/assets/app.js">
+      <link rel="icon" href="/favicon.ico">
+      <link rel="canonical" href="/canonical-target">
+      <link rel="alternate" hreflang="en" href="/en/">
+    </head><body>
+      <a href="/about">About</a>
+      <area href="/map" alt="Map">
+      <a href="/nofollow" rel="nofollow">Do not follow</a>
+    </body></html>`;
+    const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => ({
+      requestedUrl: input,
+      finalUrl: input,
+      status: input.endsWith('/robots.txt') ? 404 : 200,
+      headers: { 'content-type': input.endsWith('/robots.txt') ? 'text/plain' : 'text/html; charset=utf-8' },
+      body: Buffer.from(input.endsWith('/robots.txt') ? '' : html),
+      text: input.endsWith('/robots.txt') ? '' : html,
+      redirectChain: [],
+    }));
+    const fetchPage = createProRoutePageFetcher(
+      { primaryOrigin: 'https://example.com' },
+      fetchDocument,
+    );
+
+    const result = await fetchPage(url);
+
+    expect(result.internalLinks).toEqual([
+      'https://example.com/about',
+      'https://example.com/map',
+    ]);
+    expect(result.internalLinks).not.toEqual(expect.arrayContaining([
+      'https://example.com/assets/site.css',
+      'https://example.com/assets/app.js',
+      'https://example.com/favicon.ico',
+      'https://example.com/canonical-target',
+      'https://example.com/en/',
+      'https://example.com/nofollow',
+    ]));
+    expect(result.pageFacts?.hreflang).toEqual([
+      { lang: 'en', resolvedUrl: 'https://example.com/en/' },
+    ]);
+    expect(result.canonicalUrl).toBe('https://example.com/canonical-target');
+    expect(result.pageFacts?.links).toEqual(expect.arrayContaining([
+      expect.objectContaining({ href: '/assets/site.css', rel: ['stylesheet'] }),
+      expect.objectContaining({ href: '/assets/app.js', rel: ['preload'] }),
+      expect.objectContaining({ href: '/favicon.ico', rel: ['icon'] }),
+    ]));
   });
 
   it('runs full standard analysis for a fetched language-version URL', async () => {
