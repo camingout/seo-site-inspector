@@ -78,6 +78,8 @@ describe('result-class severity policy', () => {
     heuristic.resultClass = 'heuristic_signal';
 
     expect(effectiveFindingSeverity(serious)).toBe('error');
+    expect(effectiveFindingSeverity(recommendation)).toBe('recommendation');
+    expect(effectiveFindingSeverity(heuristic)).toBe('notice');
     expect(isProblemFinding(serious)).toBe(true);
     expect(isProblemFinding(recommendation)).toBe(false);
     expect(isProblemFinding(heuristic)).toBe(false);
