@@ -237,6 +237,13 @@ describe('classifyCheckResult', () => {
       { resultClass: 'recommendation', scoringEligibility: 'excluded' },
     );
     expectClassification(
+      { check: 'sitemap_url_canonical_mismatch', severity: 'warning' },
+      {
+        resultClass: 'recommendation',
+        scoringEligibility: 'excluded',
+      },
+    );
+    expectClassification(
       { check: 'sitemap_url_redirect', severity: 'warning' },
       { resultClass: 'recommendation', scoringEligibility: 'excluded' },
     );
