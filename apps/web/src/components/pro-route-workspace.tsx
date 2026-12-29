@@ -47,6 +47,25 @@ type ProCheckResultClass =
   | 'information'
   | 'coverage_note';
 
+function proResultClassLabel(resultClass?: ProCheckResultClass): string {
+  switch (resultClass) {
+    case 'critical_problem':
+      return 'Критична проблема';
+    case 'serious_problem':
+      return 'Серйозна проблема';
+    case 'recommendation':
+      return 'Рекомендація';
+    case 'heuristic_signal':
+      return 'Евристичний сигнал';
+    case 'information':
+      return 'Інформація';
+    case 'coverage_note':
+      return 'Покриття';
+    default:
+      return 'Не класифіковано';
+  }
+}
+
 interface ProPageCheckResult {
   check: string;
   category: string;
@@ -323,6 +342,9 @@ function PageAnalysisReport({
                                       >
                                         <span className="font-medium text-text-primary">
                                           {check.check}
+                                        </span>
+                                        <span className="text-text-muted">
+                                          {proResultClassLabel(check.resultClass)}
                                         </span>
                                         <span className="text-text-muted">{check.status}</span>
                                         <span className="text-text-secondary">
