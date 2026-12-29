@@ -472,5 +472,4 @@ describe('analyzeProCrossPageRelationships', () => {
     });
     expect(result.status).toBe('partial');
   });
-
 });
