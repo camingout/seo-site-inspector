@@ -60,9 +60,7 @@ describe('classifyCheckResult', () => {
   });
 
   it('treats insufficient data as a coverage note', () => {
-    const classified = classifyCheckResult(
-      result({ status: 'insufficient_data' }),
-    );
+    const classified = classifyCheckResult(result({ status: 'insufficient_data' }));
 
     expect(classified).toMatchObject({
       resultClass: 'coverage_note',
