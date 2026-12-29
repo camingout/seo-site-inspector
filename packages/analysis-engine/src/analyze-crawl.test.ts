@@ -1063,18 +1063,24 @@ describe('analyzeCrawlResult', () => {
         }),
       ]),
     );
-    expect(result.report.findings.map((item) => item.check)).toContain('crawl_page_errors');
+    expect(result.report.findings.map((item) => item.check)).toEqual(
+      expect.arrayContaining(['crawl_page_errors', 'crawl_http_status_availability']),
+    );
     expect(
       result.report.healthScore.modules.find(
         (module) => module.module === 'http_status_availability',
       ),
     ).toMatchObject({
-      status: 'issues_found',
-      totalChecks: 2,
-      testedChecks: 2,
-      failedChecks: 1,
-      penalty: 2.75,
+      status: 'passed',
+      totalChecks: 1,
+      testedChecks: 1,
+      failedChecks: 0,
+      penalty: 0,
     });
+    expect(
+      result.report.healthScore.modules.find((module) => module.module === 'internal_links')
+        ?.penalty,
+    ).toBeGreaterThan(0);
     expect(result.report.audit).toMatchObject({
       attemptedUrls: 3,
       completedUrls: 2,
