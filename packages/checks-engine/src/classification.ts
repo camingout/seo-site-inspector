@@ -1,27 +1,12 @@
-import type { CheckResult } from './types.js';
+import type { CheckResult, CheckResultClassification } from './types.js';
 
-export type CheckResultClass =
-  | 'critical_problem'
-  | 'serious_problem'
-  | 'recommendation'
-  | 'heuristic_signal'
-  | 'information'
-  | 'coverage_note';
+export type {
+  CheckConfidence,
+  CheckResultClass,
+  CheckVisibility,
+} from './types.js';
 
-export type CheckConfidence = 'high' | 'medium' | 'low';
-export type CheckVisibility = 'main' | 'details' | 'hidden';
-
-export interface CheckPresentation {
-  resultClass: CheckResultClass;
-  confidence: CheckConfidence;
-  visibility: CheckVisibility;
-  guidance: {
-    source: 'google' | 'web_standard' | 'internal';
-    reference?: string;
-  };
-}
-
-export type ClassifiedCheckResult = CheckResult & CheckPresentation;
+export type ClassifiedCheckResult = CheckResult & CheckResultClassification;
 
 /**
  * Applies the shared, conservative presentation policy to a check result.
@@ -30,7 +15,7 @@ export type ClassifiedCheckResult = CheckResult & CheckPresentation;
  */
 export function classifyCheckResult(result: CheckResult): ClassifiedCheckResult {
   const explicit = result.classification;
-  const fallback: CheckPresentation = result.status === 'insufficient_data'
+  const fallback: CheckResultClassification = result.status === 'insufficient_data'
     ? {
         resultClass: 'coverage_note',
         confidence: 'low',
