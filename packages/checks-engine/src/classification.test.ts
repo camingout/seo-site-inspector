@@ -272,6 +272,14 @@ describe('classifyCheckResult', () => {
       { check: 'internal_link_broken', severity: 'error' },
       { resultClass: 'serious_problem', scoringEligibility: 'included' },
     );
+    expectClassification(
+      {
+        check: 'internal_link_broken',
+        severity: 'error',
+        evidence: { targetStatus: null, targetError: 'Connection reset' },
+      },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
   });
 
   it('separates technical sitemap fetch failures from crawl coverage', () => {
