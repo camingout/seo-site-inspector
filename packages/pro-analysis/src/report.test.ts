@@ -385,6 +385,7 @@ describe('toProRouteAnalysisReport', () => {
           supportingFindings: [],
         },
       ],
+      relationshipDependencies: [],
       totalGroups: 1,
       confirmedRootCauses: 1,
       hypotheses: 0,
@@ -402,6 +403,7 @@ describe('toProRouteAnalysisReport', () => {
       deepAnalysisGroups: 1,
       templatePatternGroups: 0,
       relationshipRootCauseGroups: 1,
+      relationshipDependencyGroups: 0,
       confirmedRootCauses: 1,
       deepAnalysisHypotheses: 0,
     });
