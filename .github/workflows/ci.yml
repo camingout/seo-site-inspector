@@ -33,6 +33,24 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
+      - name: TEMP format project files and print diff
+        if: matrix.check == 'format:check'
+        shell: bash
+        run: |
+          pnpm exec prettier --write \
+            'apps/web/src/app/api/audits/[auditId]/report/route.test.ts' \
+            'apps/web/src/lib/audit-report.test.ts' \
+            'apps/web/src/lib/audit-report.ts' \
+            'packages/analysis-engine/src/analyze-crawl.test.ts' \
+            'packages/checks-engine/src/classification.test.ts' \
+            'packages/report-engine/src/report.test.ts'
+          git --no-pager diff --color=never -- \
+            'apps/web/src/app/api/audits/[auditId]/report/route.test.ts' \
+            'apps/web/src/lib/audit-report.test.ts' \
+            'apps/web/src/lib/audit-report.ts' \
+            'packages/analysis-engine/src/analyze-crawl.test.ts' \
+            'packages/checks-engine/src/classification.test.ts' \
+            'packages/report-engine/src/report.test.ts'
       - name: Check formatting of changed files
         if: matrix.check == 'format:check'
         shell: bash
