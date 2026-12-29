@@ -61,6 +61,26 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('does not allow incomplete data to be promoted into a problem by an override', () => {
+    expect(
+      classifyCheckResult(
+        result({
+          status: 'insufficient_data',
+          classification: {
+            resultClass: 'critical_problem',
+            confidence: 'high',
+            visibility: 'main',
+            guidance: { source: 'internal' },
+          },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      confidence: 'low',
+      visibility: 'details',
+    });
+  });
+
   it('hides skipped and passed results from the issue presentation', () => {
     expect(classifyCheckResult(result({ status: 'skipped' }))).toMatchObject({
       resultClass: 'information',
