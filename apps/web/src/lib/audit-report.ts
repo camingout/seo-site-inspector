@@ -115,7 +115,10 @@ export function getFindingModuleSeverities(
     notice: 3,
     recommendation: 4,
   };
-  const problemFindings = findings.filter((finding) => finding.status !== 'insufficient_data');
+  const problemFindings = findings.filter(
+    (finding) =>
+      finding.status !== 'insufficient_data' && finding.resultClass !== 'coverage_note',
+  );
   const filtered =
     severity === null
       ? problemFindings
