@@ -34,7 +34,11 @@ function fetchedPage(
 function graph(
   pages: ProFetchedRoutePage[],
   truncated = false,
-  sitemapEntries: Array<{ loc: string; sourceSitemap: string; alternates?: Array<{ lang: string; href: string }> }> = [],
+  sitemapEntries: Array<{
+    loc: string;
+    sourceSitemap: string;
+    alternates?: Array<{ lang: string; href: string }>;
+  }> = [],
 ): ProRouteGraph {
   const crossPageContext = {
     sitemapEntries,
@@ -219,7 +223,9 @@ describe('analyzeProCrossPageRelationships', () => {
       }),
     );
     expect(result.checkResults).not.toContainEqual(
-      expect.objectContaining({ check: 'seo_relationship_canonical_target_missing_from_sitemap' }),
+      expect.objectContaining({
+        check: 'seo_relationship_canonical_target_missing_from_sitemap',
+      }),
     );
     expect(result.checkResults).not.toContainEqual(
       expect.objectContaining({ check: 'seo_relationship_sitemap_noindex' }),
