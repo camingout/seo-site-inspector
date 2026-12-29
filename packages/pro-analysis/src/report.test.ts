@@ -404,10 +404,7 @@ describe('toProRouteAnalysisReport', () => {
       'https://www.example.com/legacy-b',
     ];
     const finalUrl = 'https://www.example.com/product';
-    const makeFetchedPage = (
-      requestedUrl: string,
-      title: string,
-    ): ProFetchedRoutePage => ({
+    const makeFetchedPage = (requestedUrl: string, title: string): ProFetchedRoutePage => ({
       ...terminalPage,
       requestedUrl,
       finalUrl,
@@ -466,11 +463,10 @@ describe('toProRouteAnalysisReport', () => {
     expect(report.pageAnalysis.fetchedPages).toBe(2);
     expect(report.pageAnalysis.analyzedPages).toBe(2);
     expect(report.pageAnalysis.incompletePages).toBe(0);
-    expect(report.pageAnalysis.pages.map((item) => item.requestedUrl)).toEqual(
-      requestedUrls,
-    );
-    expect(
-      report.pageAnalysis.pages.map((item) => item.context?.page.title),
-    ).toEqual(['Legacy A', 'Legacy B']);
+    expect(report.pageAnalysis.pages.map((item) => item.requestedUrl)).toEqual(requestedUrls);
+    expect(report.pageAnalysis.pages.map((item) => item.context?.page.title)).toEqual([
+      'Legacy A',
+      'Legacy B',
+    ]);
   });
 });
