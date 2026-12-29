@@ -33,9 +33,7 @@ describe('classifyCheckResult', () => {
     expect(checks).toHaveLength(21);
     for (const definition of checks) {
       expect(
-        classifyCheckResult(
-          result({ check: definition.id, severity: 'critical' }),
-        ).resultClass,
+        classifyCheckResult(result({ check: definition.id, severity: 'critical' })).resultClass,
       ).not.toBe('critical_problem');
     }
   });

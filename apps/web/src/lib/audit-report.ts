@@ -32,10 +32,7 @@ export function isProblemFinding(
   finding: Pick<ReportFinding, 'severity' | 'resultClass'>,
 ): boolean {
   if (finding.resultClass !== undefined) {
-    return (
-      finding.resultClass === 'critical_problem' ||
-      finding.resultClass === 'serious_problem'
-    );
+    return finding.resultClass === 'critical_problem' || finding.resultClass === 'serious_problem';
   }
   return finding.severity === 'critical' || finding.severity === 'error';
 }

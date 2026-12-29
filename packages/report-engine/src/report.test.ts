@@ -123,16 +123,15 @@ describe('generateSeoAuditReport', () => {
       report.findings.find((finding) => finding.check === 'generic_critical_check')?.severity,
     ).toBe('critical');
     expect(
-      report.actionableIssues.find((issue) =>
-        issue.checks.includes('hreflang_reciprocity'),
-      )?.severity,
+      report.actionableIssues.find((issue) => issue.checks.includes('hreflang_reciprocity'))
+        ?.severity,
     ).toBe('error');
     expect(
       report.findings.find((finding) => finding.check === 'missing_meta_description')?.severity,
     ).toBe('recommendation');
-    expect(
-      report.findings.find((finding) => finding.check === 'title_quality')?.severity,
-    ).toBe('notice');
+    expect(report.findings.find((finding) => finding.check === 'title_quality')?.severity).toBe(
+      'notice',
+    );
   });
 
   it('counts only confirmed problems as affected pages', () => {

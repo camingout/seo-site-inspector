@@ -27,10 +27,7 @@ function response(
   };
 }
 
-function relationshipCheck(
-  check: string,
-  evidence: Record<string, unknown> = {},
-): CheckResult {
+function relationshipCheck(check: string, evidence: Record<string, unknown> = {}): CheckResult {
   return {
     check,
     category: 'url relationships',
@@ -67,9 +64,7 @@ describe('extractAffectedSourceUrls', () => {
       ),
     ).toEqual([sourceUrl, targetUrl]);
     expect(
-      extractAffectedSourceUrls(
-        relationshipCheck('seo_relationship_sitemap_noindex'),
-      ),
+      extractAffectedSourceUrls(relationshipCheck('seo_relationship_sitemap_noindex')),
     ).toEqual(['https://example.com/']);
     expect(
       extractAffectedSourceUrls(
@@ -89,14 +84,10 @@ describe('resolveRelationshipScoringOwner', () => {
       ),
     ).toBe('canonical');
     expect(
-      resolveRelationshipScoringOwner(
-        relationshipCheck('seo_relationship_hreflang_reciprocity'),
-      ),
+      resolveRelationshipScoringOwner(relationshipCheck('seo_relationship_hreflang_reciprocity')),
     ).toBe('international_seo');
     expect(
-      resolveRelationshipScoringOwner(
-        relationshipCheck('seo_relationship_language_conflict'),
-      ),
+      resolveRelationshipScoringOwner(relationshipCheck('seo_relationship_language_conflict')),
     ).toBe('international_seo');
     expect(
       resolveRelationshipScoringOwner(
@@ -104,9 +95,7 @@ describe('resolveRelationshipScoringOwner', () => {
       ),
     ).toBe('internal_links');
     expect(
-      resolveRelationshipScoringOwner(
-        relationshipCheck('seo_relationship_sitemap_noindex'),
-      ),
+      resolveRelationshipScoringOwner(relationshipCheck('seo_relationship_sitemap_noindex')),
     ).toBe('sitemap');
     expect(
       resolveRelationshipScoringOwner(
