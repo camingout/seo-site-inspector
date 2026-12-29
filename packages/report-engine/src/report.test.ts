@@ -83,6 +83,42 @@ describe('generateSeoAuditReport', () => {
     expect(report.healthScore).toBe(healthScore);
   });
 
+  it('normalizes report severity from the shared result class', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({
+          check: 'hreflang_reciprocity',
+          category: 'internationalization',
+          severity: 'warning',
+          message: 'Hreflang alternate is not reciprocal',
+        }),
+        check({
+          check: 'generic_critical_check',
+          severity: 'warning',
+          classification: {
+            resultClass: 'critical_problem',
+            confidence: 'high',
+            visibility: 'main',
+            guidance: { source: 'internal' },
+          },
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(
+      report.findings.find((finding) => finding.check === 'hreflang_reciprocity')?.severity,
+    ).toBe('error');
+    expect(
+      report.findings.find((finding) => finding.check === 'generic_critical_check')?.severity,
+    ).toBe('critical');
+    expect(
+      report.actionableIssues.find((issue) => issue.checks.includes('hreflang_reciprocity'))?.severity,
+    ).toBe('error');
+  });
+
   it('counts only confirmed problems as affected pages', () => {
     const report = generateSeoAuditReport({
       audit,
