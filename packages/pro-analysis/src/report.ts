@@ -214,6 +214,14 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     sitemapInventoryComplete: false,
     sitemapPresence: [],
     robotsOrigins: 0,
+    pageAnalysisCoverage: {
+      fetchedPages: 0,
+      analyzedPages: 0,
+      incompletePages: 0,
+      relationshipFactsPages: 0,
+      unavailablePages: 0,
+    },
+    relationshipEvidence: [],
   };
   const deepAnalysis: ProDeepAnalysisResult = result.deepAnalysis ?? {
     status: 'insufficient_data',
