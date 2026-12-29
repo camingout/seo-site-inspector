@@ -62,29 +62,38 @@ export function extractAffectedSourceUrls(result: CheckResult): string[] | undef
     if (urls.length > 0) return [...new Set(urls)];
   }
 
+  const sourceUrls = result.evidence.sourceUrls;
+  if (Array.isArray(sourceUrls)) {
+    const urls = sourceUrls.filter((value): value is string => typeof value === 'string');
+    if (urls.length > 0) return [...new Set(urls)];
+  }
+
+  const sourceUrl = result.evidence.sourceUrl;
+  if (typeof sourceUrl === 'string' && sourceUrl.trim()) return [sourceUrl];
+
   const references = result.evidence.references;
   const referenceUrls = Array.isArray(references)
     ? references.flatMap((reference) => {
         if (!reference || typeof reference !== 'object' || Array.isArray(reference)) {
           return [];
         }
-        const sourceUrl = (reference as Record<string, unknown>).sourceUrl;
-        return typeof sourceUrl === 'string' ? [sourceUrl] : [];
+        const referenceSourceUrl = (reference as Record<string, unknown>).sourceUrl;
+        return typeof referenceSourceUrl === 'string' ? [referenceSourceUrl] : [];
       })
     : [];
   if (referenceUrls.length > 0) return [...new Set(referenceUrls)];
 
   if (result.check.startsWith('seo_relationship_')) {
-    const sourceUrl = result.evidence.sourceUrl;
+    const relationshipSourceUrl = result.evidence.sourceUrl;
     const targetUrl = result.evidence.targetUrl;
     if (
       result.check === 'seo_relationship_hreflang_reciprocity' &&
-      typeof sourceUrl === 'string' &&
+      typeof relationshipSourceUrl === 'string' &&
       typeof targetUrl === 'string'
     ) {
-      return [...new Set([sourceUrl, targetUrl])];
+      return [...new Set([relationshipSourceUrl, targetUrl])];
     }
-    if (typeof sourceUrl === 'string') return [sourceUrl];
+    if (typeof relationshipSourceUrl === 'string') return [relationshipSourceUrl];
     return result.url ? [result.url] : undefined;
   }
 
