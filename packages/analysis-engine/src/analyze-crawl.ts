@@ -40,7 +40,7 @@ export function resolveRelationshipScoringOwner(result: CheckResult): ScoreModul
     return 'sitemap';
   }
   if (result.check === 'seo_relationship_sitemap_noindex') {
-    return 'crawlability_indexability';
+    return 'sitemap';
   }
   if (result.check.startsWith('seo_relationship_canonical_')) return 'canonical';
   if (
@@ -1651,9 +1651,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status' ? { scoringOwner: 'sitemap' as const } : {}),
-        ...(result.check === 'sitemap_url_noindex'
-          ? { scoringOwner: 'crawlability_indexability' as const }
-          : {}),
+        ...(result.check === 'sitemap_url_noindex' ? { scoringOwner: 'sitemap' as const } : {}),
         ...(result.check === 'internal_link_broken'
           ? { scoringOwner: 'internal_links' as const }
           : {}),
