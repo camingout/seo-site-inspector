@@ -92,7 +92,7 @@ describe('createProRoutePageFetcher', () => {
       href: '/en/catalog',
       resolvedUrl: 'https://example.com/en/catalog',
     });
-    expect(result.pageFacts?.links.map((link) => link.href)).toEqual(
+    expect(result.pageFacts?.links?.map((link) => link.href)).toEqual(
       expect.arrayContaining(['/assets/site.css', '/assets/app.js', '/favicon.ico']),
     );
     expect(result.indexable).toBe(true);
