@@ -38,12 +38,20 @@ interface ProFinding {
   to?: string;
   message: string;
 }
+type ProCheckResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+
 interface ProPageCheckResult {
   check: string;
   category: string;
   severity: 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
   status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
-  resultClass?: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+  resultClass?: ProCheckResultClass;
   confidence?: 'high' | 'medium' | 'low';
   visibility?: 'main' | 'details' | 'hidden';
   message: string;
