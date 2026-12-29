@@ -524,30 +524,55 @@ describe('toProRouteAnalysisReport', () => {
         ruleVersion: '1.0',
       },
     ];
-    const report = toProRouteAnalysisReport(
-      successfulResult({
-        checkpoint: {
-          version: 3,
-          primaryOrigin: 'https://www.example.com',
-          requestedTerminalUrl: url,
-          terminalUrl: url,
-          nodes: [],
-          edges: [],
-          findings: [],
-          queue: [],
-          fetchedUrls: [url],
-          fetchedPages: [{ ...terminalPage, pageAnalysis: { context, checkResults } }],
-          failedPages: 0,
-          skippedDuplicates: 0,
-          languagePages: 0,
-          stopReasons: [],
-          resumable: false,
+    const result = successfulResult({
+      checkpoint: {
+        version: 3,
+        primaryOrigin: 'https://www.example.com',
+        requestedTerminalUrl: url,
+        terminalUrl: url,
+        nodes: [],
+        edges: [],
+        findings: [],
+        queue: [],
+        fetchedUrls: [url],
+        fetchedPages: [{ ...terminalPage, pageAnalysis: { context, checkResults } }],
+        failedPages: 0,
+        skippedDuplicates: 0,
+        languagePages: 0,
+        stopReasons: [],
+        resumable: false,
+      },
+    });
+    result.crossPageAnalysis = {
+      status: 'completed',
+      analyzedPages: 1,
+      totalFindings: 1,
+      checkResults: [
+        {
+          check: 'seo_relationship_hreflang_reciprocity',
+          category: 'url relationships',
+          scope: 'site',
+          severity: 'warning',
+          status: 'failed',
+          url,
+          message: 'Hreflang alternate does not link back',
+          recommendation: 'Restore the reciprocal alternate link',
+          evidence: {
+            rootCauseId: 'hreflang-reciprocity:uk-en',
+            sourceUrl: url,
+            targetUrl: 'https://www.example.com/en/product',
+          },
+          ruleVersion: '1.0',
         },
-      }),
-    );
+      ],
+      sitemapInventoryComplete: true,
+      sitemapPresence: [],
+      robotsOrigins: 1,
+    };
+    const report = toProRouteAnalysisReport(result);
 
     expect(report.healthScore?.overallScore).toBe(72.5);
-    expect(report.healthScore?.coverage).toBe(10);
+    expect(report.healthScore?.coverage).toBe(15);
     expect(
       report.healthScore?.modules.find((module) => module.module === 'metadata'),
     ).toMatchObject({
@@ -555,6 +580,14 @@ describe('toProRouteAnalysisReport', () => {
       totalChecks: 1,
       testedChecks: 1,
       penalty: 2.75,
+    });
+    expect(
+      report.healthScore?.modules.find((module) => module.module === 'international_seo'),
+    ).toMatchObject({
+      status: 'issues_found',
+      totalChecks: 1,
+      testedChecks: 1,
+      penalty: 1.38,
     });
     expect(report.healthScoreScope).toEqual({
       fetchedPages: 1,
