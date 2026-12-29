@@ -187,7 +187,7 @@ describe('buildProRouteGraph', () => {
     }));
   });
 
-  it('does not treat conflicting explicit locale regions as equivalent', async () => {
+  it('normalizes locale tags using the shared primary-language semantics', async () => {
     const alternateUrl = origin + '/en-gb/product';
     const terminal = page(terminalUrl, {
       pageFacts: {
@@ -201,7 +201,34 @@ describe('buildProRouteGraph', () => {
       fetchPage: async (url) => page(url, {
         pageFacts: {
           sourceUrl: url, htmlLang: 'en-GB',
-          hreflang: [{ lang: 'en-GB', resolvedUrl: terminalUrl }],
+          hreflang: [{ lang: 'en-US', resolvedUrl: terminalUrl }],
+        },
+      }),
+    });
+
+    expect(graph.edges).toContainEqual(expect.objectContaining({
+      from: terminalUrl, to: alternateUrl, relation: 'hreflang', verification: 'verified',
+    }));
+    expect(graph.findings).not.toContainEqual(expect.objectContaining({
+      code: 'hreflang_not_reciprocal', from: terminalUrl, to: alternateUrl,
+    }));
+  });
+
+  it('does not treat x-default as a reciprocal language declaration', async () => {
+    const alternateUrl = origin + '/fallback';
+    const terminal = page(terminalUrl, {
+      pageFacts: {
+        sourceUrl: terminalUrl, htmlLang: 'uk',
+        hreflang: [{ lang: 'en', resolvedUrl: alternateUrl }],
+      },
+    });
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) => page(url, {
+        pageFacts: {
+          sourceUrl: url, htmlLang: 'en',
+          hreflang: [{ lang: 'x-default', resolvedUrl: terminalUrl }],
         },
       }),
     });
