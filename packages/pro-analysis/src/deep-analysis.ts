@@ -1,4 +1,7 @@
-import type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
+import type {
+  ProCrossPageAnalysisResult,
+  ProRelationshipEvidence,
+} from './cross-page-analysis.js';
 import type { ProFetchedRoutePage, ProGraphNode, ProRouteGraph } from './graph-traversal.js';
 
 type PageCheck = NonNullable<ProFetchedRoutePage['pageAnalysis']>['checkResults'][number];
@@ -51,11 +54,33 @@ export interface ProRelationshipRootCauseGroup {
   }[];
 }
 
+export interface ProRelationshipDependencyPattern {
+  id: string;
+  title: string;
+  confidence: 'hypothesis';
+  confidenceScore: number;
+  severity: FindingSeverity;
+  rootCauseId: string;
+  targetUrl: string;
+  sourceUrls: readonly string[];
+  affectedPages: readonly string[];
+  relationshipTypes: readonly ProRelationshipEvidence['relation'][];
+  verifiedRelationshipCount: number;
+  supportingFindings: readonly {
+    check: string;
+    url: string;
+    message: string;
+    evidence: Record<string, unknown>;
+  }[];
+  supportingRelationships: readonly ProRelationshipEvidence[];
+}
+
 export interface ProDeepAnalysisResult {
   status: 'completed' | 'partial' | 'insufficient_data';
   analyzedPages: number;
   templatePatterns: readonly ProTemplatePattern[];
   relationshipRootCauses: readonly ProRelationshipRootCauseGroup[];
+  relationshipDependencies: readonly ProRelationshipDependencyPattern[];
   totalGroups: number;
   confirmedRootCauses: number;
   hypotheses: number;
@@ -236,6 +261,143 @@ function evidenceUrls(evidence: Record<string, unknown>, property: string): stri
   return asStringArray(value);
 }
 
+function normalizeEvidenceUrl(value: string): string | null {
+  try {
+    return new URL(value).href.replace(/\\/$/u, '');
+  } catch {
+    return null;
+  }
+}
+
+function analyzeRelationshipDependencies(
+  checks: readonly RelationshipCheck[],
+  relationships: readonly ProRelationshipEvidence[],
+): ProRelationshipDependencyPattern[] {
+  const groups = new Map<
+    string,
+    { rootCauseId: string; targetUrl: string; findings: RelationshipCheck[] }
+  >();
+
+  for (const check of checks) {
+    if (check.status !== 'failed') continue;
+    const rootCauseId = asString(check.evidence.rootCauseId);
+    const targetUrl = [
+      asString(check.evidence.targetFinalUrl),
+      asString(check.evidence.targetUrl),
+      asString(check.evidence.canonicalFinalUrl),
+      asString(check.evidence.canonicalUrl),
+      asString(check.evidence.hreflangUrl),
+      asString(check.evidence.redirectedUrl),
+      asString(check.evidence.finalUrl),
+    ].find((value) => value !== null);
+    if (!rootCauseId || !targetUrl) continue;
+
+    const targetIdentity = normalizeEvidenceUrl(targetUrl);
+    if (!targetIdentity) continue;
+    const key = rootCauseId + '|' + targetIdentity;
+    const group = groups.get(key) ?? { rootCauseId, targetUrl, findings: [] };
+    if (!group.findings.some((item) => item.check === check.check && item.url === check.url)) {
+      group.findings.push(check);
+    }
+    groups.set(key, group);
+  }
+
+  const results: ProRelationshipDependencyPattern[] = [];
+  for (const [key, group] of groups) {
+    const targetIdentity = normalizeEvidenceUrl(group.targetUrl);
+    if (!targetIdentity) continue;
+    const sourceByIdentity = new Map<string, string>();
+    for (const finding of group.findings) {
+      const sourceUrl = asString(finding.evidence.sourceUrl) ?? finding.url;
+      const sourceIdentity = normalizeEvidenceUrl(sourceUrl);
+      if (sourceIdentity && sourceIdentity !== targetIdentity) {
+        sourceByIdentity.set(sourceIdentity, sourceUrl);
+      }
+    }
+    if (sourceByIdentity.size < 2) continue;
+
+    const sourceIdentities = new Set(sourceByIdentity.keys());
+    const supportingRelationships = relationships.filter((relationship) => {
+      const from = normalizeEvidenceUrl(relationship.from);
+      const to = normalizeEvidenceUrl(relationship.to);
+      return (
+        from !== null &&
+        to === targetIdentity &&
+        sourceIdentities.has(from) &&
+        relationship.sourceState === 'verified' &&
+        relationship.targetState === 'verified'
+      );
+    });
+    const verifiedSources = new Set(
+      supportingRelationships
+        .map((relationship) => normalizeEvidenceUrl(relationship.from))
+        .filter((value): value is string => value !== null),
+    );
+    // A shared target is a meaningful Pro dependency only when at least two
+    // distinct analyzed source pages have verified graph edges to that target.
+    if (verifiedSources.size < 2) continue;
+
+    const sourceUrls = uniqueSorted([...verifiedSources].map((identity) => sourceByIdentity.get(identity) ?? identity));
+    const relationshipTypes = [...new Set(supportingRelationships.map((item) => item.relation))].sort();
+    const allSourcesHaveFindings = sourceUrls.every((sourceUrl) =>
+      group.findings.some(
+        (finding) =>
+          normalizeEvidenceUrl(asString(finding.evidence.sourceUrl) ?? finding.url) ===
+          normalizeEvidenceUrl(sourceUrl),
+      ),
+    );
+    const confidenceScore = rounded(
+      Math.min(
+        0.85,
+        0.5 +
+          (verifiedSources.size >= 3 ? 0.1 : 0) +
+          (relationshipTypes.length > 1 ? 0.05 : 0) +
+          (allSourcesHaveFindings ? 0.1 : 0),
+      ),
+    );
+    const supportingFindings = group.findings
+      .filter((finding) =>
+        verifiedSources.has(
+          normalizeEvidenceUrl(asString(finding.evidence.sourceUrl) ?? finding.url) ?? '',
+        ),
+      )
+      .map((finding) => ({
+        check: finding.check,
+        url: finding.url,
+        message: finding.message,
+        evidence: finding.evidence,
+      }))
+      .sort((left, right) => left.url.localeCompare(right.url) || left.check.localeCompare(right.check));
+    const affectedPages = uniqueSorted([...sourceUrls, group.targetUrl]);
+
+    results.push({
+      id: 'relationship-dependency:' + key,
+      title: 'Кілька сторінок залежать від однієї проблемної URL-цілі',
+      confidence: 'hypothesis',
+      confidenceScore,
+      severity: strongestSeverity(group.findings.map((finding) => finding.severity)),
+      rootCauseId: group.rootCauseId,
+      targetUrl: group.targetUrl,
+      sourceUrls,
+      affectedPages,
+      relationshipTypes,
+      verifiedRelationshipCount: supportingRelationships.length,
+      supportingFindings,
+      supportingRelationships: supportingRelationships.sort(
+        (left, right) =>
+          left.from.localeCompare(right.from) ||
+          left.relation.localeCompare(right.relation) ||
+          left.to.localeCompare(right.to),
+      ),
+    });
+  }
+
+  return results.sort(
+    (left, right) =>
+      severityRank[right.severity] - severityRank[left.severity] || left.id.localeCompare(right.id),
+  );
+}
+
 function analyzeRelationshipRootCauses(
   checks: readonly RelationshipCheck[],
 ): ProRelationshipRootCauseGroup[] {
@@ -350,7 +512,12 @@ export function analyzeProDeepPatterns(
   const analyzedPages = pages.filter((page) => page.pageAnalysis != null).length;
   const templatePatterns = analyzeTemplatePatterns(graph, pages);
   const relationshipRootCauses = analyzeRelationshipRootCauses(crossPageAnalysis.checkResults);
-  const totalGroups = templatePatterns.length + relationshipRootCauses.length;
+  const relationshipDependencies = analyzeRelationshipDependencies(
+    crossPageAnalysis.checkResults,
+    crossPageAnalysis.relationshipEvidence,
+  );
+  const totalGroups =
+    templatePatterns.length + relationshipRootCauses.length + relationshipDependencies.length;
   const confirmedRootCauses = relationshipRootCauses.filter(
     (group) => group.confidence === 'confirmed',
   ).length;
@@ -375,6 +542,7 @@ export function analyzeProDeepPatterns(
     analyzedPages,
     templatePatterns,
     relationshipRootCauses,
+    relationshipDependencies,
     totalGroups,
     confirmedRootCauses,
     hypotheses,
