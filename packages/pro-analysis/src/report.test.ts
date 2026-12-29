@@ -385,27 +385,46 @@ describe('toProRouteAnalysisReport', () => {
           supportingFindings: [],
         },
       ],
-      relationshipDependencies: [],
-      totalGroups: 1,
+      relationshipDependencies: [
+        {
+          id: 'relationship-dependency:shared-target',
+          title: 'Multiple pages depend on one problematic target',
+          confidence: 'hypothesis',
+          confidenceScore: 0.75,
+          severity: 'warning',
+          rootCauseId: 'indexability:noindex:shared-target',
+          targetUrl: 'https://www.example.com/shared-target',
+          sourceUrls: ['https://www.example.com/product'],
+          affectedPages: [
+            'https://www.example.com/product',
+            'https://www.example.com/shared-target',
+          ],
+          relationshipTypes: ['canonical'],
+          verifiedRelationshipCount: 1,
+          supportingFindings: [],
+          supportingRelationships: [],
+        },
+      ],
+      totalGroups: 2,
       confirmedRootCauses: 1,
-      hypotheses: 0,
+      hypotheses: 1,
     };
 
     const report = toProRouteAnalysisReport(result);
 
     expect(report.deepAnalysis).toMatchObject({
       status: 'completed',
-      totalGroups: 1,
+      totalGroups: 2,
       confirmedRootCauses: 1,
-      hypotheses: 0,
+      hypotheses: 1,
     });
     expect(report.summary).toMatchObject({
-      deepAnalysisGroups: 1,
+      deepAnalysisGroups: 2,
       templatePatternGroups: 0,
       relationshipRootCauseGroups: 1,
-      relationshipDependencyGroups: 0,
+      relationshipDependencyGroups: 1,
       confirmedRootCauses: 1,
-      deepAnalysisHypotheses: 0,
+      deepAnalysisHypotheses: 1,
     });
     expect(report.status).toBe('completed');
   });
