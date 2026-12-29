@@ -335,8 +335,14 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     }
   }
 
+  const normalizedResults = input.results.map(normalizeScoringResult);
+  const rootCausePenalties = resolveRootCausePenalties(
+    normalizedResults,
+    input.totalPages,
+    config,
+  );
   const byModule = new Map<ScoreModuleId, ScoringCheckResult[]>();
-  for (const result of input.results) {
+  for (const result of normalizedResults) {
     const ownerModule = resolveOwnerModule(result);
     if (!ownerModule) continue;
     const group = byModule.get(ownerModule) ?? [];
@@ -350,6 +356,7 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
       moduleId,
       config.moduleWeights[moduleId],
       byModule.get(moduleId) ?? [],
+      rootCausePenalties,
       input.totalPages,
       config,
       notApplicable.has(moduleId),
@@ -377,13 +384,24 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
   const coverage = applicableWeight > 0
     ? round((testedWeight / applicableWeight) * 100)
     : 100;
-  const criticalIssues = input.results.filter((result) => {
+  const criticalIssueKeys = new Set<string>();
+  for (const result of normalizedResults) {
     const ownerModule = resolveOwnerModule(result);
-    return ownerModule != null
-      && !notApplicable.has(ownerModule)
-      && result.status === 'failed'
-      && result.severity === 'critical';
-  }).length;
+    if (
+      ownerModule == null ||
+      notApplicable.has(ownerModule) ||
+      result.status !== 'failed' ||
+      result.severity !== 'critical'
+    ) {
+      continue;
+    }
+    criticalIssueKeys.add(
+      result.rootCauseId
+        ? 'root:' + result.rootCauseId
+        : 'check:' + result.check + ':' + (result.url ?? 'site'),
+    );
+  }
+  const criticalIssues = criticalIssueKeys.size;
 
   return {
     version: config.version,
