@@ -11,5 +11,6 @@ export type {
   ScoringCheckResult,
   ScoringConfig,
   ScoringResultStatus,
+  ScoringResultClass,
   ScoringSeverity,
 } from './types.js';
