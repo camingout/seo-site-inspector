@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportFinding } from '@seo-inspector/report-engine';
-import { getFindingModulePages, getFindingModuleSeverities, getSitemapFindingDetails, isInternalLinkFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
+import { effectiveFindingSeverity, getFindingModulePages, getFindingModuleSeverities, getSitemapFindingDetails, isInternalLinkFinding, isProblemFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
 
 function finding(check: string, severity: ReportFinding['severity']): ReportFinding {
   return {
@@ -56,6 +56,22 @@ describe('audit report pagination', () => {
   it('recognizes only supported severity values', () => {
     expect(isReportSeverity('critical')).toBe(true);
     expect(isReportSeverity('urgent')).toBe(false);
+  });
+});
+
+describe('result-class severity policy', () => {
+  it('promotes serious findings and excludes recommendation and heuristic findings', () => {
+    const serious = finding('hreflang_reciprocity', 'warning');
+    serious.resultClass = 'serious_problem';
+    const recommendation = finding('missing_meta_description', 'error');
+    recommendation.resultClass = 'recommendation';
+    const heuristic = finding('title_quality', 'error');
+    heuristic.resultClass = 'heuristic_signal';
+
+    expect(effectiveFindingSeverity(serious)).toBe('error');
+    expect(isProblemFinding(serious)).toBe(true);
+    expect(isProblemFinding(recommendation)).toBe(false);
+    expect(isProblemFinding(heuristic)).toBe(false);
   });
 });
 
@@ -130,6 +146,6 @@ describe('report module page mapping', () => {
     }));
     expect(getFindingModulePages(items, 100)).toEqual({ metadata: 1, semantic_structure: 3 });
     expect(getFindingModulePages(items, 100, 'error')).toEqual({ semantic_structure: 1 });
-    expect(getFindingModuleSeverities(items)).toEqual({ metadata: 'warning', semantic_structure: 'error' });
+    expect(getFindingModuleSeverities(items)).toEqual({ semantic_structure: 'error' });
   });
 });
