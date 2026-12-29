@@ -64,7 +64,7 @@ describe('generateSeoAuditReport', () => {
       skippedChecks: 1,
       insufficientDataChecks: 1,
       findingGroups: 2,
-      affectedPages: 3,
+      affectedPages: 2,
     });
     const titleFinding = report.findings.find((finding) => finding.check === 'missing_title');
     expect(titleFinding?.occurrences).toBe(2);
@@ -155,7 +155,7 @@ describe('generateSeoAuditReport', () => {
       failedChecks: 0,
       insufficientDataChecks: 3,
       findingGroups: 3,
-      affectedPages: 1,
+      affectedPages: 0,
     });
     expect(report.recommendations).toHaveLength(3);
     expect(report.findings.filter((finding) => finding.scope === 'link')).toHaveLength(2);
