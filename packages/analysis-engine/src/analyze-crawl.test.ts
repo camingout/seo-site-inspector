@@ -96,7 +96,7 @@ describe('resolveRelationshipScoringOwner', () => {
     ).toBe('internal_links');
     expect(
       resolveRelationshipScoringOwner(relationshipCheck('seo_relationship_sitemap_noindex')),
-    ).toBe('crawlability_indexability');
+    ).toBe('sitemap');
     expect(
       resolveRelationshipScoringOwner(
         relationshipCheck('seo_relationship_sitemap_hreflang_canonical_mismatch'),
@@ -1322,12 +1322,12 @@ describe('analyzeCrawlResult', () => {
       evidence: { noindexInHeader: true },
     });
     expect(
-      result.report.healthScore.modules.find(
-        (module) => module.module === 'crawlability_indexability',
-      )?.penalty,
+      result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty,
     ).toBeGreaterThan(0);
     expect(
-      result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty,
+      result.report.healthScore.modules.find(
+        (module) => module.module === 'crawlability_indexability',
+      )?.penalty ?? 0,
     ).toBe(0);
   });
 
