@@ -10,6 +10,111 @@ import type {
 
 const MODULE_IDS = Object.keys(DEFAULT_SCORING_CONFIG.moduleWeights) as ScoreModuleId[];
 
+interface RootCausePenalty {
+  rootCauseId: string;
+  ownerModule: ScoreModuleId;
+  severity: ScoringCheckResult['severity'];
+  affectedRatio: number;
+  affectedUrls: string[];
+  siteWideFailure: boolean;
+}
+
+function normalizeScoringResult(result: ScoringCheckResult): ScoringCheckResult {
+  if (result.resultClass === 'critical_problem') {
+    return { ...result, severity: 'critical' };
+  }
+  if (result.resultClass === 'serious_problem') {
+    return { ...result, severity: 'error' };
+  }
+  if (result.resultClass === 'coverage_note' && result.status === 'failed') {
+    return { ...result, status: 'insufficient_data' };
+  }
+  return result;
+}
+
+function resolveRootCausePenalties(
+  results: ScoringCheckResult[],
+  totalPages: number,
+  config: ScoringConfig,
+): RootCausePenalty[] {
+  const groups = new Map<string, ScoringCheckResult[]>();
+  for (const result of results) {
+    if (result.status !== 'failed' || !result.rootCauseId?.trim()) continue;
+    if (!resolveOwnerModule(result)) continue;
+    const group = groups.get(result.rootCauseId) ?? [];
+    group.push(result);
+    groups.set(result.rootCauseId, group);
+  }
+
+  return [...groups.entries()].flatMap(([rootCauseId, group]) => {
+    const firstSeverity = group[0]?.severity;
+    if (!firstSeverity) return [];
+    const severity = group.reduce(
+      (highest, result) =>
+        SEVERITY_ORDER[result.severity] < SEVERITY_ORDER[highest]
+          ? result.severity
+          : highest,
+      firstSeverity,
+    );
+    const affectedUrls = new Set(
+      group.flatMap((result) =>
+        result.affectedUrls?.length
+          ? result.affectedUrls
+          : result.url
+            ? [result.url]
+            : [],
+      ),
+    );
+    const explicitRatios = group
+      .map((result) => result.affectedRatio)
+      .filter((ratio): ratio is number => ratio !== undefined);
+    const explicitAffectedRatio = explicitRatios.length
+      ? Math.max(...explicitRatios)
+      : undefined;
+    const siteWideFailure =
+      explicitAffectedRatio === undefined &&
+      affectedUrls.size === 0 &&
+      group.some((result) => result.scope === 'site');
+    const affectedRatio =
+      explicitAffectedRatio !== undefined
+        ? clamp(explicitAffectedRatio, 0, 1)
+        : affectedUrls.size > 0
+          ? totalPages > 0
+            ? clamp(affectedUrls.size / totalPages, 0, 1)
+            : 1
+          : siteWideFailure
+            ? 1
+            : 0;
+    const candidateImpacts = new Map<ScoreModuleId, number>();
+    for (const result of group) {
+      const ownerModule = resolveOwnerModule(result);
+      if (!ownerModule) continue;
+      const impact =
+        config.moduleWeights[ownerModule] *
+        config.severityPenaltyFactors[severity] *
+        affectedRatio;
+      candidateImpacts.set(
+        ownerModule,
+        Math.max(candidateImpacts.get(ownerModule) ?? 0, impact),
+      );
+    }
+    const ownerModule = [...candidateImpacts.entries()].sort(
+      ([moduleA, impactA], [moduleB, impactB]) =>
+        impactB - impactA || moduleA.localeCompare(moduleB),
+    )[0]?.[0];
+    if (!ownerModule) return [];
+    return [{
+      rootCauseId,
+      ownerModule,
+      severity,
+      affectedRatio,
+      affectedUrls: [...affectedUrls],
+      siteWideFailure,
+    }];
+  });
+}
+
+
 const SEVERITY_ORDER: Record<ScoringCheckResult['severity'], number> = {
   critical: 0,
   error: 1,
