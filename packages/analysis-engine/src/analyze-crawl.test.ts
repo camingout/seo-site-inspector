@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseHtmlPage, runCrawl } from '@seo-inspector/crawler';
 import type { HttpFetchResult } from '@seo-inspector/crawler';
-import { analyzeCrawlResult } from './analyze-crawl.js';
+import type { CheckResult } from '@seo-inspector/checks-engine';
+import {
+  analyzeCrawlResult,
+  resolveRelationshipScoringOwner,
+} from './analyze-crawl.js';
 import { uberemServicePageSource } from './intelligent-express/real-page-replay-fixtures.js';
 
 function response(
@@ -21,6 +25,83 @@ function response(
     redirectChain: [],
   };
 }
+
+function relationshipCheck(
+  check: string,
+  evidence: Record<string, unknown> = {},
+): CheckResult {
+  return {
+    check,
+    category: 'url relationships',
+    scope: 'site',
+    severity: 'warning',
+    status: 'failed',
+    url: 'https://example.com/',
+    message: 'Relationship finding',
+    recommendation: null,
+    evidence,
+    ruleVersion: '1.0',
+  };
+}
+
+describe('resolveRelationshipScoringOwner', () => {
+  it('maps confirmed relationship findings to shared score modules', () => {
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_canonical_target_http_error'),
+      ),
+    ).toBe('canonical');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_hreflang_reciprocity'),
+      ),
+    ).toBe('international_seo');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_language_conflict'),
+      ),
+    ).toBe('international_seo');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_internal_link_target_http_error'),
+      ),
+    ).toBe('internal_links');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_sitemap_noindex'),
+      ),
+    ).toBe('sitemap');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_sitemap_hreflang_canonical_mismatch'),
+      ),
+    ).toBe('international_seo');
+  });
+
+  it('uses the relationship signal type for redirected URLs', () => {
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_redirected_url', {
+          signalTypes: ['canonical', 'hreflang'],
+        }),
+      ),
+    ).toBe('canonical');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_redirected_url', {
+          signalTypes: ['internal-link'],
+        }),
+      ),
+    ).toBe('internal_links');
+    expect(
+      resolveRelationshipScoringOwner(
+        relationshipCheck('seo_relationship_redirected_url', {
+          signalTypes: ['sitemap'],
+        }),
+      ),
+    ).toBe('sitemap');
+  });
+});
 
 describe('analyzeCrawlResult', () => {
   it('runs bounded page-role scoring in memory without adding it to the report or Health Score', async () => {
