@@ -4,7 +4,7 @@ import {
   type RelationshipPageSnapshot,
 } from '@seo-inspector/analysis-engine';
 import { normalizeUrl } from '@seo-inspector/crawler';
-import type { ProRouteGraph } from './graph-traversal.js';
+import type { ProGraphEdge, ProGraphNode, ProRouteGraph } from './graph-traversal.js';
 
 type RelationshipCheck = ReturnType<typeof analyzeUrlRelationships>[number];
 
@@ -15,40 +15,74 @@ export interface ProSitemapPresence {
   sourceSitemaps: string[];
 }
 
+export interface ProPageAnalysisCoverage {
+  fetchedPages: number;
+  analyzedPages: number;
+  incompletePages: number;
+  relationshipFactsPages: number;
+  unavailablePages: number;
+}
+
+export interface ProRelationshipEvidence {
+  from: string;
+  to: string;
+  relation: ProGraphEdge['relation'];
+  source: ProGraphEdge['source'];
+  verification: ProGraphEdge['verification'];
+  sourceState: ProGraphNode['fetchState'] | 'not_observed';
+  targetState: ProGraphNode['fetchState'] | 'not_observed';
+  targetFinalUrl: string | null;
+  targetHttpStatus: number | null;
+  targetIndexable: boolean | null;
+  targetCanonicalUrl: string | null;
+  targetHtmlLang: string | null;
+  language: string | null;
+  details: string | null;
+}
+
 export interface ProCrossPageAnalysisResult {
   status: 'completed' | 'partial' | 'insufficient_data';
+  /** Pages whose shared standard Page Analysis completed, not merely pages with parsed facts. */
   analyzedPages: number;
   totalFindings: number;
   checkResults: RelationshipCheck[];
   sitemapInventoryComplete: boolean;
   sitemapPresence: ProSitemapPresence[];
   robotsOrigins: number;
+  pageAnalysisCoverage: ProPageAnalysisCoverage;
+  /** Discovery graph evidence enriched with the observed state of both endpoints. */
+  relationshipEvidence: ProRelationshipEvidence[];
 }
 
 function toRelationshipPageSnapshot(
   page: NonNullable<ProRouteGraph['checkpoint']>['fetchedPages'][number],
 ): RelationshipPageSnapshot {
   const facts = page.pageFacts;
+  const analyzedPage = page.pageAnalysis?.context.page;
   let parsed: RelationshipPageSnapshot['parsed'] = null;
-  if (facts) {
+  if (facts || analyzedPage) {
+    const hreflang = analyzedPage?.hreflang ?? facts?.hreflang ?? [];
+    const metadataTraversalTruncated =
+      analyzedPage?.diagnostics.metadataTraversalTruncated ??
+      (facts?.metadataTraversalComplete !== true);
     parsed = {
-      canonical: facts.canonical ?? null,
-      hreflang: (facts.hreflang ?? []).map((alternate) => ({
+      // The shared Page Analysis context is authoritative when available.
+      // Compact Discovery facts are a fallback for incomplete legacy snapshots.
+      canonical: analyzedPage?.canonical ?? facts?.canonical ?? null,
+      hreflang: hreflang.map((alternate) => ({
         lang: alternate.lang,
         href: alternate.href ?? alternate.resolvedUrl ?? '',
         resolvedUrl: alternate.resolvedUrl,
       })),
-      htmlLang: facts.htmlLang ?? null,
-      metaRobots: facts.metaRobots ?? null,
-      links: (facts.links ?? []).map((link) => ({
+      htmlLang: analyzedPage?.htmlLang ?? facts?.htmlLang ?? null,
+      metaRobots: analyzedPage?.metaRobots ?? facts?.metaRobots ?? null,
+      links: (facts?.links ?? []).map((link) => ({
         href: link.href,
         resolvedUrl: link.resolvedUrl,
         text: link.text,
         isInternal: link.isInternal,
       })),
-      semanticStructure: {
-        metadataTraversalTruncated: facts.metadataTraversalComplete !== true,
-      },
+      semanticStructure: { metadataTraversalTruncated },
     };
   }
   return {
@@ -63,12 +97,76 @@ function toRelationshipPageSnapshot(
   };
 }
 
+function safeNormalizeUrl(value: string): string | null {
+  try {
+    return normalizeUrl(value);
+  } catch {
+    return null;
+  }
+}
+
+function indexNodes(graph: ProRouteGraph): Map<string, ProGraphNode> {
+  const index = new Map<string, ProGraphNode>();
+  for (const node of graph.nodes) {
+    for (const alias of [node.url, node.requestedUrl, node.finalUrl ?? '']) {
+      const normalized = alias ? safeNormalizeUrl(alias) : null;
+      if (normalized) index.set(normalized, node);
+    }
+    for (const hop of node.redirectChain) {
+      for (const alias of [hop.from, hop.to]) {
+        const normalized = safeNormalizeUrl(alias);
+        if (normalized) index.set(normalized, node);
+      }
+    }
+  }
+  return index;
+}
+
+function toRelationshipEvidence(graph: ProRouteGraph): ProRelationshipEvidence[] {
+  const nodesByAlias = indexNodes(graph);
+  const findNode = (url: string): ProGraphNode | undefined => {
+    const normalized = safeNormalizeUrl(url);
+    return normalized ? nodesByAlias.get(normalized) : undefined;
+  };
+  return graph.edges
+    .map((edge) => {
+      const source = findNode(edge.from);
+      const target = findNode(edge.to);
+      return {
+        from: edge.from,
+        to: edge.to,
+        relation: edge.relation,
+        source: edge.source,
+        verification: edge.verification,
+        sourceState: source?.fetchState ?? 'not_observed',
+        targetState: target?.fetchState ?? 'not_observed',
+        targetFinalUrl: target?.finalUrl ?? null,
+        targetHttpStatus: target?.status ?? null,
+        targetIndexable: target?.indexable ?? null,
+        targetCanonicalUrl: target?.canonicalUrl ?? null,
+        targetHtmlLang: target?.htmlLang ?? null,
+        language: edge.language ?? null,
+        details: edge.details ?? null,
+      };
+    })
+    .sort(
+      (left, right) =>
+        left.from.localeCompare(right.from) ||
+        left.relation.localeCompare(right.relation) ||
+        left.to.localeCompare(right.to) ||
+        left.source.localeCompare(right.source),
+    );
+}
+
 /**
  * Runs the shared relationship analyzers over the bounded Pro page snapshots.
+ * Full shared Page Analysis context supplies normalized page facts; Discovery
+ * graph edges supply relationship provenance and endpoint verification state.
  * It never fetches URLs: unknown or unfetched targets remain unknown evidence.
  */
 export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCrossPageAnalysisResult {
-  const pages = (graph.checkpoint?.fetchedPages ?? []).map(toRelationshipPageSnapshot);
+  const fetchedPages = graph.checkpoint?.fetchedPages ?? [];
+  const pages = fetchedPages.map(toRelationshipPageSnapshot);
   const context = graph.crossPageContext ?? graph.checkpoint?.crossPageContext;
   const sitemapEntries = context?.sitemapEntries ?? [];
   const sitemapInventoryComplete = context?.sitemapInventoryComplete ?? false;
@@ -84,21 +182,12 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
         node.finalUrl ?? '',
         ...node.redirectChain.flatMap((hop) => [hop.from, hop.to]),
       ]
-        .map((value) => {
-          try {
-            return value ? normalizeUrl(value) : null;
-          } catch {
-            return null;
-          }
-        })
+        .map((value) => (value ? safeNormalizeUrl(value) : null))
         .filter((value): value is string => value !== null),
     );
     const matchingEntries = sitemapEntries.filter((entry) => {
-      try {
-        return aliases.has(normalizeUrl(entry.loc));
-      } catch {
-        return false;
-      }
+      const normalized = safeNormalizeUrl(entry.loc);
+      return normalized !== null && aliases.has(normalized);
     });
     return {
       url: node.url,
@@ -115,6 +204,8 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
   const input = {
     startUrl: graph.primaryOrigin,
     pages,
+    // Sitemap is deliberately not passed to shared relationship checks.
+    // Pro reports only membership of selected Discovery nodes.
     sitemapEntries: [],
     ...(Object.keys(robotsByOrigin).length > 0 ? { robotsByOrigin } : {}),
     ...(context?.userAgent ? { userAgent: context.userAgent } : {}),
@@ -153,7 +244,17 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     ...analyzeSeoRelationshipDependencies(input),
     ...sitemapPresenceChecks,
   ];
-  const analyzedPages = pages.filter((page) => page.parsed !== null).length;
+  const analyzedPages = fetchedPages.filter((page) => page.pageAnalysis != null).length;
+  const pageAnalysisCoverage: ProPageAnalysisCoverage = {
+    fetchedPages: fetchedPages.length,
+    analyzedPages,
+    incompletePages: fetchedPages.length - analyzedPages,
+    relationshipFactsPages: pages.filter((page) => page.parsed !== null).length,
+    unavailablePages: fetchedPages.filter(
+      (page) => page.status !== 200 || page.pageFacts === null,
+    ).length,
+  };
+  const relationshipEvidence = toRelationshipEvidence(graph);
   const totalFindings = checkResults.filter(
     (check) => check.status === 'failed' || check.status === 'insufficient_data',
   ).length;
@@ -163,6 +264,8 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
   } else if (
     graph.stats.truncated ||
     !sitemapInventoryComplete ||
+    pageAnalysisCoverage.incompletePages > 0 ||
+    pageAnalysisCoverage.unavailablePages > 0 ||
     pages.some(
       (page) =>
         page.parsed === null || page.parsed.semanticStructure?.metadataTraversalTruncated !== false,
@@ -181,5 +284,7 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     sitemapInventoryComplete,
     sitemapPresence,
     robotsOrigins: Object.keys(robotsByOrigin).length,
+    pageAnalysisCoverage,
+    relationshipEvidence,
   };
 }
