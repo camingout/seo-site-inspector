@@ -176,6 +176,7 @@ describe('createProRoutePageFetcher', () => {
     expect(result.failureReason).toBe('Terminal response is not HTML');
     expect(result.indexable).toBeNull();
   });
+
   it('rejects external hosts and arbitrary subdomains before any network request', async () => {
     const fetchDocument = vi.fn();
     const fetchPage = createProRoutePageFetcher(
