@@ -38,6 +38,10 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   crawl_partial_content_responses: 'coverage_note',
   crawl_non_document_responses: 'coverage_note',
   crawl_unusable_document_responses: 'coverage_note',
+  crawl_blocked: 'coverage_note',
+  crawl_page_errors: 'coverage_note',
+  crawl_skipped_urls: 'coverage_note',
+  sitemap_missing_recommendation: 'recommendation',
   crawl_http_status_availability: 'serious_problem',
   hreflang_reciprocity: 'serious_problem',
   robots_txt_access: 'coverage_note',
@@ -127,6 +131,10 @@ const CHECK_SCORING_ELIGIBILITY: Readonly<
   crawl_partial_content_responses: 'excluded',
   crawl_non_document_responses: 'excluded',
   crawl_unusable_document_responses: 'excluded',
+  crawl_blocked: 'excluded',
+  crawl_page_errors: 'excluded',
+  crawl_skipped_urls: 'excluded',
+  sitemap_missing_recommendation: 'excluded',
   hreflang_reciprocity: 'included',
   robots_txt_access: 'excluded',
   robots_txt_missing_recommendation: 'excluded',
@@ -262,6 +270,12 @@ function resolvePolicyClass(
         ? 'serious_problem'
         : 'coverage_note'
       : undefined;
+  const sitemapFetchErrorClass =
+    result.check === 'sitemap_fetch_errors'
+      ? result.severity === 'error'
+        ? 'serious_problem'
+        : 'recommendation'
+      : undefined;
   const relationshipRedirectClass =
     result.check === 'seo_relationship_redirected_url'
       ? signalTypes.includes('canonical') || signalTypes.includes('hreflang')
@@ -283,6 +297,7 @@ function resolvePolicyClass(
             : 'heuristic_signal'));
   const inferredClass =
     (isHreflangSelfReferenceOnly(result) ? 'recommendation' : undefined) ??
+    sitemapFetchErrorClass ??
     indexabilityClass ??
     sitemapFetchabilityClass ??
     relationshipRedirectClass ??
@@ -309,6 +324,9 @@ function resolveScoringEligibility(
   if (result.check === 'page_indexability_directives' && isAuthUtilityPage(result)) {
     return 'excluded';
   }
+  if (result.check === 'sitemap_fetch_errors' && result.severity !== 'error') {
+    return 'excluded';
+  }
   if (result.check === 'sitemap_url_fetchability') {
     return result.evidence?.skipClassification === 'robots_disallow' ? 'included' : 'excluded';
   }
@@ -325,6 +343,9 @@ function guidanceFor(
   check: string,
   evidence?: Record<string, unknown>,
 ): CheckResultClassification['guidance'] {
+  if (check === 'sitemap_fetch_errors' || check === 'sitemap_missing_recommendation') {
+    return { source: 'google', reference: 'Search Central: sitemaps' };
+  }
   if (check.startsWith('seo_relationship_')) {
     if (check.includes('internal_link')) return { source: 'web_standard' };
     if (check.includes('robots_blocked')) {
