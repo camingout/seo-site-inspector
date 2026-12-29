@@ -20,9 +20,20 @@ function severityForClass(
   severity: CheckResult['severity'],
   resultClass: CheckResultClassification['resultClass'],
 ): CheckResult['severity'] {
-  if (resultClass === 'critical_problem') return 'critical';
-  if (resultClass === 'serious_problem') return 'error';
-  return severity;
+  switch (resultClass) {
+    case 'critical_problem':
+      return 'critical';
+    case 'serious_problem':
+      return 'error';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+    case 'coverage_note':
+    case 'information':
+      return 'notice';
+    default:
+      return severity;
+  }
 }
 
 function findingKey(
