@@ -130,6 +130,22 @@ function isSameOrigin(url: string, origin: string): boolean {
   }
 }
 
+function isWithinSiteScope(value: string, primaryOrigin: string): boolean {
+  try {
+    const target = new URL(value);
+    const primary = new URL(primaryOrigin);
+    if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) return false;
+    const rootHost = primary.hostname.toLowerCase().replace(/^www\./u, '');
+    const targetRootHost = target.hostname.toLowerCase().replace(/^www\./u, '');
+    const standardPort = target.port === '' ||
+      (target.protocol === 'https:' && target.port === '443') ||
+      (target.protocol === 'http:' && target.port === '80');
+    return targetRootHost === rootHost && standardPort;
+  } catch {
+    return false;
+  }
+}
+
 function languageTagsCompatible(left: string | null | undefined, right: string | null | undefined): boolean {
   if (!left || !right) return false;
   try {
@@ -303,7 +319,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     }
 
     for (const candidate of model.urlHierarchyCandidates) {
-      if (!isSameOrigin(candidate, primaryOrigin)) continue;
+      if (!isWithinSiteScope(candidate, primaryOrigin)) continue;
       addEdge({
         from: nodeUrl, to: candidate, relation: 'url_parent_candidate',
         source: 'url_path', verification: 'candidate',
@@ -320,7 +336,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         source: 'hreflang', verification: 'declared', language: alternate.lang,
       });
       const alternateUrl = normalizeHttpUrl(alternate.url);
-      if (!alternateUrl || !isSameOrigin(alternateUrl, primaryOrigin)) {
+      if (!alternateUrl || !isWithinSiteScope(alternateUrl, primaryOrigin)) {
         // Keep an external declaration visible as evidence, but never fetch it:
         // Pro is constrained to the root host and its www equivalent.
         const edge = edges.find((item) => item.from === nodeUrl && item.to === alternate.url &&
@@ -384,7 +400,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         from: nodeUrl, to: canonical, relation: 'canonical',
         source: 'canonical', verification: 'declared',
       });
-      if (isSameOrigin(canonical, primaryOrigin)) {
+      if (isWithinSiteScope(canonical, primaryOrigin)) {
         enqueue({
           url: canonical, kind: 'canonical_target', from: nodeUrl,
           relation: 'canonical', source: 'canonical', depth: depth + 1,
