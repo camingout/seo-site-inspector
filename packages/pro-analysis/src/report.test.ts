@@ -251,7 +251,7 @@ describe('toProRouteAnalysisReport', () => {
         resultClass: 'recommendation',
         confidence: 'medium',
         visibility: 'details',
-        guidance: { source: 'internal' },
+        guidance: { source: 'google', reference: 'Search Central: snippets' },
         scoringEligibility: 'excluded',
       },
     ];
