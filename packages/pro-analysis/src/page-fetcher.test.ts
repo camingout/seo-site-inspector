@@ -119,13 +119,13 @@ describe('createProRoutePageFetcher', () => {
       'https://example.com/nofollow',
     ]));
     expect(result.pageFacts?.hreflang).toEqual([
-      { lang: 'en', resolvedUrl: 'https://example.com/en/' },
+      { lang: 'en', href: '/en/', resolvedUrl: 'https://example.com/en/' },
     ]);
     expect(result.canonicalUrl).toBe('https://example.com/canonical-target');
     expect(result.pageFacts?.links).toEqual(expect.arrayContaining([
-      expect.objectContaining({ href: '/assets/site.css', rel: ['stylesheet'] }),
-      expect.objectContaining({ href: '/assets/app.js', rel: ['preload'] }),
-      expect.objectContaining({ href: '/favicon.ico', rel: ['icon'] }),
+      expect.objectContaining({ href: '/assets/site.css', resolvedUrl: 'https://example.com/assets/site.css' }),
+      expect.objectContaining({ href: '/assets/app.js', resolvedUrl: 'https://example.com/assets/app.js' }),
+      expect.objectContaining({ href: '/favicon.ico', resolvedUrl: 'https://example.com/favicon.ico' }),
     ]));
   });
 
