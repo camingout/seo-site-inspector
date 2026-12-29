@@ -61,8 +61,8 @@ interface ActionableIssueView {
   severity: Severity;
   disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
   resultClass?: ResultClass;
-  confidence?: 'high' | 'medium' | 'low';
-  visibility?: 'main' | 'details' | 'hidden';
+  confidence?: ResultConfidence;
+  visibility?: ResultVisibility;
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
   representativeUrl: string;
