@@ -242,7 +242,13 @@ function scoreModule(
     );
 
     const urls = new Set(
-      ruleResults.map((result) => result.url).filter((url): url is string => Boolean(url)),
+      ruleResults.flatMap((result) =>
+        result.affectedUrls?.length
+          ? result.affectedUrls
+          : result.url
+            ? [result.url]
+            : [],
+      ),
     );
     urls.forEach((url) => affectedUrls.add(url));
 
