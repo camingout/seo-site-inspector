@@ -215,17 +215,22 @@ function scoreModule(
 
   const failed = tested.filter((result) => result.status === 'failed');
   const failedByRule = new Map<string, ScoringCheckResult[]>();
+  const penaltyByRule = new Map<string, ScoringCheckResult[]>();
   for (const result of failed) {
     const group = failedByRule.get(result.check) ?? [];
     group.push(result);
     failedByRule.set(result.check, group);
+    if (result.rootCauseId) continue;
+    const penaltyGroup = penaltyByRule.get(result.check) ?? [];
+    penaltyGroup.push(result);
+    penaltyByRule.set(result.check, penaltyGroup);
   }
 
   let penalty = 0;
   const affectedUrls = new Set<string>();
   let siteWideFailure = false;
 
-  for (const ruleResults of failedByRule.values()) {
+  for (const ruleResults of penaltyByRule.values()) {
     const firstSeverity = ruleResults[0]?.severity;
     if (!firstSeverity) continue;
     // A rule's penalty must not depend on the order in which page results arrive.
@@ -260,8 +265,27 @@ function scoreModule(
     penalty += weight * config.severityPenaltyFactors[severity] * affectedRatio;
   }
 
+  const moduleRootCausePenalties = rootCausePenalties.filter(
+    (item) => item.ownerModule === moduleId,
+  );
+  for (const rootCause of moduleRootCausePenalties) {
+    penalty += weight * config.severityPenaltyFactors[rootCause.severity] * rootCause.affectedRatio;
+    rootCause.affectedUrls.forEach((url) => affectedUrls.add(url));
+    siteWideFailure ||= rootCause.siteWideFailure;
+  }
+
   const cappedPenalty = clamp(penalty, 0, weight);
   const failedChecks = failedByRule.size;
+  const rootCauseAffectedRatio = moduleRootCausePenalties.reduce(
+    (maximum, item) => Math.max(maximum, item.affectedRatio),
+    0,
+  );
+  const ruleAffectedRatio = [...failedByRule.values()].reduce(
+    (maximum, ruleResults) =>
+      Math.max(maximum, ...ruleResults.map((result) => result.affectedRatio ?? 0)),
+    0,
+  );
+  const maxAffectedRatio = Math.max(rootCauseAffectedRatio, ruleAffectedRatio);
   const incompleteChecks = insufficientDataChecks + skippedChecks;
 
   return {
@@ -277,8 +301,7 @@ function scoreModule(
     failedChecks,
     affectedPages: siteWideFailure
       ? totalPages
-      : Math.max(affectedUrls.size, Math.round(totalPages * [...failedByRule.values()]
-        .reduce((maximum, ruleResults) => Math.max(maximum, ...ruleResults.map((result) => result.affectedRatio ?? 0)), 0))),
+      : Math.max(affectedUrls.size, Math.round(totalPages * maxAffectedRatio)),
     explanation: failedChecks > 0
       ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
       : incompleteChecks > 0
