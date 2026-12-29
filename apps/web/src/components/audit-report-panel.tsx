@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { findingModuleId } from '@/lib/audit-report';
+import { effectiveFindingSeverity, findingModuleId } from '@/lib/audit-report';
 
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
 type ResultClass =
@@ -314,16 +314,42 @@ const severityStyles: Record<Severity, string> = {
   recommendation: 'border-slate-700 bg-slate-800/60 text-slate-300',
 };
 
+function issueSeverity(issue: ActionableIssueView): Severity {
+  return effectiveFindingSeverity(issue);
+}
+
+function findingSeverity(finding: AuditReportResponse['findings'][number]): Severity {
+  return effectiveFindingSeverity(finding);
+}
+
 function issueVisibility(issue: ActionableIssueView): 'main' | 'details' | 'hidden' {
   return (
     issue.visibility ??
-    (issue.disposition === 'problem' && issue.severity === 'critical' ? 'main' : 'details')
+    (issue.resultClass === 'critical_problem' ||
+    (issue.disposition === 'problem' && issueSeverity(issue) === 'critical')
+      ? 'main'
+      : 'details')
   );
 }
 
 function issueDisposition(
   issue: ActionableIssueView,
 ): 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note' {
+  switch (issue.resultClass) {
+    case 'critical_problem':
+    case 'serious_problem':
+      return 'problem';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+      return 'heuristic_signal';
+    case 'coverage_note':
+      return 'coverage_note';
+    case 'information':
+      break;
+    default:
+      break;
+  }
   if (issue.disposition === 'coverage_note') return 'coverage_note';
   if (issue.severity === 'recommendation') return 'recommendation';
   if (issue.severity === 'warning' || issue.severity === 'notice') return 'heuristic_signal';
@@ -533,10 +559,10 @@ export default function AuditReportPanel({
               </div>
               {report.actionableIssues.some((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main') ? (
                 <div className="mt-5 space-y-5">
-                  {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
+                  {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').sort((left, right) => severityRank[issueSeverity(left)] - severityRank[issueSeverity(right)]).slice(0, 8).map((issue) => (
                     <article key={issue.id} className="border-l-2 border-accent/40 py-1 pl-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
+                        <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issueSeverity(issue)]}>{severityLabels[issueSeverity(issue)]}</span>
                         <span className="text-xs text-slate-500">{issue.affectedUrlCount} сторінок</span>
                         <span className="text-xs text-slate-500">{issue.observationConfidence === 'confirmed' ? 'Проблему підтверджено' : 'Потребує перевірки'}</span>
                       </div>
@@ -814,7 +840,7 @@ export default function AuditReportPanel({
               {report.healthScore.modules.map((module) => {
                 const moduleFindings = report.findings.filter((finding) => findingModuleId(finding.category) === module.module);
                 const highestSeverity = report.moduleSeverities?.[module.module] ?? moduleFindings.reduce<Severity | null>((highest, finding) =>
-                  highest === null || severityRank[finding.severity] < severityRank[highest] ? finding.severity : highest, null);
+                  highest === null || severityRank[findingSeverity(finding)] < severityRank[highest] ? findingSeverity(finding) : highest, null);
                 const targetPage = report.modulePages?.[module.module] ?? 1;
                 const canNavigate = report.modulePages?.[module.module] !== undefined;
                 const className = [
@@ -1117,8 +1143,8 @@ export default function AuditReportPanel({
                       Недостатньо даних · примітка про покриття
                     </span>
                   ) : (
-                    <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
-                      {severityLabels[finding.severity]}
+                    <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[findingSeverity(finding)]}>
+                      {severityLabels[findingSeverity(finding)]}
                     </span>
                   )}
                   <span className="text-xs text-slate-500">
