@@ -326,6 +326,16 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         const edge = edges.find((item) => item.from === nodeUrl && item.to === alternate.url &&
           item.relation === 'hreflang');
         if (edge) edge.details = 'Declared hreflang target is outside the root/www host scope; it was not fetched';
+        if (alternateUrl && !nodes.has(alternateUrl)) {
+          nodes.set(alternateUrl, {
+            url: alternateUrl, kind: 'language_alternate', requestedUrl: alternateUrl, finalUrl: null,
+            status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+            robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
+            canonicalUrl: null, fetchState: 'not_fetched',
+            failureReason: 'Not fetched because the target is outside the root/www host scope',
+            redirectChain: [],
+          });
+        }
         continue;
       }
       if (languagePageUrls.has(alternateUrl)) continue;
