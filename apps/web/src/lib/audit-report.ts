@@ -12,9 +12,20 @@ export const REPORT_SEVERITIES: ReportSeverity[] = [
 export function effectiveFindingSeverity(
   finding: Pick<ReportFinding, 'severity' | 'resultClass'>,
 ): ReportSeverity {
-  if (finding.resultClass === 'critical_problem') return 'critical';
-  if (finding.resultClass === 'serious_problem') return 'error';
-  return finding.severity;
+  switch (finding.resultClass) {
+    case 'critical_problem':
+      return 'critical';
+    case 'serious_problem':
+      return 'error';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+    case 'coverage_note':
+    case 'information':
+      return 'notice';
+    default:
+      return finding.severity;
+  }
 }
 
 export function isProblemFinding(
