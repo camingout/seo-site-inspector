@@ -32,7 +32,7 @@ export interface DomainVersionCheck {
   issues: string[];
 }
 
-type ProbeFetcher = (url: string, startUrl: string) => Promise<HttpFetchResult>;
+type ProbeFetcher = (url: string, startUrl: string, signal?: AbortSignal) => Promise<HttpFetchResult>;
 
 function diagnoseStage(error: unknown): DomainProbeStage {
   if (!(error instanceof HttpFetcherError)) return 'unknown';
@@ -99,7 +99,7 @@ export function buildAllowedRedirectOrigins(hostname: string): string[] {
   ];
 }
 
-async function defaultProbe(url: string, startUrl: string): Promise<HttpFetchResult> {
+async function defaultProbe(url: string, startUrl: string, signal?: AbortSignal): Promise<HttpFetchResult> {
   const parsed = new URL(url);
   const allowedRedirectOrigins = buildAllowedRedirectOrigins(parsed.hostname);
   return fetchHttpPage(url, {
@@ -109,6 +109,7 @@ async function defaultProbe(url: string, startUrl: string): Promise<HttpFetchRes
     maxBytes: 256 * 1_024,
     userAgent: 'SEO-Site-Inspector/1.0 (+domain-version-check)',
     allowedRedirectOrigins,
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -120,7 +121,9 @@ export async function checkDomainVersions(
   input: string,
   primaryInput?: string,
   probe: ProbeFetcher = defaultProbe,
+  signal?: AbortSignal,
 ): Promise<DomainVersionCheck> {
+  signal?.throwIfAborted();
   const { domain } = normalizeDomainInput(input);
   const primaryUrl = normalizePrimary(primaryInput, domain);
   const urls = [
@@ -134,7 +137,7 @@ export async function checkDomainVersions(
     try {
       // Each protocol/host variant is its own narrowly scoped probe. This lets HTTP
       // variants be checked without weakening the crawler's global origin/port policy.
-      const result = await probe(url, url);
+      const result = await probe(url, url, signal);
       return {
         url,
         stage: 'http',
@@ -152,6 +155,7 @@ export async function checkDomainVersions(
         pathProbeDiagnostics: null,
       };
     } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
       return {
         url,
         stage: diagnoseStage(error),
@@ -179,7 +183,7 @@ export async function checkDomainVersions(
       pathUrl.pathname = pathProbePath;
       pathUrl.search = pathProbeQuery;
       const pathProbeUrl = pathUrl.toString();
-      const result = await probe(pathProbeUrl, pathProbeUrl);
+      const result = await probe(pathProbeUrl, pathProbeUrl, signal);
       const final = new URL(result.finalUrl);
       item.pathProbeStatus = result.status;
       item.pathProbeFinalUrl = result.finalUrl;
@@ -188,6 +192,7 @@ export async function checkDomainVersions(
       item.pathProbeErrorCode = null;
       item.pathProbeDiagnostics = null;
     } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
       item.pathPreserved = null;
       item.pathProbeStatus = null;
       item.pathProbeFinalUrl = null;

@@ -95,8 +95,8 @@ describe('checkDomainVersions', () => {
     expect(result.duplicateHosts).toBe(false);
     expect(result.probes.every((item) => item.pathPreserved)).toBe(true);
     expect(result.issues).toEqual([]);
-    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerPath), expect.any(String));
-    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerQuery), expect.any(String));
+    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerPath), expect.any(String), undefined);
+    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerQuery), expect.any(String), undefined);
     // Every initial and path-preservation request must establish its own scope,
     // including HTTP and www variants; no global crawler scope relaxation is needed.
     for (const [requestedUrl, startUrl] of probe.mock.calls) {

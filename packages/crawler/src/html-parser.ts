@@ -125,6 +125,8 @@ export interface ParsedPage {
 export interface HtmlParserOptions {
   maxNodes?: number;
   maxDepth?: number;
+  /** Opt in to DOM breadcrumb extraction for Pro route analysis; disabled in ordinary audits. */
+  includeDomBreadcrumbs?: boolean;
 }
 
 const SEMANTIC_ELEMENTS = [
@@ -311,6 +313,177 @@ function isInternalUrl(resolvedUrl: string | null, sourceUrl: string): boolean |
   } catch {
     return null;
   }
+}
+
+
+type BreadcrumbContainerSource = 'microdata' | 'rdfa' | 'dom';
+
+function samePageResource(left: string, right: string): boolean {
+  try {
+    const normalize = (value: string) => {
+      const url = new URL(value);
+      url.hash = '';
+      url.pathname = url.pathname.replace(/\/+$/u, '') || '/';
+      url.searchParams.sort();
+      return url.toString();
+    };
+    return normalize(left) === normalize(right);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extracts breadcrumb ancestors from explicit Schema.org Microdata/RDFa or a
+ * clearly named/labelled visible breadcrumb container. This is relationship
+ * evidence only; it is not used to classify page templates or select audit URLs.
+ */
+function extractDomBreadcrumbRelationships(
+  root: HtmlNode,
+  sourceUrl: string,
+  baseUrl: string,
+): StructuredDataRelationship[] {
+  const containers: Array<{ node: HtmlNode; source: BreadcrumbContainerSource; score: number; depth: number }> = [];
+  const stack: Array<{ node: HtmlNode; depth: number }> = [{ node: root, depth: 0 }];
+  let visited = 0;
+
+  while (stack.length > 0 && visited < 25_000) {
+    const current = stack.pop()!;
+    visited += 1;
+    const node = current.node;
+    const attrs = node.tagName ? attributes(node) : null;
+    if (attrs) {
+      const itemType = attrs.get('itemtype')?.toLowerCase() ?? '';
+      const rdfaType = attrs.get('typeof')?.toLowerCase() ?? '';
+      const ariaLabel = attrs.get('aria-label')?.trim().toLowerCase() ?? '';
+      const classTokens = (attrs.get('class') ?? '').toLowerCase().split(/\s+/u);
+      const id = attrs.get('id')?.trim().toLowerCase() ?? '';
+      const microdata = /(?:^|[/#])breadcrumblist$/u.test(itemType);
+      const rdfa = /(?:^|[/#])breadcrumblist$/u.test(rdfaType);
+      const accessible = /(?:breadcrumb|хлібн|хлебн)/u.test(ariaLabel);
+      const named = classTokens.some((token) => token === 'breadcrumb' || token === 'breadcrumbs')
+        || id === 'breadcrumb' || id === 'breadcrumbs';
+
+      if (microdata || rdfa || accessible || named) {
+        containers.push({
+          node,
+          source: microdata ? 'microdata' : rdfa ? 'rdfa' : 'dom',
+          score: microdata ? 4 : rdfa ? 3 : accessible ? 2 : 1,
+          depth: current.depth,
+        });
+      }
+    }
+
+    if (current.depth >= 64) continue;
+    const children = node.childNodes ?? [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child) stack.push({ node: child, depth: current.depth + 1 });
+    }
+  }
+
+  const candidates = containers.sort((a, b) => b.score - a.score || a.depth - b.depth);
+  for (const candidate of candidates) {
+    const listItems: HtmlNode[] = [];
+    const itemStack = [...(candidate.node.childNodes ?? [])].reverse();
+    let itemVisits = 0;
+    while (itemStack.length > 0 && itemVisits < 5_000) {
+      const node = itemStack.pop()!;
+      itemVisits += 1;
+      if (node.tagName?.toLowerCase() === 'li') {
+        listItems.push(node);
+        continue;
+      }
+      const children = node.childNodes ?? [];
+      for (let index = children.length - 1; index >= 0; index -= 1) {
+        const child = children[index];
+        if (child) itemStack.push(child);
+      }
+    }
+
+    const relationships: StructuredDataRelationship[] = [];
+    listItems.forEach((listItem, index) => {
+      const descendants: HtmlNode[] = [];
+      const nodeStack = [listItem];
+      let nodeVisits = 0;
+      while (nodeStack.length > 0 && nodeVisits < 1_000) {
+        const node = nodeStack.pop()!;
+        nodeVisits += 1;
+        descendants.push(node);
+        const children = node.childNodes ?? [];
+        for (let childIndex = children.length - 1; childIndex >= 0; childIndex -= 1) {
+          const child = children[childIndex];
+          if (child) nodeStack.push(child);
+        }
+      }
+
+      let targetUrl: string | null = null;
+      let itemNode: HtmlNode | null = null;
+      let anchorNode: HtmlNode | null = null;
+      let nameNode: HtmlNode | null = null;
+      let positionNode: HtmlNode | null = null;
+
+      for (const node of descendants) {
+        const tag = node.tagName?.toLowerCase();
+        const attrs = tag ? attributes(node) : null;
+        if (!attrs) continue;
+        const properties = (attrs.get('itemprop') ?? '').toLowerCase().split(/\s+/u);
+        const rdfaProperties = (attrs.get('property') ?? '').toLowerCase().split(/\s+/u);
+        if (tag === 'a' && !anchorNode) anchorNode = node;
+        if (!nameNode && (properties.includes('name') || rdfaProperties.includes('name'))) nameNode = node;
+        if (!positionNode && (properties.includes('position') || rdfaProperties.includes('position'))) positionNode = node;
+        if (!itemNode && (properties.includes('item') || rdfaProperties.includes('item'))) itemNode = node;
+      }
+
+      const itemAttrs = itemNode?.tagName ? attributes(itemNode) : null;
+      const anchorAttrs = anchorNode?.tagName ? attributes(anchorNode) : null;
+      const rawTarget = itemAttrs?.get('itemid')
+        ?? itemAttrs?.get('resource')
+        ?? itemAttrs?.get('href')
+        ?? itemAttrs?.get('about')
+        ?? anchorAttrs?.get('href');
+      targetUrl = resolveWebUrl(rawTarget, baseUrl);
+      if (!targetUrl || isInternalUrl(targetUrl, sourceUrl) !== true || samePageResource(targetUrl, sourceUrl)) return;
+
+      const nameAttrs = nameNode?.tagName ? attributes(nameNode) : null;
+      const label = nameNode
+        ? (nameAttrs?.get('content') ?? textContent(nameNode)).trim()
+        : anchorNode
+          ? anchorTextContent(anchorNode).trim()
+          : textContent(listItem).trim();
+      const positionAttrs = positionNode?.tagName ? attributes(positionNode) : null;
+      const rawPosition = positionAttrs?.get('content') ?? positionAttrs?.get('value');
+      const parsedPosition = rawPosition ? Number(rawPosition) : Number.NaN;
+      const position = Number.isSafeInteger(parsedPosition) && parsedPosition > 0 ? parsedPosition : index + 1;
+      const itemType = itemAttrs?.get('itemtype') ?? null;
+
+      relationships.push({
+        kind: 'breadcrumb',
+        targetUrl,
+        position,
+        label: label || null,
+        itemType,
+        listType: 'BreadcrumbList',
+        confidence: candidate.source === 'microdata' ? 0.98 : candidate.source === 'rdfa' ? 0.96 : 0.9,
+        source: candidate.source,
+      });
+    });
+
+    if (relationships.length > 0) {
+      const byTarget = new Map<string, StructuredDataRelationship>();
+      for (const relationship of relationships) {
+        const existing = byTarget.get(relationship.targetUrl);
+        if (!existing || (relationship.position ?? Infinity) < (existing.position ?? Infinity)) {
+          byTarget.set(relationship.targetUrl, relationship);
+        }
+      }
+      return [...byTarget.values()].sort((a, b) =>
+        (a.position ?? Infinity) - (b.position ?? Infinity) || a.targetUrl.localeCompare(b.targetUrl),
+      );
+    }
+  }
+
+  return [];
 }
 
 const LISTING_PRICE_PATTERN = /(?:\d[\d\s.,]*\s*(?:₴|грн\.?|uah|€|\$|£)|(?:₴|€|\$|£)\s*\d)/iu;
@@ -911,7 +1084,21 @@ export function parseHtmlPage(
     platformHints: [...platformHints],
     structuralFingerprint,
   });
-  const structuredDataRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
+  const jsonLdRelationships = extractStructuredDataRelationships(jsonLd, source.toString());
+  const domBreadcrumbRelationships = options.includeDomBreadcrumbs
+    ? extractDomBreadcrumbRelationships(document, source.toString(), baseUrl)
+    : [];
+  const relationshipByKey = new Map<string, StructuredDataRelationship>();
+  for (const relationship of [...jsonLdRelationships, ...domBreadcrumbRelationships]) {
+    const key = relationship.kind + ':' + relationship.targetUrl;
+    const existing = relationshipByKey.get(key);
+    if (!existing || relationship.confidence > existing.confidence) relationshipByKey.set(key, relationship);
+  }
+  const structuredDataRelationships = [...relationshipByKey.values()].sort((a, b) =>
+    a.kind.localeCompare(b.kind)
+    || (a.position ?? Infinity) - (b.position ?? Infinity)
+    || a.targetUrl.localeCompare(b.targetUrl),
+  );
 
   const hasMainLandmark = (landmarkCounts.main ?? 0) > 0;
   const selectedHeadingIndexes = hasMainLandmark ? mainHeadingIndexes : fallbackHeadingIndexes;
