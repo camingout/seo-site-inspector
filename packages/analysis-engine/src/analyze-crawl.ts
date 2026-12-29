@@ -69,6 +69,14 @@ export function extractAffectedSourceUrls(result: CheckResult): string[] | undef
   }
 
   const sourceUrl = result.evidence.sourceUrl;
+  const relationshipTargetUrl = result.evidence.targetUrl;
+  if (
+    result.check === 'seo_relationship_hreflang_reciprocity' &&
+    typeof sourceUrl === 'string' &&
+    typeof relationshipTargetUrl === 'string'
+  ) {
+    return [...new Set([sourceUrl, relationshipTargetUrl])];
+  }
   if (typeof sourceUrl === 'string' && sourceUrl.trim()) return [sourceUrl];
 
   const references = result.evidence.references;
