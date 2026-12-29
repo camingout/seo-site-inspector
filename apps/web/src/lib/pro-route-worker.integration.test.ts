@@ -258,7 +258,10 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
         report: {
           status: 'partial',
           execution: {
-            stopReasons: ['Maximum worker slice limit reached'],
+            stopReasons: expect.arrayContaining([
+              'Execution time budget reached',
+              'Maximum worker slice limit reached',
+            ]),
           },
         },
         checkpoint: null,
