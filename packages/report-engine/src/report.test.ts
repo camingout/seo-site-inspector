@@ -620,6 +620,59 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
+  it('surfaces only critical problems in the main summary and classifies other results separately', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ check: 'critical_issue', severity: 'critical' }),
+        check({ check: 'serious_issue', severity: 'error' }),
+        check({ check: 'recommendation_issue', severity: 'recommendation' }),
+        check({ check: 'heuristic_issue', severity: 'warning' }),
+        check({ check: 'incomplete_check', status: 'insufficient_data' }),
+      ],
+      healthScore,
+    });
+
+    expect(report.actionableIssues).toHaveLength(5);
+    expect(report.actionableIssues.map((issue) => ({
+      check: issue.checks[0],
+      resultClass: issue.resultClass,
+      visibility: issue.visibility,
+      disposition: issue.disposition,
+    }))).toEqual([
+      {
+        check: 'critical_issue',
+        resultClass: 'critical_problem',
+        visibility: 'main',
+        disposition: 'problem',
+      },
+      {
+        check: 'serious_issue',
+        resultClass: 'serious_problem',
+        visibility: 'details',
+        disposition: 'problem',
+      },
+      {
+        check: 'recommendation_issue',
+        resultClass: 'recommendation',
+        visibility: 'details',
+        disposition: 'recommendation',
+      },
+      {
+        check: 'heuristic_issue',
+        resultClass: 'heuristic_signal',
+        visibility: 'details',
+        disposition: 'heuristic_signal',
+      },
+    ]);
+    expect(report.actionableIssues.find((issue) => issue.checks[0] === 'incomplete_check')).toMatchObject({
+      resultClass: 'coverage_note',
+      visibility: 'details',
+      disposition: 'coverage_note',
+    });
+  });
+
   it('keeps insufficient-data link observations as coverage notes, not problems', () => {
     const report = generateSeoAuditReport({
       audit,
