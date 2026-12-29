@@ -220,12 +220,12 @@ export interface ReportSummary {
   failedChecks: number;
   skippedChecks: number;
   insufficientDataChecks: number;
-  criticalProblemChecks: number;
-  seriousProblemChecks: number;
-  recommendationChecks: number;
-  heuristicSignalChecks: number;
-  coverageNoteChecks: number;
-  informationChecks: number;
+  criticalProblemChecks?: number;
+  seriousProblemChecks?: number;
+  recommendationChecks?: number;
+  heuristicSignalChecks?: number;
+  coverageNoteChecks?: number;
+  informationChecks?: number;
   findingGroups: number;
   affectedPages: number;
 }
