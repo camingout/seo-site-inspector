@@ -464,9 +464,8 @@ describe('toProRouteAnalysisReport', () => {
     expect(report.pageAnalysis.analyzedPages).toBe(2);
     expect(report.pageAnalysis.incompletePages).toBe(0);
     expect(report.pageAnalysis.pages.map((item) => item.requestedUrl)).toEqual(requestedUrls);
-    expect(report.pageAnalysis.pages.map((item) => item.context?.page.title)).toEqual([
-      'Legacy A',
-      'Legacy B',
-    ]);
+    expect(
+      report.pageAnalysis.pages.map((item) => item.context?.page.title),
+    ).toEqual(['Legacy A', 'Legacy B']);
   });
 });
