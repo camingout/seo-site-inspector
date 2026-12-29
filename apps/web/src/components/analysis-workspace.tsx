@@ -36,7 +36,7 @@ export default function AnalysisWorkspace() {
             aria-controls="dependencies-analysis-panel"
             onClick={() => setMode('dependencies')}
             className={
-              mode === 'standard'
+              mode === 'dependencies'
                 ? 'flex min-h-[4.5rem] items-center justify-center rounded-xl border border-accent bg-accent px-3 py-3 text-center text-sm font-semibold leading-5 text-accent-contrast shadow-sm transition'
                 : 'flex min-h-[4.5rem] items-center justify-center rounded-xl border border-border bg-surface-2 px-3 py-3 text-center text-sm font-medium leading-5 text-text-secondary transition hover:border-border-strong hover:bg-surface-3 hover:text-text-primary'
             }
