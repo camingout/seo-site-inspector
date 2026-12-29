@@ -248,10 +248,10 @@ describe('toProRouteAnalysisReport', () => {
     const classifiedCheckResults = [
       {
         ...checkResults[0]!,
-        resultClass: 'heuristic_signal',
+        resultClass: 'recommendation',
         confidence: 'medium',
         visibility: 'details',
-        guidance: { source: 'internal' },
+        guidance: { source: 'google' },
       },
     ];
     const report = toProRouteAnalysisReport(
