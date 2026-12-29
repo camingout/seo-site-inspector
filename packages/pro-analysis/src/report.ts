@@ -1,6 +1,7 @@
 import {
   calculateHealthScore,
   classifyCheckResult,
+  resolveRelationshipScoringOwner,
   resolveScoreModule,
   type AnalyzedPageSnapshot,
   type HealthScoreResult,
@@ -156,18 +157,10 @@ type ProScoringSourceResult = AnalyzedPageSnapshot['checkResults'][number];
 
 function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult {
   const classification = classifyCheckResult(result);
-  const rawSignalTypes = result.evidence.signalTypes;
-  const signalTypes = Array.isArray(rawSignalTypes)
-    ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
-    : [];
   let scoringOwner: ScoreModuleId | null = resolveScoreModule(result.category) ?? null;
 
-  if (result.check === 'seo_relationship_redirected_url') {
-    scoringOwner = signalTypes.includes('canonical')
-      ? 'canonical'
-      : signalTypes.includes('hreflang')
-        ? 'international_seo'
-        : null;
+  if (result.check.startsWith('seo_relationship_')) {
+    scoringOwner = resolveRelationshipScoringOwner(result);
   } else if (result.check === 'sitemap_url_http_status' || result.check === 'sitemap_url_noindex') {
     scoringOwner = 'sitemap';
   } else if (result.check === 'sitemap_url_canonical_mismatch') {
