@@ -182,7 +182,7 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
           status: 'checkpoint_saved',
           analysisId: id,
           analysisStatus: 'queued',
-          attempts: 0,
+          attempts: 1,
         });
 
         const queued = await repository!.get(id);
@@ -198,6 +198,7 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
           status: 'completed',
           analysisId: id,
           analysisStatus: 'completed',
+          attempts: 2,
         });
         expect(mocks.runSiteProRouteAnalysis).toHaveBeenNthCalledWith(
           2,
