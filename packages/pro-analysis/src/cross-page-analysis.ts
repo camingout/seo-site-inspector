@@ -122,6 +122,46 @@ function indexNodes(graph: ProRouteGraph): Map<string, ProGraphNode> {
   return index;
 }
 
+function relatedGraphEvidence(
+  check: RelationshipCheck,
+  relationshipEvidence: readonly ProRelationshipEvidence[],
+): ProRelationshipEvidence[] {
+  const evidence = check.evidence;
+  const urls = [
+    check.url,
+    ...[
+      'sourceUrl',
+      'targetUrl',
+      'targetFinalUrl',
+      'canonicalUrl',
+      'canonicalFinalUrl',
+      'hreflangUrl',
+      'redirectedUrl',
+      'finalUrl',
+      'expectedSourceUrl',
+    ].flatMap((key) => (typeof evidence[key] === 'string' ? [evidence[key] as string] : [])),
+    ...(Array.isArray(evidence.references)
+      ? evidence.references.flatMap((reference) =>
+          reference && typeof reference === 'object'
+            ? [
+                (reference as Record<string, unknown>).sourceUrl,
+                (reference as Record<string, unknown>).declaredUrl,
+                (reference as Record<string, unknown>).targetUrl,
+              ].filter((value): value is string => typeof value === 'string')
+            : [],
+        )
+      : []),
+  ];
+  const identities = new Set(
+    urls.map(safeNormalizeUrl).filter((value): value is string => value !== null),
+  );
+  return relationshipEvidence.filter(
+    (relationship) =>
+      identities.has(safeNormalizeUrl(relationship.from) ?? '') &&
+      identities.has(safeNormalizeUrl(relationship.to) ?? ''),
+  );
+}
+
 function toRelationshipEvidence(graph: ProRouteGraph): ProRelationshipEvidence[] {
   const nodesByAlias = indexNodes(graph);
   const findNode = (url: string): ProGraphNode | undefined => {
@@ -239,11 +279,21 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     },
     ruleVersion: '1.0',
   }));
-  const checkResults = [
+  const relationshipEvidence = toRelationshipEvidence(graph);
+  const sharedRelationshipChecks = [
     ...analyzeUrlRelationships(input),
     ...analyzeSeoRelationshipDependencies(input),
-    ...sitemapPresenceChecks,
   ];
+  const enrichedRelationshipChecks = sharedRelationshipChecks.map((check) => {
+    const discoveryRelationships = relatedGraphEvidence(check, relationshipEvidence);
+    return discoveryRelationships.length > 0
+      ? {
+          ...check,
+          evidence: { ...check.evidence, discoveryRelationships },
+        }
+      : check;
+  });
+  const checkResults = [...enrichedRelationshipChecks, ...sitemapPresenceChecks];
   const analyzedPages = fetchedPages.filter((page) => page.pageAnalysis != null).length;
   const pageAnalysisCoverage: ProPageAnalysisCoverage = {
     fetchedPages: fetchedPages.length,
@@ -254,7 +304,6 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
       (page) => page.status !== 200 || page.pageFacts === null,
     ).length,
   };
-  const relationshipEvidence = toRelationshipEvidence(graph);
   const totalFindings = checkResults.filter(
     (check) => check.status === 'failed' || check.status === 'insufficient_data',
   ).length;
