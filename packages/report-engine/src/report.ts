@@ -306,6 +306,15 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
           : assessment?.classification === 'individual_url_issue'
             ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
+    const classification = classifyCheckResult({
+      status: finding.status,
+      severity: finding.severity,
+      classification: {
+        ...(finding.resultClass ? { resultClass: finding.resultClass } : {}),
+        ...(finding.confidence ? { confidence: finding.confidence } : {}),
+        ...(finding.visibility ? { visibility: finding.visibility } : {}),
+      },
+    });
     return {
       id: JSON.stringify([
         finding.check,
@@ -323,10 +332,10 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       recommendedAction: finding.recommendation,
       severity: finding.severity,
       scope: finding.scope,
-      disposition: resolveDisposition(finding.resultClass),
-      resultClass: finding.resultClass,
-      confidence: finding.confidence,
-      visibility: finding.visibility,
+      disposition: resolveDisposition(classification.resultClass),
+      resultClass: classification.resultClass,
+      confidence: classification.confidence,
+      visibility: classification.visibility,
       observationConfidence:
         finding.status === 'failed' ? ('confirmed' as const) : ('insufficient_data' as const),
       causeConfidence,
