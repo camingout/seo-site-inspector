@@ -224,8 +224,8 @@ interface AuditReportResponse {
   findings: Array<{
     status?: 'failed' | 'insufficient_data';
     resultClass?: ResultClass;
-    confidence?: 'high' | 'medium' | 'low';
-    visibility?: 'main' | 'details' | 'hidden';
+    confidence?: ResultConfidence;
+    visibility?: ResultVisibility;
     templateAssessment?: {
       classification: TemplateFindingClass;
       templateKeys: string[];
