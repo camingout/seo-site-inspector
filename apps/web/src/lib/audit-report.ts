@@ -103,9 +103,10 @@ export function getFindingModuleSeverities(
   const rank: Record<ReportSeverity, number> = {
     critical: 0, error: 1, warning: 2, notice: 3, recommendation: 4,
   };
+  const problemFindings = findings.filter((finding) => finding.status === 'failed');
   const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+    ? problemFindings
+    : problemFindings.filter((finding) => finding.severity === severity);
   const severities: Record<string, ReportSeverity> = {};
   for (const finding of filtered) {
     const moduleId = findingModuleId(finding.category);
