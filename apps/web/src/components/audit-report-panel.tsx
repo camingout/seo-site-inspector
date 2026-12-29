@@ -465,8 +465,8 @@ export default function AuditReportPanel({
     setAffectedPages({});
   }
 
-  // prettier-ignore
   return (
+    // prettier-ignore
     <section className="mt-5 w-full min-w-0 max-w-full scroll-mt-24 rounded-xl border border-border bg-surface-1 p-3 sm:p-5 lg:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
