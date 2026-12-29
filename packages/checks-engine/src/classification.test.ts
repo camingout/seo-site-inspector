@@ -175,6 +175,40 @@ describe('classifyCheckResult', () => {
       },
     );
     expectClassification(
+      {
+        check: 'internal_link_redirect',
+        severity: 'warning',
+        evidence: {
+          targetUrl: 'https://example.com/old',
+          targetStatus: 200,
+          finalUrl: 'https://example.com/new',
+          redirectChain: [{ status: 301, from: 'https://example.com/old', to: 'https://example.com/new' }],
+        },
+      },
+      {
+        resultClass: 'recommendation',
+        scoringEligibility: 'excluded',
+        visibility: 'details',
+      },
+    );
+    expectClassification(
+      {
+        check: 'internal_link_redirect',
+        severity: 'warning',
+        evidence: {
+          targetUrl: 'https://example.com/old',
+          targetStatus: 302,
+          finalUrl: null,
+          redirectChain: [],
+        },
+      },
+      {
+        resultClass: 'coverage_note',
+        scoringEligibility: 'excluded',
+        visibility: 'details',
+      },
+    );
+    expectClassification(
       { check: 'html_extraction_incomplete', severity: 'warning' },
       {
         resultClass: 'coverage_note',
