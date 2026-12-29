@@ -162,8 +162,10 @@ function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult 
 
   if (result.check.startsWith('seo_relationship_')) {
     scoringOwner = resolveRelationshipScoringOwner(result);
-  } else if (result.check === 'sitemap_url_http_status' || result.check === 'sitemap_url_noindex') {
+  } else if (result.check === 'sitemap_url_http_status') {
     scoringOwner = 'sitemap';
+  } else if (result.check === 'sitemap_url_noindex') {
+    scoringOwner = 'crawlability_indexability';
   } else if (result.check === 'sitemap_url_canonical_mismatch') {
     scoringOwner = 'canonical';
   } else if (result.check === 'sitemap_url_fetchability') {
