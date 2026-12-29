@@ -539,6 +539,7 @@ describe('buildProRouteGraph', () => {
     );
     expect(graph.stats.failedPages).toBeGreaterThan(0);
   });
+
   it('keeps internal links as relationship evidence without expanding the selected route', async () => {
     const aboutUrl = origin + '/about';
     const externalSubdomain = 'https://shop.example.com/private';
@@ -798,6 +799,7 @@ describe('buildProRouteGraph', () => {
       fetched.find((item) => item.requestedUrl === secondRequestedUrl)?.pageAnalysis,
     ).toBeDefined();
   });
+
   it('analyzes only the submitted homepage and does not follow links or hreflang', async () => {
     const childUrl = origin + '/category';
     const languageUrl = origin + '/en/';
