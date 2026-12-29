@@ -68,14 +68,14 @@ function toRelationshipPageSnapshot(
     parsed = {
       // The shared Page Analysis context is authoritative when available.
       // Compact Discovery facts are a fallback for incomplete legacy snapshots.
-      canonical: analyzedPage?.canonical ?? facts?.canonical ?? null,
+      canonical: analyzedPage ? analyzedPage.canonical : (facts?.canonical ?? null),
       hreflang: hreflang.map((alternate) => ({
         lang: alternate.lang,
         href: alternate.href ?? alternate.resolvedUrl ?? '',
         resolvedUrl: alternate.resolvedUrl,
       })),
-      htmlLang: analyzedPage?.htmlLang ?? facts?.htmlLang ?? null,
-      metaRobots: analyzedPage?.metaRobots ?? facts?.metaRobots ?? null,
+      htmlLang: analyzedPage ? (analyzedPage.htmlLang ?? null) : (facts?.htmlLang ?? null),
+      metaRobots: analyzedPage ? analyzedPage.metaRobots : (facts?.metaRobots ?? null),
       links: (facts?.links ?? []).map((link) => ({
         href: link.href,
         resolvedUrl: link.resolvedUrl,
