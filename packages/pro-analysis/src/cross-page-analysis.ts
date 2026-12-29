@@ -172,14 +172,18 @@ function toRelationshipEvidence(graph: ProRouteGraph): ProRelationshipEvidence[]
     .map((edge) => {
       const source = findNode(edge.from);
       const target = findNode(edge.to);
+      const sourceState: ProRelationshipEvidence['sourceState'] =
+        source?.fetchState ?? 'not_observed';
+      const targetState: ProRelationshipEvidence['targetState'] =
+        target?.fetchState ?? 'not_observed';
       return {
         from: edge.from,
         to: edge.to,
         relation: edge.relation,
         source: edge.source,
         verification: edge.verification,
-        sourceState: source?.fetchState ?? 'not_observed',
-        targetState: target?.fetchState ?? 'not_observed',
+        sourceState,
+        targetState,
         targetFinalUrl: target?.finalUrl ?? null,
         targetHttpStatus: target?.status ?? null,
         targetIndexable: target?.indexable ?? null,
