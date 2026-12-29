@@ -21,9 +21,7 @@ export default function AnalysisWorkspace() {
             aria-controls="standard-analysis-panel"
             onClick={() => setMode('standard')}
             className={
-              mode === 'standard'
-                ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
-                : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'
+              mode === 'standard' ? 'flex min-h-[4.5rem] items-center justify-center rounded-xl border border-accent bg-accent px-3 py-3 text-center text-sm font-semibold leading-5 text-accent-contrast shadow-sm transition' : 'flex min-h-[4.5rem] items-center justify-center rounded-xl border border-border bg-surface-2 px-3 py-3 text-center text-sm font-medium leading-5 text-text-secondary transition hover:border-border-strong hover:bg-surface-3 hover:text-text-primary'
             }
           >
             Звичайний аудит
@@ -36,9 +34,7 @@ export default function AnalysisWorkspace() {
             aria-controls="dependencies-analysis-panel"
             onClick={() => setMode('dependencies')}
             className={
-              mode === 'dependencies'
-                ? 'min-h-12 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-accent-contrast'
-                : 'min-h-12 rounded-xl px-3 py-3 text-sm font-medium text-text-secondary transition hover:bg-surface-2 hover:text-text-primary'
+              mode === 'dependencies' ? 'flex min-h-[4.5rem] items-center justify-center rounded-xl border border-accent bg-accent px-3 py-3 text-center text-sm font-semibold leading-5 text-accent-contrast shadow-sm transition' : 'flex min-h-[4.5rem] items-center justify-center rounded-xl border border-border bg-surface-2 px-3 py-3 text-center text-sm font-medium leading-5 text-text-secondary transition hover:border-border-strong hover:bg-surface-3 hover:text-text-primary'
             }
           >
             Аналіз SEO-залежностей
