@@ -11,7 +11,7 @@ interface ProNode {
 interface ProEdge {
   from: string; to: string;
   relation: 'breadcrumb_parent' | 'url_parent_candidate' | 'internal_parent_child' | 'canonical' | 'hreflang';
-  source: string; verification: 'verified' | 'declared' | 'candidate' | 'conflict' | 'unavailable';
+  source: string; verification: 'verified' | 'declared' | 'candidate' | 'conflict' | 'unavailable' | 'not_observed';
   language?: string; details?: string;
 }
 interface ProFinding { code: string; severity: 'warning' | 'error'; from: string; to?: string; message: string }
@@ -44,7 +44,7 @@ const relationLabel: Record<ProEdge['relation'], string> = {
 };
 const verificationLabel: Record<ProEdge['verification'], string> = {
   verified: 'Підтверджено', declared: 'Задекларовано', candidate: 'Кандидат',
-  conflict: 'Конфлікт', unavailable: 'Не перевірено',
+  conflict: 'Конфлікт', unavailable: 'Не перевірено', not_observed: 'Не спостерігається',
 };
 function shortUrl(value: string): string {
   try { const url = new URL(value); return url.pathname + url.search || '/'; } catch { return value; }
