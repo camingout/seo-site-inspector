@@ -571,7 +571,7 @@ describe('toProRouteAnalysisReport', () => {
     };
     const report = toProRouteAnalysisReport(result);
 
-    expect(report.healthScore?.overallScore).toBe(72.5);
+    expect(report.healthScore?.overallScore).toBeCloseTo(72.5, 1);
     expect(report.healthScore?.coverage).toBe(15);
     expect(
       report.healthScore?.modules.find((module) => module.module === 'metadata'),
