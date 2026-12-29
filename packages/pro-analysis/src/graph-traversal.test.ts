@@ -1042,11 +1042,14 @@ describe('buildProRouteGraph', () => {
       'product:price',
     ]);
   });
+
   it('preserves separate fetched-page analyses when requested URLs converge on one final URL', async () => {
     const firstRequestedUrl = origin + '/legacy-product-a';
     const secondRequestedUrl = origin + '/legacy-product-b';
     const sharedFinalUrl = origin + '/product';
-    const terminal = page(terminalUrl, { internalLinks: [firstRequestedUrl, secondRequestedUrl] });
+    const terminal = page(terminalUrl, {
+      internalLinks: [firstRequestedUrl, secondRequestedUrl],
+    });
     const fetchPage = vi.fn(async (url: string) =>
       page(url, { finalUrl: sharedFinalUrl, pageFacts: { sourceUrl: url, title: url } }),
     );
@@ -1059,7 +1062,11 @@ describe('buildProRouteGraph', () => {
       expect.arrayContaining([terminalUrl, firstRequestedUrl, secondRequestedUrl]),
     );
     expect(fetched).toHaveLength(3);
-    expect(fetched.find((item) => item.requestedUrl === firstRequestedUrl)?.pageAnalysis).toBeDefined();
-    expect(fetched.find((item) => item.requestedUrl === secondRequestedUrl)?.pageAnalysis).toBeDefined();
+    expect(
+      fetched.find((item) => item.requestedUrl === firstRequestedUrl)?.pageAnalysis,
+    ).toBeDefined();
+    expect(
+      fetched.find((item) => item.requestedUrl === secondRequestedUrl)?.pageAnalysis,
+    ).toBeDefined();
   });
 });
