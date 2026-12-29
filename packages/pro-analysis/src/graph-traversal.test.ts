@@ -4,6 +4,7 @@ import { buildProRouteGraph, type ProFetchedRoutePage } from './graph-traversal.
 const origin = 'https://www.example.com';
 const terminalUrl = origin + '/catalog/product';
 const rootTerminalUrl = origin + '/route-terminal';
+const homepageUrl = origin + '/';
 
 function page(url: string, input: Partial<ProFetchedRoutePage> = {}): ProFetchedRoutePage {
   return {
@@ -50,6 +51,7 @@ const preflight = {
 };
 
 const rootPreflight = { ...preflight, normalizedTerminalUrl: rootTerminalUrl };
+const homepagePreflight = { ...preflight, normalizedTerminalUrl: homepageUrl };
 
 describe('buildProRouteGraph', () => {
   it('requires successful preflight before any route fetch', async () => {
@@ -791,10 +793,10 @@ describe('buildProRouteGraph', () => {
     const childUrl = origin + '/category';
     const languageUrl = origin + '/en/';
     const canonicalUrl = origin + '/preferred-home';
-    const terminal = page(rootTerminalUrl, {
+    const terminal = page(homepageUrl, {
       internalLinks: [childUrl],
       pageFacts: {
-        sourceUrl: rootTerminalUrl,
+        sourceUrl: homepageUrl,
         hreflang: [{ lang: 'en', resolvedUrl: languageUrl }],
         canonical: canonicalUrl,
       },
@@ -802,13 +804,13 @@ describe('buildProRouteGraph', () => {
     });
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({
-      preflight: rootPreflight,
+      preflight: homepagePreflight,
       terminalPage: terminal,
       fetchPage,
     });
 
     expect(fetchPage).not.toHaveBeenCalled();
-    expect(graph.nodes.map((node) => node.url)).toEqual([rootTerminalUrl]);
+    expect(graph.nodes.map((node) => node.url)).toEqual([homepageUrl]);
     expect(graph.stats.fetchedPages).toBe(1);
     expect(graph.edges).toEqual([]);
   });
