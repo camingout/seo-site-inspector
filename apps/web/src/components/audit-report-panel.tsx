@@ -13,9 +13,9 @@ interface ActionableIssueView {
   recommendedAction: string | null;
   severity: Severity;
   disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
-  resultClass: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
-  confidence: 'high' | 'medium' | 'low';
-  visibility: 'main' | 'details' | 'hidden';
+  resultClass?: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+  confidence?: 'high' | 'medium' | 'low';
+  visibility?: 'main' | 'details' | 'hidden';
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
   representativeUrl: string;
@@ -261,6 +261,21 @@ const severityStyles: Record<Severity, string> = {
   recommendation: 'border-slate-700 bg-slate-800/60 text-slate-300',
 };
 
+function issueVisibility(issue: ActionableIssueView): 'main' | 'details' | 'hidden' {
+  return issue.visibility ?? (
+    issue.disposition === 'problem' && issue.severity === 'critical' ? 'main' : 'details'
+  );
+}
+
+function issueDisposition(
+  issue: ActionableIssueView,
+): 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note' {
+  if (issue.disposition === 'coverage_note') return 'coverage_note';
+  if (issue.severity === 'recommendation') return 'recommendation';
+  if (issue.severity === 'warning' || issue.severity === 'notice') return 'heuristic_signal';
+  return issue.disposition;
+}
+
 const severityRank: Record<Severity, number> = {
   critical: 0,
   error: 1,
@@ -441,7 +456,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   <p className="mt-1 text-sm text-slate-400">Рекомендації згруповані за однаковими результатами перевірок. Вони не змінюють технічну оцінку.</p>
                 </div>
                 <div className="flex gap-4 text-sm">
-                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issue.disposition === 'problem' && issue.visibility === 'main').length}</strong> проблем</span>
+                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').length}</strong> проблем</span>
                   <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').length}</strong> приміток про покриття</span>
                 </div>
               </div>
@@ -481,10 +496,10 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
               ) : <p className="mt-4 text-sm text-slate-400">Підтверджених проблем у сформованих групах немає.</p>}
               {report.actionableIssues.some(
                 (issue) =>
-                  issue.visibility === 'details' &&
-                  (issue.disposition === 'problem' ||
-                    issue.disposition === 'recommendation' ||
-                    issue.disposition === 'heuristic_signal'),
+                  issueVisibility(issue) === 'details' &&
+                  (issueDisposition(issue) === 'problem' ||
+                    issueDisposition(issue) === 'recommendation' ||
+                    issueDisposition(issue) === 'heuristic_signal'),
               ) ? (
                 <details className="mt-4 border-t border-slate-800 pt-3">
                   <summary className="cursor-pointer text-sm font-semibold text-slate-300">
@@ -494,10 +509,10 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     {report.actionableIssues
                       .filter(
                         (issue) =>
-                          issue.visibility === 'details' &&
-                          (issue.disposition === 'problem' ||
-                            issue.disposition === 'recommendation' ||
-                            issue.disposition === 'heuristic_signal'),
+                          issueVisibility(issue) === 'details' &&
+                          (issueDisposition(issue) === 'problem' ||
+                            issueDisposition(issue) === 'recommendation' ||
+                            issueDisposition(issue) === 'heuristic_signal'),
                       )
                       .map((issue) => (
                         <article key={issue.id} className="border-b border-border/70 pb-3 last:border-0">
