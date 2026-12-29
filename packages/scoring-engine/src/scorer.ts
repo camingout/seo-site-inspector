@@ -78,7 +78,7 @@ function scoreModule(
   if (notApplicable) {
     return {
       module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
-      totalChecks: results.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
+      totalChecks: scoreRelevantResults.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
       failedChecks: 0, affectedPages: 0,
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
@@ -256,7 +256,9 @@ export function calculateHealthScore(input: CalculateHealthScoreInput): HealthSc
     return ownerModule != null
       && !notApplicable.has(ownerModule)
       && result.status === 'failed'
-      && result.severity === 'critical';
+      && (result.resultClass === undefined
+        ? result.severity === 'critical'
+        : result.resultClass === 'critical_problem');
   }).length;
 
   return {
