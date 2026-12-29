@@ -358,6 +358,9 @@ function guidanceFor(
   evidence?: Record<string, unknown>,
 ): CheckResultClassification['guidance'] {
   if (check === 'internal_link_broken') return { source: 'web_standard' };
+  if (check === 'crawl_http_status_availability') {
+    return { source: 'google', reference: 'Search Central: HTTP status codes' };
+  }
   if (check === 'sitemap_fetch_errors' || check === 'sitemap_missing_recommendation') {
     return { source: 'google', reference: 'Search Central: sitemaps' };
   }
