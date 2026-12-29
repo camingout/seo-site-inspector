@@ -287,14 +287,14 @@ function resolvePolicyClass(
             : undefined
       : undefined;
   const fallbackClass =
-    result.severity === 'critical'
+    CHECK_RESULT_CLASSES[result.check] ??
+    (result.severity === 'critical'
       ? 'critical_problem'
-      : (CHECK_RESULT_CLASSES[result.check] ??
-        (result.severity === 'error'
-          ? 'serious_problem'
-          : result.severity === 'recommendation'
-            ? 'recommendation'
-            : 'heuristic_signal'));
+      : result.severity === 'error'
+        ? 'serious_problem'
+        : result.severity === 'recommendation'
+          ? 'recommendation'
+          : 'heuristic_signal');
   const inferredClass =
     (isHreflangSelfReferenceOnly(result) ? 'recommendation' : undefined) ??
     sitemapFetchErrorClass ??
