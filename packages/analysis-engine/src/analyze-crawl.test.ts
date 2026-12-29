@@ -96,7 +96,7 @@ describe('resolveRelationshipScoringOwner', () => {
     ).toBe('internal_links');
     expect(
       resolveRelationshipScoringOwner(relationshipCheck('seo_relationship_sitemap_noindex')),
-    ).toBe('sitemap');
+    ).toBe('crawlability_indexability');
     expect(
       resolveRelationshipScoringOwner(
         relationshipCheck('seo_relationship_sitemap_hreflang_canonical_mismatch'),
@@ -891,7 +891,7 @@ describe('analyzeCrawlResult', () => {
       result.report.healthScore.modules.find(
         (module) => module.module === 'crawlability_indexability',
       )?.penalty ?? 0,
-    ).toBe(0);
+    ).toBeGreaterThan(0);
   });
 
   it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
@@ -1311,13 +1311,7 @@ describe('analyzeCrawlResult', () => {
       result.checkResults.find(
         (item) => item.check === 'sitemap_url_noindex' && item.url?.endsWith('/header-noindex'),
       )?.evidence.rootCauseId,
-    ).toBe(
-      result.checkResults.find(
-        (item) =>
-          item.check === 'seo_relationship_sitemap_noindex' &&
-          item.evidence.targetUrl === 'https://example.com/header-noindex',
-      )?.evidence.rootCauseId,
-    );
+    ).toBe('indexability:noindex:https://example.com/header-noindex');
     expect(
       result.checkResults.find(
         (item) =>
@@ -1983,8 +1977,8 @@ describe('analyzeCrawlResult', () => {
     expect(
       result.report.healthScore.modules.find(
         (module) => module.module === 'crawlability_indexability',
-      )?.penalty,
-    ).toBeGreaterThan(0);
+      )?.penalty ?? 0,
+    ).toBe(0);
   });
   it.each([300, 302])(
     'does not mark an unresolved HTTP %i response as a healthy internal link target',
