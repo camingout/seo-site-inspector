@@ -99,7 +99,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
 
   return {
     schemaVersion: '1',
-    status: graph.stats.truncated ? 'partial' : 'completed',
+    status: graph.stats.truncated || graph.stats.failedPages > 0 ? 'partial' : 'completed',
     request: {
       submittedUrl: preflight.submittedUrl,
       derivedRoot: preflight.derivedRoot,
