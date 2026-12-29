@@ -559,10 +559,27 @@ export default function AuditReportPanel({
               </div>
               {report.actionableIssues.some((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main') ? (
                 <div className="mt-5 space-y-5">
-                  {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').sort((left, right) => severityRank[issueSeverity(left)] - severityRank[issueSeverity(right)]).slice(0, 8).map((issue) => (
+                  {report.actionableIssues
+                    .filter(
+                      (issue) =>
+                        issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main',
+                    )
+                    .sort(
+                      (left, right) =>
+                        severityRank[issueSeverity(left)] - severityRank[issueSeverity(right)],
+                    )
+                    .slice(0, 8)
+                    .map((issue) => (
                     <article key={issue.id} className="border-l-2 border-accent/40 py-1 pl-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issueSeverity(issue)]}>{severityLabels[issueSeverity(issue)]}</span>
+                        <span
+                          className={
+                            'rounded-full border px-2.5 py-1 text-xs ' +
+                            severityStyles[issueSeverity(issue)]
+                          }
+                        >
+                          {severityLabels[issueSeverity(issue)]}
+                        </span>
                         <span className="text-xs text-slate-500">{issue.affectedUrlCount} сторінок</span>
                         <span className="text-xs text-slate-500">{issue.observationConfidence === 'confirmed' ? 'Проблему підтверджено' : 'Потребує перевірки'}</span>
                       </div>
@@ -1143,7 +1160,12 @@ export default function AuditReportPanel({
                       Недостатньо даних · примітка про покриття
                     </span>
                   ) : (
-                    <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[findingSeverity(finding)]}>
+                    <span
+                      className={
+                        'rounded-full border px-2.5 py-1 text-xs ' +
+                        severityStyles[findingSeverity(finding)]
+                      }
+                    >
                       {severityLabels[findingSeverity(finding)]}
                     </span>
                   )}
