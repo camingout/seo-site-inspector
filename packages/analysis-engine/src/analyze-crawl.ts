@@ -632,6 +632,12 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         attemptedUrlCount,
         failureCount: httpAvailabilityFailureCount,
         failureRatio: httpAvailabilityFailureRatio,
+        rootCauseId:
+          status !== null && status >= 400
+            ? `http-target:${normalizeUrl(page.finalUrl ?? page.requestedUrl)}`
+            : page.error !== null
+              ? `fetch-target:${normalizeUrl(page.finalUrl ?? page.requestedUrl)}`
+              : null,
       },
       ruleVersion: '1.0',
     });
@@ -1574,12 +1580,30 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       }
     }),
   );
+  const relationshipRootCauseIds = new Set(
+    checkResults.flatMap((result) =>
+      result.check.startsWith('seo_relationship_') &&
+      typeof result.evidence.rootCauseId === 'string'
+        ? [result.evidence.rootCauseId]
+        : [],
+    ),
+  );
   const httpStatusScoringPages = input.crawl.pages.filter((page) => {
     if (page.status === null) return false;
     try {
-      return !sitemapUrlsForScoring.has(normalizeUrl(page.requestedUrl));
+      const normalizedUrl = normalizeUrl(page.requestedUrl);
+      const rootCauseId = `http-target:${normalizeUrl(page.finalUrl ?? page.requestedUrl)}`;
+      const status = page.status;
+      const scoreEligibleStatus =
+        (status >= 200 && status < 300 && ![204, 205, 206, 304].includes(status)) ||
+        status >= 400;
+      return (
+        scoreEligibleStatus &&
+        !sitemapUrlsForScoring.has(normalizedUrl) &&
+        !relationshipRootCauseIds.has(rootCauseId)
+      );
     } catch {
-      return true;
+      return false;
     }
   });
   const httpStatusFailureRatio =
@@ -1624,7 +1648,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'crawl_http_status_availability' &&
-        sitemapUrlsForScoring.has(normalizeUrl(result.url))
+        (sitemapUrlsForScoring.has(normalizeUrl(result.url)) ||
+          (typeof result.evidence.rootCauseId === 'string' &&
+            relationshipRootCauseIds.has(result.evidence.rootCauseId)))
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status' ? { scoringOwner: 'sitemap' as const } : {}),
