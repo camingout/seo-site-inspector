@@ -29,10 +29,7 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   internal_link_redirect: 'serious_problem',
   internal_link_target_blocked: 'serious_problem',
   internal_link_target_status: 'serious_problem',
-  crawl_blocked: 'coverage_note',
-  crawl_skipped_urls: 'coverage_note',
-  sitemap_truncated: 'coverage_note',
-  sitemap_discovered_url_coverage: 'recommendation',
+
   duplicate_title: 'serious_problem',
   duplicate_meta_description: 'serious_problem',
   duplicate_canonical: 'serious_problem',
