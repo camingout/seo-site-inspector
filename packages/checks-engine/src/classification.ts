@@ -285,9 +285,11 @@ function resolvePolicyClass(
       : undefined;
   const sitemapFetchErrorClass =
     result.check === 'sitemap_fetch_errors'
-      ? result.severity === 'error'
-        ? 'serious_problem'
-        : 'recommendation'
+      ? sitemapFetchIsCoverageOnly(result)
+        ? 'coverage_note'
+        : sitemapFetchHasConfirmedFailure(result) || result.severity === 'error'
+          ? 'serious_problem'
+          : 'recommendation'
       : undefined;
   const relationshipRedirectClass =
     result.check === 'seo_relationship_redirected_url'
@@ -354,7 +356,7 @@ function resolveScoringEligibility(
   ) {
     return 'excluded';
   }
-  if (result.check === 'sitemap_fetch_errors' && result.severity !== 'error') {
+  if (result.check === 'sitemap_fetch_errors' && sitemapFetchIsCoverageOnly(result)) {
     return 'excluded';
   }
   if (result.check === 'sitemap_url_fetchability') {
@@ -367,6 +369,37 @@ function resolveScoringEligibility(
       : 'excluded';
   }
   return CHECK_SCORING_ELIGIBILITY[result.check] ?? scoringEligibilityFor(resultClass);
+}
+
+function sitemapFailureCodes(result: CheckResult): string[] {
+  const failures = result.evidence.failures;
+  if (!Array.isArray(failures)) return [];
+  return failures.flatMap((failure) => {
+    if (!failure || typeof failure !== 'object' || Array.isArray(failure)) return [];
+    const code = (failure as Record<string, unknown>).code;
+    return typeof code === 'string' ? [code] : [];
+  });
+}
+
+function sitemapFetchIsCoverageOnly(result: CheckResult): boolean {
+  const codes = sitemapFailureCodes(result);
+  return (
+    codes.length > 0 &&
+    codes.every((code) => code === 'fetch_failed' || code === 'decompressed_too_large')
+  );
+}
+
+function sitemapFetchHasConfirmedFailure(result: CheckResult): boolean {
+  const confirmedCodes = new Set([
+    'http_error',
+    'invalid_xml',
+    'unsupported_content',
+    'decompression_failed',
+    'redirect_loop',
+    'too_many_redirects',
+    'invalid_url',
+  ]);
+  return sitemapFailureCodes(result).some((code) => confirmedCodes.has(code));
 }
 
 function guidanceFor(
