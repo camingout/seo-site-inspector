@@ -397,24 +397,38 @@ describe('toProRouteAnalysisReport', () => {
       'A successful Pro preflight must include a route graph',
     );
   });
+
   it('reports each requested page separately when multiple requests share one final URL', () => {
     const requestedUrls = [
       'https://www.example.com/legacy-a',
       'https://www.example.com/legacy-b',
     ];
     const finalUrl = 'https://www.example.com/product';
-    const makeFetchedPage = (requestedUrl: string, title: string): ProFetchedRoutePage => ({
-      ...terminalPage, requestedUrl, finalUrl,
+    const makeFetchedPage = (
+      requestedUrl: string,
+      title: string,
+    ): ProFetchedRoutePage => ({
+      ...terminalPage,
+      requestedUrl,
+      finalUrl,
       pageFacts: { sourceUrl: requestedUrl, title },
       pageAnalysis: {
         context: {
           url: requestedUrl,
           page: {
-            title, metaDescription: null, canonical: finalUrl, metaRobots: null,
-            htmlLang: 'uk', hreflang: [], headings: [], images: [],
+            title,
+            metaDescription: null,
+            canonical: finalUrl,
+            metaRobots: null,
+            htmlLang: 'uk',
+            hreflang: [],
+            headings: [],
+            images: [],
             diagnostics: {
-              duplicateTitleElements: 0, duplicateMetaDescriptions: 0,
-              duplicateCanonicals: 0, duplicateH1: 0,
+              duplicateTitleElements: 0,
+              duplicateMetaDescriptions: 0,
+              duplicateCanonicals: 0,
+              duplicateH1: 0,
             },
           },
         },
@@ -426,12 +440,26 @@ describe('toProRouteAnalysisReport', () => {
       makeFetchedPage(requestedUrls[1]!, 'Legacy B'),
     ];
     const checkpoint = {
-      version: 2 as const, primaryOrigin: 'https://www.example.com',
-      requestedTerminalUrl: 'https://www.example.com/product', terminalUrl: finalUrl,
-      nodes: [], edges: [], findings: [], queue: [], fetchedUrls: requestedUrls,
-      fetchedPages, failedPages: 0, skippedDuplicates: 0, languagePages: 0,
-      stopReasons: [], resumable: false,
-      crossPageContext: { sitemapEntries: [], sitemapInventoryComplete: true, robotsByOrigin: {} },
+      version: 2 as const,
+      primaryOrigin: 'https://www.example.com',
+      requestedTerminalUrl: 'https://www.example.com/product',
+      terminalUrl: finalUrl,
+      nodes: [],
+      edges: [],
+      findings: [],
+      queue: [],
+      fetchedUrls: requestedUrls,
+      fetchedPages,
+      failedPages: 0,
+      skippedDuplicates: 0,
+      languagePages: 0,
+      stopReasons: [],
+      resumable: false,
+      crossPageContext: {
+        sitemapEntries: [],
+        sitemapInventoryComplete: true,
+        robotsByOrigin: {},
+      },
     } as NonNullable<ProRouteGraph['checkpoint']>;
     const report = toProRouteAnalysisReport(successfulResult({ checkpoint }));
 
