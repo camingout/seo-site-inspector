@@ -457,12 +457,12 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                 </div>
                 <div className="flex gap-4 text-sm">
                   <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').length}</strong> проблем</span>
-                  <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').length}</strong> приміток про покриття</span>
+                  <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issueDisposition(issue) === 'coverage_note').length}</strong> приміток про покриття</span>
                 </div>
               </div>
-              {report.actionableIssues.some((issue) => issue.disposition === 'problem' && issue.visibility === 'main') ? (
+              {report.actionableIssues.some((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main') ? (
                 <div className="mt-5 space-y-5">
-                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem' && issue.visibility === 'main').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
+                  {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
                     <article key={issue.id} className="border-l-2 border-accent/40 py-1 pl-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
@@ -529,11 +529,11 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                   </div>
                 </details>
               ) : null}
-              {report.actionableIssues.some((issue) => issue.disposition === 'coverage_note') ? (
+              {report.actionableIssues.some((issue) => issueDisposition(issue) === 'coverage_note') ? (
                 <div className="mt-4 border-t border-slate-800 pt-3">
                   <h5 className="font-semibold text-slate-200">Що не вдалося повністю перевірити</h5>
                   <div className="mt-2 space-y-2">
-                    {report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').map((issue) => (
+                    {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'coverage_note').map((issue) => (
                       <details key={issue.id} className="border-b border-border/70 py-3 last:border-0">
                         <summary className="cursor-pointer text-sm text-slate-300">{issue.title} <span className="text-xs text-slate-500">· {issue.affectedUrlCount} URL</span></summary>
                         <p className="mt-2 text-sm text-slate-400">{issue.explanation}</p>
