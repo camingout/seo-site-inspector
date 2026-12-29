@@ -129,6 +129,7 @@ function node(url: string, overrides: Partial<ProGraphNode> = {}): ProGraphNode 
 function crossPage(
   checks: ProCrossPageAnalysisResult['checkResults'] = [],
   status: ProCrossPageAnalysisResult['status'] = 'completed',
+  relationshipEvidence: ProCrossPageAnalysisResult['relationshipEvidence'] = [],
 ): ProCrossPageAnalysisResult {
   return {
     status,
@@ -145,7 +146,7 @@ function crossPage(
       relationshipFactsPages: 2,
       unavailablePages: 0,
     },
-    relationshipEvidence: [],
+    relationshipEvidence,
   };
 }
 
@@ -300,6 +301,114 @@ describe('analyzeProDeepPatterns', () => {
     const result = analyzeProDeepPatterns(graph([], []), crossPage([check]));
 
     expect(result.relationshipRootCauses).toHaveLength(0);
+  });
+
+  it('groups multiple verified source pages that depend on the same problematic target', () => {
+    const sourceUrls = ['/source-a', '/source-b'].map((path) => origin + path);
+    const targetUrl = origin + '/shared-target';
+    const pages = [...sourceUrls, targetUrl].map((url) => fetchedPage(url, []));
+    const nodes = [...sourceUrls, targetUrl].map((url) => node(url));
+    const checks = sourceUrls.map((sourceUrl) => ({
+      check: 'seo_relationship_canonical_noindex',
+      category: 'url relationships',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: sourceUrl,
+      message: 'Canonical points to a noindex target',
+      recommendation: 'Review the target indexability.',
+      evidence: {
+        rootCauseId: 'indexability:noindex:' + targetUrl,
+        confidence: 'confirmed',
+        relationshipRole: 'consequence',
+        sourceUrl,
+        canonicalUrl: targetUrl,
+        targetFinalUrl: targetUrl,
+      },
+      ruleVersion: '1.0',
+    })) as ProCrossPageAnalysisResult['checkResults'];
+    const relationships = sourceUrls.map((from) => ({
+      from,
+      to: targetUrl,
+      relation: 'canonical' as const,
+      source: 'canonical' as const,
+      verification: 'declared' as const,
+      sourceState: 'verified' as const,
+      targetState: 'verified' as const,
+      targetFinalUrl: targetUrl,
+      targetHttpStatus: 200,
+      targetIndexable: false,
+      targetCanonicalUrl: targetUrl,
+      targetHtmlLang: 'uk',
+      language: null,
+      details: null,
+    }));
+
+    const result = analyzeProDeepPatterns(
+      graph(pages, nodes),
+      crossPage(checks, 'completed', relationships),
+    );
+
+    expect(result.relationshipDependencies).toHaveLength(1);
+    expect(result.relationshipDependencies[0]).toMatchObject({
+      confidence: 'hypothesis',
+      targetUrl,
+      sourceUrls,
+      affectedPages: [...sourceUrls, targetUrl],
+      relationshipTypes: ['canonical'],
+      verifiedRelationshipCount: 2,
+      supportingRelationships: relationships,
+    });
+    expect(result.totalGroups).toBe(result.templatePatterns.length + result.relationshipRootCauses.length + 1);
+    expect(result.confirmedRootCauses).toBe(0);
+    expect(result.hypotheses).toBe(result.totalGroups);
+  });
+
+  it('does not group shared-target dependencies when fewer than two verified graph edges exist', () => {
+    const sourceUrls = ['/source-a', '/source-b'].map((path) => origin + path);
+    const targetUrl = origin + '/shared-target';
+    const checks = sourceUrls.map((sourceUrl) => ({
+      check: 'seo_relationship_canonical_noindex',
+      category: 'url relationships',
+      scope: 'site',
+      severity: 'warning',
+      status: 'failed',
+      url: sourceUrl,
+      message: 'Canonical points to a noindex target',
+      recommendation: null,
+      evidence: {
+        rootCauseId: 'indexability:noindex:' + targetUrl,
+        confidence: 'confirmed',
+        relationshipRole: 'consequence',
+        sourceUrl,
+        canonicalUrl: targetUrl,
+        targetFinalUrl: targetUrl,
+      },
+      ruleVersion: '1.0',
+    })) as ProCrossPageAnalysisResult['checkResults'];
+    const relationships = sourceUrls.map((from, index) => ({
+      from,
+      to: targetUrl,
+      relation: 'canonical' as const,
+      source: 'canonical' as const,
+      verification: 'declared' as const,
+      sourceState: 'verified' as const,
+      targetState: index === 0 ? ('verified' as const) : ('not_fetched' as const),
+      targetFinalUrl: index === 0 ? targetUrl : null,
+      targetHttpStatus: index === 0 ? 200 : null,
+      targetIndexable: index === 0 ? false : null,
+      targetCanonicalUrl: null,
+      targetHtmlLang: null,
+      language: null,
+      details: null,
+    }));
+
+    const result = analyzeProDeepPatterns(
+      graph([], []),
+      crossPage(checks, 'completed', relationships),
+    );
+
+    expect(result.relationshipDependencies).toHaveLength(0);
   });
 
   it('marks the deep analysis partial when discovery was truncated', () => {
