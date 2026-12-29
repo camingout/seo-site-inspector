@@ -251,11 +251,22 @@ export class PostgresProRouteAnalysisRepository {
     const request = report.request as Record<string, unknown> | undefined;
     const summary = report.summary as Record<string, unknown> | undefined;
     const rows = await this.client.unsafe<AnalysisRow[]>(
-      `UPDATE pro_route_analyses SET status='queued',
-        primary_origin=$1,normalized_terminal_url=$2,checkpoint=$3::text::jsonb,
-        report=$4::text::jsonb,summary=$5::text::jsonb,error_message=NULL,
-        attempts=0,available_at=now(),lease_token=NULL,lease_owner=NULL,
-        lease_expires_at=NULL,completed_at=NULL,updated_at=now()
+      `UPDATE pro_route_analyses SET
+        status=CASE WHEN attempts >= max_attempts THEN 'partial'::pro_route_analysis_status ELSE 'queued'::pro_route_analysis_status END,
+        primary_origin=$1,normalized_terminal_url=$2,
+        checkpoint=CASE WHEN attempts >= max_attempts THEN NULL ELSE $3::text::jsonb END,
+        report=CASE WHEN attempts >= max_attempts THEN
+          jsonb_set(
+            $4::text::jsonb,
+            '{execution,stopReasons}',
+            COALESCE($4::text::jsonb #> '{execution,stopReasons}', '[]'::jsonb)
+              || '["Maximum worker slice limit reached"]'::jsonb,
+            true
+          )
+          ELSE $4::text::jsonb END,
+        summary=$5::text::jsonb,error_message=NULL,available_at=now(),
+        lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,
+        completed_at=CASE WHEN attempts >= max_attempts THEN now() ELSE NULL END,updated_at=now()
        WHERE id=$6::uuid AND status='running' AND lease_token=$7::uuid
        RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
          submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
