@@ -84,7 +84,13 @@ function scoreModule(
     };
   }
 
-  const tested = results.filter((result) => result.status === 'passed' || result.status === 'failed');
+  // Advisory and informational failed checks must not dilute coverage or change the score.
+  // Coverage notes remain in the denominator only when the execution status is incomplete.
+  const scoreRelevantResults = results.filter((result) => {
+    if (result.status !== 'failed' || result.resultClass === undefined) return true;
+    return result.resultClass === 'critical_problem' || result.resultClass === 'serious_problem';
+  });
+  const tested = scoreRelevantResults.filter((result) => result.status === 'passed' || result.status === 'failed');
   if (tested.length === 0) {
     const hasInsufficientData = insufficientDataChecks > 0;
     return {
@@ -100,7 +106,11 @@ function scoreModule(
     };
   }
 
-  const failed = tested.filter((result) => result.status === 'failed');
+  const failed = tested.filter((result) => result.status === 'failed' && (
+    result.resultClass === undefined
+      ? result.severity !== 'recommendation'
+      : result.resultClass === 'critical_problem' || result.resultClass === 'serious_problem'
+  ));
   const failedByRule = new Map<string, ScoringCheckResult[]>();
   for (const result of failed) {
     const group = failedByRule.get(result.check) ?? [];
@@ -157,7 +167,7 @@ function scoreModule(
     score: round(weight - cappedPenalty),
     penalty: round(cappedPenalty),
     status: failedChecks > 0 ? 'issues_found' : incompleteChecks > 0 ? 'partially_tested' : 'passed',
-    totalChecks: results.length,
+    totalChecks: scoreRelevantResults.length,
     testedChecks: tested.length,
     insufficientDataChecks,
     skippedChecks,
