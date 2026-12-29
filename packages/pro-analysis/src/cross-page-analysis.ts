@@ -102,7 +102,8 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     });
     return {
       url: node.url,
-      status: matchingEntries.length > 0 ? 'present' : sitemapInventoryComplete ? 'missing' : 'unverified',
+      status:
+        matchingEntries.length > 0 ? 'present' : sitemapInventoryComplete ? 'missing' : 'unverified',
       matchingSitemapUrls: matchingEntries.map((entry) => entry.loc),
       sourceSitemaps: [...new Set(matchingEntries.map((entry) => entry.sourceSitemap))],
     };
