@@ -161,7 +161,6 @@ const CHECK_GUIDANCE: Readonly<Record<string, CheckResultClassification['guidanc
     reference: 'Search Central: localized versions',
   },
   crawl_http_status_availability: { source: 'web_standard' },
-  internal_link_target_status: { source: 'web_standard' },
   duplicate_title_across_pages: { source: 'web_standard' },
   sitemap_url_http_status: { source: 'web_standard' },
   sitemap_url_redirect: { source: 'web_standard' },
@@ -285,7 +284,12 @@ function guidanceFor(
   evidence?: Record<string, unknown>,
 ): CheckResultClassification['guidance'] {
   if (check === 'seo_relationship_redirected_url') {
-    const signalTypes = signalTypesFor({ check, status: 'failed', severity: 'warning', evidence });
+    const signalTypes = signalTypesFor({
+      check,
+      status: 'failed',
+      severity: 'warning',
+      ...(evidence ? { evidence } : {}),
+    });
     if (signalTypes.includes('canonical')) {
       return { source: 'google', reference: 'Search Central: canonical URLs' };
     }
