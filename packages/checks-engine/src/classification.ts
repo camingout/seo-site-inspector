@@ -326,6 +326,7 @@ function guidanceFor(
   evidence?: Record<string, unknown>,
 ): CheckResultClassification['guidance'] {
   if (check.startsWith('seo_relationship_')) {
+    if (check.includes('internal_link')) return { source: 'web_standard' };
     if (check.includes('robots_blocked')) {
       return { source: 'google', reference: 'Search Central: robots.txt' };
     }
@@ -341,7 +342,6 @@ function guidanceFor(
     if (check.includes('sitemap')) {
       return { source: 'google', reference: 'Search Central: sitemaps' };
     }
-    if (check.includes('internal_link')) return { source: 'web_standard' };
   }
   if (check === 'seo_relationship_redirected_url') {
     const signalTypes = signalTypesFor({
