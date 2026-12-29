@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { effectiveFindingSeverity } from '@/lib/audit-report';
 import ScheduleCountdown from './schedule-countdown';
 
 type ProStatus =
@@ -286,13 +287,13 @@ function PageAnalysisReport({
                                       >
                                         <p
                                           className={
-                                            check.severity === 'critical' ||
-                                            check.severity === 'error'
+                                            effectiveFindingSeverity(check) === 'critical' ||
+                                            effectiveFindingSeverity(check) === 'error'
                                               ? 'text-xs font-semibold text-rose-300'
                                               : 'text-xs font-semibold text-amber-300'
                                           }
                                         >
-                                          {check.severity.toUpperCase()} · {check.check}
+                                          {effectiveFindingSeverity(check).toUpperCase()} · {check.check}
                                         </p>
                                         <p className="mt-1 text-xs text-text-secondary">
                                           {check.message}
