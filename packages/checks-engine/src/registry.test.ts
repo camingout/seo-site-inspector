@@ -77,7 +77,6 @@ describe('heading_hierarchy', () => {
   });
 });
 
-
 describe('registered check classifications', () => {
   it('assigns an explicit classification to every registered page check', () => {
     const results = runPageChecks(createContext([{ level: 1, text: 'Example' }]));
@@ -93,7 +92,9 @@ describe('registered check classifications', () => {
   it('keeps incomplete HTML extraction in coverage rather than problem classes', () => {
     const context = createContext([{ level: 1, text: 'Example' }]);
     context.page.diagnostics.traversalTruncated = true;
-    const result = runPageChecks(context, { enabledChecks: ['html_extraction_incomplete'] })[0]!;
+    const result = runPageChecks(context, {
+      enabledChecks: ['html_extraction_incomplete'],
+    })[0]!;
 
     expect(result.status).toBe('failed');
     expect(result.classification?.resultClass).toBe('coverage_note');
