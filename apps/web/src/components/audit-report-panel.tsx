@@ -453,7 +453,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Короткий підсумок</p>
                   <h4 id="actionable-overview-title" className="mt-1 text-xl font-semibold text-slate-100">З чого почати</h4>
-                  <p className="mt-1 text-sm text-slate-400">Рекомендації згруповані за однаковими результатами перевірок. Вони не змінюють технічну оцінку.</p>
+                  <p className="mt-1 text-sm text-slate-400">Тут показані лише критичні проблеми. Інші діагностики та рекомендації доступні в деталях.</p>
                 </div>
                 <div className="flex gap-4 text-sm">
                   <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').length}</strong> проблем</span>
@@ -491,7 +491,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       </details>
                     </article>
                   ))}
-                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem' && issue.visibility === 'main').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
+                  {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
                 </div>
               ) : <p className="mt-4 text-sm text-slate-400">Підтверджених проблем у сформованих групах немає.</p>}
               {report.actionableIssues.some(
