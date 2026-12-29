@@ -115,7 +115,9 @@ describe('generateSeoAuditReport', () => {
       report.findings.find((finding) => finding.check === 'generic_critical_check')?.severity,
     ).toBe('critical');
     expect(
-      report.actionableIssues.find((issue) => issue.checks.includes('hreflang_reciprocity'))?.severity,
+      report.actionableIssues.find((issue) =>
+        issue.checks.includes('hreflang_reciprocity'),
+      )?.severity,
     ).toBe('error');
   });
 
