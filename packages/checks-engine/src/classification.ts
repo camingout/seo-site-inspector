@@ -39,8 +39,6 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   // Additional crawl, sitemap and relationship policies introduced in this stage.
   crawl_blocked: 'coverage_note',
   crawl_skipped_urls: 'coverage_note',
-  crawl_http_status_availability: 'serious_problem',
-  robots_txt_access: 'serious_problem',
   sitemap_truncated: 'coverage_note',
   sitemap_discovered_url_coverage: 'recommendation',
   sitemap_url_fetchability: 'coverage_note',
@@ -52,76 +50,133 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   internal_link_target_status: 'serious_problem',
 };
 
-function presentationFor(
-  resultClass: CheckResultClassification['resultClass'],
-  status: CheckResult['status'],
-): Omit<CheckResultClassification, 'scoringEligibility'> {
-  switch (resultClass) {
-    case 'critical_problem':
-      return {
-        resultClass,
-        confidence: 'high',
-        visibility: 'main',
-        guidance: { source: 'internal' },
-      };
-    case 'serious_problem':
-      return {
-        resultClass,
-        confidence: 'high',
-        visibility: 'details',
-        guidance: { source: 'internal' },
-      };
-    case 'recommendation':
-      return {
-        resultClass,
-        confidence: 'medium',
-        visibility: 'details',
-        guidance: { source: 'internal' },
-      };
-    case 'heuristic_signal':
-      return {
-        resultClass,
-        confidence: 'medium',
-        visibility: 'details',
-        guidance: { source: 'internal' },
-      };
-    case 'coverage_note':
-      return {
-        resultClass,
-        confidence: 'low',
-        visibility: 'details',
-        guidance: { source: 'internal' },
-      };
-    case 'information':
-      return {
-        resultClass,
-        confidence: status === 'passed' ? 'high' : 'low',
-        visibility: 'hidden',
-        guidance: { source: 'internal' },
-      };
-  }
-}
-
 /**
- * Applies the shared, conservative presentation policy to a check result.
- * Explicit metadata can refine failed checks; non-failed states remain
- * informational or coverage-only regardless of legacy severity.
+ * Scoring eligibility is a separate policy from the class shown in the report.
+ * In particular, successful results for advisory checks do not increase score
+ * coverage, while successful results for score-eligible checks do.
  */
-function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassification['resultClass'] {
+const CHECK_SCORING_ELIGIBILITY: Readonly<
+  Record<string, CheckResultClassification['scoringEligibility']>
+> = {
+  missing_title: 'included',
+  missing_meta_description: 'excluded',
+  title_quality: 'excluded',
+  meta_description_quality: 'excluded',
+  missing_h1: 'excluded',
+  multiple_h1: 'excluded',
+  missing_canonical: 'excluded',
+  images_missing_alt: 'excluded',
+  html_extraction_incomplete: 'excluded',
+  duplicate_title: 'excluded',
+  duplicate_meta_description: 'excluded',
+  duplicate_canonical: 'included',
+  duplicate_ids: 'excluded',
+  heading_hierarchy: 'excluded',
+  semantic_structure: 'excluded',
+  missing_main_landmark: 'excluded',
+  semantic_section_headings: 'excluded',
+  semantic_article_headings: 'excluded',
+  h1_quality: 'excluded',
+  hreflang_consistency: 'included',
+  html_lang_consistency: 'excluded',
+  crawl_blocked: 'excluded',
+  crawl_skipped_urls: 'excluded',
+  sitemap_truncated: 'excluded',
+  sitemap_discovered_url_coverage: 'excluded',
+  sitemap_url_fetchability: 'excluded',
+  sitemap_url_noindex: 'included',
+  sitemap_url_canonical_mismatch: 'included',
+  page_indexability_directives: 'included',
+  internal_link_redirect: 'included',
+  internal_link_target_blocked: 'included',
+  internal_link_target_status: 'included',
+};
+
+const CHECK_GUIDANCE: Readonly<
+  Record<string, CheckResultClassification['guidance']>
+> = {
+  missing_title: { source: 'google', reference: 'Search Central: title links' },
+  missing_meta_description: { source: 'google', reference: 'Search Central: snippets' },
+  title_quality: { source: 'internal' },
+  meta_description_quality: { source: 'internal' },
+  missing_h1: { source: 'web_standard' },
+  multiple_h1: { source: 'web_standard' },
+  missing_canonical: { source: 'google', reference: 'Search Central: canonical URLs' },
+  images_missing_alt: { source: 'google', reference: 'Search Central: image SEO' },
+  html_extraction_incomplete: { source: 'internal' },
+  duplicate_title: { source: 'web_standard' },
+  duplicate_meta_description: { source: 'internal' },
+  duplicate_canonical: { source: 'google', reference: 'Search Central: canonical URLs' },
+  duplicate_ids: { source: 'web_standard' },
+  heading_hierarchy: { source: 'web_standard' },
+  semantic_structure: { source: 'web_standard' },
+  missing_main_landmark: { source: 'web_standard' },
+  semantic_section_headings: { source: 'web_standard' },
+  semantic_article_headings: { source: 'web_standard' },
+  h1_quality: { source: 'internal' },
+  hreflang_consistency: {
+    source: 'google',
+    reference: 'Search Central: localized versions',
+  },
+  html_lang_consistency: { source: 'web_standard' },
+  sitemap_url_noindex: { source: 'google', reference: 'Search Central: robots meta tag' },
+  sitemap_url_canonical_mismatch: {
+    source: 'google',
+    reference: 'Search Central: canonical URLs',
+  },
+  page_indexability_directives: {
+    source: 'google',
+    reference: 'Search Central: robots meta tag',
+  },
+  internal_link_redirect: { source: 'web_standard' },
+  internal_link_target_blocked: { source: 'web_standard' },
+  internal_link_target_status: { source: 'web_standard' },
+};
+
+const LOW_CONFIDENCE_CHECKS = new Set([
+  'title_quality',
+  'meta_description_quality',
+  'multiple_h1',
+  'duplicate_meta_description',
+  'heading_hierarchy',
+  'semantic_structure',
+  'h1_quality',
+]);
+
+function signalTypesFor(result: CheckClassificationInput): string[] {
   const rawSignalTypes = result.evidence?.signalTypes;
-  const signalTypes = Array.isArray(rawSignalTypes)
+  return Array.isArray(rawSignalTypes)
     ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
     : [];
+}
+
+function isHreflangSelfReferenceOnly(result: CheckClassificationInput): boolean {
+  const evidence = result.evidence ?? {};
+  return (
+    result.check === 'hreflang_consistency' &&
+    evidence.missingSelfReference === true &&
+    Array.isArray(evidence.invalidTargets) &&
+    evidence.invalidTargets.length === 0 &&
+    Array.isArray(evidence.duplicateLanguages) &&
+    evidence.duplicateLanguages.length === 0
+  );
+}
+
+function isAuthUtilityPage(result: CheckClassificationInput): boolean {
   const path = result.url?.split(/[?#]/, 1)[0]?.toLowerCase() ?? '';
-  const isAuthUtilityPage = /(?:^|\/)(?:sign-in|signin|login)(?:\/|$)/.test(path);
+  return /(?:^|\/)(?:sign-in|signin|login)(?:\/|$)/.test(path);
+}
+
+function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassification['resultClass'] {
+  const signalTypes = signalTypesFor(result);
   const indexabilityClass =
-    result.check === 'page_indexability_directives' && isAuthUtilityPage
+    result.check === 'page_indexability_directives' && isAuthUtilityPage(result)
       ? 'heuristic_signal'
       : undefined;
-  const skipClassification = result.evidence?.skipClassification;
   const sitemapFetchabilityClass =
     result.check === 'sitemap_url_fetchability'
-      ? skipClassification === 'robots_disallow' || skipClassification === 'robots_forbidden'
+      ? result.evidence?.skipClassification === 'robots_disallow' ||
+        result.evidence?.skipClassification === 'robots_forbidden'
         ? 'serious_problem'
         : 'coverage_note'
       : undefined;
@@ -145,7 +200,11 @@ function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassi
             ? 'recommendation'
             : 'heuristic_signal'));
   const inferredClass =
-    indexabilityClass ?? sitemapFetchabilityClass ?? relationshipRedirectClass ?? fallbackClass;
+    (isHreflangSelfReferenceOnly(result) ? 'recommendation' : undefined) ??
+    indexabilityClass ??
+    sitemapFetchabilityClass ??
+    relationshipRedirectClass ??
+    fallbackClass;
   return result.classification?.resultClass ?? inferredClass;
 }
 
@@ -157,26 +216,127 @@ function scoringEligibilityFor(
     : 'excluded';
 }
 
+function resolveScoringEligibility(
+  result: CheckClassificationInput,
+  resultClass: CheckResultClassification['resultClass'],
+): CheckResultClassification['scoringEligibility'] {
+  if (result.classification?.scoringEligibility) {
+    return result.classification.scoringEligibility;
+  }
+  if (isHreflangSelfReferenceOnly(result)) return 'excluded';
+  if (result.check === 'page_indexability_directives' && isAuthUtilityPage(result)) {
+    return 'excluded';
+  }
+  if (result.check === 'sitemap_url_fetchability') {
+    return result.evidence?.skipClassification === 'robots_disallow' ||
+      result.evidence?.skipClassification === 'robots_forbidden'
+      ? 'included'
+      : 'excluded';
+  }
+  if (result.check === 'seo_relationship_redirected_url') {
+    const signalTypes = signalTypesFor(result);
+    return signalTypes.includes('canonical') || signalTypes.includes('hreflang')
+      ? 'included'
+      : 'excluded';
+  }
+  return CHECK_SCORING_ELIGIBILITY[result.check] ?? scoringEligibilityFor(resultClass);
+}
+
+function guidanceFor(
+  check: string,
+  evidence?: Record<string, unknown>,
+): CheckResultClassification['guidance'] {
+  if (check === 'seo_relationship_redirected_url') {
+    const signalTypes = signalTypesFor({ check, status: 'failed', severity: 'warning', evidence });
+    if (signalTypes.includes('canonical')) {
+      return { source: 'google', reference: 'Search Central: canonical URLs' };
+    }
+    if (signalTypes.includes('hreflang')) {
+      return { source: 'google', reference: 'Search Central: localized versions' };
+    }
+    if (signalTypes.includes('sitemap') || signalTypes.includes('internal-link')) {
+      return { source: 'web_standard' };
+    }
+  }
+  return CHECK_GUIDANCE[check] ?? { source: 'internal' };
+}
+
+function presentationFor(
+  resultClass: CheckResultClassification['resultClass'],
+  status: CheckResult['status'],
+  check: string,
+  evidence?: Record<string, unknown>,
+): Omit<CheckResultClassification, 'scoringEligibility'> {
+  switch (resultClass) {
+    case 'critical_problem':
+      return {
+        resultClass,
+        confidence: 'high',
+        visibility: 'main',
+        guidance: guidanceFor(check, evidence),
+      };
+    case 'serious_problem':
+      return {
+        resultClass,
+        confidence: 'high',
+        visibility: 'details',
+        guidance: guidanceFor(check, evidence),
+      };
+    case 'recommendation':
+      return {
+        resultClass,
+        confidence: 'medium',
+        visibility: 'details',
+        guidance: guidanceFor(check, evidence),
+      };
+    case 'heuristic_signal':
+      return {
+        resultClass,
+        confidence: LOW_CONFIDENCE_CHECKS.has(check) ? 'low' : 'medium',
+        visibility: 'details',
+        guidance: guidanceFor(check, evidence),
+      };
+    case 'coverage_note':
+      return {
+        resultClass,
+        confidence: 'low',
+        visibility: 'details',
+        guidance: { source: 'internal' },
+      };
+    case 'information':
+      return {
+        resultClass,
+        confidence: status === 'passed' ? 'high' : 'low',
+        visibility: 'hidden',
+        guidance: { source: 'internal' },
+      };
+  }
+}
+
 /**
- * Keeps presentation classification specific to the observed outcome while
- * preserving the underlying check's stable eligibility for Health Score.
- * A passed serious check is still an evaluated score input; a passed advisory
- * or coverage diagnostic is not a score input.
+ * Applies the shared, conservative presentation policy to a check result.
+ * Explicit metadata can refine failed checks; non-failed states remain
+ * informational or coverage-only regardless of legacy severity.
  */
 export function classifyCheckResult(result: CheckClassificationInput): CheckResultClassification {
   const policyClass = resolvePolicyClass(result);
-  const scoringEligibility =
-    result.classification?.scoringEligibility ?? scoringEligibilityFor(policyClass);
+  const scoringEligibility = resolveScoringEligibility(result, policyClass);
 
   if (result.status === 'insufficient_data') {
-    return { ...presentationFor('coverage_note', result.status), scoringEligibility };
+    return {
+      ...presentationFor('coverage_note', result.status, result.check, result.evidence),
+      scoringEligibility,
+    };
   }
 
   if (result.status === 'skipped' || result.status === 'passed') {
-    return { ...presentationFor('information', result.status), scoringEligibility };
+    return {
+      ...presentationFor('information', result.status, result.check, result.evidence),
+      scoringEligibility,
+    };
   }
 
-  const fallback = presentationFor(policyClass, result.status);
+  const fallback = presentationFor(policyClass, result.status, result.check, result.evidence);
   const explicit = result.classification;
   return {
     resultClass: explicit?.resultClass ?? fallback.resultClass,
