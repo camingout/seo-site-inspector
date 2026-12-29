@@ -1,7 +1,12 @@
 import { classifyCheckResult } from '@seo-inspector/checks-engine';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
-import type { GenerateReportInput, ReportFinding, SeoAuditReport } from './types.js';
+import type {
+  ActionableIssue,
+  GenerateReportInput,
+  ReportFinding,
+  SeoAuditReport,
+} from './types.js';
 
 const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
   critical: 0,
