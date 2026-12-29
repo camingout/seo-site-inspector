@@ -75,6 +75,13 @@ function scoreModule(
   const insufficientDataChecks = results.filter((result) => result.status === 'insufficient_data').length;
   const skippedChecks = results.filter((result) => result.status === 'skipped').length;
 
+  // Advisory and informational failed checks must not dilute coverage or change the score.
+  // Coverage notes remain in the denominator only when the execution status is incomplete.
+  const scoreRelevantResults = results.filter((result) => {
+    if (result.status !== 'failed' || result.resultClass === undefined) return true;
+    return result.resultClass === 'critical_problem' || result.resultClass === 'serious_problem';
+  });
+
   if (notApplicable) {
     return {
       module: moduleId, weight, score: null, penalty: 0, status: 'not_applicable',
@@ -83,20 +90,13 @@ function scoreModule(
       explanation: 'Модуль не застосовується до цього аудиту.',
     };
   }
-
-  // Advisory and informational failed checks must not dilute coverage or change the score.
-  // Coverage notes remain in the denominator only when the execution status is incomplete.
-  const scoreRelevantResults = results.filter((result) => {
-    if (result.status !== 'failed' || result.resultClass === undefined) return true;
-    return result.resultClass === 'critical_problem' || result.resultClass === 'serious_problem';
-  });
   const tested = scoreRelevantResults.filter((result) => result.status === 'passed' || result.status === 'failed');
   if (tested.length === 0) {
     const hasInsufficientData = insufficientDataChecks > 0;
     return {
       module: moduleId, weight, score: null, penalty: 0,
       status: hasInsufficientData ? 'insufficient_data' : 'not_tested',
-      totalChecks: results.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
+      totalChecks: scoreRelevantResults.length, testedChecks: 0, insufficientDataChecks, skippedChecks,
       failedChecks: 0, affectedPages: 0,
       explanation: hasInsufficientData
         ? `Недостатньо даних для оцінювання модуля; пропущено перевірок: ${skippedChecks}.`
@@ -180,7 +180,7 @@ function scoreModule(
     explanation: failedChecks > 0
       ? `${failedChecks} правил(а) виявили проблеми; знято ${round(cappedPenalty)} із ${weight} балів ваги модуля.${incompleteChecks > 0 ? ` Ще ${incompleteChecks} перевірок не виконано (без даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}).` : ''}`
       : incompleteChecks > 0
-        ? `Виконано ${tested.length} із ${results.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
+        ? `Виконано ${tested.length} із ${scoreRelevantResults.length} перевірок; без достатніх даних: ${insufficientDataChecks}, пропущено: ${skippedChecks}.`
         : 'Усі виконані перевірки модуля пройдено.',
   };
 }
