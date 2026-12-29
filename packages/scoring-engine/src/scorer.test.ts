@@ -404,12 +404,12 @@ describe('calculateHealthScore', () => {
       totalPages: 1,
       results: [
         result({ check: 'false_critical_signal', severity: 'critical', resultClass: 'heuristic_signal' }),
-        result({ check: 'real_critical_problem', severity: 'critical', resultClass: 'critical_problem' }),
+        result({ check: 'real_critical_problem', severity: 'warning', resultClass: 'critical_problem' }),
       ],
     });
 
     expect(score.criticalIssues).toBe(1);
-    expect(score.modules.find((item) => item.module === 'metadata')?.failedChecks).toBe(1);
+    expect(score.modules.find((item) => item.module === 'metadata')).toMatchObject({ failedChecks: 1, penalty: 7 });
   });
 
   it('deduplicates different checks only when they share an explicit scoring root-cause key', () => {
