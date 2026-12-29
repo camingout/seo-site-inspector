@@ -272,5 +272,5 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
     } finally {
       if (client) await client.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
     }
-  });
+  }, 15_000);
 });
