@@ -263,7 +263,7 @@ function evidenceUrls(evidence: Record<string, unknown>, property: string): stri
 
 function normalizeEvidenceUrl(value: string): string | null {
   try {
-    return new URL(value).href.replace(/\\/$/u, '');
+    return new URL(value).href.replace(/\/$/u, '');
   } catch {
     return null;
   }
@@ -337,8 +337,12 @@ function analyzeRelationshipDependencies(
     // distinct analyzed source pages have verified graph edges to that target.
     if (verifiedSources.size < 2) continue;
 
-    const sourceUrls = uniqueSorted([...verifiedSources].map((identity) => sourceByIdentity.get(identity) ?? identity));
-    const relationshipTypes = [...new Set(supportingRelationships.map((item) => item.relation))].sort();
+    const sourceUrls = uniqueSorted(
+      [...verifiedSources].map((identity) => sourceByIdentity.get(identity) ?? identity),
+    );
+    const relationshipTypes = [
+      ...new Set(supportingRelationships.map((item) => item.relation)),
+    ].sort();
     const allSourcesHaveFindings = sourceUrls.every((sourceUrl) =>
       group.findings.some(
         (finding) =>
@@ -367,7 +371,10 @@ function analyzeRelationshipDependencies(
         message: finding.message,
         evidence: finding.evidence,
       }))
-      .sort((left, right) => left.url.localeCompare(right.url) || left.check.localeCompare(right.check));
+      .sort(
+        (left, right) =>
+          left.url.localeCompare(right.url) || left.check.localeCompare(right.check),
+      );
     const affectedPages = uniqueSorted([...sourceUrls, group.targetUrl]);
 
     results.push({
