@@ -7,6 +7,7 @@ export type CheckClassificationInput = Pick<
   CheckResult,
   'check' | 'status' | 'severity'
 > & {
+  evidence?: Record<string, unknown>;
   classification?: Partial<CheckResultClassification>;
 };
 
