@@ -1,7 +1,9 @@
-import type {
-  ProFetchedRoutePage,
-  ProPreflightResult,
-  ProPreflightSuccess,
+import {
+  isCompatibleProRouteGraphCheckpoint,
+  type ProFetchedRoutePage,
+  type ProPreflightResult,
+  type ProPreflightSuccess,
+  type ProRouteGraphCheckpoint,
 } from './graph-traversal.js';
 
 export interface ProRootVariantOutcome {
@@ -64,6 +66,8 @@ export interface ProPreflightOptions {
   /** Absolute wall-clock deadline shared with every later Pro stage. */
   deadlineAt?: number;
   signal?: AbortSignal;
+  /** A compatible checkpoint may supply the already fetched terminal page on resume. */
+  checkpoint?: ProRouteGraphCheckpoint | null;
 }
 
 async function runWithinDeadline<T>(
@@ -227,12 +231,31 @@ export async function runProPreflight(
   terminalUrl.search = submitted.search;
   terminalUrl.hash = '';
 
+  const normalizedTerminalUrl = terminalUrl.toString();
+  const cachedTerminalPage = options.checkpoint?.fetchedPages.find(
+    (page) => page.requestedUrl === normalizedTerminalUrl,
+  );
+  const canReuseCachedTerminal =
+    cachedTerminalPage !== undefined &&
+    cachedTerminalPage.pageAnalysis != null &&
+    cachedTerminalPage.pageFacts != null &&
+    cachedTerminalPage.status === 200 &&
+    cachedTerminalPage.contentType !== null &&
+    /(?:text\\/html|application\\/xhtml\\+xml)/i.test(cachedTerminalPage.contentType) &&
+    isCompatibleProRouteGraphCheckpoint(options.checkpoint, {
+      primaryOrigin,
+      requestedTerminalUrl: normalizedTerminalUrl,
+      terminalUrl: cachedTerminalPage.finalUrl,
+    });
+
   let terminalPage: ProFetchedRoutePage;
-  try {
+  if (canReuseCachedTerminal) {
+    terminalPage = cachedTerminalPage;
+  } else try {
     terminalPage = await runWithinDeadline(
       options.deadlineAt,
       options.signal,
-      (signal, timeoutMs) => options.fetchTerminalPage(terminalUrl.toString(), signal, timeoutMs),
+      (signal, timeoutMs) => options.fetchTerminalPage(normalizedTerminalUrl, signal, timeoutMs),
     );
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason ?? error;

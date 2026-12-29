@@ -224,4 +224,45 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
       }
     },
   );
+
+  it('records user cancellation without classifying it as a worker error or retrying it', async () => {
+    const id = randomUUID();
+    const domain = id + '.example';
+    const submittedUrl = 'https://' + domain + '/product';
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    mocks.runSiteProRouteAnalysis.mockImplementationOnce(
+      (_url: string, options: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          markStarted();
+          options.signal.addEventListener(
+            'abort',
+            () => reject(options.signal.reason ?? new Error('aborted')),
+            { once: true },
+          );
+        }),
+    );
+
+    try {
+      await repository!.create({
+        id, submittedUrl, engineVersion: 'worker-cancellation-test',
+      });
+      const workerRun = executeProRouteWorkerOnce(client!, 'integration-cancel', 60_000);
+      await started;
+      expect(await repository!.cancel(id)).toBe(true);
+
+      const result = await workerRun;
+      expect(result).toMatchObject({
+        status: 'cancelled', analysisId: id, analysisStatus: 'cancelled',
+      });
+      expect(await repository!.get(id)).toMatchObject({
+        id, status: 'cancelled', checkpoint: null,
+      });
+      const events = await repository!.listEvents(id);
+      expect(events.map((event) => event.event)).toContain('analysis_cancelled');
+      expect(events.map((event) => event.event)).not.toContain('worker_error');
+    } finally {
+      if (client) await client.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+    }
+  });
 });
