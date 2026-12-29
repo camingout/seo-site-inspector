@@ -233,6 +233,40 @@ describe('classifyCheckResult', () => {
     );
   });
 
+  it('separates technical sitemap fetch failures from crawl coverage', () => {
+    expectClassification(
+      { check: 'sitemap_fetch_errors', severity: 'error' },
+      {
+        resultClass: 'serious_problem',
+        scoringEligibility: 'included',
+        guidance: { source: 'google', reference: 'Search Central: sitemaps' },
+      },
+    );
+    expectClassification(
+      { check: 'sitemap_fetch_errors', severity: 'warning' },
+      {
+        resultClass: 'recommendation',
+        scoringEligibility: 'excluded',
+      },
+    );
+    expectClassification(
+      { check: 'sitemap_missing_recommendation', severity: 'recommendation' },
+      { resultClass: 'recommendation', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'crawl_page_errors', severity: 'error' },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'crawl_blocked', severity: 'error' },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      { check: 'crawl_skipped_urls', severity: 'warning' },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+  });
+
   it('classifies aggregate crawl and sitemap diagnostics without score penalties', () => {
     expectClassification(
       { check: 'crawl_partial_content_responses', severity: 'warning' },
