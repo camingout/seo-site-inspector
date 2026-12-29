@@ -27,7 +27,7 @@ interface ProEdge {
     | 'canonical'
     | 'hreflang';
   source: string;
-  verification: 'verified' | 'declared' | 'candidate' | 'conflict' | 'unavailable';
+  verification: 'verified' | 'declared' | 'candidate' | 'conflict' | 'unavailable' | 'not_observed';
   language?: string;
   details?: string;
 }
@@ -318,6 +318,7 @@ const verificationLabel: Record<ProEdge['verification'], string> = {
   candidate: 'Кандидат',
   conflict: 'Конфлікт',
   unavailable: 'Не перевірено',
+  not_observed: 'Не спостерігається',
 };
 function shortUrl(value: string): string {
   try {
