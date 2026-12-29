@@ -55,6 +55,7 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
       const loaded = await repository!.get(id);
       expect(loaded?.report).toEqual(report);
       expect((await repository!.list(domain)).map((item) => item.id)).toContain(id);
+      expect((await repository!.list('www.' + domain)).map((item) => item.id)).toContain(id);
 
       const rerunId = randomUUID();
       await repository!.create({ id: rerunId, submittedUrl, engineVersion: 'test-engine' });
