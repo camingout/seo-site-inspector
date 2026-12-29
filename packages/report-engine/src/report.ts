@@ -307,6 +307,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
             ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     const classification = classifyCheckResult({
+      check: finding.check,
       status: finding.status,
       severity: finding.severity,
       classification: {
