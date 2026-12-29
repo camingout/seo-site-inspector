@@ -53,6 +53,28 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   internal_link_redirect: 'recommendation',
   internal_link_target_blocked: 'coverage_note',
   internal_link_target_status: 'serious_problem',
+  seo_relationship_canonical_target_missing_from_sitemap: 'recommendation',
+  seo_relationship_canonical_target_http_error: 'serious_problem',
+  seo_relationship_canonical_target_fetch_failed: 'coverage_note',
+  seo_relationship_canonical_noindex: 'serious_problem',
+  seo_relationship_canonical_robots_blocked: 'coverage_note',
+  seo_relationship_hreflang_target_http_error: 'serious_problem',
+  seo_relationship_hreflang_target_fetch_failed: 'coverage_note',
+  seo_relationship_hreflang_reciprocity: 'serious_problem',
+  seo_relationship_hreflang_target_noindex: 'serious_problem',
+  seo_relationship_hreflang_target_robots_blocked: 'coverage_note',
+  seo_relationship_hreflang_canonical_mismatch: 'serious_problem',
+  seo_relationship_language_conflict: 'serious_problem',
+  seo_relationship_internal_link_target_http_error: 'serious_problem',
+  seo_relationship_internal_link_target_fetch_failed: 'coverage_note',
+  seo_relationship_internal_link_target_noindex: 'heuristic_signal',
+  seo_relationship_internal_link_target_robots_blocked: 'coverage_note',
+  seo_relationship_sitemap_noindex: 'serious_problem',
+  seo_relationship_sitemap_canonical_mismatch: 'recommendation',
+  seo_relationship_sitemap_robots_blocked: 'coverage_note',
+  seo_relationship_sitemap_hreflang_target_missing: 'recommendation',
+  seo_relationship_sitemap_hreflang_canonical_mismatch: 'serious_problem',
+  seo_relationship_sitemap_hreflang_mismatch: 'coverage_note',
   internal_link_target_unverified: 'coverage_note',
   duplicate_title_across_pages: 'recommendation',
   sitemap_duplicate_urls: 'recommendation',
@@ -113,6 +135,28 @@ const CHECK_SCORING_ELIGIBILITY: Readonly<
   internal_link_redirect: 'excluded',
   internal_link_target_blocked: 'excluded',
   internal_link_target_status: 'included',
+  seo_relationship_canonical_target_missing_from_sitemap: 'excluded',
+  seo_relationship_canonical_target_http_error: 'included',
+  seo_relationship_canonical_target_fetch_failed: 'excluded',
+  seo_relationship_canonical_noindex: 'included',
+  seo_relationship_canonical_robots_blocked: 'excluded',
+  seo_relationship_hreflang_target_http_error: 'included',
+  seo_relationship_hreflang_target_fetch_failed: 'excluded',
+  seo_relationship_hreflang_reciprocity: 'included',
+  seo_relationship_hreflang_target_noindex: 'included',
+  seo_relationship_hreflang_target_robots_blocked: 'excluded',
+  seo_relationship_hreflang_canonical_mismatch: 'included',
+  seo_relationship_language_conflict: 'included',
+  seo_relationship_internal_link_target_http_error: 'included',
+  seo_relationship_internal_link_target_fetch_failed: 'excluded',
+  seo_relationship_internal_link_target_noindex: 'excluded',
+  seo_relationship_internal_link_target_robots_blocked: 'excluded',
+  seo_relationship_sitemap_noindex: 'included',
+  seo_relationship_sitemap_canonical_mismatch: 'excluded',
+  seo_relationship_sitemap_robots_blocked: 'excluded',
+  seo_relationship_sitemap_hreflang_target_missing: 'excluded',
+  seo_relationship_sitemap_hreflang_canonical_mismatch: 'included',
+  seo_relationship_sitemap_hreflang_mismatch: 'excluded',
   internal_link_target_unverified: 'excluded',
   duplicate_title_across_pages: 'excluded',
   sitemap_duplicate_urls: 'excluded',
@@ -281,6 +325,24 @@ function guidanceFor(
   check: string,
   evidence?: Record<string, unknown>,
 ): CheckResultClassification['guidance'] {
+  if (check.startsWith('seo_relationship_')) {
+    if (check.includes('robots_blocked')) {
+      return { source: 'google', reference: 'Search Central: robots.txt' };
+    }
+    if (check.includes('noindex')) {
+      return { source: 'google', reference: 'Search Central: robots meta tag' };
+    }
+    if (check.includes('hreflang') || check.includes('language_conflict')) {
+      return { source: 'google', reference: 'Search Central: localized versions' };
+    }
+    if (check.includes('canonical')) {
+      return { source: 'google', reference: 'Search Central: canonical URLs' };
+    }
+    if (check.includes('sitemap')) {
+      return { source: 'google', reference: 'Search Central: sitemaps' };
+    }
+    if (check.includes('internal_link')) return { source: 'web_standard' };
+  }
   if (check === 'seo_relationship_redirected_url') {
     const signalTypes = signalTypesFor({
       check,
