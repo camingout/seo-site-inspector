@@ -29,7 +29,6 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
   multiple_h1: 'heuristic_signal',
   hreflang_consistency: 'serious_problem',
   html_lang_consistency: 'serious_problem',
-  seo_relationship_redirected_url: 'serious_problem',
 };
 
 function presentationFor(
@@ -96,7 +95,23 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
     return presentationFor('information', result.status);
   }
 
+  const signalTypes = Array.isArray(result.evidence?.signalTypes)
+    ? result.evidence.signalTypes.filter(
+        (value): value is string => typeof value === 'string',
+      )
+    : [];
+  const relationshipRedirectClass =
+    result.check === 'seo_relationship_redirected_url'
+      ? signalTypes.includes('canonical') || signalTypes.includes('hreflang')
+        ? 'serious_problem'
+        : signalTypes.includes('sitemap')
+          ? 'recommendation'
+          : signalTypes.includes('internal-link')
+            ? 'heuristic_signal'
+            : undefined
+      : undefined;
   const inferredClass =
+    relationshipRedirectClass ??
     CHECK_RESULT_CLASSES[result.check] ??
     (result.severity === 'critical'
       ? 'critical_problem'
