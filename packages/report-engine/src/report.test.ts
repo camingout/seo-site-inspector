@@ -104,6 +104,14 @@ describe('generateSeoAuditReport', () => {
             guidance: { source: 'internal' },
           },
         }),
+        check({
+          check: 'missing_meta_description',
+          severity: 'error',
+        }),
+        check({
+          check: 'title_quality',
+          severity: 'error',
+        }),
       ],
       healthScore,
     });
@@ -119,6 +127,12 @@ describe('generateSeoAuditReport', () => {
         issue.checks.includes('hreflang_reciprocity'),
       )?.severity,
     ).toBe('error');
+    expect(
+      report.findings.find((finding) => finding.check === 'missing_meta_description')?.severity,
+    ).toBe('recommendation');
+    expect(
+      report.findings.find((finding) => finding.check === 'title_quality')?.severity,
+    ).toBe('notice');
   });
 
   it('counts only confirmed problems as affected pages', () => {
