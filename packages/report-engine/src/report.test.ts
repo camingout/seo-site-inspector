@@ -87,13 +87,23 @@ describe('generateSeoAuditReport', () => {
           check: 'internal_link_broken',
           scope: 'link',
           url: targetUrl,
-          evidence: { sourceUrl: 'https://example.com/a/', targetUrl, anchorTexts: ['Каталог'], occurrences: 1 },
+          evidence: {
+            sourceUrl: 'https://example.com/a/',
+            targetUrl,
+            anchorTexts: ['Каталог'],
+            occurrences: 1,
+          },
         }),
         check({
           check: 'internal_link_broken',
           scope: 'link',
           url: targetUrl,
-          evidence: { sourceUrl: 'https://example.com/b/', targetUrl, anchorTexts: ['Детальніше'], occurrences: 2 },
+          evidence: {
+            sourceUrl: 'https://example.com/b/',
+            targetUrl,
+            anchorTexts: ['Детальніше'],
+            occurrences: 2,
+          },
         }),
       ],
       healthScore,
@@ -123,7 +133,10 @@ describe('generateSeoAuditReport', () => {
           url: 'https://example.com/not-crawled/',
           message: 'Не вдалося перевірити ціль внутрішнього посилання',
           recommendation: 'Ціль не була перевірена в межах цього обходу.',
-          evidence: { sourceUrl: 'https://example.com/a/', targetUrl: 'https://example.com/not-crawled/' },
+          evidence: {
+            sourceUrl: 'https://example.com/a/',
+            targetUrl: 'https://example.com/not-crawled/',
+          },
         }),
         check({
           check: 'internal_link_target_unverified',
@@ -134,7 +147,10 @@ describe('generateSeoAuditReport', () => {
           url: 'https://example.com/robots-unavailable/',
           message: 'Не вдалося перевірити дозвіл robots.txt для цільового URL',
           recommendation: 'Повторіть перевірку, коли robots.txt стане доступним.',
-          evidence: { sourceUrl: 'https://example.com/b/', targetUrl: 'https://example.com/robots-unavailable/' },
+          evidence: {
+            sourceUrl: 'https://example.com/b/',
+            targetUrl: 'https://example.com/robots-unavailable/',
+          },
         }),
         check({
           check: 'missing_canonical',
@@ -170,7 +186,11 @@ describe('generateSeoAuditReport', () => {
         check({
           check: 'seo_relationship_canonical_target_http_error',
           url: 'https://example.com/source-a/',
-          evidence: { rootCauseId: sharedRootCauseId, confidence: 'confirmed', relationshipRole: 'consequence' },
+          evidence: {
+            rootCauseId: sharedRootCauseId,
+            confidence: 'confirmed',
+            relationshipRole: 'consequence',
+          },
         }),
         check({
           check: 'seo_relationship_hreflang_target_http_error',
@@ -325,7 +345,9 @@ describe('generateSeoAuditReport', () => {
     const likely = generateSeoAuditReport({
       audit: templateAuditInput,
       generatedAt,
-      checkResults: templateAudit.templates[0]!.checkedUrls.slice(0, 2).map((url) => check({ url })),
+      checkResults: templateAudit.templates[0]!.checkedUrls
+        .slice(0, 2)
+        .map((url) => check({ url })),
       healthScore,
     });
     expect(likely.findings[0]?.templateAssessment?.classification).toBe('likely_systemic_problem');
@@ -589,7 +611,7 @@ describe('generateSeoAuditReport', () => {
     expect(report.actionableIssues[0]?.evidence).toHaveLength(3);
   });
 
-  it('labels repeated unclassified symptoms as a CMS/template hypothesis, not a confirmed cause', () => {
+  it('labels repeated symptoms as a CMS/template hypothesis', () => {
     const urls = ['https://example.com/one/', 'https://example.com/two/'];
     const templateAudit = {
       inventoryUrlCount: 20,
