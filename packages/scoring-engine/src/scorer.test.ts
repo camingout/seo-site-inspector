@@ -408,7 +408,11 @@ describe('calculateHealthScore', () => {
     const score = calculateHealthScore({
       totalPages: 1,
       results: [
-        result({ check: 'false_critical_signal', severity: 'critical', resultClass: 'heuristic_signal' }),
+        result({
+          check: 'false_critical_signal',
+          severity: 'critical',
+          resultClass: 'heuristic_signal',
+        }),
         result({
           check: 'real_critical_problem',
           severity: 'warning',
@@ -431,7 +435,9 @@ describe('calculateHealthScore', () => {
     });
   });
 
-  it('deduplicates different checks only when they share an explicit scoring root-cause key', () => {
+  it(
+    'deduplicates different checks only when they share an explicit scoring root-cause key',
+    () => {
     const score = calculateHealthScore({
       totalPages: 4,
       results: [
@@ -442,8 +448,9 @@ describe('calculateHealthScore', () => {
     const metadata = score.modules.find((item) => item.module === 'metadata');
 
     expect(metadata?.failedChecks).toBe(1);
-    expect(metadata?.affectedPages).toBe(2);
-  });
+      expect(metadata?.affectedPages).toBe(2);
+    },
+  );
 
   it('scores internationalization checks in the international SEO module', () => {
     const score = calculateHealthScore({
