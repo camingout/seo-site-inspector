@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportFinding } from '@seo-inspector/report-engine';
-import { effectiveFindingSeverity, getFindingModulePages, getFindingModuleSeverities, getSitemapFindingDetails, isInternalLinkFinding, isProblemFinding, isReportSeverity, paginateReportFindings } from './audit-report.js';
+import {
+  effectiveFindingSeverity,
+  getFindingModulePages,
+  getFindingModuleSeverities,
+  getSitemapFindingDetails,
+  isInternalLinkFinding,
+  isProblemFinding,
+  isReportSeverity,
+  paginateReportFindings,
+} from './audit-report.js';
 
 function finding(check: string, severity: ReportFinding['severity']): ReportFinding {
   return {
@@ -100,7 +109,10 @@ describe('sitemap finding evidence', () => {
         duplicates: [{
           normalizedUrl: 'https://example.com/a',
           occurrenceCount: 2,
-          sourceSitemaps: ['https://example.com/sitemap-a.xml', 'https://example.com/sitemap-b.xml'],
+          sourceSitemaps: [
+            'https://example.com/sitemap-a.xml',
+            'https://example.com/sitemap-b.xml',
+          ],
         }],
       },
     }];
