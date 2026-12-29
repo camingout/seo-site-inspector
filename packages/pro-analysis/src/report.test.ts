@@ -245,6 +245,15 @@ describe('toProRouteAnalysisReport', () => {
         ruleVersion: '1.0',
       },
     ];
+    const classifiedCheckResults = [
+      {
+        ...checkResults[0]!,
+        resultClass: 'heuristic_signal',
+        confidence: 'medium',
+        visibility: 'details',
+        guidance: { source: 'internal' },
+      },
+    ];
     const report = toProRouteAnalysisReport(
       successfulResult({
         checkpoint: {
@@ -284,7 +293,7 @@ describe('toProRouteAnalysisReport', () => {
       incompletePages: 1,
       totalFindings: 1,
       pages: [
-        { analysisStatus: 'completed', context, checkResults },
+        { analysisStatus: 'completed', context, checkResults: classifiedCheckResults },
         {
           requestedUrl: 'https://www.example.com/unavailable',
           analysisStatus: 'incomplete',
