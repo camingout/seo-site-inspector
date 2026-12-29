@@ -19,93 +19,106 @@ function result(overrides: Partial<CheckResult> = {}): CheckResult {
 }
 
 describe('classifyCheckResult', () => {
-  it('classifies critical confirmed failures for the main summary', () => {
-    expect(classifyCheckResult(result({ severity: 'critical' }))).toMatchObject({
+  it('classifies critical failures for the main summary', () => {
+    const classified = classifyCheckResult(result({ severity: 'critical' }));
+
+    expect(classified).toMatchObject({
       resultClass: 'critical_problem',
       confidence: 'high',
       visibility: 'main',
     });
   });
 
-  it('keeps ordinary errors in details rather than the main summary', () => {
-    expect(classifyCheckResult(result({ severity: 'error' }))).toMatchObject({
+  it('keeps ordinary errors in details', () => {
+    const classified = classifyCheckResult(result({ severity: 'error' }));
+
+    expect(classified).toMatchObject({
       resultClass: 'serious_problem',
       confidence: 'high',
       visibility: 'details',
     });
   });
 
-  it('treats warning and notice failures as heuristic signals by default', () => {
+  it('treats warnings and notices as heuristic signals', () => {
     for (const severity of ['warning', 'notice'] as const) {
-      expect(classifyCheckResult(result({ severity }))).toMatchObject({
+      const classified = classifyCheckResult(result({ severity }));
+
+      expect(classified).toMatchObject({
         resultClass: 'heuristic_signal',
         visibility: 'details',
       });
     }
   });
 
-  it('keeps recommendation-severity failures out of problem classes', () => {
-    expect(classifyCheckResult(result({ severity: 'recommendation' }))).toMatchObject({
+  it('keeps recommendation failures out of problem classes', () => {
+    const classified = classifyCheckResult(result({ severity: 'recommendation' }));
+
+    expect(classified).toMatchObject({
       resultClass: 'recommendation',
       visibility: 'details',
     });
   });
 
-  it('treats insufficient data as a coverage note, not a problem', () => {
-    expect(
-      classifyCheckResult(result({ status: 'insufficient_data' })),
-    ).toMatchObject({
+  it('treats insufficient data as a coverage note', () => {
+    const classified = classifyCheckResult(
+      result({ status: 'insufficient_data' }),
+    );
+
+    expect(classified).toMatchObject({
       resultClass: 'coverage_note',
       confidence: 'low',
       visibility: 'details',
     });
   });
 
-  it('does not allow incomplete data to be promoted into a problem by an override', () => {
-    expect(
-      classifyCheckResult(
-        result({
-          status: 'insufficient_data',
-          classification: {
-            resultClass: 'critical_problem',
-            confidence: 'high',
-            visibility: 'main',
-            guidance: { source: 'internal' },
-          },
-        }),
-      ),
-    ).toMatchObject({
+  it('does not promote incomplete data through overrides', () => {
+    const classified = classifyCheckResult(
+      result({
+        status: 'insufficient_data',
+        classification: {
+          resultClass: 'critical_problem',
+          confidence: 'high',
+          visibility: 'main',
+          guidance: { source: 'internal' },
+        },
+      }),
+    );
+
+    expect(classified).toMatchObject({
       resultClass: 'coverage_note',
       confidence: 'low',
       visibility: 'details',
     });
   });
 
-  it('hides skipped and passed results from the issue presentation', () => {
-    expect(classifyCheckResult(result({ status: 'skipped' }))).toMatchObject({
+  it('hides passed and skipped results', () => {
+    const skipped = classifyCheckResult(result({ status: 'skipped' }));
+    const passed = classifyCheckResult(result({ status: 'passed' }));
+
+    expect(skipped).toMatchObject({
       resultClass: 'information',
       visibility: 'hidden',
     });
-    expect(classifyCheckResult(result({ status: 'passed' }))).toMatchObject({
+    expect(passed).toMatchObject({
       resultClass: 'information',
       visibility: 'hidden',
     });
   });
 
-  it('allows a check to explicitly override the compatibility fallback', () => {
-    expect(
-      classifyCheckResult(
-        result({
-          severity: 'warning',
-          classification: {
-            resultClass: 'serious_problem',
-            confidence: 'high',
-            visibility: 'details',
-            guidance: { source: 'google', reference: 'Search Central' },
-          },
-        }),
-      ),
-    ).toMatchObject({
+  it('allows explicit classification overrides for failed checks', () => {
+    const classified = classifyCheckResult(
+      result({
+        severity: 'warning',
+        classification: {
+          resultClass: 'serious_problem',
+          confidence: 'high',
+          visibility: 'details',
+          guidance: { source: 'google', reference: 'Search Central' },
+        },
+      }),
+    );
+
+    expect(classified).toMatchObject({
       resultClass: 'serious_problem',
       confidence: 'high',
       visibility: 'details',
