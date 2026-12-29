@@ -63,8 +63,8 @@ describe('generateSeoAuditReport', () => {
       failedChecks: 2,
       skippedChecks: 1,
       insufficientDataChecks: 1,
-      findingGroups: 1,
-      affectedPages: 2,
+      findingGroups: 2,
+      affectedPages: 3,
     });
     expect(report.findings[0]?.occurrences).toBe(2);
     expect(report.findings[0]?.affectedUrls).toEqual([
@@ -72,7 +72,7 @@ describe('generateSeoAuditReport', () => {
       'https://example.com/b/',
     ]);
     expect(report.findings[0]?.evidence).toHaveLength(2);
-    expect(report.recommendations).toHaveLength(1);
+    expect(report.recommendations).toHaveLength(2);
     expect(report.healthScore).toBe(healthScore);
   });
 
@@ -145,6 +145,7 @@ describe('generateSeoAuditReport', () => {
     });
 
     expect(report.findings.map((finding) => finding.check)).toEqual([
+      'missing_canonical',
       'internal_link_not_crawled',
       'internal_link_target_unverified',
     ]);
@@ -152,11 +153,11 @@ describe('generateSeoAuditReport', () => {
       totalChecks: 3,
       failedChecks: 0,
       insufficientDataChecks: 3,
-      findingGroups: 2,
-      affectedPages: 0,
+      findingGroups: 3,
+      affectedPages: 1,
     });
-    expect(report.recommendations).toHaveLength(2);
-    expect(report.findings.every((finding) => finding.scope === 'link')).toBe(true);
+    expect(report.recommendations).toHaveLength(3);
+    expect(report.findings.filter((finding) => finding.scope === 'link')).toHaveLength(2);
   });
 
   it('groups findings only when they share an explicit root cause ID', () => {
