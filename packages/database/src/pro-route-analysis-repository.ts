@@ -209,7 +209,7 @@ export class PostgresProRouteAnalysisRepository {
   }
 
   async list(domain: string, limit = 50): Promise<ProRouteAnalysisRecord[]> {
-    const normalizedDomain = domain.toLowerCase().replace(/^www\\./, '');
+    const normalizedDomain = domain.toLowerCase().replace(/^www\./, '');
     const rows = await this.client.unsafe<AnalysisRow[]>(
       `SELECT ${HISTORY_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
        WHERE p.domain=$1 ORDER BY a.created_at DESC,a.id DESC LIMIT $2`,
