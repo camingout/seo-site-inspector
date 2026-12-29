@@ -66,10 +66,11 @@ export function classifyCheckResult(
     };
   }
 
+  const canOverride = result.status === 'failed';
   return {
-    resultClass: explicit?.resultClass ?? fallback.resultClass,
-    confidence: explicit?.confidence ?? fallback.confidence,
-    visibility: explicit?.visibility ?? fallback.visibility,
-    guidance: explicit?.guidance ?? fallback.guidance,
+    resultClass: canOverride ? explicit?.resultClass ?? fallback.resultClass : fallback.resultClass,
+    confidence: canOverride ? explicit?.confidence ?? fallback.confidence : fallback.confidence,
+    visibility: canOverride ? explicit?.visibility ?? fallback.visibility : fallback.visibility,
+    guidance: canOverride ? explicit?.guidance ?? fallback.guidance : fallback.guidance,
   };
 }
