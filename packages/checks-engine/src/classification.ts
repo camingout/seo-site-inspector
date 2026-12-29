@@ -254,6 +254,28 @@ function isAuthUtilityPage(result: CheckClassificationInput): boolean {
   return /(?:^|\/)(?:sign-in|signin|login)(?:\/|$)/.test(path);
 }
 
+function internalLinkRedirectClass(
+  result: CheckClassificationInput,
+): CheckResultClassification['resultClass'] | undefined {
+  if (result.check !== 'internal_link_redirect') return undefined;
+
+  const evidence = result.evidence ?? {};
+  const redirectChain = evidence.redirectChain;
+  const hasFollowedRedirect =
+    (Array.isArray(redirectChain) && redirectChain.length > 0) ||
+    (typeof evidence.finalUrl === 'string' &&
+      typeof evidence.targetUrl === 'string' &&
+      evidence.finalUrl !== evidence.targetUrl);
+  const targetStatus = evidence.targetStatus;
+  const isUnresolvedRedirect =
+    typeof targetStatus === 'number' &&
+    targetStatus >= 300 &&
+    targetStatus < 400 &&
+    !hasFollowedRedirect;
+
+  return isUnresolvedRedirect ? 'coverage_note' : 'recommendation';
+}
+
 function resolvePolicyClass(
   result: CheckClassificationInput,
 ): CheckResultClassification['resultClass'] {
@@ -275,6 +297,7 @@ function resolvePolicyClass(
     result.evidence?.targetError !== undefined
       ? 'coverage_note'
       : undefined;
+  const internalLinkRedirectResultClass = internalLinkRedirectClass(result);
   const crawlHttpStatusClass =
     result.check === 'crawl_http_status_availability'
       ? result.evidence?.error !== null && result.evidence?.status === null
@@ -313,6 +336,7 @@ function resolvePolicyClass(
   const inferredClass =
     (isHreflangSelfReferenceOnly(result) ? 'recommendation' : undefined) ??
     internalLinkBrokenClass ??
+    internalLinkRedirectResultClass ??
     crawlHttpStatusClass ??
     sitemapFetchErrorClass ??
     indexabilityClass ??
