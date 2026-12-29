@@ -81,8 +81,8 @@ function isIndexable(
 
 /**
  * Creates the production Pro fetch adapter. Every URL is fetched through the
- * crawler's DNS-pinned transport; apex/www redirects are explicitly allowlisted,
- * while cross-domain hreflang targets are restricted to their own origin.
+ * crawler's DNS-pinned transport; only the root host and its www equivalent
+ * are allowed as targets and redirect destinations.
  */
 export function createProRoutePageFetcher(
   options: ProRoutePageFetcherOptions,
@@ -125,12 +125,13 @@ export function createProRoutePageFetcher(
     }
 
     const sameSite = siteOrigins.includes(target.origin);
+    if (!sameSite) {
+      throw new TypeError('Pro route target is outside the root/www host scope');
+    }
     // The initial target must share its scheme/port with startUrl. Redirects
-    // may then converge to the selected primary origin through the allowlist.
+    // may then converge only between the selected root and www origins.
     const startUrl = target.origin;
-    const alternateScheme = new URL(target.origin);
-    alternateScheme.protocol = alternateScheme.protocol === 'https:' ? 'http:' : 'https:';
-    const allowedRedirectOrigins = sameSite ? siteOrigins : [target.origin, alternateScheme.origin];
+    const allowedRedirectOrigins = siteOrigins;
 
     const robots = await getRobotsPolicy(target.origin, signal ?? options.signal);
     let robotsAllowed = robots.status === 'not_found';
