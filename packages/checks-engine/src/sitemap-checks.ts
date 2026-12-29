@@ -325,7 +325,19 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
           ? 'Не вдалося перевірити meta robots: HTML сторінки недоступний для аналізу'
           : 'Директив noindex або none у meta robots та X-Robots-Tag не знайдено',
       noindex ? 'Вилучіть URL із sitemap або приберіть noindex/none, якщо сторінка має індексуватися.' : null,
-      { metaRobots: page.metaRobots, xRobotsTag: page.xRobotsTag ?? null, metadataAvailable, detectedIn: [...(metaNoindex ? ['meta_robots'] : []), ...(headerNoindex ? ['x_robots_tag'] : [])], sourceSitemap: entry.sourceSitemap },
+      {
+        metaRobots: page.metaRobots,
+        xRobotsTag: page.xRobotsTag ?? null,
+        metadataAvailable,
+        detectedIn: [
+          ...(metaNoindex ? ['meta_robots'] : []),
+          ...(headerNoindex ? ['x_robots_tag'] : []),
+        ],
+        sourceSitemap: entry.sourceSitemap,
+        rootCauseId: noindex
+          ? `indexability:noindex:${normalized(page.finalUrl) ?? url}`
+          : null,
+      },
     ));
   }
 
