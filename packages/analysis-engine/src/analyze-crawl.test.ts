@@ -4,6 +4,7 @@ import type { HttpFetchResult } from '@seo-inspector/crawler';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 import {
   analyzeCrawlResult,
+  extractAffectedSourceUrls,
   resolveRelationshipScoringOwner,
 } from './analyze-crawl.js';
 import { uberemServicePageSource } from './intelligent-express/real-page-replay-fixtures.js';
@@ -43,6 +44,42 @@ function relationshipCheck(
     ruleVersion: '1.0',
   };
 }
+
+describe('extractAffectedSourceUrls', () => {
+  it('retains the source pages affected by relationship root causes', () => {
+    const sourceUrl = 'https://example.com/uk/page';
+    const targetUrl = 'https://example.com/en/page';
+
+    expect(
+      extractAffectedSourceUrls(
+        relationshipCheck('seo_relationship_canonical_target_http_error', {
+          sourceUrl,
+          targetUrl,
+        }),
+      ),
+    ).toEqual([sourceUrl]);
+    expect(
+      extractAffectedSourceUrls(
+        relationshipCheck('seo_relationship_hreflang_reciprocity', {
+          sourceUrl,
+          targetUrl,
+        }),
+      ),
+    ).toEqual([sourceUrl, targetUrl]);
+    expect(
+      extractAffectedSourceUrls(
+        relationshipCheck('seo_relationship_sitemap_noindex'),
+      ),
+    ).toEqual(['https://example.com/']);
+    expect(
+      extractAffectedSourceUrls(
+        relationshipCheck('seo_relationship_redirected_url', {
+          references: [{ sourceUrl }, { sourceUrl: targetUrl }],
+        }),
+      ),
+    ).toEqual([sourceUrl, targetUrl]);
+  });
+});
 
 describe('resolveRelationshipScoringOwner', () => {
   it('maps confirmed relationship findings to shared score modules', () => {
