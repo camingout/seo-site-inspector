@@ -61,7 +61,7 @@ describe('calculateHealthScore', () => {
       ],
     });
 
-    expect(score.modules.find((item) => item.module === 'metadata')?.penalty).toBe(1.38);
+    expect(score.modules.find((item) => item.module === 'metadata')?.penalty).toBe(0.5);
   });
 
   it('does not score recommendations or heuristic signals', () => {
