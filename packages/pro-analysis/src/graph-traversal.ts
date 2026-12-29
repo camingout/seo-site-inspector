@@ -700,7 +700,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         !normalizedLink ||
         normalizedLink === nodeUrl ||
         !isSameOrigin(normalizedLink, primaryOrigin)
-      ) continue;
+      ) {
+        continue;
+      }
       addEdge({
         from: nodeUrl,
         to: normalizedLink,
@@ -747,7 +749,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   if (!saved) {
     fetchedPages.set(options.terminalPage.requestedUrl, options.terminalPage);
     inspectPage(options.terminalPage, 'terminal', 0);
-
   }
 
   while (queue.length > 0) {
