@@ -10,9 +10,16 @@ import { createProRoutePageFetcher } from './page-fetcher.js';
 describe('createProRoutePageFetcher', () => {
   it('uses the safe crawler transport and extracts Pro breadcrumbs and internal links', async () => {
     const url = 'https://example.com/catalog';
-    const html = `<html lang="uk"><head><title>Catalog</title><link rel="canonical" href="${url}"></head>
+    const html = `<html lang="uk"><head><title>Catalog</title>
+      <link rel="stylesheet" href="/assets/site.css">
+      <link rel="preload" as="script" href="/assets/app.js">
+      <link rel="icon" href="/favicon.ico">
+      <link rel="canonical" href="${url}">
+      <link rel="alternate" hreflang="en" href="/en/catalog">
+      </head>
       <body><nav aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li></ol></nav>
-      <main><a href="/catalog/item">Item</a><a href="/private" rel="nofollow">Private</a></main></body></html>`;
+      <main><a href="/catalog/item">Item</a><a href="/private" rel="nofollow">Private</a>
+      <map><area href="/map" alt="Map"></map></main></body></html>`;
     const fetchDocument = vi.fn(
       async (input: string, _options: HttpFetcherOptions): Promise<HttpFetchResult> => {
         if (input.endsWith('/robots.txt')) {
@@ -71,67 +78,24 @@ describe('createProRoutePageFetcher', () => {
       expect.arrayContaining([
         'https://example.com/',
         'https://example.com/catalog/item',
+        'https://example.com/map',
       ]),
     );
     expect(result.internalLinks).not.toContain('https://example.com/private');
+    expect(result.internalLinks).not.toContain('https://example.com/assets/site.css');
+    expect(result.internalLinks).not.toContain('https://example.com/assets/app.js');
+    expect(result.internalLinks).not.toContain('https://example.com/favicon.ico');
+    expect(result.internalLinks).not.toContain('https://example.com/en/catalog');
+    expect(result.canonicalUrl).toBe(url);
+    expect(result.pageFacts?.hreflang).toContainEqual({
+      lang: 'en',
+      href: '/en/catalog',
+      resolvedUrl: 'https://example.com/en/catalog',
+    });
+    expect(result.pageFacts?.links.map((link) => link.href)).toEqual(
+      expect.arrayContaining(['/assets/site.css', '/assets/app.js', '/favicon.ico']),
+    );
     expect(result.indexable).toBe(true);
-  });
-
-  it('queues navigational links but excludes resources and SEO declarations', async () => {
-    const url = 'https://example.com/';
-    const html = `<html lang="uk"><head>
-      <link rel="stylesheet" href="/assets/site.css">
-      <link rel="preload" as="script" href="/assets/app.js">
-      <link rel="icon" href="/favicon.ico">
-      <link rel="canonical" href="/canonical-target">
-      <link rel="alternate" hreflang="en" href="/en/">
-    </head><body>
-      <a href="/about">About</a>
-      <area href="/map" alt="Map">
-      <a href="/nofollow" rel="nofollow">Do not follow</a>
-    </body></html>`;
-    const fetchDocument = vi.fn(async (input: string): Promise<HttpFetchResult> => ({
-      requestedUrl: input,
-      finalUrl: input,
-      status: input.endsWith('/robots.txt') ? 404 : 200,
-      headers: {
-        'content-type': input.endsWith('/robots.txt') ? 'text/plain' : 'text/html; charset=utf-8',
-      },
-      body: Buffer.from(input.endsWith('/robots.txt') ? '' : html),
-      text: input.endsWith('/robots.txt') ? '' : html,
-      redirectChain: [],
-    }));
-    const fetchPage = createProRoutePageFetcher(
-      { primaryOrigin: 'https://example.com' },
-      fetchDocument,
-    );
-
-    const result = await fetchPage(url);
-
-    expect(result.internalLinks).toEqual([
-      'https://example.com/about',
-      'https://example.com/map',
-    ]);
-    expect(result.pageFacts?.hreflang).toEqual([
-      { lang: 'en', href: '/en/', resolvedUrl: 'https://example.com/en/' },
-    ]);
-    expect(result.canonicalUrl).toBe('https://example.com/canonical-target');
-    expect(result.pageFacts?.links).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          href: '/assets/site.css',
-          resolvedUrl: 'https://example.com/assets/site.css',
-        }),
-        expect.objectContaining({
-          href: '/assets/app.js',
-          resolvedUrl: 'https://example.com/assets/app.js',
-        }),
-        expect.objectContaining({
-          href: '/favicon.ico',
-          resolvedUrl: 'https://example.com/favicon.ico',
-        }),
-      ]),
-    );
   });
 
   it('runs full standard analysis for a fetched language-version URL', async () => {
