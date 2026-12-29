@@ -110,6 +110,7 @@ describe('runProRouteAnalysis', () => {
     expect(result.graph).toBeNull();
     expect(fetchDocument).not.toHaveBeenCalled();
   });
+
   it('uses sitemap only to check selected route URL presence, never to seed page fetches', async () => {
     const sitemapUrl = origin + '/sitemap.xml';
     const unrelatedListedUrl = origin + '/unrelated-sitemap-page';
@@ -124,8 +125,12 @@ describe('runProRouteAnalysis', () => {
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
       if (url.endsWith('/robots.txt')) {
         return {
-          requestedUrl: url, finalUrl: url, status: 404,
-          headers: { 'content-type': 'text/plain' }, body: Buffer.alloc(0), text: '',
+          requestedUrl: url,
+          finalUrl: url,
+          status: 404,
+          headers: { 'content-type': 'text/plain' },
+          body: Buffer.alloc(0),
+          text: '',
           redirectChain: [],
         };
       }
@@ -137,8 +142,12 @@ describe('runProRouteAnalysis', () => {
           unrelatedListedUrl +
           '</loc></url></urlset>';
         return {
-          requestedUrl: url, finalUrl: url, status: 200,
-          headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml,
+          requestedUrl: url,
+          finalUrl: url,
+          status: 200,
+          headers: { 'content-type': 'application/xml' },
+          body: Buffer.from(xml),
+          text: xml,
           redirectChain: [],
         };
       }
@@ -150,7 +159,8 @@ describe('runProRouteAnalysis', () => {
     const result = await runProRouteAnalysis({
       submittedUrl: terminalUrl,
       checkRootVersions: async (variants) => ({
-        ok: true, primaryOrigin: origin,
+        ok: true,
+        primaryOrigin: origin,
         variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
       }),
       fetchDocument,
@@ -162,13 +172,18 @@ describe('runProRouteAnalysis', () => {
     );
     expect(result.graph?.nodes.map((node) => node.url)).not.toContain(unrelatedListedUrl);
     expect(fetchDocument.mock.calls.map(([url]) => url)).not.toContain(unrelatedListedUrl);
-    expect(result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc))
-      .toContain(unrelatedListedUrl);
-    expect(result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc))
-      .toContain(terminalUrl);
+    expect(
+      result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc),
+    ).toContain(unrelatedListedUrl);
+    expect(
+      result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc),
+    ).toContain(terminalUrl);
     expect(result.crossPageAnalysis?.analyzedPages).toBe(3);
     expect(result.crossPageAnalysis?.sitemapPresence).toContainEqual(
-      expect.objectContaining({ url: terminalUrl, status: 'present' }),
+      expect.objectContaining({
+        url: terminalUrl,
+        status: 'present',
+      }),
     );
     expect(result.crossPageAnalysis?.sitemapPresence).not.toContainEqual(
       expect.objectContaining({ url: unrelatedListedUrl }),
@@ -180,7 +195,8 @@ describe('runProRouteAnalysis', () => {
     const childUrl = origin + '/category';
     const alternateUrl = origin + '/en/';
     const sitemapUrl = origin + '/sitemap.xml';
-    const homepage = '<html lang="uk"><head><title>Home</title>' +
+    const homepage =
+      '<html lang="uk"><head><title>Home</title>' +
       '<link rel="alternate" hreflang="en" href="/en/"></head><body>' +
       '<nav><a href="/category">Category</a></nav><main><h1>Home</h1></main></body></html>';
     const fetchDocument = vi.fn(async (url: string, _options: HttpFetcherOptions) => {
@@ -192,8 +208,12 @@ describe('runProRouteAnalysis', () => {
         };
       }
       if (url === sitemapUrl) {
-        const xml = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
-          childUrl + '</loc></url><url><loc>' + alternateUrl + '</loc></url></urlset>';
+        const xml =
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
+          childUrl +
+          '</loc></url><url><loc>' +
+          alternateUrl +
+          '</loc></url></urlset>';
         return {
           requestedUrl: url, finalUrl: url, status: 200,
           headers: { 'content-type': 'application/xml' }, body: Buffer.from(xml), text: xml,
@@ -207,7 +227,8 @@ describe('runProRouteAnalysis', () => {
     const result = await runProRouteAnalysis({
       submittedUrl: homepageUrl,
       checkRootVersions: async (variants) => ({
-        ok: true, primaryOrigin: origin,
+        ok: true,
+        primaryOrigin: origin,
         variants: rootOutcomes().filter((item) => variants.includes(item.variantUrl)),
       }),
       fetchDocument,
@@ -219,5 +240,4 @@ describe('runProRouteAnalysis', () => {
     expect(fetchDocument.mock.calls.map(([url]) => url)).not.toContain(childUrl);
     expect(fetchDocument.mock.calls.map(([url]) => url)).not.toContain(alternateUrl);
   });
-
 });
