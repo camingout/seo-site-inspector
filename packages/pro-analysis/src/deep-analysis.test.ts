@@ -138,6 +138,14 @@ function crossPage(
     sitemapInventoryComplete: true,
     sitemapPresence: [],
     robotsOrigins: 1,
+    pageAnalysisCoverage: {
+      fetchedPages: 2,
+      analyzedPages: 2,
+      incompletePages: 0,
+      relationshipFactsPages: 2,
+      unavailablePages: 0,
+    },
+    relationshipEvidence: [],
   };
 }
 
