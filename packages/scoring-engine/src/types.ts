@@ -44,7 +44,7 @@ export interface ScoringCheckResult {
   scoringOwner?: ScoreModuleId | null;
   /** Shared presentation class; presentation and score eligibility are independent. */
   resultClass?: ScoringResultClass;
-  /** Whether this check belongs in the Health Score denominator and penalty calculation. */
+  /** Whether this result contributes to Health Score scoring and score coverage; excluded diagnostics remain reportable. */
   scoringEligibility?: ScoringEligibility;
   /** Stable identity used to deduplicate findings with the same scoring root cause. */
   scoringGroupId?: string;
