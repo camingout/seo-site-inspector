@@ -20,9 +20,7 @@ export type TemplateRepresentativeOutcome =
   | 'not_attempted';
 
 export type TemplateFindingClassification =
-  | 'confirmed_template_problem'
-  | 'likely_systemic_problem'
-  | 'individual_url_issue';
+  'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
 
 export type ExpressAuditScopeReason =
   | 'robots_missing_and_sitemap_missing'
@@ -59,7 +57,7 @@ export interface TemplateAuditReportMetadata {
       evidence: string[];
       representativeUrls: string[];
     }>;
-  }>
+  }>;
 }
 
 export interface CrawlRetryReportDiagnostic {
