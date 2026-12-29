@@ -77,6 +77,31 @@ describe('generateSeoAuditReport', () => {
     expect(report.healthScore).toBe(healthScore);
   });
 
+  it('counts only confirmed problems as affected pages', () => {
+    const report = generateSeoAuditReport({
+      audit,
+      generatedAt: '2026-12-18T00:02:00.000Z',
+      checkResults: [
+        check({ url: 'https://example.com/title/' }),
+        check({
+          check: 'missing_h1',
+          severity: 'warning',
+          url: 'https://example.com/heading/',
+        }),
+        check({
+          check: 'html_extraction_incomplete',
+          severity: 'warning',
+          url: 'https://example.com/partial/',
+        }),
+      ],
+      healthScore,
+    });
+
+    expect(report.summary.affectedPages).toBe(1);
+    expect(report.actionableIssues.map((issue) => issue.disposition)).toContain('coverage_note');
+    expect(report.actionableIssues.map((issue) => issue.disposition)).toContain('recommendation');
+  });
+
   it('retains every evidence item when several source pages link to the same target', () => {
     const targetUrl = 'https://example.com/missing/';
     const report = generateSeoAuditReport({
