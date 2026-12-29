@@ -52,7 +52,9 @@ describe('classifyCheckResult', () => {
   });
 
   it('treats insufficient data as a coverage note, not a problem', () => {
-    expect(classifyCheckResult(result({ status: 'insufficient_data' }))).toMatchObject({
+    expect(
+      classifyCheckResult(result({ status: 'insufficient_data' })),
+    ).toMatchObject({
       resultClass: 'coverage_note',
       confidence: 'low',
       visibility: 'details',
@@ -71,15 +73,19 @@ describe('classifyCheckResult', () => {
   });
 
   it('allows a check to explicitly override the compatibility fallback', () => {
-    expect(classifyCheckResult(result({
-      severity: 'warning',
-      classification: {
-        resultClass: 'serious_problem',
-        confidence: 'high',
-        visibility: 'details',
-        guidance: { source: 'google', reference: 'Search Central' },
-      },
-    }))).toMatchObject({
+    expect(
+      classifyCheckResult(
+        result({
+          severity: 'warning',
+          classification: {
+            resultClass: 'serious_problem',
+            confidence: 'high',
+            visibility: 'details',
+            guidance: { source: 'google', reference: 'Search Central' },
+          },
+        }),
+      ),
+    ).toMatchObject({
       resultClass: 'serious_problem',
       confidence: 'high',
       visibility: 'details',
