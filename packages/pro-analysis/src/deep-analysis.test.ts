@@ -75,7 +75,7 @@ function graph(
     },
     stopReasons: [],
     checkpoint: {
-      version: 2,
+      version: 3,
       primaryOrigin: origin,
       requestedTerminalUrl: fetchedUrls[0] ?? origin,
       terminalUrl: fetchedUrls[0] ?? origin,
@@ -136,6 +136,7 @@ function crossPage(
     totalFindings: checks.length,
     checkResults: checks,
     sitemapInventoryComplete: true,
+    sitemapPresence: [],
     robotsOrigins: 1,
   };
 }
