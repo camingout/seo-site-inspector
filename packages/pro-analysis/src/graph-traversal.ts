@@ -109,7 +109,7 @@ export interface ProCrossPageContext {
 }
 
 export interface ProRouteGraphCheckpoint {
-  version: 2;
+  version: 3;
   primaryOrigin: string;
   requestedTerminalUrl: string;
   terminalUrl: string;
@@ -151,15 +151,6 @@ export interface ProRouteGraph {
   crossPageContext?: ProCrossPageContext;
 }
 
-export interface ProDiscoverySeed {
-  url: string;
-  from: string;
-  relation: 'sitemap_entry' | 'hreflang';
-  source: 'sitemap' | 'hreflang';
-  language?: string;
-  languageGroupUrls?: readonly string[];
-}
-
 export interface ProRouteGraphOptions {
   preflight: ProPreflightResult;
   /** Must be the successful terminal response fetched during preflight; it is not fetched twice. */
@@ -173,7 +164,6 @@ export interface ProRouteGraphOptions {
   deadlineAt?: number;
   signal?: AbortSignal;
   checkpoint?: ProRouteGraphCheckpoint | null;
-  discoverySeeds?: readonly ProDiscoverySeed[];
   crossPageContext?: ProCrossPageContext;
 }
 
@@ -275,7 +265,7 @@ export function isCompatibleProRouteGraphCheckpoint(
   );
 
   return (
-    checkpoint.version === 2 &&
+    checkpoint.version === 3 &&
     checkpoint.crossPageContext !== undefined &&
     checkpointHasPageAnalysis &&
     checkpoint.primaryOrigin === new URL(expected.primaryOrigin).origin &&
@@ -616,6 +606,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
     }
 
+    // A homepage submission is a single-page audit, not a route-discovery seed.
+    if (new URL(requestedTerminalUrl).pathname === '/' && kind === 'terminal') return;
+
     const model = buildProRouteModel({ terminalUrl: nodeUrl, terminalPage: page.pageFacts });
     for (const breadcrumb of model.declaredRoute) {
       addEdge({
@@ -697,6 +690,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       }
     }
 
+    // Keep outgoing links as evidence for relationship analysis, but never
+    // turn them into new Discovery targets. Parent-child links are reconciled
+    // only when a candidate parent from the reverse route is fetched.
     for (const linkedUrl of page.internalLinks) {
       const normalizedLink = normalizeHttpUrl(linkedUrl);
       if (
@@ -713,14 +709,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         source: 'internal_link',
         verification: 'candidate',
       });
-      enqueue({
-        url: normalizedLink,
-        kind: 'discovered_page',
-        from: nodeUrl,
-        relation: 'internal_link',
-        source: 'internal_link',
-        depth: depth + 1,
-      });
     }
 
     const canonical = normalizeHttpUrl(page.canonicalUrl ?? page.pageFacts.canonical ?? '');
@@ -732,16 +720,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         source: 'canonical',
         verification: 'declared',
       });
-      if (isSameOrigin(canonical, primaryOrigin)) {
-        enqueue({
-          url: canonical,
-          kind: 'canonical_target',
-          from: nodeUrl,
-          relation: 'canonical',
-          source: 'canonical',
-          depth: depth + 1,
-        });
-      }
     }
 
     // Parent-to-child links are verified only after both endpoints are fetched.
@@ -770,43 +748,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   if (!saved) {
     fetchedPages.set(options.terminalPage.requestedUrl, options.terminalPage);
     inspectPage(options.terminalPage, 'terminal', 0);
-    for (const seed of options.discoverySeeds ?? []) {
-      if (seed.languageGroupUrls?.length) registerLanguageUrls(seed.languageGroupUrls);
-      const normalizedSeed = normalizeHttpUrl(seed.url);
-      const normalizedSource = normalizeHttpUrl(seed.from);
-      if (!normalizedSeed || !normalizedSource || !isSameOrigin(normalizedSeed, primaryOrigin)) {
-        if (normalizedSource) {
-          addEdge({
-            from: normalizedSource,
-            to: seed.url,
-            relation: seed.relation,
-            source: seed.source,
-            verification: 'unavailable',
-            ...(seed.language ? { language: seed.language } : {}),
-            details: 'Discovery target is invalid or outside the root/www site scope',
-          });
-        }
-        continue;
-      }
-      addEdge({
-        from: normalizedSource,
-        to: normalizedSeed,
-        relation: seed.relation,
-        source: seed.source,
-        verification: 'declared',
-        ...(seed.language ? { language: seed.language } : {}),
-      });
-      enqueue({
-        url: normalizedSeed,
-        kind: seed.relation === 'hreflang' ? 'language_alternate' : 'discovered_page',
-        from: normalizedSource,
-        relation: seed.relation,
-        source: seed.source,
-        ...(seed.language ? { language: seed.language } : {}),
-        ...(seed.languageGroupUrls ? { languageGroupUrls: seed.languageGroupUrls } : {}),
-        depth: 1,
-      });
-    }
   }
 
   while (queue.length > 0) {
@@ -817,7 +758,6 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         if ((candidate.languageGroupUrls?.length ?? 0) > 1) return 110;
         if (candidate.relation === 'hreflang') return 100;
         if (candidate.relation === 'breadcrumb_parent') return 90;
-        if (candidate.relation === 'sitemap_entry') return 80;
         if (candidate.relation === 'internal_link') return 50;
         if (candidate.relation === 'url_parent_candidate') return 40;
         if (candidate.relation === 'canonical') return 30;
@@ -1142,7 +1082,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     (reason) => reason !== 'Execution time budget reached',
   );
   const checkpoint: ProRouteGraphCheckpoint = {
-    version: 2,
+    version: 3,
     primaryOrigin,
     requestedTerminalUrl,
     terminalUrl,

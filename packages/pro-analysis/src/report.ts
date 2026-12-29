@@ -143,6 +143,7 @@ export function toProRouteAnalysisReport(result: ProRouteAnalysisResult): ProRou
     totalFindings: 0,
     checkResults: [],
     sitemapInventoryComplete: false,
+    sitemapPresence: [],
     robotsOrigins: 0,
   };
   const deepAnalysis: ProDeepAnalysisResult = result.deepAnalysis ?? {

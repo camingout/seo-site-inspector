@@ -91,12 +91,21 @@ collected pages reveal when considered together_.
 Discovery builds a bounded, evidence-backed set of candidate URLs and a graph of relationships. It
 must not depend on a single discovery signal.
 
+**Route-scoped selection rules**
+
+- If the submitted URL is the site homepage, select and analyze only that homepage. Do not expand through breadcrumbs, URL hierarchy, internal links, hreflang, canonical targets, or sitemap entries.
+- If the submitted URL is an internal page, reconstruct its reverse route toward the homepage using breadcrumbs and URL-path parent candidates. Verify candidate parents with fetched page evidence where available.
+- For every selected route page, include its discovered in-scope hreflang language versions as an atomic group. A language version does not open a new outgoing-link crawl.
+- Never turn outgoing internal links into new Discovery targets. They may corroborate a parent-to-child relationship when both pages are already selected by the route.
+- Canonical declarations remain relationship evidence; canonical targets do not expand the selected route.
+- Sitemap is not a Discovery source. It is consulted only after route selection to report whether each selected URL is present, absent, or unverified in the sitemap. Sitemap entries and sitemap hreflang alternates never add pages to the audit set.
+
 Supported and potential evidence sources include:
 
 - Breadcrumbs from JSON-LD, microdata, RDFa, or rendered/parsed DOM.
 - URL path hierarchy and parent-path candidates.
 - Internal links and navigation relationships.
-- Sitemap and sitemap-index entries.
+- Sitemap inventory, used only to verify whether already-selected page URLs are present.
 - Hreflang alternate declarations.
 - Canonical declarations and canonical targets.
 - Structured data and other trustworthy page-level relationship hints.

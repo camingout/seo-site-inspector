@@ -208,7 +208,7 @@ describe('runProPreflight', () => {
       },
     });
     const checkpoint = {
-      version: 2 as const,
+      version: 3 as const,
       primaryOrigin,
       requestedTerminalUrl: normalizedUrl,
       terminalUrl: cached.finalUrl,
