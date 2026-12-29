@@ -279,8 +279,9 @@ function analyzeRelationshipDependencies(
 
   for (const check of checks) {
     if (check.status !== 'failed') continue;
+
     const rootCauseId = asString(check.evidence.rootCauseId);
-    const targetUrl = [
+    const targetCandidates = [
       asString(check.evidence.targetFinalUrl),
       asString(check.evidence.targetUrl),
       asString(check.evidence.canonicalFinalUrl),
@@ -288,27 +289,31 @@ function analyzeRelationshipDependencies(
       asString(check.evidence.hreflangUrl),
       asString(check.evidence.redirectedUrl),
       asString(check.evidence.finalUrl),
-    ].find((value) => value !== null);
+    ];
+    const targetUrl = targetCandidates.find((value): value is string => value !== null);
     if (!rootCauseId || !targetUrl) continue;
 
     const targetIdentity = normalizeEvidenceUrl(targetUrl);
     if (!targetIdentity) continue;
+
     const key = rootCauseId + '|' + targetIdentity;
-    const group = groups.get(key) ?? { rootCauseId, targetUrl, findings: [] };
-    if (
-      !group.findings.some(
-        (item) => item.check === check.check && item.url === check.url,
-      )
-    ) {
-      group.findings.push(check);
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, { rootCauseId, targetUrl, findings: [check] });
+      continue;
     }
-    groups.set(key, group);
+
+    const duplicate = existing.findings.some(
+      (item) => item.check === check.check && item.url === check.url,
+    );
+    if (!duplicate) existing.findings.push(check);
   }
 
   const results: ProRelationshipDependencyPattern[] = [];
   for (const [key, group] of groups) {
     const targetIdentity = normalizeEvidenceUrl(group.targetUrl);
     if (!targetIdentity) continue;
+
     const sourceByIdentity = new Map<string, string>();
     for (const finding of group.findings) {
       const sourceUrl = asString(finding.evidence.sourceUrl) ?? finding.url;
@@ -321,23 +326,28 @@ function analyzeRelationshipDependencies(
 
     const sourceIdentities = new Set(sourceByIdentity.keys());
     const supportingRelationships = relationships.filter((relationship) => {
-      const from = normalizeEvidenceUrl(relationship.from);
-      const targetMatches = [relationship.to, relationship.targetFinalUrl].some(
-        (value) => value !== null && normalizeEvidenceUrl(value) === targetIdentity,
-      );
+      const sourceIdentity = normalizeEvidenceUrl(relationship.from);
+      const declaredTargetIdentity = normalizeEvidenceUrl(relationship.to);
+      const finalTargetIdentity = relationship.targetFinalUrl
+        ? normalizeEvidenceUrl(relationship.targetFinalUrl)
+        : null;
+      const targetMatches =
+        declaredTargetIdentity === targetIdentity || finalTargetIdentity === targetIdentity;
+
       return (
-        from !== null &&
+        sourceIdentity !== null &&
+        sourceIdentities.has(sourceIdentity) &&
         targetMatches &&
-        sourceIdentities.has(from) &&
         relationship.sourceState === 'verified' &&
         relationship.targetState === 'verified'
       );
     });
-    const verifiedSources = new Set(
-      supportingRelationships
-        .map((relationship) => normalizeEvidenceUrl(relationship.from))
-        .filter((value): value is string => value !== null),
-    );
+
+    const verifiedSources = new Set<string>();
+    for (const relationship of supportingRelationships) {
+      const sourceIdentity = normalizeEvidenceUrl(relationship.from);
+      if (sourceIdentity) verifiedSources.add(sourceIdentity);
+    }
     // A shared target is a meaningful Pro dependency only when at least two
     // distinct source pages and the target have verified fetch states in the graph.
     if (verifiedSources.size < 2) continue;
@@ -345,9 +355,9 @@ function analyzeRelationshipDependencies(
     const sourceUrls = uniqueSorted(
       [...verifiedSources].map((identity) => sourceByIdentity.get(identity) ?? identity),
     );
-    const relationshipTypes = [
-      ...new Set(supportingRelationships.map((item) => item.relation)),
-    ].sort();
+    const relationshipTypes = uniqueSorted(
+      supportingRelationships.map((relationship) => relationship.relation),
+    );
     const confidenceScore = rounded(
       Math.min(
         0.85,
@@ -357,12 +367,13 @@ function analyzeRelationshipDependencies(
           (supportingRelationships.length >= 3 ? 0.1 : 0),
       ),
     );
+
     const supportingFindings = group.findings
-      .filter((finding) =>
-        verifiedSources.has(
-          normalizeEvidenceUrl(asString(finding.evidence.sourceUrl) ?? finding.url) ?? '',
-        ),
-      )
+      .filter((finding) => {
+        const sourceUrl = asString(finding.evidence.sourceUrl) ?? finding.url;
+        const sourceIdentity = normalizeEvidenceUrl(sourceUrl);
+        return sourceIdentity !== null && verifiedSources.has(sourceIdentity);
+      })
       .map((finding) => ({
         check: finding.check,
         url: finding.url,
