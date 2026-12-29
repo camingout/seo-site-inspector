@@ -51,6 +51,7 @@ export function analyzeCrawledPages(input: AnalyzeCrawledPagesInput): AuditAnaly
       severity: result.severity,
       status: result.status,
       resultClass: classifyCheckResult(result).resultClass,
+      ...(result.scoringGroupId === undefined ? {} : { scoringGroupId: result.scoringGroupId }),
       url: result.url,
     })),
   });
