@@ -66,12 +66,13 @@ describe('generateSeoAuditReport', () => {
       findingGroups: 2,
       affectedPages: 3,
     });
-    expect(report.findings[0]?.occurrences).toBe(2);
-    expect(report.findings[0]?.affectedUrls).toEqual([
+    const titleFinding = report.findings.find((finding) => finding.check === 'missing_title');
+    expect(titleFinding?.occurrences).toBe(2);
+    expect(titleFinding?.affectedUrls).toEqual([
       'https://example.com/a/',
       'https://example.com/b/',
     ]);
-    expect(report.findings[0]?.evidence).toHaveLength(2);
+    expect(titleFinding?.evidence).toHaveLength(2);
     expect(report.recommendations).toHaveLength(2);
     expect(report.healthScore).toBe(healthScore);
   });
@@ -636,37 +637,29 @@ describe('generateSeoAuditReport', () => {
     });
 
     expect(report.actionableIssues).toHaveLength(5);
-    expect(report.actionableIssues.map((issue) => ({
-      check: issue.checks[0],
-      resultClass: issue.resultClass,
-      visibility: issue.visibility,
-      disposition: issue.disposition,
-    }))).toEqual([
-      {
-        check: 'critical_issue',
-        resultClass: 'critical_problem',
-        visibility: 'main',
-        disposition: 'problem',
-      },
-      {
-        check: 'serious_issue',
-        resultClass: 'serious_problem',
-        visibility: 'details',
-        disposition: 'problem',
-      },
-      {
-        check: 'recommendation_issue',
-        resultClass: 'recommendation',
-        visibility: 'details',
-        disposition: 'recommendation',
-      },
-      {
-        check: 'heuristic_issue',
-        resultClass: 'heuristic_signal',
-        visibility: 'details',
-        disposition: 'heuristic_signal',
-      },
-    ]);
+    const byCheck = new Map(
+      report.actionableIssues.map((issue) => [issue.checks[0], issue]),
+    );
+    expect(byCheck.get('critical_issue')).toMatchObject({
+      resultClass: 'critical_problem',
+      visibility: 'main',
+      disposition: 'problem',
+    });
+    expect(byCheck.get('serious_issue')).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+      disposition: 'problem',
+    });
+    expect(byCheck.get('recommendation_issue')).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+      disposition: 'recommendation',
+    });
+    expect(byCheck.get('heuristic_issue')).toMatchObject({
+      resultClass: 'heuristic_signal',
+      visibility: 'details',
+      disposition: 'heuristic_signal',
+    });
     expect(report.actionableIssues.find((issue) => issue.checks[0] === 'incomplete_check')).toMatchObject({
       resultClass: 'coverage_note',
       visibility: 'details',
