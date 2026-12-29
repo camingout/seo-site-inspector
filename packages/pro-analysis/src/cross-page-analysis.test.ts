@@ -124,7 +124,7 @@ function graph(
 }
 
 describe('analyzeProCrossPageRelationships', () => {
-  it('uses compact page facts to detect a canonical target with X-Robots-Tag noindex', () => {
+  it('uses shared page analysis and X-Robots-Tag to detect a canonical target with noindex', () => {
     const sourceUrl = origin + '/source';
     const targetUrl = origin + '/target';
     const source = fetchedPage(sourceUrl, {
@@ -136,6 +136,29 @@ describe('analyzeProCrossPageRelationships', () => {
         metadataTraversalComplete: true,
         hreflang: [],
         links: [{ href: targetUrl, resolvedUrl: targetUrl, text: 'Target', isInternal: true }],
+      },
+      pageAnalysis: {
+        context: {
+          url: sourceUrl,
+          page: {
+            title: 'Source',
+            metaDescription: null,
+            canonical: targetUrl,
+            metaRobots: null,
+            htmlLang: 'uk',
+            hreflang: [],
+            headings: [],
+            images: [],
+            diagnostics: {
+              duplicateTitleElements: 0,
+              duplicateMetaDescriptions: 0,
+              duplicateCanonicals: 0,
+              duplicateH1: 0,
+              metadataTraversalTruncated: false,
+            },
+          },
+        },
+        checkResults: [],
       },
     });
     const target = fetchedPage(targetUrl, {
