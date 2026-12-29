@@ -147,7 +147,8 @@ export function getFindingModuleSeverities(
     const moduleId = findingModuleId(finding.category);
     if (
       moduleId !== null &&
-      (severities[moduleId] === undefined || rank[effectiveFindingSeverity(finding)] < rank[severities[moduleId]])
+      (severities[moduleId] === undefined ||
+        rank[effectiveFindingSeverity(finding)] < rank[severities[moduleId]])
     ) {
       severities[moduleId] = effectiveFindingSeverity(finding);
     }
@@ -165,7 +166,9 @@ export function getFindingModulePages(
     throw new RangeError('pageSize must be an integer between 1 and 100');
   }
   const filtered =
-    severity === null ? findings : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
+    severity === null
+      ? findings
+      : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const pages: Record<string, number> = {};
   filtered.forEach((finding, index) => {
     const moduleId = findingModuleId(finding.category);
@@ -200,7 +203,9 @@ export function paginateReportFindings(
   }
 
   const filtered =
-    severity === null ? findings : findings.filter((finding) => finding.severity === severity);
+    severity === null
+      ? findings
+      : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const total = filtered.length;
   const totalPages = Math.ceil(total / pageSize);
   const start = (page - 1) * pageSize;
