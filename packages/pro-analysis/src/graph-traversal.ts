@@ -130,6 +130,20 @@ function isSameOrigin(url: string, origin: string): boolean {
   }
 }
 
+function languageTagsCompatible(left: string | null | undefined, right: string | null | undefined): boolean {
+  if (!left || !right) return false;
+  try {
+    const a = new Intl.Locale(left.trim()).toString().toLowerCase().split('-');
+    const b = new Intl.Locale(right.trim()).toString().toLowerCase().split('-');
+    if (a.join('-') === b.join('-')) return true;
+    // A base language tag is compatible with its more specific locale form
+    // (for example, "uk" and "uk-UA"), but distinct explicit regions differ.
+    return a[0] === b[0] && (a.length === 1 || b.length === 1);
+  } catch {
+    return false;
+  }
+}
+
 function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
   const successful = page.status === 200 && page.pageFacts !== null && isHtml(page.contentType);
   return {
@@ -198,7 +212,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
   const stopReasons: string[] = [];
   let failedPages = 0;
   let skippedDuplicates = 0;
-  let languagePages = 0;
+  const languagePageUrls = new Set<string>();
   let truncated = false;
 
   const terminal = pageNode(options.terminalPage, 'terminal');
@@ -271,6 +285,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
       });
     }
 
+    if ((page.pageFacts.hreflang ?? []).some((alternate) => alternate.resolvedUrl !== null)) {
+      languagePageUrls.add(nodeUrl);
+    }
+
     const model = buildProRouteModel({ terminalUrl: nodeUrl, terminalPage: page.pageFacts });
     for (const breadcrumb of model.declaredRoute) {
       addEdge({
@@ -301,13 +319,50 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         from: nodeUrl, to: alternate.url, relation: 'hreflang',
         source: 'hreflang', verification: 'declared', language: alternate.lang,
       });
-      if (languagePages < maxLanguagePages) {
-        languagePages += 1;
+      const alternateUrl = normalizeHttpUrl(alternate.url);
+      if (!alternateUrl || !isSameOrigin(alternateUrl, primaryOrigin)) {
+        // Keep an external declaration visible as evidence, but never fetch it:
+        // Pro is constrained to the root host and its www equivalent.
+        const edge = edges.find((item) => item.from === nodeUrl && item.to === alternate.url &&
+          item.relation === 'hreflang');
+        if (edge) edge.details = 'Declared hreflang target is outside the root/www host scope; it was not fetched';
+        continue;
+      }
+      if (languagePageUrls.has(alternateUrl)) continue;
+      if (fetched.has(alternateUrl)) {
+        languagePageUrls.add(alternateUrl);
+        continue;
+      }
+      if (queued.has(alternateUrl)) {
+        if (languagePageUrls.size < maxLanguagePages) {
+          languagePageUrls.add(alternateUrl);
+        } else {
+          const queuedIndex = queue.findIndex((item) => item.url === alternateUrl);
+          if (queuedIndex >= 0) queue.splice(queuedIndex, 1);
+          queued.delete(alternateUrl);
+          nodes.set(alternateUrl, {
+            url: alternateUrl, kind: 'language_alternate', requestedUrl: alternateUrl, finalUrl: null,
+            status: null, contentType: null, title: null, htmlLang: null, indexable: null,
+            robotsAllowed: null, robotsStatus: null, robotsHttpStatus: null, robotsMatchedRule: null,
+            canonicalUrl: null, fetchState: 'not_fetched',
+            failureReason: 'Not fetched because the language-page budget was reached',
+            redirectChain: [],
+          });
+          truncated = true;
+          stopReasons.push('Language-branch page limit reached');
+        }
+        continue;
+      }
+      if (languagePageUrls.size < maxLanguagePages) {
+        languagePageUrls.add(alternateUrl);
         enqueue({
-          url: alternate.url, kind: 'language_alternate', from: nodeUrl,
+          url: alternateUrl, kind: 'language_alternate', from: nodeUrl,
           relation: 'hreflang', source: 'hreflang', language: alternate.lang, depth: depth + 1,
         });
       } else {
+        const edge = edges.find((item) => item.from === nodeUrl && item.to === alternate.url &&
+          item.relation === 'hreflang');
+        if (edge) edge.details = 'Not fetched because the language-page budget was reached';
         truncated = true;
         stopReasons.push('Language-branch page limit reached');
       }
@@ -498,7 +553,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     const reciprocal = (targetPage.pageFacts.hreflang ?? []).some((alternate) =>
       alternate.resolvedUrl !== null &&
       normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
-      alternate.lang.trim().toLowerCase() === sourceLanguage,
+      languageTagsCompatible(alternate.lang, sourceLanguage),
     );
     edge.verification = reciprocal ? 'verified' : 'not_observed';
     if (!reciprocal) {
