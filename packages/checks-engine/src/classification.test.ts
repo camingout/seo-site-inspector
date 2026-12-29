@@ -291,6 +291,22 @@ describe('classifyCheckResult', () => {
       },
     );
     expectClassification(
+      {
+        check: 'sitemap_fetch_errors',
+        severity: 'error',
+        evidence: { failures: [{ code: 'fetch_failed' }] },
+      },
+      { resultClass: 'coverage_note', scoringEligibility: 'excluded' },
+    );
+    expectClassification(
+      {
+        check: 'sitemap_fetch_errors',
+        severity: 'warning',
+        evidence: { failures: [{ code: 'too_many_redirects' }] },
+      },
+      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+    );
+    expectClassification(
       { check: 'sitemap_missing_recommendation', severity: 'recommendation' },
       { resultClass: 'recommendation', scoringEligibility: 'excluded' },
     );
