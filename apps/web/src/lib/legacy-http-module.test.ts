@@ -17,7 +17,15 @@ function legacyReport(): SeoAuditReport {
     },
     summary: {
       totalChecks: 10, passedChecks: 9, failedChecks: 1, skippedChecks: 0,
-      insufficientDataChecks: 0, findingGroups: 1, affectedPages: 1,
+      insufficientDataChecks: 0,
+      criticalProblemChecks: 0,
+      seriousProblemChecks: 0,
+      recommendationChecks: 0,
+      heuristicSignalChecks: 0,
+      coverageNoteChecks: 0,
+      informationChecks: 10,
+      findingGroups: 1,
+      affectedPages: 1,
     },
     healthScore: {
       version: '1.0', overallScore: 97.29, coverage: 56,
