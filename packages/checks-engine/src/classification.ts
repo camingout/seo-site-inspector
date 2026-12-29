@@ -56,4 +56,16 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
       resultClass: 'heuristic_signal',
       confidence: 'medium',
       visibility: 'details',
-      guida...[truncated]
+      guidance: { source: 'internal' },
+    };
+  }
+
+  if (result.status !== 'failed') return fallback;
+
+  return {
+    resultClass: explicit?.resultClass ?? fallback.resultClass,
+    confidence: explicit?.confidence ?? fallback.confidence,
+    visibility: explicit?.visibility ?? fallback.visibility,
+    guidance: explicit?.guidance ?? fallback.guidance,
+  };
+}
