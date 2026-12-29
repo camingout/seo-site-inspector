@@ -138,7 +138,7 @@ describe('buildProRouteGraph', () => {
   });
 
   it('confirms hreflang reciprocity only when the target points back with the source language', async () => {
-    const alternateUrl = 'https://example.de/produkt';
+    const alternateUrl = origin + '/de/produkt';
     const terminal = page(terminalUrl, {
       pageFacts: {
         sourceUrl: terminalUrl, htmlLang: 'uk',
