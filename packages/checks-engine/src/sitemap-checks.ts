@@ -522,7 +522,9 @@ export function runSitemapChecks(
             ...(headerNoindex ? ['x_robots_tag'] : []),
           ],
           sourceSitemap: entry.sourceSitemap,
-          rootCauseId: noindex ? `indexability:noindex:${(page.finalUrl ? normalized(page.finalUrl) : null) ?? url}` : null,
+          rootCauseId: noindex
+            ? `indexability:noindex:${(page.finalUrl ? normalized(page.finalUrl) : null) ?? url}`
+            : null,
         },
       ),
     );
