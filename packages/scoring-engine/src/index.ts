@@ -7,7 +7,6 @@ export {
   resolveScoreModule,
 } from './defaults.js';
 export { calculateHealthScore } from './scorer.js';
-export { resolveScoreModule } from './defaults.js';
 export type {
   CalculateHealthScoreInput,
   HealthScoreResult,

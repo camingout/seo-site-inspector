@@ -41,7 +41,7 @@ describe('classifyCheckResult', () => {
 
   it('treats warnings and notices as heuristic signals', () => {
     for (const severity of ['warning', 'notice'] as const) {
-      const classified = classifyCheckResult(result({ severity }));
+      const classified = classifyCheckResult(result({ check: 'generic_warning_check', severity }));
 
       expect(classified).toMatchObject({
         resultClass: 'heuristic_signal',
@@ -51,7 +51,9 @@ describe('classifyCheckResult', () => {
   });
 
   it('keeps recommendation failures out of problem classes', () => {
-    const classified = classifyCheckResult(result({ severity: 'recommendation' }));
+    const classified = classifyCheckResult(
+      result({ check: 'generic_recommendation_check', severity: 'recommendation' }),
+    );
 
     expect(classified).toMatchObject({
       resultClass: 'recommendation',
