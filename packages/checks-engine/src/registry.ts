@@ -1,5 +1,35 @@
 import type { CheckDefinition, CheckContext, CheckResult } from './types.js';
 
+type ResultClass = CheckResult['classification'];
+
+/**
+ * Explicit presentation policy for every registered page check.
+ * These classes describe the nature of a finding, not its Health Score weight.
+ */
+const CHECK_CLASSIFICATIONS: Record<string, NonNullable<ResultClass>> = {
+  missing_title: { resultClass: 'serious_problem', confidence: 'high', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: title links' } },
+  missing_meta_description: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: snippets' } },
+  title_quality: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'internal' } },
+  meta_description_quality: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'internal' } },
+  missing_h1: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+  multiple_h1: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'web_standard' } },
+  missing_canonical: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: canonical URLs' } },
+  images_missing_alt: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: image SEO' } },
+  html_extraction_incomplete: { resultClass: 'coverage_note', confidence: 'low', visibility: 'details', guidance: { source: 'internal' } },
+  duplicate_title: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+  duplicate_meta_description: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'internal' } },
+  duplicate_canonical: { resultClass: 'serious_problem', confidence: 'high', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: canonical URLs' } },
+  duplicate_ids: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+  heading_hierarchy: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'web_standard' } },
+  semantic_structure: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'web_standard' } },
+  missing_main_landmark: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+  semantic_section_headings: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+  semantic_article_headings: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+  h1_quality: { resultClass: 'heuristic_signal', confidence: 'low', visibility: 'details', guidance: { source: 'internal' } },
+  hreflang_consistency: { resultClass: 'serious_problem', confidence: 'high', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: localized versions' } },
+  html_lang_consistency: { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'web_standard' } },
+};
+
 function result(
   context: CheckContext,
   check: string,
@@ -9,10 +39,11 @@ function result(
   message: string,
   recommendation: string | null,
   evidence: Record<string, unknown> = {},
+  classification: ResultClass = CHECK_CLASSIFICATIONS[check],
 ): CheckResult {
   return {
     check, category, scope: 'page', severity, status, url: context.url,
-    message, recommendation, evidence, ruleVersion: '1.0',
+    message, recommendation, evidence, ruleVersion: '1.0', classification,
   };
 }
 
@@ -699,6 +730,9 @@ export const CHECK_REGISTRY: readonly CheckDefinition[] = [
           invalidTargets, duplicateLanguages, hasSelfReference, missingSelfReference,
           selfReferenceCandidates, crossPageReciprocityChecked: false,
         },
+        issuesDetected && invalidTargets.length === 0 && duplicateLanguages.length === 0
+          ? { resultClass: 'recommendation', confidence: 'medium', visibility: 'details', guidance: { source: 'google', reference: 'Search Central: localized versions' } }
+          : undefined,
       );
     },
   },
