@@ -167,10 +167,15 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
 
     try {
       await repository!.create({
-        id, submittedUrl, engineVersion: 'test-engine', maxAttempts: 1,
+        id,
+        submittedUrl,
+        engineVersion: 'test-engine',
+        maxAttempts: 1,
       });
       const claim = await repository!.claimNext({
-        workerId: 'slice-limit-worker', leaseMs: 60_000, analysisId: id,
+        workerId: 'slice-limit-worker',
+        leaseMs: 60_000,
+        analysisId: id,
       });
       expect(claim?.analysis.attempts).toBe(1);
 
@@ -189,9 +194,13 @@ describe.skipIf(!repository)('PostgresProRouteAnalysisRepository', () => {
           },
         },
       });
-      expect(await repository!.claimNext({
-        workerId: 'slice-limit-worker-2', leaseMs: 60_000, analysisId: id,
-      })).toBeNull();
+      expect(
+        await repository!.claimNext({
+          workerId: 'slice-limit-worker-2',
+          leaseMs: 60_000,
+          analysisId: id,
+        }),
+      ).toBeNull();
     } finally {
       if (sql) await sql.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
     }
