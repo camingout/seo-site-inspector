@@ -367,16 +367,23 @@ function resolveScoringEligibility(
   }
   if (
     result.check === 'internal_link_broken' &&
-    result.evidence.targetStatus === null &&
-    result.evidence.targetError !== null &&
-    result.evidence.targetError !== undefined
+    result.evidence?.targetStatus === null &&
+    result.evidence?.targetError !== null &&
+    result.evidence?.targetError !== undefined
   ) {
     return 'excluded';
   }
   if (
     result.check === 'crawl_http_status_availability' &&
-    result.evidence.error !== null &&
-    result.evidence.status === null
+    result.evidence?.error !== null &&
+    result.evidence?.status === null
+  ) {
+    return 'excluded';
+  }
+  if (
+    result.check === 'crawl_http_status_availability' &&
+    result.status === 'failed' &&
+    result.severity === 'warning'
   ) {
     return 'excluded';
   }
@@ -395,7 +402,7 @@ function resolveScoringEligibility(
   return CHECK_SCORING_ELIGIBILITY[result.check] ?? scoringEligibilityFor(resultClass);
 }
 
-function sitemapFailureCodes(result: CheckResult): string[] {
+function sitemapFailureCodes(result: CheckClassificationInput): string[] {
   const failures = result.evidence?.failures;
   if (!Array.isArray(failures)) return [];
   return failures.flatMap((failure) => {
@@ -405,7 +412,7 @@ function sitemapFailureCodes(result: CheckResult): string[] {
   });
 }
 
-function sitemapFetchIsCoverageOnly(result: CheckResult): boolean {
+function sitemapFetchIsCoverageOnly(result: CheckClassificationInput): boolean {
   const codes = sitemapFailureCodes(result);
   return (
     codes.length > 0 &&
@@ -413,7 +420,7 @@ function sitemapFetchIsCoverageOnly(result: CheckResult): boolean {
   );
 }
 
-function sitemapFetchHasConfirmedFailure(result: CheckResult): boolean {
+function sitemapFetchHasConfirmedFailure(result: CheckClassificationInput): boolean {
   const confirmedCodes = new Set([
     'http_error',
     'invalid_xml',
