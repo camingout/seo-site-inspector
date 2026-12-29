@@ -238,47 +238,67 @@ describe('classifyCheckResult', () => {
   });
 
   it('keeps Health Score eligibility stable across passed, skipped and failed states', () => {
-    expect(classifyCheckResult(result({
-      check: 'missing_title',
-      status: 'passed',
-      severity: 'error',
-    }))).toMatchObject({
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'missing_title',
+          status: 'passed',
+          severity: 'error',
+        }),
+      ),
+    ).toMatchObject({
       resultClass: 'information',
       scoringEligibility: 'included',
     });
 
-    expect(classifyCheckResult(result({
-      check: 'missing_meta_description',
-      status: 'passed',
-      severity: 'warning',
-    }))).toMatchObject({
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'missing_meta_description',
+          status: 'passed',
+          severity: 'warning',
+        }),
+      ),
+    ).toMatchObject({
       resultClass: 'information',
       scoringEligibility: 'excluded',
     });
 
-    expect(classifyCheckResult(result({
-      check: 'missing_title',
-      status: 'skipped',
-      severity: 'error',
-    }))).toMatchObject({
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'missing_title',
+          status: 'skipped',
+          severity: 'error',
+        }),
+      ),
+    ).toMatchObject({
       resultClass: 'information',
       scoringEligibility: 'included',
     });
 
-    expect(classifyCheckResult(result({
-      check: 'missing_title',
-      status: 'insufficient_data',
-      severity: 'error',
-    }))).toMatchObject({
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'missing_title',
+          status: 'insufficient_data',
+          severity: 'error',
+        }),
+      ),
+    ).toMatchObject({
       resultClass: 'coverage_note',
       scoringEligibility: 'included',
     });
 
-    expect(classifyCheckResult(result({
-      check: 'sitemap_truncated',
-      status: 'failed',
-      severity: 'warning',
-    }))).toMatchObject({
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'sitemap_truncated',
+          status: 'failed',
+          severity: 'warning',
+        }),
+      ),
+    ).toMatchObject({
       resultClass: 'coverage_note',
       scoringEligibility: 'excluded',
     });
