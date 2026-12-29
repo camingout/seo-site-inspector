@@ -1,5 +1,6 @@
 import { normalizeUrl } from '@seo-inspector/crawler';
-import type { ProCrossPageAnalysisResult, ProRelationshipEvidence } from './cross-page-analysis.js';
+import type { ProCrossPageAnalysisResult } from './cross-page-analysis.js';
+import type { ProRelationshipEvidence } from './cross-page-analysis.js';
 import type { ProFetchedRoutePage, ProGraphNode, ProRouteGraph } from './graph-traversal.js';
 
 type PageCheck = NonNullable<ProFetchedRoutePage['pageAnalysis']>['checkResults'][number];
