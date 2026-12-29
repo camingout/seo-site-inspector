@@ -1,7 +1,4 @@
-import {
-  classifyCheckResult,
-  type AnalyzedPageSnapshot,
-} from '@seo-inspector/analysis-engine';
+import { classifyCheckResult, type AnalyzedPageSnapshot } from '@seo-inspector/analysis-engine';
 import type {
   ProGraphEdge,
   ProGraphFinding,
