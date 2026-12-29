@@ -4,6 +4,53 @@ import { useEffect, useRef, useState } from 'react';
 import { findingModuleId } from '@/lib/audit-report';
 
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
+type ResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+type ResultConfidence = 'high' | 'medium' | 'low';
+type ResultVisibility = 'main' | 'details' | 'hidden';
+type TemplateFindingClass =
+  | 'confirmed_template_problem'
+  | 'likely_systemic_problem'
+  | 'individual_url_issue';
+type TemplateRepresentativeOutcome =
+  | 'checked'
+  | 'http_error'
+  | 'redirect'
+  | 'non_html'
+  | 'no_content'
+  | 'partial_content'
+  | 'fetch_failed'
+  | 'skipped'
+  | 'not_parsed'
+  | 'not_attempted';
+type TemplateAuditScopeReason =
+  | 'robots_missing_and_sitemap_missing'
+  | 'sitemap_inventory_incomplete'
+  | 'site_exceeds_express_threshold';
+type TemplateRepresentativeResult = {
+  url: string;
+  outcome: TemplateRepresentativeOutcome;
+  httpStatus: number | null;
+  contentType: string | null;
+  reason: string | null;
+};
+type TemplateDetectedSignal = {
+  type: string;
+  confidence: number;
+  evidence: string[];
+  representativeUrls: string[];
+};
+type CrawlFailureDetail = {
+  requestedUrl: string;
+  finalUrl: string | null;
+  status: number | null;
+  error: string | null;
+};
 
 interface ActionableIssueView {
   id: string;
@@ -13,7 +60,7 @@ interface ActionableIssueView {
   recommendedAction: string | null;
   severity: Severity;
   disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
-  resultClass?: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+  resultClass?: ResultClass;
   confidence?: 'high' | 'medium' | 'low';
   visibility?: 'main' | 'details' | 'hidden';
   observationConfidence: 'confirmed' | 'insufficient_data';
@@ -38,9 +85,9 @@ interface AuditReportResponse {
         key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
         checkedUrlCount: number;
         representativeGroups?: string[][];
-        representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
+        representativeResults?: TemplateRepresentativeResult[];
         selectionReason: string;
-        detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+        detectedSignals?: TemplateDetectedSignal[];
         hreflangGroups?: string[][];
         hreflangOnlyUrls?: string[];
       }>;
@@ -54,7 +101,7 @@ interface AuditReportResponse {
     httpErrorUrls?: number;
     auditScope?: {
       kind: 'express';
-      reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
+      reason: TemplateAuditScopeReason;
       maxPages: 25;
       maxDepth: 1;
       selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
@@ -176,11 +223,11 @@ interface AuditReportResponse {
   actionableIssues?: ActionableIssueView[];
   findings: Array<{
     status?: 'failed' | 'insufficient_data';
-    resultClass?: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+    resultClass?: ResultClass;
     confidence?: 'high' | 'medium' | 'low';
     visibility?: 'main' | 'details' | 'hidden';
     templateAssessment?: {
-      classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+      classification: TemplateFindingClass;
       templateKeys: string[];
       matchedRepresentativeCount: number;
       checkedRepresentativeCount: number;
@@ -228,7 +275,7 @@ interface AuditReportResponse {
     sitemapWarningDetailsTotal?: number;
     crawlFailureDetails?: {
       failureCount: number;
-      failures: Array<{ requestedUrl: string; finalUrl: string | null; status: number | null; error: string | null }>;
+      failures: CrawlFailureDetail[];
     };
     sitemapFetchFailureDetails?: {
       failureCount: number;
@@ -319,7 +366,15 @@ function ReportMetric({ label, value }: { label: string; value: string | number 
   );
 }
 
-export default function AuditReportPanel({ auditId, siteUrl, showSummary = true }: { auditId: string; siteUrl: string; showSummary?: boolean }) {
+export default function AuditReportPanel({
+  auditId,
+  siteUrl,
+  showSummary = true,
+}: {
+  auditId: string;
+  siteUrl: string;
+  showSummary?: boolean;
+}) {
   const [severity, setSeverity] = useState<Severity | ''>('');
   const [page, setPage] = useState(1);
   const [linkPages, setLinkPages] = useState<Record<number, number>>({});
@@ -344,8 +399,12 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
     async function load() {
       try {
         const query = new URLSearchParams({ page: String(page), pageSize: '100' });
-        for (const [key, value] of Object.entries(linkPages)) query.set('linkPage:' + key, String(value));
-        for (const [key, value] of Object.entries(affectedPages)) query.set('affectedPage:' + key, String(value));
+        for (const [key, value] of Object.entries(linkPages)) {
+          query.set('linkPage:' + key, String(value));
+        }
+        for (const [key, value] of Object.entries(affectedPages)) {
+          query.set('affectedPage:' + key, String(value));
+        }
         if (severity) query.set('severity', severity);
         const response = await fetch(
           '/api/audits/' + encodeURIComponent(auditId) + '/report?' + query.toString(),
@@ -353,7 +412,11 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
         );
         const payload = await response.json() as AuditReportResponse | { error?: string };
         if (!response.ok) {
-          throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити звіт');
+          throw new Error(
+            'error' in payload && payload.error
+              ? payload.error
+              : 'Не вдалося завантажити звіт',
+          );
         }
         if (controller.signal.aborted) return;
         const nextReport = payload as AuditReportResponse;
@@ -402,6 +465,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
     setAffectedPages({});
   }
 
+  // prettier-ignore
   return (
     <section className="mt-5 w-full min-w-0 max-w-full scroll-mt-24 rounded-xl border border-border bg-surface-1 p-3 sm:p-5 lg:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
