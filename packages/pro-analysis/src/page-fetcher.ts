@@ -233,9 +233,14 @@ export function createProRoutePageFetcher(
       xRobotsTag,
       templateSignal: parsed.pageTemplateSignal,
       pageAnalysis,
+      // Only navigational document links belong in Discovery's page queue.
+      // <link> elements also contain stylesheets, icons, preloads, canonical and
+      // hreflang declarations; those are retained in pageFacts and handled by
+      // their dedicated relationship paths, never treated as crawlable pages.
       internalLinks: parsed.links
         .filter(
           (link) =>
+            (link.linkKind === 'anchor' || link.linkKind === 'area') &&
             link.resolvedUrl !== null &&
             (link.isInternal === true || isWithinCrawlScope(link.resolvedUrl, result.finalUrl)) &&
             !link.rel.includes('nofollow'),
