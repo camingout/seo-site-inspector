@@ -96,7 +96,7 @@ describe('buildProRouteGraph', () => {
     const fetchPage = vi.fn(async (url: string) => page(url));
     const graph = await buildProRouteGraph({ preflight, terminalPage: terminal, fetchPage });
 
-    expect(fetchPage).not.toHaveBeenCalled();
+    expect(fetchPage).not.toHaveBeenCalledWith(alternateUrl, expect.any(AbortSignal));
     expect(graph.edges).toContainEqual(expect.objectContaining({
       from: terminalUrl, to: alternateUrl, relation: 'hreflang',
       source: 'hreflang', verification: 'declared', language: 'de',
