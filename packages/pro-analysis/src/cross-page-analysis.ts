@@ -109,9 +109,39 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     ...(Object.keys(robotsByOrigin).length > 0 ? { robotsByOrigin } : {}),
     ...(context?.userAgent ? { userAgent: context.userAgent } : {}),
   };
+  const sitemapPresenceChecks: RelationshipCheck[] = sitemapPresence.map((item) => ({
+    check: 'pro_sitemap_presence',
+    category: 'sitemap',
+    scope: 'page',
+    severity: 'notice',
+    status:
+      item.status === 'present'
+        ? 'passed'
+        : item.status === 'missing'
+          ? 'failed'
+          : 'insufficient_data',
+    url: item.url,
+    message:
+      item.status === 'present'
+        ? 'Сторінка присутня в sitemap'
+        : item.status === 'missing'
+          ? 'Сторінка відсутня в sitemap'
+          : 'Не вдалося підтвердити наявність сторінки в sitemap',
+    recommendation:
+      item.status === 'missing'
+        ? 'Додайте URL до sitemap, якщо сторінка має бути доступною для індексації.'
+        : null,
+    evidence: {
+      matchingSitemapUrls: item.matchingSitemapUrls,
+      sourceSitemaps: item.sourceSitemaps,
+      sitemapInventoryComplete,
+    },
+    ruleVersion: '1.0',
+  }));
   const checkResults = [
     ...analyzeUrlRelationships(input),
     ...analyzeSeoRelationshipDependencies(input),
+    ...sitemapPresenceChecks,
   ];
   const analyzedPages = pages.filter((page) => page.parsed !== null).length;
   const totalFindings = checkResults.filter(
