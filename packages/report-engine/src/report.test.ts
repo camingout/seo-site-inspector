@@ -731,12 +731,13 @@ describe('generateSeoAuditReport', () => {
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
       checkResults: [
-        check({ check: 'critical_page', severity: 'critical', url: 'https://example.com/a/' }),
-        check({ check: 'serious_page', severity: 'error', url: 'https://example.com/b/' }),
+        check({ check: 'critical_page', severity: 'critical', url: 'https://example.com/a/', recommendation: null }),
+        check({ check: 'serious_page', severity: 'error', url: 'https://example.com/b/', recommendation: null }),
         check({
           check: 'recommendation_page',
           severity: 'error',
           url: 'https://example.com/c/',
+          recommendation: 'Розгляньте покращення.',
           classification: {
             resultClass: 'recommendation',
             confidence: 'medium',
@@ -747,11 +748,13 @@ describe('generateSeoAuditReport', () => {
           check: 'heuristic_page',
           severity: 'warning',
           url: 'https://example.com/d/',
+          recommendation: null,
         }),
         check({
           check: 'coverage_page',
           status: 'insufficient_data',
           url: 'https://example.com/e/',
+          recommendation: null,
         }),
       ],
       healthScore,
