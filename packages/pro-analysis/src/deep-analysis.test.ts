@@ -303,7 +303,7 @@ describe('analyzeProDeepPatterns', () => {
     expect(result.relationshipRootCauses).toHaveLength(0);
   });
 
-  it('groups multiple verified source pages that depend on the same problematic target', () => {
+  it('groups source pages with verified endpoints that depend on the same problematic target', () => {
     const sourceUrls = ['/source-a', '/source-b'].map((path) => origin + path);
     const targetUrl = origin + '/shared-target';
     const pages = [...sourceUrls, targetUrl].map((url) => fetchedPage(url, []));
@@ -356,7 +356,7 @@ describe('analyzeProDeepPatterns', () => {
       sourceUrls,
       affectedPages: [...sourceUrls, targetUrl].sort((left, right) => left.localeCompare(right)),
       relationshipTypes: ['canonical'],
-      verifiedRelationshipCount: 2,
+      verifiedEndpointRelationshipCount: 2,
       supportingRelationships: relationships,
     });
     expect(result.totalGroups).toBe(
@@ -366,7 +366,7 @@ describe('analyzeProDeepPatterns', () => {
     expect(result.hypotheses).toBe(result.totalGroups);
   });
 
-  it('does not group shared-target dependencies when fewer than two verified graph edges exist', () => {
+  it('does not group shared-target dependencies when fewer than two verified endpoint pairs exist', () => {
     const sourceUrls = ['/source-a', '/source-b'].map((path) => origin + path);
     const targetUrl = origin + '/shared-target';
     const checks = sourceUrls.map((sourceUrl) => ({
