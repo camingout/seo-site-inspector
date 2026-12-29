@@ -1,8 +1,5 @@
 name: CI
 
-permissions:
-  contents: write
-
 on:
   push:
     branches: [main, foundation/bootstrap, 'feat/**', 'fix/**']
@@ -36,37 +33,6 @@ jobs:
       - name: Run ${{ matrix.check }}
         if: matrix.check != 'format:check'
         run: pnpm ${{ matrix.check }}
-      - name: Autoformat Health Score PR files
-        if: matrix.check == 'format:check' && github.event_name == 'push'
-        shell: bash
-        run: |
-          pnpm exec prettier --write \
-            "apps/web/src/app/api/audits/[auditId]/report/route.ts" \
-            apps/web/src/components/audit-report-panel.tsx \
-            apps/web/src/components/pro-route-workspace.tsx \
-            apps/web/src/lib/audit-report.ts \
-            packages/analysis-engine/src/analyze-crawl.test.ts \
-            packages/analysis-engine/src/analyze-crawl.ts \
-            packages/analysis-engine/src/analyze.ts \
-            packages/analysis-engine/src/index.ts \
-            packages/checks-engine/src/classification.test.ts \
-            packages/checks-engine/src/classification.ts \
-            packages/checks-engine/src/types.ts \
-            packages/pro-analysis/src/report.test.ts \
-            packages/pro-analysis/src/report.ts \
-            packages/report-engine/src/report.test.ts \
-            packages/report-engine/src/report.ts \
-            packages/scoring-engine/src/index.ts \
-            packages/scoring-engine/src/scorer.test.ts \
-            packages/scoring-engine/src/scorer.ts \
-            packages/scoring-engine/src/types.ts
-          git add -A
-          if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "chore: apply Prettier formatting"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
       - name: Check formatting of changed files
         if: matrix.check == 'format:check'
         shell: bash
