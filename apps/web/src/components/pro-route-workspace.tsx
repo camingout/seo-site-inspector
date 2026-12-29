@@ -305,6 +305,19 @@ const statusLabel: Record<ProStatus, string> = {
   cancelled: 'Скасовано',
 };
 const active = (status: ProStatus) => status === 'queued' || status === 'running';
+const LAST_PRO_ANALYSIS_KEY = 'seo-site-inspector:last-pro-analysis';
+interface StoredProAnalysis {
+  id: string;
+  domain: string;
+  submittedUrl: string;
+}
+function rememberProAnalysis(analysis: Pick<ProAnalysis, 'id' | 'domain' | 'submittedUrl'>) {
+  try {
+    window.localStorage.setItem(LAST_PRO_ANALYSIS_KEY, JSON.stringify(analysis));
+  } catch {
+    // The server-side history remains available even when browser storage is unavailable.
+  }
+}
 const relationLabel: Record<ProEdge['relation'], string> = {
   breadcrumb_parent: 'Батьківська сторінка з breadcrumbs',
   url_parent_candidate: 'Кандидат за структурою URL',
@@ -366,6 +379,39 @@ export default function ProRouteWorkspace() {
     return payload.analysis;
   }, []);
 
+
+  // Restore the last selected Pro run after a full page reload. Browser storage keeps
+  // identifiers only; the report and event journal are always reloaded from the server.
+  useEffect(() => {
+    let disposed = false;
+    try {
+      const raw = window.localStorage.getItem(LAST_PRO_ANALYSIS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<StoredProAnalysis>;
+      if (
+        typeof saved.id !== 'string' ||
+        typeof saved.domain !== 'string' ||
+        typeof saved.submittedUrl !== 'string'
+      ) return;
+      setSubmittedUrl(saved.submittedUrl);
+      void (async () => {
+        try {
+          await loadHistory(saved.domain!);
+        } catch (cause) {
+          if (!disposed) setError(cause instanceof Error ? cause.message : 'Не вдалося завантажити історію Pro-аналізів');
+        }
+        try {
+          await loadAnalysis(saved.id!);
+        } catch (cause) {
+          if (!disposed) setError(cause instanceof Error ? cause.message : 'Не вдалося відновити останній Pro-аналіз');
+        }
+      })();
+    } catch {
+      setError('Не вдалося прочитати збережений стан Pro-аналізу');
+    }
+    return () => { disposed = true; };
+  }, [loadAnalysis, loadHistory]);
+
   useEffect(() => {
     if (!analysis || !active(analysis.status)) return;
     let disposed = false;
@@ -409,6 +455,7 @@ export default function ProRouteWorkspace() {
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
       setEvents([]);
+      rememberProAnalysis(payload.analysis);
       await loadHistory(payload.analysis.domain);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити Pro-аналіз');
@@ -439,8 +486,9 @@ export default function ProRouteWorkspace() {
   async function selectHistory(item: ProAnalysis) {
     setError(null);
     try {
-      await loadAnalysis(item.id);
+      const selected = await loadAnalysis(item.id);
       setSubmittedUrl(item.submittedUrl);
+      rememberProAnalysis(selected);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося завантажити звіт');
     }
