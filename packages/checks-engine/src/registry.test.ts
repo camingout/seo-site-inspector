@@ -76,3 +76,26 @@ describe('heading_hierarchy', () => {
     expect(result.evidence.emptyHeadingIndexes).toEqual([1]);
   });
 });
+
+
+describe('registered check classifications', () => {
+  it('assigns an explicit classification to every registered page check', () => {
+    const results = runPageChecks(createContext([{ level: 1, text: 'Example' }]));
+
+    expect(results).toHaveLength(21);
+    for (const result of results) {
+      expect(result.classification, result.check).toBeDefined();
+      expect(result.classification?.resultClass, result.check).toBeTruthy();
+      expect(result.classification?.visibility, result.check).toBe('details');
+    }
+  });
+
+  it('keeps incomplete HTML extraction in coverage rather than problem classes', () => {
+    const context = createContext([{ level: 1, text: 'Example' }]);
+    context.page.diagnostics.traversalTruncated = true;
+    const result = runPageChecks(context, { enabledChecks: ['html_extraction_incomplete'] })[0]!;
+
+    expect(result.status).toBe('failed');
+    expect(result.classification?.resultClass).toBe('coverage_note');
+  });
+});
