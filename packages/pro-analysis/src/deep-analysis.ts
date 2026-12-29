@@ -64,6 +64,7 @@ export interface ProRelationshipDependencyPattern {
   sourceUrls: readonly string[];
   affectedPages: readonly string[];
   relationshipTypes: readonly ProRelationshipEvidence['relation'][];
+  /** Relationships whose source and target fetch states are both verified. */
   verifiedEndpointRelationshipCount: number;
   supportingFindings: readonly {
     check: string;
