@@ -111,10 +111,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
 
   for (const result of checkResults) {
     const classification = classifyCheckResult(result);
-    const isInformationalLinkFinding = result.scope === 'link' &&
-      result.status === 'insufficient_data' &&
-      ['internal_link_not_crawled', 'internal_link_target_unverified'].includes(result.check);
-    if (result.status !== 'failed' && !isInformationalLinkFinding) continue;
+    if (result.status !== 'failed' && result.status !== 'insufficient_data') continue;
 
     const key = findingKey(result, classification.resultClass);
     const existing = grouped.get(key);
