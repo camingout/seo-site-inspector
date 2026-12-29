@@ -886,7 +886,12 @@ describe('analyzeCrawlResult', () => {
     ).toBeGreaterThan(0);
     expect(
       result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.failedChecks,
-    ).toBe(2);
+    ).toBe(1);
+    expect(
+      result.report.healthScore.modules.find(
+        (module) => module.module === 'crawlability_indexability',
+      )?.penalty ?? 0,
+    ).toBe(0);
   });
 
   it('reuses redirect destination facts for sitemap entries without refetching or reparsing', async () => {
@@ -1131,7 +1136,7 @@ describe('analyzeCrawlResult', () => {
       result.report.healthScore.modules.find(
         (module) => module.module === 'crawlability_indexability',
       ),
-    ).toMatchObject({ status: 'passed', score: 20, penalty: 0 });
+    ).toMatchObject({ status: 'not_tested', totalChecks: 0, penalty: 0 });
   });
 
   it('reports URLs skipped by robots rules and crawl limits', async () => {
@@ -1245,10 +1250,10 @@ describe('analyzeCrawlResult', () => {
         (module) => module.module === 'crawlability_indexability',
       ),
     ).toMatchObject({
-      status: 'insufficient_data',
-      totalChecks: 2,
+      status: 'not_tested',
+      totalChecks: 0,
       testedChecks: 0,
-      insufficientDataChecks: 2,
+      insufficientDataChecks: 0,
       penalty: 0,
     });
   });
@@ -1387,7 +1392,7 @@ describe('analyzeCrawlResult', () => {
       result.report.healthScore.modules.find(
         (module) => module.module === 'crawlability_indexability',
       ),
-    ).toMatchObject({ status: 'issues_found', penalty: 2, score: 18 });
+    ).toMatchObject({ status: 'not_tested', totalChecks: 0, penalty: 0, score: null });
   });
 
   it('includes duplicate child sitemap references in analysis and report findings', async () => {
@@ -1559,7 +1564,7 @@ describe('analyzeCrawlResult', () => {
       severity: 'warning',
       url: 'https://example.com/blocked',
     });
-    expect(crawlabilityModule?.penalty).toBe(2);
+    expect(crawlabilityModule?.penalty).toBe(5.5);
     expect(
       result.report.healthScore.modules.find((module) => module.module === 'sitemap')?.penalty,
     ).toBe(0);
