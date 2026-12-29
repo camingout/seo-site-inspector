@@ -7,6 +7,28 @@ import type {
 import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
 import type { SiteDiagnostics } from '@seo-inspector/shared';
 
+export type TemplateRepresentativeOutcome =
+  | 'checked'
+  | 'http_error'
+  | 'redirect'
+  | 'non_html'
+  | 'no_content'
+  | 'partial_content'
+  | 'fetch_failed'
+  | 'skipped'
+  | 'not_parsed'
+  | 'not_attempted';
+
+export type TemplateFindingClassification =
+  | 'confirmed_template_problem'
+  | 'likely_systemic_problem'
+  | 'individual_url_issue';
+
+export type ExpressAuditScopeReason =
+  | 'robots_missing_and_sitemap_missing'
+  | 'sitemap_inventory_incomplete'
+  | 'site_exceeds_express_threshold';
+
 export interface TemplateAuditReportMetadata {
   inventoryUrlCount: number;
   selectedUrlCount: number;
@@ -22,7 +44,7 @@ export interface TemplateAuditReportMetadata {
     representativeGroups?: string[][];
     representativeResults?: Array<{
       url: string;
-      outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted';
+      outcome: TemplateRepresentativeOutcome;
       httpStatus: number | null;
       contentType: string | null;
       reason: string | null;
@@ -80,7 +102,7 @@ export interface ReportAuditMetadata {
   /** Explicitly bounded crawl scope used when standard discovery is unavailable. */
   auditScope?: {
     kind: 'express';
-    reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
+    reason: ExpressAuditScopeReason;
     maxPages: 25;
     maxDepth: 1;
     selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
@@ -131,7 +153,7 @@ export interface ReportFinding {
   confidence?: CheckConfidence;
   visibility?: CheckVisibility;
   templateAssessment?: {
-    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+    classification: TemplateFindingClassification;
     templateKeys: string[];
     matchedRepresentativeCount: number;
     checkedRepresentativeCount: number;
