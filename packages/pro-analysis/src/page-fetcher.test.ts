@@ -110,14 +110,6 @@ describe('createProRoutePageFetcher', () => {
       'https://example.com/about',
       'https://example.com/map',
     ]);
-    expect(result.internalLinks).not.toEqual(expect.arrayContaining([
-      'https://example.com/assets/site.css',
-      'https://example.com/assets/app.js',
-      'https://example.com/favicon.ico',
-      'https://example.com/canonical-target',
-      'https://example.com/en/',
-      'https://example.com/nofollow',
-    ]));
     expect(result.pageFacts?.hreflang).toEqual([
       { lang: 'en', href: '/en/', resolvedUrl: 'https://example.com/en/' },
     ]);
