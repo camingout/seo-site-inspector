@@ -134,6 +134,58 @@ describe('classifyCheckResult', () => {
     });
     expect(
       classifyCheckResult(
+        result({ check: 'page_indexability_directives', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'page_indexability_directives',
+          severity: 'warning',
+          url: 'https://example.com/sign-in',
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'heuristic_signal',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'sitemap_url_fetchability',
+          severity: 'warning',
+          evidence: { skipClassification: 'robots_disallow' },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'sitemap_url_fetchability',
+          severity: 'warning',
+          evidence: { skipClassification: 'audit_limit_or_policy' },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'internal_link_redirect', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
         result({ check: 'html_extraction_incomplete', severity: 'warning' }),
       ),
     ).toMatchObject({
