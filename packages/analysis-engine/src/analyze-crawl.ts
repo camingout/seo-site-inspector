@@ -23,13 +23,32 @@ import { extractIeaPageSnapshot } from './intelligent-express/snapshot-extractor
 import { assessIeaPageRoleSnapshot } from './intelligent-express/page-role-runtime.js';
 import { IEA_PAGE_ROLE_SCORING_POLICY_VERSION } from './intelligent-express/page-role-scoring-policy.js';
 
-function resolveRelationshipScoringOwner(result: CheckResult): ScoreModuleId | null {
-  const rawSignalTypes = result.evidence.signalTypes;
-  const signalTypes = Array.isArray(rawSignalTypes)
-    ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
-    : [];
-  if (signalTypes.includes('canonical')) return 'canonical';
-  if (signalTypes.includes('hreflang')) return 'international_seo';
+export function resolveRelationshipScoringOwner(result: CheckResult): ScoreModuleId | null {
+  if (result.check === 'seo_relationship_redirected_url') {
+    const rawSignalTypes = result.evidence.signalTypes;
+    const signalTypes = Array.isArray(rawSignalTypes)
+      ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
+      : [];
+    if (signalTypes.includes('canonical')) return 'canonical';
+    if (signalTypes.includes('hreflang')) return 'international_seo';
+    if (signalTypes.includes('sitemap')) return 'sitemap';
+    if (signalTypes.includes('internal-link')) return 'internal_links';
+    return null;
+  }
+
+  if (result.check === 'seo_relationship_canonical_target_missing_from_sitemap') {
+    return 'sitemap';
+  }
+  if (result.check.startsWith('seo_relationship_canonical_')) return 'canonical';
+  if (
+    result.check.startsWith('seo_relationship_hreflang_') ||
+    result.check === 'seo_relationship_language_conflict' ||
+    result.check.startsWith('seo_relationship_sitemap_hreflang_')
+  ) {
+    return 'international_seo';
+  }
+  if (result.check.startsWith('seo_relationship_internal_link_')) return 'internal_links';
+  if (result.check.startsWith('seo_relationship_sitemap_')) return 'sitemap';
   return null;
 }
 
@@ -1523,9 +1542,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           ? { scoringGroupId: result.evidence.rootCauseId }
           : {}),
         ...(affectedUrls ? { affectedUrls } : {}),
-        ...((result.check.startsWith('seo_relationship_') &&
-          result.check !== 'seo_relationship_redirected_url') ||
-        result.check === 'sitemap_truncated' ||
+        ...(result.check === 'sitemap_truncated' ||
         result.check === 'crawl_blocked' ||
         result.check === 'crawl_page_errors' ||
         result.check === 'sitemap_url_http_status' ||
@@ -1539,7 +1556,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           result.evidence.skipClassification === 'robots_forbidden')
           ? { scoringOwner: 'crawlability_indexability' as const }
           : {}),
-        ...(result.check === 'seo_relationship_redirected_url'
+        ...(result.check.startsWith('seo_relationship_')
           ? { scoringOwner: resolveRelationshipScoringOwner(result) }
           : {}),
         ...(result.check === 'sitemap_url_canonical_mismatch'
