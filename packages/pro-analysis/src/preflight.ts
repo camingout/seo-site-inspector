@@ -252,28 +252,30 @@ export async function runProPreflight(
   let terminalPage: ProFetchedRoutePage;
   if (canReuseCachedTerminal) {
     terminalPage = cachedTerminalPage;
-  } else try {
-    terminalPage = await runWithinDeadline(
-      options.deadlineAt,
-      options.signal,
-      (signal, timeoutMs) => options.fetchTerminalPage(normalizedTerminalUrl, signal, timeoutMs),
-    );
-  } catch (error) {
-    if (options.signal?.aborted) throw options.signal.reason ?? error;
-    if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) {
+  } else {
+    try {
+      terminalPage = await runWithinDeadline(
+        options.deadlineAt,
+        options.signal,
+        (signal, timeoutMs) => options.fetchTerminalPage(normalizedTerminalUrl, signal, timeoutMs),
+      );
+    } catch (error) {
+      if (options.signal?.aborted) throw options.signal.reason ?? error;
+      if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) {
+        return failure(
+          options.submittedUrl,
+          'execution_time_budget_reached',
+          derivedRoot,
+          resolution.variants,
+        );
+      }
       return failure(
         options.submittedUrl,
-        'execution_time_budget_reached',
+        error instanceof Error ? error.message : 'terminal_fetch_failed',
         derivedRoot,
         resolution.variants,
       );
     }
-    return failure(
-      options.submittedUrl,
-      error instanceof Error ? error.message : 'terminal_fetch_failed',
-      derivedRoot,
-      resolution.variants,
-    );
   }
 
   if (
