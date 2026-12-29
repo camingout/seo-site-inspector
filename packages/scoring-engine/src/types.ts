@@ -39,6 +39,8 @@ export interface ScoringCheckResult {
   status: ScoringResultStatus;
   /** Shared checks-engine classification; omitted only for legacy direct callers. */
   resultClass?: ScoringResultClass;
+  /** Explicit shared root-cause key; checks without one are grouped by check ID. */
+  scoringGroupId?: string;
   url?: string | null;
   /** Explicit null excludes audit-quality diagnostics from SEO scoring. */
   scoringOwner?: ScoreModuleId | null;
