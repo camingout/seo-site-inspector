@@ -1112,7 +1112,7 @@ export default function AuditReportPanel({
                     className="scroll-mt-24 border-b border-slate-800 pb-4 last:border-0 sm:rounded-xl sm:border sm:bg-slate-950/50 sm:p-4"
                   >
                 <div className="flex flex-wrap items-center gap-2">
-                  {finding.status === 'insufficient_data' ? (
+                  {(finding.resultClass === 'coverage_note' || finding.status === 'insufficient_data') ? (
                     <span className="rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-xs text-slate-300">
                       Недостатньо даних · примітка про покриття
                     </span>
@@ -1122,7 +1122,9 @@ export default function AuditReportPanel({
                     </span>
                   )}
                   <span className="text-xs text-slate-500">
-                    {finding.status === 'insufficient_data' ? 'URL у цій діагностиці: ' : 'Знайдено на '}
+                    {finding.resultClass === 'coverage_note' || finding.status === 'insufficient_data'
+                      ? 'URL у цій діагностиці: '
+                      : 'Знайдено на '}
                     {finding.affectedUrlCount} сторінках
                   </span>
                   {finding.templateAssessment ? (
