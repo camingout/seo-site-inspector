@@ -182,7 +182,9 @@ describe('classifyCheckResult', () => {
           targetUrl: 'https://example.com/old',
           targetStatus: 200,
           finalUrl: 'https://example.com/new',
-          redirectChain: [{ status: 301, from: 'https://example.com/old', to: 'https://example.com/new' }],
+          redirectChain: [
+            { status: 301, from: 'https://example.com/old', to: 'https://example.com/new' },
+          ],
         },
       },
       {

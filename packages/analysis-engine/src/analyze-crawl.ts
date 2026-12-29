@@ -1595,8 +1595,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       const rootCauseId = `http-target:${normalizeUrl(page.finalUrl ?? page.requestedUrl)}`;
       const status = page.status;
       const scoreEligibleStatus =
-        (status >= 200 && status < 300 && ![204, 205, 206, 304].includes(status)) ||
-        status >= 400;
+        (status >= 200 && status < 300 && ![204, 205, 206, 304].includes(status)) || status >= 400;
       return (
         scoreEligibleStatus &&
         !sitemapUrlsForScoring.has(normalizedUrl) &&
@@ -1612,9 +1611,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
           const status = page.status;
           return (
             status !== null &&
-            (status < 200 ||
-              status >= 300 ||
-              [204, 205, 206, 304].includes(status))
+            (status < 200 || status >= 300 || [204, 205, 206, 304].includes(status))
           );
         }).length / httpStatusScoringPages.length
       : 0;
