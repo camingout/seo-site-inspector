@@ -96,10 +96,9 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
     return presentationFor('information', result.status);
   }
 
-  const signalTypes = Array.isArray(result.evidence?.signalTypes)
-    ? result.evidence.signalTypes.filter(
-        (value): value is string => typeof value === 'string',
-      )
+  const rawSignalTypes = result.evidence?.signalTypes;
+  const signalTypes = Array.isArray(rawSignalTypes)
+    ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
     : [];
   const relationshipRedirectClass =
     result.check === 'seo_relationship_redirected_url'
