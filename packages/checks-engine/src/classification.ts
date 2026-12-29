@@ -268,6 +268,13 @@ function resolvePolicyClass(
         ? 'serious_problem'
         : 'coverage_note'
       : undefined;
+  const internalLinkBrokenClass =
+    result.check === 'internal_link_broken' &&
+    result.evidence.targetStatus === null &&
+    result.evidence.targetError !== null &&
+    result.evidence.targetError !== undefined
+      ? 'coverage_note'
+      : undefined;
   const crawlHttpStatusClass =
     result.check === 'crawl_http_status_availability'
       ? result.evidence.error !== null && result.evidence.status === null
@@ -303,6 +310,7 @@ function resolvePolicyClass(
           : 'heuristic_signal');
   const inferredClass =
     (isHreflangSelfReferenceOnly(result) ? 'recommendation' : undefined) ??
+    internalLinkBrokenClass ??
     crawlHttpStatusClass ??
     sitemapFetchErrorClass ??
     indexabilityClass ??
@@ -329,6 +337,14 @@ function resolveScoringEligibility(
   }
   if (isHreflangSelfReferenceOnly(result)) return 'excluded';
   if (result.check === 'page_indexability_directives' && isAuthUtilityPage(result)) {
+    return 'excluded';
+  }
+  if (
+    result.check === 'internal_link_broken' &&
+    result.evidence.targetStatus === null &&
+    result.evidence.targetError !== null &&
+    result.evidence.targetError !== undefined
+  ) {
     return 'excluded';
   }
   if (
