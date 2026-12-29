@@ -68,6 +68,8 @@ export interface CheckResult {
   ruleVersion: string;
   /** Optional explicit override during migration to the shared result contract. */
   classification?: Partial<CheckResultClassification>;
+  /** Explicit root-cause key shared by checks that describe the same underlying issue. */
+  scoringGroupId?: string;
 }
 
 export interface CheckDefinition {
