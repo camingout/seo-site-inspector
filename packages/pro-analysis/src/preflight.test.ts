@@ -188,11 +188,19 @@ describe('runProPreflight', () => {
         context: {
           url: normalizedUrl,
           page: {
-            title: 'Cached Product', metaDescription: null, canonical: normalizedUrl,
-            metaRobots: null, htmlLang: 'uk', hreflang: [], headings: [], images: [],
+            title: 'Cached Product',
+            metaDescription: null,
+            canonical: normalizedUrl,
+            metaRobots: null,
+            htmlLang: 'uk',
+            hreflang: [],
+            headings: [],
+            images: [],
             diagnostics: {
-              duplicateTitleElements: 0, duplicateMetaDescriptions: 0,
-              duplicateCanonicals: 0, duplicateH1: 0,
+              duplicateTitleElements: 0,
+              duplicateMetaDescriptions: 0,
+              duplicateCanonicals: 0,
+              duplicateH1: 0,
             },
           },
         },
@@ -200,18 +208,36 @@ describe('runProPreflight', () => {
       },
     });
     const checkpoint = {
-      version: 2 as const, primaryOrigin, requestedTerminalUrl: normalizedUrl,
-      terminalUrl: cached.finalUrl, nodes: [], edges: [], findings: [], queue: [],
-      fetchedUrls: [normalizedUrl], fetchedPages: [cached], failedPages: 0,
-      skippedDuplicates: 0, languagePages: 0, stopReasons: [], resumable: true,
-      crossPageContext: { sitemapEntries: [], sitemapInventoryComplete: true, robotsByOrigin: {} },
+      version: 2 as const,
+      primaryOrigin,
+      requestedTerminalUrl: normalizedUrl,
+      terminalUrl: cached.finalUrl,
+      nodes: [],
+      edges: [],
+      findings: [],
+      queue: [],
+      fetchedUrls: [normalizedUrl],
+      fetchedPages: [cached],
+      failedPages: 0,
+      skippedDuplicates: 0,
+      languagePages: 0,
+      stopReasons: [],
+      resumable: true,
+      crossPageContext: {
+        sitemapEntries: [],
+        sitemapInventoryComplete: true,
+        robotsByOrigin: {},
+      },
     };
     const fetchTerminalPage = vi.fn();
 
     const result = await runProPreflight({
-      submittedUrl, checkpoint,
+      submittedUrl,
+      checkpoint,
       checkRootVersions: async (variants) => ({
-        ok: true, primaryOrigin, variants: convergedVariants(variants),
+        ok: true,
+        primaryOrigin,
+        variants: convergedVariants(variants),
       }),
       fetchTerminalPage,
     });
