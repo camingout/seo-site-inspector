@@ -186,6 +186,20 @@ describe('analyzeProCrossPageRelationships', () => {
         sourceSitemaps: [],
       },
     ]);
+    expect(result.checkResults).toContainEqual(
+      expect.objectContaining({
+        check: 'pro_sitemap_presence',
+        url: sourceUrl,
+        status: 'passed',
+      }),
+    );
+    expect(result.checkResults).toContainEqual(
+      expect.objectContaining({
+        check: 'pro_sitemap_presence',
+        url: targetUrl,
+        status: 'failed',
+      }),
+    );
     expect(result.checkResults).not.toContainEqual(
       expect.objectContaining({ check: 'seo_relationship_canonical_target_missing_from_sitemap' }),
     );
