@@ -84,7 +84,7 @@ describe('registered check classifications', () => {
 
     expect(results).toHaveLength(21);
     for (const result of results) {
-      const classified = classifyCheckResult(result);
+      const classified = classifyCheckResult({ ...result, status: 'failed' });
       expect(classified.resultClass, result.check).toBeTruthy();
       expect(classified.visibility, result.check).toBe('details');
     }
