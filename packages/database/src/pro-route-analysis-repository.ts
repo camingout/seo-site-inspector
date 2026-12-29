@@ -1,0 +1,220 @@
+import { randomUUID } from 'node:crypto';
+import type postgres from 'postgres';
+
+export type ProRouteAnalysisStatus =
+  | 'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
+
+export interface ProRouteAnalysisRecord {
+  id: string;
+  projectId: string;
+  domain: string;
+  submittedUrl: string;
+  primaryOrigin: string | null;
+  normalizedTerminalUrl: string | null;
+  status: ProRouteAnalysisStatus;
+  schemaVersion: string;
+  engineVersion: string;
+  report: Record<string, unknown> | null;
+  summary: Record<string, unknown>;
+  errorMessage: string | null;
+  attempts: number;
+  maxAttempts: number;
+  availableAt: Date | string;
+  startedAt: Date | string | null;
+  completedAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+export interface ClaimedProRouteAnalysis {
+  analysis: ProRouteAnalysisRecord;
+  leaseToken: string;
+}
+type Sql = ReturnType<typeof postgres>;
+
+interface AnalysisRow {
+  id: string; project_id: string; domain: string; submitted_url: string;
+  primary_origin: string | null; normalized_terminal_url: string | null;
+  status: ProRouteAnalysisStatus; schema_version: string; engine_version: string;
+  report: Record<string, unknown> | null; summary: Record<string, unknown>;
+  error_message: string | null; attempts: number; max_attempts: number;
+  available_at: Date | string; started_at: Date | string | null;
+  completed_at: Date | string | null; created_at: Date | string; updated_at: Date | string;
+}
+interface ClaimedRow extends AnalysisRow { lease_token: string }
+
+function mapRow(row: AnalysisRow): ProRouteAnalysisRecord {
+  return {
+    id: row.id, projectId: row.project_id, domain: row.domain,
+    submittedUrl: row.submitted_url, primaryOrigin: row.primary_origin,
+    normalizedTerminalUrl: row.normalized_terminal_url, status: row.status,
+    schemaVersion: row.schema_version, engineVersion: row.engine_version,
+    report: row.report, summary: row.summary ?? {}, errorMessage: row.error_message,
+    attempts: row.attempts, maxAttempts: row.max_attempts, availableAt: row.available_at,
+    startedAt: row.started_at, completedAt: row.completed_at,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+const SELECT_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_origin,
+  a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
+  a.report,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
+  a.started_at,a.completed_at,a.created_at,a.updated_at`;
+const HISTORY_COLUMNS = `a.id,a.project_id,p.domain,a.submitted_url,a.primary_origin,
+  a.normalized_terminal_url,a.status::text AS status,a.schema_version,a.engine_version,
+  NULL::jsonb AS report,a.summary,a.error_message,a.attempts,a.max_attempts,a.available_at,
+  a.started_at,a.completed_at,a.created_at,a.updated_at`;
+
+function projectDomain(submittedUrl: string): string {
+  const hostname = new URL(submittedUrl).hostname.toLowerCase();
+  return hostname.startsWith('www.') ? hostname.slice(4) : hostname;
+}
+
+export class PostgresProRouteAnalysisRepository {
+  constructor(private readonly client: Sql) {}
+
+  async create(input: { id: string; submittedUrl: string; engineVersion: string; maxAttempts?: number }): Promise<ProRouteAnalysisRecord> {
+    const maxAttempts = input.maxAttempts ?? 3;
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) throw new RangeError('maxAttempts must be between 1 and 10');
+    const domain = projectDomain(input.submittedUrl);
+    return this.client.begin(async (tx) => {
+      await tx.unsafe('SELECT pg_advisory_xact_lock(hashtext($1))', [domain]);
+      const existing = await tx.unsafe<Array<{ id: string }>>(
+        'SELECT id FROM projects WHERE domain=$1 ORDER BY created_at,id LIMIT 1 FOR UPDATE', [domain],
+      );
+      let projectId = existing[0]?.id;
+      if (!projectId) {
+        const created = await tx.unsafe<Array<{ id: string }>>(
+          'INSERT INTO projects (name,domain) VALUES ($1,$2) RETURNING id', [domain, domain],
+        );
+        projectId = created[0]?.id;
+      }
+      if (!projectId) throw new Error('Unable to create or locate the site project');
+      const rows = await tx.unsafe<AnalysisRow[]>(
+        `INSERT INTO pro_route_analyses
+          (id,project_id,submitted_url,engine_version,max_attempts,status,created_at,updated_at)
+         VALUES ($1::uuid,$2::uuid,$3,$4,$5,'queued',now(),now())
+         RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
+           submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
+           schema_version,engine_version,report,summary,error_message,attempts,max_attempts,
+           available_at,started_at,completed_at,created_at,updated_at`,
+        [input.id, projectId, input.submittedUrl, input.engineVersion, maxAttempts],
+      );
+      if (!rows[0]) throw new Error('Unable to persist Pro route analysis');
+      return mapRow(rows[0]);
+    });
+  }
+
+  /** Atomically leases one queued or expired run; concurrent workers cannot claim the same run. */
+  async claimNext(input: { workerId: string; leaseMs: number; now?: string; analysisId?: string }): Promise<ClaimedProRouteAnalysis | null> {
+    const now = input.now ?? new Date().toISOString();
+    if (!input.workerId.trim()) throw new TypeError('workerId must be non-empty');
+    if (!Number.isInteger(input.leaseMs) || input.leaseMs < 30_000 || input.leaseMs > 300_000) {
+      throw new RangeError('leaseMs must be between 30000 and 300000');
+    }
+    const expiresAt = new Date(Date.parse(now) + input.leaseMs).toISOString();
+    return this.client.begin(async (tx) => {
+      await tx.unsafe(
+        `UPDATE pro_route_analyses SET status='failed',error_message=COALESCE(error_message,'Worker lease expired after maximum attempts'),
+          lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,completed_at=$1::timestamptz,updated_at=$1::timestamptz
+         WHERE status='running' AND lease_expires_at <= $1::timestamptz AND attempts >= max_attempts`,
+        [now],
+      );
+      const rows = await tx.unsafe<ClaimedRow[]>(
+        `WITH candidate AS (
+          SELECT id FROM pro_route_analyses
+          WHERE attempts < max_attempts AND (
+            (status='queued' AND available_at <= $1::timestamptz)
+            OR (status='running' AND lease_expires_at <= $1::timestamptz)
+          )
+          AND ($5::uuid IS NULL OR id=$5::uuid)
+          ORDER BY available_at,created_at,id
+          LIMIT 1 FOR UPDATE SKIP LOCKED
+        )
+        UPDATE pro_route_analyses a SET status='running',attempts=a.attempts+1,
+          lease_token=$2::uuid,lease_owner=$3,lease_expires_at=$4::timestamptz,
+          started_at=COALESCE(a.started_at,$1::timestamptz),updated_at=$1::timestamptz
+        FROM candidate c,projects p
+        WHERE a.id=c.id AND p.id=a.project_id
+        RETURNING ${SELECT_COLUMNS},a.lease_token`,
+        [now, randomUUID(), input.workerId, expiresAt, input.analysisId ?? null],
+      );
+      if (!rows[0]) return null;
+      return { analysis: mapRow(rows[0]), leaseToken: rows[0].lease_token };
+    });
+  }
+
+  async isLeaseActive(id: string, leaseToken: string): Promise<boolean> {
+    const rows = await this.client.unsafe<Array<{ active: boolean }>>(
+      `SELECT EXISTS (SELECT 1 FROM pro_route_analyses
+        WHERE id=$1::uuid AND status='running' AND lease_token=$2::uuid
+          AND lease_expires_at > now()) AS active`,
+      [id, leaseToken],
+    );
+    return rows[0]?.active === true;
+  }
+
+  async complete(id: string, leaseToken: string, report: Record<string, unknown>): Promise<ProRouteAnalysisRecord> {
+    const request = report.request as Record<string, unknown> | undefined;
+    const summary = report.summary as Record<string, unknown> | undefined;
+    const reportStatus = report.status;
+    const status: ProRouteAnalysisStatus =
+      reportStatus === 'blocked' ? 'blocked' : reportStatus === 'partial' ? 'partial' : 'completed';
+    const rows = await this.client.unsafe<AnalysisRow[]>(
+      `UPDATE pro_route_analyses SET status=$1::pro_route_analysis_status,
+        primary_origin=$2,normalized_terminal_url=$3,report=$4::text::jsonb,
+        summary=$5::text::jsonb,error_message=NULL,lease_token=NULL,lease_owner=NULL,
+        lease_expires_at=NULL,completed_at=now(),updated_at=now()
+       WHERE id=$6::uuid AND status='running' AND lease_token=$7::uuid
+       RETURNING id,project_id,(SELECT p.domain FROM projects p WHERE p.id=pro_route_analyses.project_id) AS domain,
+         submitted_url,primary_origin,normalized_terminal_url,status::text AS status,
+         schema_version,engine_version,report,summary,error_message,attempts,max_attempts,
+         available_at,started_at,completed_at,created_at,updated_at`,
+      [status, typeof request?.primaryOrigin === 'string' ? request.primaryOrigin : null,
+        typeof request?.normalizedTerminalUrl === 'string' ? request.normalizedTerminalUrl : null,
+        JSON.stringify(report), JSON.stringify(summary ?? {}), id, leaseToken],
+    );
+    if (!rows[0]) throw new Error('Pro route analysis lease is no longer valid');
+    return mapRow(rows[0]);
+  }
+
+  async fail(id: string, leaseToken: string, error: string, retryDelayMs = 30_000): Promise<void> {
+    if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 3_600_000) {
+      throw new RangeError('retryDelayMs must be between 0 and 3600000');
+    }
+    await this.client.unsafe(
+      `UPDATE pro_route_analyses SET
+        status=CASE WHEN attempts < max_attempts THEN 'queued'::pro_route_analysis_status ELSE 'failed'::pro_route_analysis_status END,
+        available_at=CASE WHEN attempts < max_attempts THEN now()+($1::int * interval '1 millisecond') ELSE available_at END,
+        error_message=$2,lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,
+        completed_at=CASE WHEN attempts < max_attempts THEN NULL ELSE now() END,updated_at=now()
+       WHERE id=$3::uuid AND status='running' AND lease_token=$4::uuid`,
+      [retryDelayMs, error.slice(0, 1000), id, leaseToken],
+    );
+  }
+
+  async cancel(id: string): Promise<boolean> {
+    const rows = await this.client.unsafe<Array<{ id: string }>>(
+      `UPDATE pro_route_analyses SET status='cancelled',error_message='Cancelled by user',
+        lease_token=NULL,lease_owner=NULL,lease_expires_at=NULL,completed_at=now(),updated_at=now()
+       WHERE id=$1::uuid AND status IN ('queued','running') RETURNING id`, [id],
+    );
+    return rows.length > 0;
+  }
+
+  async get(id: string): Promise<ProRouteAnalysisRecord | null> {
+    const rows = await this.client.unsafe<AnalysisRow[]>(
+      `SELECT ${SELECT_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
+       WHERE a.id=$1::uuid LIMIT 1`, [id],
+    );
+    return rows[0] ? mapRow(rows[0]) : null;
+  }
+
+  async list(domain: string, limit = 50): Promise<ProRouteAnalysisRecord[]> {
+    const normalizedDomain = domain.toLowerCase().replace(/^www\./, '');
+    const rows = await this.client.unsafe<AnalysisRow[]>(
+      `SELECT ${HISTORY_COLUMNS} FROM pro_route_analyses a JOIN projects p ON p.id=a.project_id
+       WHERE p.domain=$1 ORDER BY a.created_at DESC,a.id DESC LIMIT $2`,
+      [normalizedDomain, Math.max(1, Math.min(100, Math.trunc(limit)))],
+    );
+    return rows.map(mapRow);
+  }
+}
