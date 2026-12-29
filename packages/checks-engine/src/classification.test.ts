@@ -69,6 +69,36 @@ describe('classifyCheckResult', () => {
     });
   });
 
+  it('applies the approved check-specific classifications', () => {
+    expect(
+      classifyCheckResult(result({ check: 'missing_h1', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(result({ check: 'duplicate_canonical', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(result({ check: 'hreflang_consistency', severity: 'warning' })),
+    ).toMatchObject({
+      resultClass: 'serious_problem',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({ check: 'html_extraction_incomplete', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'coverage_note',
+      confidence: 'low',
+      visibility: 'details',
+    });
+  });
+
   it('does not promote incomplete data through overrides', () => {
     const classified = classifyCheckResult(
       result({
