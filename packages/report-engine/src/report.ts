@@ -155,7 +155,12 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   for (const result of checkResults) {
     if (result.status !== 'failed') continue;
     const classification = classifyCheckResult(result);
-    if (classification.resultClass !== 'critical_problem' && classification.resultClass !== 'serious_problem') continue;
+    if (
+      classification.resultClass !== 'critical_problem' &&
+      classification.resultClass !== 'serious_problem'
+    ) {
+      continue;
+    }
     const rootCauseId = result.evidence.rootCauseId;
     if (typeof rootCauseId !== 'string' || rootCauseId.length === 0) continue;
     const confidence = result.evidence.confidence === 'confirmed' || result.evidence.confidence === 'probable'
@@ -229,7 +234,16 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
           ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
           : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     return {
-      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.status, finding.resultClass, finding.message, finding.recommendation]),
+      id: JSON.stringify([
+        finding.check,
+        finding.category,
+        finding.scope,
+        finding.severity,
+        finding.status,
+        finding.resultClass,
+        finding.message,
+        finding.recommendation,
+      ]),
       checks: [finding.check],
       title: finding.message,
       explanation: finding.message,
