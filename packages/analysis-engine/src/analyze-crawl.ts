@@ -18,8 +18,6 @@ function resolveRelationshipScoringOwner(result: CheckResult): ScoreModuleId | n
     : [];
   if (signalTypes.includes('canonical')) return 'canonical';
   if (signalTypes.includes('hreflang')) return 'international_seo';
-  if (signalTypes.includes('internal-link')) return 'internal_links';
-  if (signalTypes.includes('sitemap')) return 'sitemap';
   return null;
 }
 
