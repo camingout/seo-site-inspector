@@ -1206,43 +1206,70 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     totalPages: pages.length,
     ...(input.notApplicableModules === undefined ? {} : { notApplicableModules: input.notApplicableModules }),
     ...(input.scoringConfig === undefined ? {} : { config: input.scoringConfig }),
-    results: checkResults.map((result) => ({
-      check: result.check,
-      category: result.category,
-      scope: result.scope,
-      severity: result.severity,
-      status: result.status,
-      url: result.url,
-      ...(result.check.startsWith('seo_relationship_') || result.check === 'sitemap_truncated' || result.check === 'crawl_blocked' ||
-        result.check === 'crawl_page_errors' || result.check === 'sitemap_url_http_status' ||
-        result.check === 'sitemap_url_noindex' || result.check === 'sitemap_url_fetchability' ||
-        result.check === 'internal_link_broken' || result.check === 'internal_link_target_status'
-        ? { scoringOwner: null } : {}),
-      ...(result.check === 'sitemap_url_canonical_mismatch' ? { scoringOwner: 'canonical' as const } : {}),
-      ...(result.check === 'internal_link_redirect' &&
-        sitemapUrlsForScoring.has(normalizeUrl(result.url))
-        ? { scoringOwner: null } : {}),
-      ...(result.check === 'internal_link_target_blocked' ||
+    results: checkResults.map((result) => {
+      const classification = classifyCheckResult(result);
+      const affectedUrls = extractAffectedSourceUrls(result);
+      return {
+        check: result.check,
+        category: result.category,
+        scope: result.scope,
+        severity: result.severity,
+        status: result.status,
+        url: result.url,
+        resultClass: classification.resultClass,
+        ...(typeof result.evidence.rootCauseId === 'string'
+          ? { rootCauseId: result.evidence.rootCauseId }
+          : {}),
+        ...(affectedUrls ? { affectedUrls } : {}),
+        ...((result.check.startsWith('seo_relationship_') &&
+          result.check !== 'seo_relationship_redirected_url') ||
+          result.check === 'sitemap_truncated' ||
+          result.check === 'crawl_blocked' ||
+          result.check === 'crawl_page_errors' ||
+          result.check === 'sitemap_url_http_status' ||
+          result.check === 'sitemap_url_noindex' ||
+          result.check === 'sitemap_url_fetchability' ||
+          result.check === 'internal_link_broken' ||
+          result.check === 'internal_link_target_status'
+          ? { scoringOwner: null }
+          : {}),
+        ...(result.check === 'seo_relationship_redirected_url'
+          ? { scoringOwner: resolveRelationshipScoringOwner(result) }
+          : {}),
+        ...(result.check === 'sitemap_url_canonical_mismatch'
+          ? { scoringOwner: 'canonical' as const }
+          : {}),
+        ...(result.check === 'internal_link_redirect' &&
+          sitemapUrlsForScoring.has(normalizeUrl(result.url))
+          ? { scoringOwner: null }
+          : {}),
+        ...(result.check === 'internal_link_target_blocked' ||
         result.check === 'internal_link_target_unverified'
-        ? {
-            scoringOwner: queuedUrlsForScoring.has(normalizeUrl(result.url))
-              ? null
-              : 'crawlability_indexability' as const,
-          } : {}),
-      ...(result.check === 'robots_txt_access' && result.status === 'failed' ? {
-        affectedRatio: Number(result.evidence.affectedRatio ?? 1),
-      } : {}),
-      ...(result.check === 'crawl_http_status_availability' && result.status === 'failed' ? {
-        affectedRatio: Number(result.evidence.failureRatio ?? 0),
-      } : {}),
-      ...(result.check === 'sitemap_discovered_url_coverage' ? {
-        // A partial crawl is a biased sample: retain observed missing URLs as
-        // diagnostics, but do not turn the partial ratio into a Health Score penalty.
-        affectedRatio: result.evidence.coverageComplete === true
-          ? Number(result.evidence.missingFromSitemapRatio ?? 0)
-          : 0,
-      } : {}),
-    })),
+          ? {
+              scoringOwner: queuedUrlsForScoring.has(normalizeUrl(result.url))
+                ? null
+                : 'crawlability_indexability' as const,
+            }
+          : {}),
+        ...(result.check === 'robots_txt_access' && result.status === 'failed'
+          ? { affectedRatio: Number(result.evidence.affectedRatio ?? 1) }
+          : {}),
+        ...(result.check === 'crawl_http_status_availability' &&
+          result.status === 'failed'
+          ? { affectedRatio: Number(result.evidence.failureRatio ?? 0) }
+          : {}),
+        ...(result.check === 'sitemap_discovered_url_coverage'
+          ? {
+              // A partial crawl is a biased sample: retain observed missing URLs as
+              // diagnostics, but do not turn the partial ratio into a Health Score penalty.
+              affectedRatio:
+                result.evidence.coverageComplete === true
+                  ? Number(result.evidence.missingFromSitemapRatio ?? 0)
+                  : 0,
+            }
+          : {}),
+      };
+    }),
   });
   const report = generateSeoAuditReport({ audit: base.report.audit, generatedAt: input.generatedAt, checkResults, healthScore, ...(sitemapProfile ? { sitemapProfile } : {}) });
   return { report, checkResults, ieaShadow };
