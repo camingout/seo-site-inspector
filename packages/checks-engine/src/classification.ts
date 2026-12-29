@@ -35,15 +35,19 @@ const CHECK_RESULT_CLASSES: Readonly<Record<string, CheckResultClassification['r
 
   // Additional crawl, sitemap and relationship policies introduced in this stage.
   crawl_blocked: 'coverage_note',
+  crawl_http_status_availability: 'serious_problem',
+  hreflang_reciprocity: 'serious_problem',
+  robots_txt_access: 'coverage_note',
+  robots_page_access: 'coverage_note',
   crawl_skipped_urls: 'coverage_note',
   sitemap_truncated: 'coverage_note',
   sitemap_discovered_url_coverage: 'recommendation',
   sitemap_url_fetchability: 'coverage_note',
   sitemap_url_noindex: 'serious_problem',
   sitemap_url_canonical_mismatch: 'serious_problem',
-  page_indexability_directives: 'serious_problem',
-  internal_link_redirect: 'serious_problem',
-  internal_link_target_blocked: 'serious_problem',
+  page_indexability_directives: 'heuristic_signal',
+  internal_link_redirect: 'recommendation',
+  internal_link_target_blocked: 'coverage_note',
   internal_link_target_status: 'serious_problem',
 };
 
@@ -83,9 +87,13 @@ const CHECK_SCORING_ELIGIBILITY: Readonly<
   sitemap_url_fetchability: 'excluded',
   sitemap_url_noindex: 'included',
   sitemap_url_canonical_mismatch: 'included',
-  page_indexability_directives: 'included',
-  internal_link_redirect: 'included',
-  internal_link_target_blocked: 'included',
+  crawl_http_status_availability: 'included',
+  hreflang_reciprocity: 'included',
+  robots_txt_access: 'excluded',
+  robots_page_access: 'excluded',
+  page_indexability_directives: 'excluded',
+  internal_link_redirect: 'excluded',
+  internal_link_target_blocked: 'excluded',
   internal_link_target_status: 'included',
 };
 
@@ -119,10 +127,13 @@ const CHECK_GUIDANCE: Readonly<Record<string, CheckResultClassification['guidanc
     source: 'google',
     reference: 'Search Central: canonical URLs',
   },
-  page_indexability_directives: {
+  page_indexability_directives: { source: 'internal' },
+  hreflang_reciprocity: {
     source: 'google',
-    reference: 'Search Central: robots meta tag',
+    reference: 'Search Central: localized versions',
   },
+  crawl_http_status_availability: { source: 'web_standard' },
+  internal_link_target_status: { source: 'web_standard' },
   internal_link_redirect: { source: 'web_standard' },
   internal_link_target_blocked: { source: 'web_standard' },
   internal_link_target_status: { source: 'web_standard' },
@@ -172,8 +183,7 @@ function resolvePolicyClass(
       : undefined;
   const sitemapFetchabilityClass =
     result.check === 'sitemap_url_fetchability'
-      ? result.evidence?.skipClassification === 'robots_disallow' ||
-        result.evidence?.skipClassification === 'robots_forbidden'
+      ? result.evidence?.skipClassification === 'robots_disallow'
         ? 'serious_problem'
         : 'coverage_note'
       : undefined;
@@ -225,8 +235,7 @@ function resolveScoringEligibility(
     return 'excluded';
   }
   if (result.check === 'sitemap_url_fetchability') {
-    return result.evidence?.skipClassification === 'robots_disallow' ||
-      result.evidence?.skipClassification === 'robots_forbidden'
+    return result.evidence?.skipClassification === 'robots_disallow'
       ? 'included'
       : 'excluded';
   }
