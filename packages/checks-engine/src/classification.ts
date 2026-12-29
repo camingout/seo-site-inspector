@@ -270,14 +270,14 @@ function resolvePolicyClass(
       : undefined;
   const internalLinkBrokenClass =
     result.check === 'internal_link_broken' &&
-    result.evidence.targetStatus === null &&
-    result.evidence.targetError !== null &&
-    result.evidence.targetError !== undefined
+    result.evidence?.targetStatus === null &&
+    result.evidence?.targetError !== null &&
+    result.evidence?.targetError !== undefined
       ? 'coverage_note'
       : undefined;
   const crawlHttpStatusClass =
     result.check === 'crawl_http_status_availability'
-      ? result.evidence.error !== null && result.evidence.status === null
+      ? result.evidence?.error !== null && result.evidence?.status === null
         ? 'coverage_note'
         : result.status === 'failed' && result.severity === 'warning'
           ? 'recommendation'
@@ -372,7 +372,7 @@ function resolveScoringEligibility(
 }
 
 function sitemapFailureCodes(result: CheckResult): string[] {
-  const failures = result.evidence.failures;
+  const failures = result.evidence?.failures;
   if (!Array.isArray(failures)) return [];
   return failures.flatMap((failure) => {
     if (!failure || typeof failure !== 'object' || Array.isArray(failure)) return [];
