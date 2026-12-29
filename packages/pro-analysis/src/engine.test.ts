@@ -167,6 +167,12 @@ describe('runProRouteAnalysis', () => {
     expect(result.graph?.checkpoint?.crossPageContext?.sitemapEntries.map((entry) => entry.loc))
       .toContain(terminalUrl);
     expect(result.crossPageAnalysis?.analyzedPages).toBe(3);
+    expect(result.crossPageAnalysis?.sitemapPresence).toContainEqual(
+      expect.objectContaining({ url: terminalUrl, status: 'present' }),
+    );
+    expect(result.crossPageAnalysis?.sitemapPresence).not.toContainEqual(
+      expect.objectContaining({ url: unrelatedListedUrl }),
+    );
   });
 
   it('analyzes only the submitted homepage even when it links to other pages and has hreflang', async () => {
