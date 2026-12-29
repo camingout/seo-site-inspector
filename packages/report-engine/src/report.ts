@@ -256,9 +256,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     discoveredUrlCount: Number(sitemapCoverageResult.evidence.discoveredUrlCount ?? 0),
     inSitemapCount: Number(sitemapCoverageResult.evidence.inSitemapCount ?? 0),
     missingFromSitemapCount: Number(sitemapCoverageResult.evidence.missingFromSitemapCount ?? 0),
-    missingFromSitemapPercent: Number(
-      sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0,
-    ),
+    missingFromSitemapPercent: Number(sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0),
     missingUrls: Array.isArray(sitemapCoverageResult.evidence.missingUrls)
       ? sitemapCoverageResult.evidence.missingUrls
           .filter((url): url is string => typeof url === 'string')
