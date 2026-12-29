@@ -226,6 +226,53 @@ describe.skipIf(!repository)('Pro route worker PostgreSQL integration', () => {
     },
   );
 
+  it('reports a terminal partial result when the resumable slice ceiling is reached', async () => {
+    const id = randomUUID();
+    const domain = id + '.example';
+    const submittedUrl = 'https://' + domain + '/product';
+    const primaryOrigin = 'https://' + domain;
+
+    mocks.runSiteProRouteAnalysis.mockResolvedValueOnce(
+      makeSliceResult(submittedUrl, primaryOrigin, true),
+    );
+
+    try {
+      await repository!.create({
+        id,
+        submittedUrl,
+        engineVersion: 'worker-slice-limit-test',
+        maxAttempts: 1,
+      });
+
+      const result = await executeProRouteWorkerOnce(client!, 'integration-slice-limit', 60_000);
+
+      expect(result).toMatchObject({
+        status: 'completed',
+        analysisId: id,
+        analysisStatus: 'partial',
+        attempts: 1,
+      });
+      expect(await repository!.get(id)).toMatchObject({
+        id,
+        status: 'partial',
+        report: {
+          status: 'partial',
+          execution: {
+            stopReasons: ['Maximum worker slice limit reached'],
+          },
+        },
+        checkpoint: null,
+      });
+      const events = await repository!.listEvents(id);
+      expect(events.map((event) => event.event)).toContain('analysis_completed');
+      expect(events.map((event) => event.event)).not.toContain('checkpoint_saved');
+    } finally {
+      if (client) {
+        await client.unsafe('DELETE FROM projects WHERE domain=$1', [domain]);
+      }
+    }
+  });
+
   it('records user cancellation without classifying it as a worker error or retrying it', async () => {
     const id = randomUUID();
     const domain = id + '.example';
