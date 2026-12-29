@@ -399,10 +399,7 @@ describe('toProRouteAnalysisReport', () => {
   });
 
   it('reports each requested page separately when multiple requests share one final URL', () => {
-    const requestedUrls = [
-      'https://www.example.com/legacy-a',
-      'https://www.example.com/legacy-b',
-    ];
+    const requestedUrls = ['https://www.example.com/legacy-a', 'https://www.example.com/legacy-b'];
     const finalUrl = 'https://www.example.com/product';
     const makeFetchedPage = (requestedUrl: string, title: string): ProFetchedRoutePage => ({
       ...terminalPage,
