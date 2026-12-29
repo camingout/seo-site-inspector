@@ -96,7 +96,9 @@ export async function GET(request: Request, context: {
     const severityCounts = Object.fromEntries(
       ['critical', 'error', 'warning', 'notice', 'recommendation'].map((severity) => [
         severity,
-        report.findings.filter((finding) => finding.status === 'failed' && finding.severity === severity).length,
+        report.findings.filter(
+          (finding) => finding.status === 'failed' && finding.severity === severity,
+        ).length,
       ]),
     );
 
