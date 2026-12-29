@@ -174,7 +174,10 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     }
     if (
       result.status === 'failed' &&
-      classification.resultClass !== 'coverage_note' &&
+      (
+        classification.resultClass === 'critical_problem' ||
+        classification.resultClass === 'serious_problem'
+      ) &&
       result.scope === 'page'
     ) {
       affectedPages.add(result.url);
