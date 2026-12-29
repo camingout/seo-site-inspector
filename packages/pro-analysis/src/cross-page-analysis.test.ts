@@ -280,4 +280,156 @@ describe('analyzeProCrossPageRelationships', () => {
     );
     expect(result.analyzedPages).toBe(1);
   });
+  it('prefers the full shared Page Analysis context over compact Discovery facts', () => {
+    const sourceUrl = origin + '/source';
+    const targetUrl = origin + '/target';
+    const source = fetchedPage(sourceUrl, {
+      pageFacts: {
+        sourceUrl,
+        canonical: null,
+        htmlLang: 'uk',
+        metaRobots: null,
+        metadataTraversalComplete: true,
+        hreflang: [],
+        links: [],
+      },
+      pageAnalysis: {
+        context: {
+          url: sourceUrl,
+          page: {
+            title: 'Source',
+            metaDescription: null,
+            canonical: targetUrl,
+            metaRobots: null,
+            htmlLang: 'uk-UA',
+            hreflang: [],
+            headings: [],
+            images: [],
+            diagnostics: {
+              duplicateTitleElements: 0,
+              duplicateMetaDescriptions: 0,
+              duplicateCanonicals: 0,
+              duplicateH1: 0,
+              metadataTraversalTruncated: false,
+            },
+          },
+        },
+        checkResults: [],
+      },
+    });
+    const target = fetchedPage(targetUrl, {
+      pageAnalysis: {
+        context: {
+          url: targetUrl,
+          page: {
+            title: 'Target',
+            metaDescription: null,
+            canonical: null,
+            metaRobots: 'noindex',
+            htmlLang: 'uk-UA',
+            hreflang: [],
+            headings: [],
+            images: [],
+            diagnostics: {
+              duplicateTitleElements: 0,
+              duplicateMetaDescriptions: 0,
+              duplicateCanonicals: 0,
+              duplicateH1: 0,
+              metadataTraversalTruncated: false,
+            },
+          },
+        },
+        checkResults: [],
+      },
+      indexable: false,
+    });
+
+    const result = analyzeProCrossPageRelationships(graph([source, target]));
+    const finding = result.checkResults.find(
+      (check) => check.check === 'seo_relationship_canonical_noindex',
+    );
+
+    expect(finding).toBeDefined();
+    expect(finding?.evidence).toMatchObject({
+      sourceUrl,
+      canonicalUrl: targetUrl,
+      noindexSources: ['meta robots'],
+    });
+    expect(result.pageAnalysisCoverage).toEqual({
+      fetchedPages: 2,
+      analyzedPages: 2,
+      incompletePages: 0,
+      relationshipFactsPages: 2,
+      unavailablePages: 0,
+    });
+  });
+
+  it('enriches Discovery graph edges without treating an unfetched target as verified', () => {
+    const sourceUrl = origin + '/source';
+    const targetUrl = origin + '/en/source';
+    const source = fetchedPage(sourceUrl);
+    const graphResult = graph([source]);
+    graphResult.nodes.push({
+      url: targetUrl,
+      kind: 'language_alternate',
+      requestedUrl: targetUrl,
+      finalUrl: null,
+      status: null,
+      contentType: null,
+      title: null,
+      htmlLang: null,
+      indexable: null,
+      robotsAllowed: null,
+      robotsStatus: null,
+      robotsHttpStatus: null,
+      robotsMatchedRule: null,
+      canonicalUrl: null,
+      fetchState: 'not_fetched',
+      failureReason: 'Not fetched because the page budget was reached',
+      redirectChain: [],
+    });
+    graphResult.edges.push({
+      from: sourceUrl,
+      to: targetUrl,
+      relation: 'hreflang',
+      source: 'hreflang',
+      verification: 'declared',
+      language: 'en',
+    });
+
+    const result = analyzeProCrossPageRelationships(graphResult);
+
+    expect(result.relationshipEvidence).toContainEqual(
+      expect.objectContaining({
+        from: sourceUrl,
+        to: targetUrl,
+        relation: 'hreflang',
+        verification: 'declared',
+        sourceState: 'verified',
+        targetState: 'not_fetched',
+        targetHttpStatus: null,
+        language: 'en',
+      }),
+    );
+    expect(result.checkResults).not.toContainEqual(
+      expect.objectContaining({ check: 'seo_relationship_hreflang_reciprocity' }),
+    );
+  });
+
+  it('reports incomplete standard Page Analysis separately from available relationship facts', () => {
+    const analyzed = fetchedPage(origin + '/source');
+    const incomplete = fetchedPage(origin + '/target', { pageAnalysis: null });
+
+    const result = analyzeProCrossPageRelationships(graph([analyzed, incomplete]));
+
+    expect(result.analyzedPages).toBe(1);
+    expect(result.pageAnalysisCoverage).toMatchObject({
+      fetchedPages: 2,
+      analyzedPages: 1,
+      incompletePages: 1,
+      relationshipFactsPages: 2,
+    });
+    expect(result.status).toBe('partial');
+  });
+
 });
