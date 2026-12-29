@@ -168,7 +168,10 @@ function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult 
       : signalTypes.includes('hreflang')
         ? 'international_seo'
         : null;
-  } else if (result.check === 'sitemap_url_http_status') {
+  } else if (
+    result.check === 'sitemap_url_http_status' ||
+    result.check === 'sitemap_url_noindex'
+  ) {
     scoringOwner = 'sitemap';
   } else if (result.check === 'sitemap_url_canonical_mismatch') {
     scoringOwner = 'canonical';
@@ -179,7 +182,6 @@ function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult 
         ? 'crawlability_indexability'
         : null;
   } else if (
-    result.check === 'sitemap_url_noindex' ||
     result.check === 'sitemap_truncated' ||
     result.check === 'crawl_blocked' ||
     result.check === 'crawl_skipped_urls' ||
