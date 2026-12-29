@@ -438,16 +438,24 @@ describe('calculateHealthScore', () => {
   it(
     'deduplicates different checks only when they share an explicit scoring root-cause key',
     () => {
-    const score = calculateHealthScore({
-      totalPages: 4,
-      results: [
-        result({ check: 'canonical_mismatch', url: 'https://example.com/a', scoringGroupId: 'root-cause-1' }),
-        result({ check: 'hreflang_target_mismatch', url: 'https://example.com/b', scoringGroupId: 'root-cause-1' }),
-      ],
-    });
-    const metadata = score.modules.find((item) => item.module === 'metadata');
+      const score = calculateHealthScore({
+        totalPages: 4,
+        results: [
+          result({
+            check: 'canonical_mismatch',
+            url: 'https://example.com/a',
+            scoringGroupId: 'root-cause-1',
+          }),
+          result({
+            check: 'hreflang_target_mismatch',
+            url: 'https://example.com/b',
+            scoringGroupId: 'root-cause-1',
+          }),
+        ],
+      });
+      const metadata = score.modules.find((item) => item.module === 'metadata');
 
-    expect(metadata?.failedChecks).toBe(1);
+      expect(metadata?.failedChecks).toBe(1);
       expect(metadata?.affectedPages).toBe(2);
     },
   );
