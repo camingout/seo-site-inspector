@@ -1654,6 +1654,9 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         ...(result.check === 'sitemap_url_noindex'
           ? { scoringOwner: 'crawlability_indexability' as const }
           : {}),
+        ...(result.check === 'internal_link_broken'
+          ? { scoringOwner: 'internal_links' as const }
+          : {}),
         ...(result.check === 'sitemap_url_fetchability' &&
         (result.evidence.skipClassification === 'robots_disallow' ||
           result.evidence.skipClassification === 'robots_forbidden')
