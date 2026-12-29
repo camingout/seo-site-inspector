@@ -94,7 +94,9 @@ describe('createProRoutePageFetcher', () => {
       requestedUrl: input,
       finalUrl: input,
       status: input.endsWith('/robots.txt') ? 404 : 200,
-      headers: { 'content-type': input.endsWith('/robots.txt') ? 'text/plain' : 'text/html; charset=utf-8' },
+      headers: {
+        'content-type': input.endsWith('/robots.txt') ? 'text/plain' : 'text/html; charset=utf-8',
+      },
       body: Buffer.from(input.endsWith('/robots.txt') ? '' : html),
       text: input.endsWith('/robots.txt') ? '' : html,
       redirectChain: [],
@@ -114,11 +116,22 @@ describe('createProRoutePageFetcher', () => {
       { lang: 'en', href: '/en/', resolvedUrl: 'https://example.com/en/' },
     ]);
     expect(result.canonicalUrl).toBe('https://example.com/canonical-target');
-    expect(result.pageFacts?.links).toEqual(expect.arrayContaining([
-      expect.objectContaining({ href: '/assets/site.css', resolvedUrl: 'https://example.com/assets/site.css' }),
-      expect.objectContaining({ href: '/assets/app.js', resolvedUrl: 'https://example.com/assets/app.js' }),
-      expect.objectContaining({ href: '/favicon.ico', resolvedUrl: 'https://example.com/favicon.ico' }),
-    ]));
+    expect(result.pageFacts?.links).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          href: '/assets/site.css',
+          resolvedUrl: 'https://example.com/assets/site.css',
+        }),
+        expect.objectContaining({
+          href: '/assets/app.js',
+          resolvedUrl: 'https://example.com/assets/app.js',
+        }),
+        expect.objectContaining({
+          href: '/favicon.ico',
+          resolvedUrl: 'https://example.com/favicon.ico',
+        }),
+      ]),
+    );
   });
 
   it('runs full standard analysis for a fetched language-version URL', async () => {
