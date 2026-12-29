@@ -130,7 +130,6 @@ const CHECK_SCORING_ELIGIBILITY: Readonly<
   crawl_non_document_responses: 'excluded',
   crawl_unusable_document_responses: 'excluded',
   crawl_page_errors: 'excluded',
-  crawl_skipped_urls: 'excluded',
   sitemap_missing_recommendation: 'excluded',
   hreflang_reciprocity: 'included',
   robots_txt_access: 'excluded',
