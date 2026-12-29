@@ -105,15 +105,7 @@ function presentationFor(
  * Explicit metadata can refine failed checks; non-failed states remain
  * informational or coverage-only regardless of legacy severity.
  */
-export function classifyCheckResult(result: CheckClassificationInput): CheckResultClassification {
-  if (result.status === 'insufficient_data') {
-    return presentationFor('coverage_note', result.status);
-  }
-
-  if (result.status === 'skipped' || result.status === 'passed') {
-    return presentationFor('information', result.status);
-  }
-
+function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassification['resultClass'] {
   const rawSignalTypes = result.evidence?.signalTypes;
   const signalTypes = Array.isArray(rawSignalTypes)
     ? rawSignalTypes.filter((value): value is string => typeof value === 'string')
@@ -153,13 +145,43 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
         : result.severity === 'recommendation'
           ? 'recommendation'
           : 'heuristic_signal');
-  const fallback = presentationFor(inferredClass, result.status);
-  const explicit = result.classification;
+  return result.classification?.resultClass ?? inferredClass;
+}
 
+function scoringEligibilityFor(
+  resultClass: CheckResultClassification['resultClass'],
+): CheckResultClassification['scoringEligibility'] {
+  return resultClass === 'critical_problem' || resultClass === 'serious_problem'
+    ? 'included'
+    : 'excluded';
+}
+
+/**
+ * Keeps presentation classification specific to the observed outcome while
+ * preserving the underlying check's stable eligibility for Health Score.
+ * A passed serious check is still an evaluated score input; a passed advisory
+ * or coverage diagnostic is not a score input.
+ */
+export function classifyCheckResult(result: CheckClassificationInput): CheckResultClassification {
+  const policyClass = resolvePolicyClass(result);
+  const scoringEligibility =
+    result.classification?.scoringEligibility ?? scoringEligibilityFor(policyClass);
+
+  if (result.status === 'insufficient_data') {
+    return { ...presentationFor('coverage_note', result.status), scoringEligibility };
+  }
+
+  if (result.status === 'skipped' || result.status === 'passed') {
+    return { ...presentationFor('information', result.status), scoringEligibility };
+  }
+
+  const fallback = presentationFor(policyClass, result.status);
+  const explicit = result.classification;
   return {
     resultClass: explicit?.resultClass ?? fallback.resultClass,
     confidence: explicit?.confidence ?? fallback.confidence,
     visibility: explicit?.visibility ?? fallback.visibility,
     guidance: explicit?.guidance ?? fallback.guidance,
+    scoringEligibility,
   };
 }
