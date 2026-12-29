@@ -174,6 +174,14 @@ describe('toProRouteAnalysisReport', () => {
     expect(report.execution?.stopReasons).toEqual(['Maximum fetched-page limit reached']);
   });
 
+  it('marks a report partial when an in-scope route page could not be fetched', () => {
+    const report = toProRouteAnalysisReport(successfulResult({
+      stats: { fetchedPages: 2, failedPages: 1, skippedDuplicates: 0, truncated: false },
+    }));
+
+    expect(report.status).toBe('partial');
+  });
+
   it('rejects a successful preflight result without a graph', () => {
     const result = successfulResult();
     result.graph = null;
