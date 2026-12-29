@@ -1529,11 +1529,13 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'crawl_blocked' ||
         result.check === 'crawl_page_errors' ||
         result.check === 'sitemap_url_http_status' ||
-        result.check === 'sitemap_url_noindex' ||
         result.check === 'sitemap_url_fetchability'
           ? { scoringOwner: null }
           : {}),
         ...(result.check === 'sitemap_url_http_status'
+          ? { scoringOwner: 'sitemap' as const }
+          : {}),
+        ...(result.check === 'sitemap_url_noindex'
           ? { scoringOwner: 'sitemap' as const }
           : {}),
         ...(result.check === 'sitemap_url_fetchability' &&
