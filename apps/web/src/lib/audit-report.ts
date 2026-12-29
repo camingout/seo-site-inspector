@@ -104,13 +104,18 @@ export function getFindingModuleSeverities(
     critical: 0, error: 1, warning: 2, notice: 3, recommendation: 4,
   };
   const problemFindings = findings.filter((finding) => finding.status !== 'insufficient_data');
-  const filtered = severity === null
-    ? problemFindings
-    : problemFindings.filter((finding) => finding.severity === severity);
+  const filtered =
+    severity === null
+      ? problemFindings
+      : problemFindings.filter((finding) => finding.severity === severity);
   const severities: Record<string, ReportSeverity> = {};
   for (const finding of filtered) {
     const moduleId = findingModuleId(finding.category);
-    if (moduleId !== null && (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])) {
+    if (
+      moduleId !== null &&
+      (severities[moduleId] === undefined ||
+        rank[finding.severity] < rank[severities[moduleId]])
+    ) {
       severities[moduleId] = finding.severity;
     }
   }
