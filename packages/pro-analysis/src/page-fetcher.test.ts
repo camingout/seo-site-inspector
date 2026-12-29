@@ -192,5 +192,4 @@ describe('createProRoutePageFetcher', () => {
     );
     expect(fetchDocument).not.toHaveBeenCalled();
   });
-
 });
