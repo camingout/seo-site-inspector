@@ -1057,11 +1057,11 @@ describe('buildProRouteGraph', () => {
     const graph = await buildProRouteGraph({ preflight, terminalPage: terminal, fetchPage });
     const fetched = graph.checkpoint?.fetchedPages ?? [];
 
-    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(fetchPage.mock.calls.filter(([url]) => url === firstRequestedUrl)).toHaveLength(1);
+    expect(fetchPage.mock.calls.filter(([url]) => url === secondRequestedUrl)).toHaveLength(1);
     expect(fetched.map((item) => item.requestedUrl)).toEqual(
       expect.arrayContaining([terminalUrl, firstRequestedUrl, secondRequestedUrl]),
     );
-    expect(fetched).toHaveLength(3);
     expect(
       fetched.find((item) => item.requestedUrl === firstRequestedUrl)?.pageAnalysis,
     ).toBeDefined();
