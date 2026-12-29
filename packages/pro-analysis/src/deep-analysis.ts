@@ -321,7 +321,6 @@ function analyzeRelationshipDependencies(
     const sourceIdentities = new Set(sourceByIdentity.keys());
     const supportingRelationships = relationships.filter((relationship) => {
       const from = normalizeEvidenceUrl(relationship.from);
-      const to = normalizeEvidenceUrl(relationship.to);
       const targetMatches = [relationship.to, relationship.targetFinalUrl].some(
         (value) => value !== null && normalizeEvidenceUrl(value) === targetIdentity,
       );
