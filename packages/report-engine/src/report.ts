@@ -317,6 +317,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     const classification = classifyCheckResult({
       check: finding.check,
+      url: finding.url,
       status: finding.status,
       severity: finding.severity,
       classification: {
