@@ -7,14 +7,17 @@ export type {
 } from './types.js';
 
 export type ClassifiedCheckResult = CheckResult & CheckResultClassification;
-export type CheckClassificationInput = Pick<CheckResult, 'status' | 'severity'> & {
+export type CheckClassificationInput = Pick<
+  CheckResult,
+  'status' | 'severity'
+> & {
   classification?: Partial<CheckResultClassification>;
 };
 
 /**
  * Applies the shared, conservative presentation policy to a check result.
- * Explicit classification metadata always wins; legacy severity/status are
- * used only as a compatibility fallback while checks migrate to the contract.
+ * Explicit metadata can refine failed checks; non-failed states remain
+ * informational or coverage-only regardless of legacy severity.
  */
 export function classifyCheckResult(
   result: CheckClassificationInput,
@@ -66,11 +69,12 @@ export function classifyCheckResult(
     };
   }
 
-  const canOverride = result.status === 'failed';
+  if (result.status !== 'failed') return fallback;
+
   return {
-    resultClass: canOverride ? explicit?.resultClass ?? fallback.resultClass : fallback.resultClass,
-    confidence: canOverride ? explicit?.confidence ?? fallback.confidence : fallback.confidence,
-    visibility: canOverride ? explicit?.visibility ?? fallback.visibility : fallback.visibility,
-    guidance: canOverride ? explicit?.guidance ?? fallback.guidance : fallback.guidance,
+    resultClass: explicit?.resultClass ?? fallback.resultClass,
+    confidence: explicit?.confidence ?? fallback.confidence,
+    visibility: explicit?.visibility ?? fallback.visibility,
+    guidance: explicit?.guidance ?? fallback.guidance,
   };
 }
