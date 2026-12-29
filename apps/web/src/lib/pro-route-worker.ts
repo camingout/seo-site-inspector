@@ -99,14 +99,19 @@ export async function executeProRouteWorkerOnce(
           claim.leaseToken,
           report as unknown as Record<string, unknown>,
         );
+    const resumable = saved.status === 'queued';
     await repository.appendEvent({
       analysisId: claim.analysis.id, invocationId,
-      event: checkpoint?.resumable ? 'checkpoint_saved' : 'analysis_completed',
-      message: checkpoint?.resumable ? 'Checkpoint збережено; аналіз продовжиться наступним Worker' : 'Pro-аналіз завершено',
+      event: resumable ? 'checkpoint_saved' : 'analysis_completed',
+      message: resumable
+        ? 'Checkpoint збережено; аналіз продовжиться наступним Worker'
+        : saved.status === 'partial'
+          ? 'Pro-аналіз завершено з частковим результатом'
+          : 'Pro-аналіз завершено',
       details: { status: saved.status, attempts: saved.attempts, nodes: (report.summary as Record<string, unknown> | undefined)?.nodes ?? 0 },
     });
     return {
-      status: checkpoint?.resumable ? 'checkpoint_saved' : 'completed',
+      status: resumable ? 'checkpoint_saved' : 'completed',
       analysisId: saved.id,
       analysisStatus: saved.status,
       attempts: saved.attempts,
