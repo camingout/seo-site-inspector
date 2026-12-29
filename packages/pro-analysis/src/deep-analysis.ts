@@ -1,7 +1,4 @@
-import type {
-  ProCrossPageAnalysisResult,
-  ProRelationshipEvidence,
-} from './cross-page-analysis.js';
+import type { ProCrossPageAnalysisResult, ProRelationshipEvidence } from './cross-page-analysis.js';
 import type { ProFetchedRoutePage, ProGraphNode, ProRouteGraph } from './graph-traversal.js';
 
 type PageCheck = NonNullable<ProFetchedRoutePage['pageAnalysis']>['checkResults'][number];
@@ -296,7 +293,11 @@ function analyzeRelationshipDependencies(
     if (!targetIdentity) continue;
     const key = rootCauseId + '|' + targetIdentity;
     const group = groups.get(key) ?? { rootCauseId, targetUrl, findings: [] };
-    if (!group.findings.some((item) => item.check === check.check && item.url === check.url)) {
+    if (
+      !group.findings.some(
+        (item) => item.check === check.check && item.url === check.url,
+      )
+    ) {
       group.findings.push(check);
     }
     groups.set(key, group);
