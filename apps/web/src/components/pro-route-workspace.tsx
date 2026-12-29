@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import ScheduleCountdown from './schedule-countdown';
-import { classifyCheckResult } from '@seo-inspector/checks-engine';
 
 type ProStatus =
   'queued' | 'running' | 'completed' | 'partial' | 'blocked' | 'failed' | 'cancelled';
@@ -44,6 +43,9 @@ interface ProPageCheckResult {
   category: string;
   severity: 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
   status: 'passed' | 'failed' | 'skipped' | 'insufficient_data';
+  resultClass?: 'critical_problem' | 'serious_problem' | 'recommendation' | 'heuristic_signal' | 'information' | 'coverage_note';
+  confidence?: 'high' | 'medium' | 'low';
+  visibility?: 'main' | 'details' | 'hidden';
   message: string;
   recommendation: string | null;
 }
@@ -138,12 +140,12 @@ function PageAnalysisReport({
                   {pageAnalysis.pages.length ? (
                     <div className="mt-3 space-y-3">
                       {pageAnalysis.pages.map((page) => {
-                        const classifiedChecks = page.checkResults.map((check) => ({
-                          ...check,
-                          ...classifyCheckResult(check),
-                        }));
-                        const pageFindings = classifiedChecks.filter(
-                          (check) => check.visibility === 'main',
+                        const pageFindings = page.checkResults.filter(
+                          (check) =>
+                            check.visibility === 'main' ||
+                            (check.visibility === undefined &&
+                              check.status === 'failed' &&
+                              check.severity === 'critical'),
                         );
                         return (
                           <article
@@ -230,7 +232,7 @@ function PageAnalysisReport({
                                     Усі перевірки ({page.checkResults.length})
                                   </summary>
                                   <div className="mt-2 space-y-1">
-                                    {classifiedChecks.map((check, index) => (
+                                    {page.checkResults.map((check, index) => (
                                       <div
                                         key={check.check + index}
                                         className="flex flex-wrap items-baseline gap-x-2 rounded-md bg-canvas p-2 text-[11px]"
