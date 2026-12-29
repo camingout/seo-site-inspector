@@ -3,9 +3,17 @@ import {
   analyzeUrlRelationships,
   type RelationshipPageSnapshot,
 } from '@seo-inspector/analysis-engine';
+import { normalizeUrl } from '@seo-inspector/crawler';
 import type { ProRouteGraph } from './graph-traversal.js';
 
 type RelationshipCheck = ReturnType<typeof analyzeUrlRelationships>[number];
+
+export interface ProSitemapPresence {
+  url: string;
+  status: 'present' | 'missing' | 'unverified';
+  matchingSitemapUrls: string[];
+  sourceSitemaps: string[];
+}
 
 export interface ProCrossPageAnalysisResult {
   status: 'completed' | 'partial' | 'insufficient_data';
@@ -13,6 +21,7 @@ export interface ProCrossPageAnalysisResult {
   totalFindings: number;
   checkResults: RelationshipCheck[];
   sitemapInventoryComplete: boolean;
+  sitemapPresence: ProSitemapPresence[];
   robotsOrigins: number;
 }
 
@@ -64,11 +73,39 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
   const sitemapEntries = context?.sitemapEntries ?? [];
   const sitemapInventoryComplete = context?.sitemapInventoryComplete ?? false;
   const robotsByOrigin = context?.robotsByOrigin ?? {};
+  // Pro uses sitemap exclusively for selected-page membership. Do not pass
+  // its inventory into shared relationship analyzers, which also evaluate
+  // sitemap redirects, noindex, canonical and xhtml:link consistency.
+  const sitemapPresence = pages.map((page): ProSitemapPresence => {
+    const aliases = new Set(
+      [page.requestedUrl, page.finalUrl ?? '', ...page.redirectChain.flatMap((hop) => [hop.from, hop.to])]
+        .map((value) => {
+          try {
+            return value ? normalizeUrl(value) : null;
+          } catch {
+            return null;
+          }
+        })
+        .filter((value): value is string => value !== null),
+    );
+    const matchingEntries = sitemapEntries.filter((entry) => {
+      try {
+        return aliases.has(normalizeUrl(entry.loc));
+      } catch {
+        return false;
+      }
+    });
+    return {
+      url: page.finalUrl ?? page.requestedUrl,
+      status: matchingEntries.length > 0 ? 'present' : sitemapInventoryComplete ? 'missing' : 'unverified',
+      matchingSitemapUrls: matchingEntries.map((entry) => entry.loc),
+      sourceSitemaps: [...new Set(matchingEntries.map((entry) => entry.sourceSitemap))],
+    };
+  });
   const input = {
     startUrl: graph.primaryOrigin,
     pages,
-    sitemapEntries,
-    ...(context ? { sitemapInventoryComplete } : {}),
+    sitemapEntries: [],
     ...(Object.keys(robotsByOrigin).length > 0 ? { robotsByOrigin } : {}),
     ...(context?.userAgent ? { userAgent: context.userAgent } : {}),
   };
@@ -102,6 +139,7 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     totalFindings,
     checkResults,
     sitemapInventoryComplete,
+    sitemapPresence,
     robotsOrigins: Object.keys(robotsByOrigin).length,
   };
 }
