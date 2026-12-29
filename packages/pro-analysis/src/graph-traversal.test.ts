@@ -602,7 +602,7 @@ describe('buildProRouteGraph', () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(fetchPage).toHaveBeenCalledWith(breadcrumbUrl, expect.any(AbortSignal));
     expect(fetchPage).not.toHaveBeenCalledWith(linkedUrl, expect.anything());
-    expect(graph.nodes.find((node) => node.url === linkedUrl)?.fetchState).toBe('not_fetched');
+    expect(graph.nodes.map((node) => node.url)).not.toContain(linkedUrl);
   });
 
 
@@ -622,12 +622,12 @@ describe('buildProRouteGraph', () => {
           })),
         },
       }),
-      maxPages: 100,
+      maxPages: 1,
       maxLanguagePages: 30,
       fetchPage,
     });
 
-    expect(graph.limits).toMatchObject({ maxPages: 100, maxLanguagePages: 30 });
+    expect(graph.limits).toMatchObject({ maxPages: 1, maxLanguagePages: 30 });
     expect(fetchPage).not.toHaveBeenCalled();
     expect(graph.checkpoint?.languagePages).toBe(1);
     expect(graph.checkpoint?.languagePageUrls).toEqual(
@@ -768,7 +768,13 @@ describe('buildProRouteGraph', () => {
     const secondRequestedUrl = origin + '/legacy-product-b';
     const sharedFinalUrl = origin + '/product';
     const terminal = page(terminalUrl, {
-      internalLinks: [firstRequestedUrl, secondRequestedUrl],
+      pageFacts: {
+        sourceUrl: terminalUrl,
+        breadcrumbs: [
+          { targetUrl: firstRequestedUrl, position: 1, label: 'First parent' },
+          { targetUrl: secondRequestedUrl, position: 2, label: 'Second parent' },
+        ],
+      },
     });
     const fetchPage = vi.fn(async (url: string) =>
       page(url, { finalUrl: sharedFinalUrl, pageFacts: { sourceUrl: url, title: url } }),
