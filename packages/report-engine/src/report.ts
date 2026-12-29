@@ -143,6 +143,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   }
 
   const grouped = new Map<string, ReportFinding>();
+  // Count only page URLs with classified problems; raw failed-check totals remain separate.
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
