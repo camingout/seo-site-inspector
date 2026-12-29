@@ -274,7 +274,15 @@ export function runSitemapChecks(context: SitemapCheckContext, options: CheckRun
         : validStatus
           ? null
           : 'Вилучіть із sitemap недоступний URL або відновіть сторінку з відповіддю HTTP 200.',
-      { status: page.status, error: page.error, sourceSitemap: entry.sourceSitemap },
+      {
+        status: page.status,
+        error: page.error,
+        sourceSitemap: entry.sourceSitemap,
+        rootCauseId:
+          page.status !== null && page.status >= 400
+            ? `http-target:${normalized(page.finalUrl) ?? url}`
+            : null,
+      },
     ));
 
     const redirected = page.redirectCount > 0 || (page.finalUrl !== null && normalized(page.finalUrl) !== url);
