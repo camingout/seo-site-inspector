@@ -138,7 +138,6 @@ export async function runProRouteAnalysis(
         .map((entry) => ({
           loc: entry.loc,
           sourceSitemap: entry.sourceSitemap,
-          ...(entry.alternates?.length ? { alternates: entry.alternates } : {}),
         })),
       sitemapInventoryComplete:
         siteDiscovery !== null &&
