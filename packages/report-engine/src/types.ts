@@ -127,9 +127,9 @@ export interface ReportFindingEvidence {
 
 export interface ReportFinding {
   status: 'failed' | 'insufficient_data';
-  resultClass: CheckResultClass;
-  confidence: CheckConfidence;
-  visibility: CheckVisibility;
+  resultClass?: CheckResultClass;
+  confidence?: CheckConfidence;
+  visibility?: CheckVisibility;
   templateAssessment?: {
     classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
     templateKeys: string[];
