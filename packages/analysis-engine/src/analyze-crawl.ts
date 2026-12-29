@@ -1532,12 +1532,8 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
         result.check === 'sitemap_url_fetchability'
           ? { scoringOwner: null }
           : {}),
-        ...(result.check === 'sitemap_url_http_status'
-          ? { scoringOwner: 'sitemap' as const }
-          : {}),
-        ...(result.check === 'sitemap_url_noindex'
-          ? { scoringOwner: 'sitemap' as const }
-          : {}),
+        ...(result.check === 'sitemap_url_http_status' ? { scoringOwner: 'sitemap' as const } : {}),
+        ...(result.check === 'sitemap_url_noindex' ? { scoringOwner: 'sitemap' as const } : {}),
         ...(result.check === 'sitemap_url_fetchability' &&
         (result.evidence.skipClassification === 'robots_disallow' ||
           result.evidence.skipClassification === 'robots_forbidden')

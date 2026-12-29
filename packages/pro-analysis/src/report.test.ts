@@ -548,7 +548,9 @@ describe('toProRouteAnalysisReport', () => {
 
     expect(report.healthScore?.overallScore).toBe(72.5);
     expect(report.healthScore?.coverage).toBe(10);
-    expect(report.healthScore?.modules.find((module) => module.module === 'metadata')).toMatchObject({
+    expect(
+      report.healthScore?.modules.find((module) => module.module === 'metadata'),
+    ).toMatchObject({
       status: 'issues_found',
       totalChecks: 1,
       testedChecks: 1,
@@ -560,5 +562,4 @@ describe('toProRouteAnalysisReport', () => {
       incompletePages: 0,
     });
   });
-
 });

@@ -168,10 +168,7 @@ function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult 
       : signalTypes.includes('hreflang')
         ? 'international_seo'
         : null;
-  } else if (
-    result.check === 'sitemap_url_http_status' ||
-    result.check === 'sitemap_url_noindex'
-  ) {
+  } else if (result.check === 'sitemap_url_http_status' || result.check === 'sitemap_url_noindex') {
     scoringOwner = 'sitemap';
   } else if (result.check === 'sitemap_url_canonical_mismatch') {
     scoringOwner = 'canonical';
@@ -211,9 +208,7 @@ function toProScoringResult(result: ProScoringSourceResult): ScoringCheckResult 
     resultClass: classification.resultClass,
     scoringEligibility: classification.scoringEligibility,
     scoringOwner,
-    ...(typeof scoringGroupId === 'string' && scoringGroupId.trim()
-      ? { scoringGroupId }
-      : {}),
+    ...(typeof scoringGroupId === 'string' && scoringGroupId.trim() ? { scoringGroupId } : {}),
     ...(evidenceUrls.length > 0 ? { affectedUrls: [...new Set(evidenceUrls)] } : {}),
     ...(typeof result.evidence.affectedRatio === 'number'
       ? { affectedRatio: result.evidence.affectedRatio }

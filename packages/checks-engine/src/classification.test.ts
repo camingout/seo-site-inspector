@@ -72,12 +72,12 @@ describe('classifyCheckResult', () => {
   });
 
   it('applies the approved check-specific classifications', () => {
-    expect(
-      classifyCheckResult(result({ check: 'missing_h1', severity: 'warning' })),
-    ).toMatchObject({
-      resultClass: 'recommendation',
-      visibility: 'details',
-    });
+    expect(classifyCheckResult(result({ check: 'missing_h1', severity: 'warning' }))).toMatchObject(
+      {
+        resultClass: 'recommendation',
+        visibility: 'details',
+      },
+    );
     expect(
       classifyCheckResult(result({ check: 'duplicate_canonical', severity: 'warning' })),
     ).toMatchObject({
@@ -135,9 +135,7 @@ describe('classifyCheckResult', () => {
       visibility: 'details',
     });
     expect(
-      classifyCheckResult(
-        result({ check: 'page_indexability_directives', severity: 'warning' }),
-      ),
+      classifyCheckResult(result({ check: 'page_indexability_directives', severity: 'warning' })),
     ).toMatchObject({
       resultClass: 'serious_problem',
       visibility: 'details',
@@ -179,17 +177,13 @@ describe('classifyCheckResult', () => {
       visibility: 'details',
     });
     expect(
-      classifyCheckResult(
-        result({ check: 'internal_link_redirect', severity: 'warning' }),
-      ),
+      classifyCheckResult(result({ check: 'internal_link_redirect', severity: 'warning' })),
     ).toMatchObject({
       resultClass: 'serious_problem',
       visibility: 'details',
     });
     expect(
-      classifyCheckResult(
-        result({ check: 'html_extraction_incomplete', severity: 'warning' }),
-      ),
+      classifyCheckResult(result({ check: 'html_extraction_incomplete', severity: 'warning' })),
     ).toMatchObject({
       resultClass: 'coverage_note',
       confidence: 'low',

@@ -3,10 +3,7 @@ import type { CheckResult, CheckResultClassification } from './types.js';
 export type { CheckConfidence, CheckResultClass, CheckVisibility } from './types.js';
 
 export type ClassifiedCheckResult = CheckResult & CheckResultClassification;
-export type CheckClassificationInput = Pick<
-  CheckResult,
-  'check' | 'status' | 'severity'
-> & {
+export type CheckClassificationInput = Pick<CheckResult, 'check' | 'status' | 'severity'> & {
   url?: string;
   evidence?: Record<string, unknown>;
   classification?: Partial<CheckResultClassification>;
@@ -92,9 +89,7 @@ const CHECK_SCORING_ELIGIBILITY: Readonly<
   internal_link_target_status: 'included',
 };
 
-const CHECK_GUIDANCE: Readonly<
-  Record<string, CheckResultClassification['guidance']>
-> = {
+const CHECK_GUIDANCE: Readonly<Record<string, CheckResultClassification['guidance']>> = {
   missing_title: { source: 'google', reference: 'Search Central: title links' },
   missing_meta_description: { source: 'google', reference: 'Search Central: snippets' },
   title_quality: { source: 'internal' },
@@ -167,7 +162,9 @@ function isAuthUtilityPage(result: CheckClassificationInput): boolean {
   return /(?:^|\/)(?:sign-in|signin|login)(?:\/|$)/.test(path);
 }
 
-function resolvePolicyClass(result: CheckClassificationInput): CheckResultClassification['resultClass'] {
+function resolvePolicyClass(
+  result: CheckClassificationInput,
+): CheckResultClassification['resultClass'] {
   const signalTypes = signalTypesFor(result);
   const indexabilityClass =
     result.check === 'page_indexability_directives' && isAuthUtilityPage(result)
