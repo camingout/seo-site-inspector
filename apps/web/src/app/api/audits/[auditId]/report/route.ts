@@ -4,10 +4,12 @@ import type { SeoAuditReport } from '@seo-inspector/report-engine';
 import { isAuditId } from '@/lib/audit-progress';
 import { restoreLegacyHttpAvailability, type LegacyHttpUrlRow } from '@/lib/legacy-http-module';
 import {
+  effectiveFindingSeverity,
   getFindingModulePages,
   getFindingModuleSeverities,
   getSitemapFindingDetails,
   isInternalLinkFinding,
+  isProblemFinding,
   isReportSeverity,
   paginateReportFindings,
 } from '@/lib/audit-report';
@@ -136,10 +138,8 @@ export async function GET(
         report.findings.filter(
           (finding) =>
             finding.status === 'failed' &&
-            (finding.resultClass === 'critical_problem' ||
-              finding.resultClass === 'serious_problem' ||
-              (finding.resultClass === undefined && finding.severity !== 'recommendation')) &&
-            finding.severity === severity,
+            isProblemFinding(finding) &&
+            effectiveFindingSeverity(finding) === severity,
         ).length,
       ]),
     );
