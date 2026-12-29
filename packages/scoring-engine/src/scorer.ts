@@ -113,9 +113,10 @@ function scoreModule(
   ));
   const failedByRule = new Map<string, ScoringCheckResult[]>();
   for (const result of failed) {
-    const group = failedByRule.get(result.check) ?? [];
+    const groupKey = result.scoringGroupId ?? result.check;
+    const group = failedByRule.get(groupKey) ?? [];
     group.push(result);
-    failedByRule.set(result.check, group);
+    failedByRule.set(groupKey, group);
   }
 
   let penalty = 0;
