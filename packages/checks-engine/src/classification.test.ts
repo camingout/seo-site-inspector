@@ -190,7 +190,12 @@ describe('classifyCheckResult', () => {
 
   it('separates confirmed crawl problems from access and intent signals', () => {
     expectClassification(
-      { check: 'crawl_http_status_availability', severity: 'warning' },
+      {
+        check: 'crawl_http_status_availability',
+        severity: 'error',
+        status: 'failed',
+        evidence: { status: 404, error: null },
+      },
       { resultClass: 'serious_problem', scoringEligibility: 'included' },
     );
     expectClassification(
@@ -239,7 +244,7 @@ describe('classifyCheckResult', () => {
         status: 'passed',
         evidence: { status: 200, error: null },
       },
-      { resultClass: 'serious_problem', scoringEligibility: 'included' },
+      { resultClass: 'information', scoringEligibility: 'included' },
     );
     expectClassification(
       {
