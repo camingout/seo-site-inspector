@@ -175,9 +175,9 @@ export interface ActionableIssue {
   severity: CheckResult['severity'];
   scope: CheckResult['scope'];
   disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
-  resultClass: CheckResultClass;
-  confidence: CheckConfidence;
-  visibility: CheckVisibility;
+  resultClass?: CheckResultClass;
+  confidence?: CheckConfidence;
+  visibility?: CheckVisibility;
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: ActionableIssueCauseConfidence;
   /** One URL used to explain the complete evidence chain. */
