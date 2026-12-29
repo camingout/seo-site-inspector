@@ -1,10 +1,6 @@
 import type { CheckResult, CheckResultClassification } from './types.js';
 
-export type {
-  CheckConfidence,
-  CheckResultClass,
-  CheckVisibility,
-} from './types.js';
+export type { CheckConfidence, CheckResultClass, CheckVisibility } from './types.js';
 
 export type ClassifiedCheckResult = CheckResult & CheckResultClassification;
 export type CheckClassificationInput = Pick<CheckResult, 'status' | 'severity'> & {
@@ -60,16 +56,4 @@ export function classifyCheckResult(result: CheckClassificationInput): CheckResu
       resultClass: 'heuristic_signal',
       confidence: 'medium',
       visibility: 'details',
-      guidance: { source: 'internal' },
-    };
-  }
-
-  if (result.status !== 'failed') return fallback;
-
-  return {
-    resultClass: explicit?.resultClass ?? fallback.resultClass,
-    confidence: explicit?.confidence ?? fallback.confidence,
-    visibility: explicit?.visibility ?? fallback.visibility,
-    guidance: explicit?.guidance ?? fallback.guidance,
-  };
-}
+      guida...[truncated]
