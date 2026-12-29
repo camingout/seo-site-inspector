@@ -197,6 +197,14 @@ describe('toProRouteAnalysisReport', () => {
       sitemapInventoryComplete: true,
       sitemapPresence: [],
       robotsOrigins: 1,
+      pageAnalysisCoverage: {
+        fetchedPages: 1,
+        analyzedPages: 1,
+        incompletePages: 0,
+        relationshipFactsPages: 1,
+        unavailablePages: 0,
+      },
+      relationshipEvidence: [],
     };
 
     const report = toProRouteAnalysisReport(result);
@@ -568,6 +576,14 @@ describe('toProRouteAnalysisReport', () => {
       sitemapInventoryComplete: true,
       sitemapPresence: [],
       robotsOrigins: 1,
+      pageAnalysisCoverage: {
+        fetchedPages: 1,
+        analyzedPages: 1,
+        incompletePages: 0,
+        relationshipFactsPages: 1,
+        unavailablePages: 0,
+      },
+      relationshipEvidence: [],
     };
     const report = toProRouteAnalysisReport(result);
 
