@@ -1278,6 +1278,7 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
     const evidence = {
       ...observation,
       targetStatus: target?.status ?? null,
+      targetError: target?.error ?? null,
       finalUrl: target?.finalUrl ?? null,
       redirectChain: target?.redirectChain ?? [],
       queueStatus: queueItem?.status ?? null,
@@ -1286,9 +1287,11 @@ export function analyzeCrawlResult(input: AnalyzeCrawlResultInput): AuditAnalysi
       robotsAllowed: robotsDecision?.allowed ?? null,
       robotsMatchedRule: robotsDecision?.matchedRule ?? null,
       rootCauseId:
-        target && (target.error !== null || (target.status !== null && target.status >= 400))
-          ? `http-target:${normalizeUrl(target.finalUrl ?? observation.targetUrl)}`
-          : null,
+        target?.error !== null && target?.error !== undefined
+          ? `fetch-target:${normalizeUrl(target.finalUrl ?? observation.targetUrl)}`
+          : target && target.status !== null && target.status >= 400
+            ? `http-target:${normalizeUrl(target.finalUrl ?? observation.targetUrl)}`
+            : null,
     };
     const push = (
       check: string,
