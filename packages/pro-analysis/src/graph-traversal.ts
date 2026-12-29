@@ -146,18 +146,11 @@ function isWithinSiteScope(value: string, primaryOrigin: string): boolean {
   }
 }
 
-function languageTagsCompatible(left: string | null | undefined, right: string | null | undefined): boolean {
-  if (!left || !right) return false;
-  try {
-    const a = new Intl.Locale(left.trim()).toString().toLowerCase().split('-');
-    const b = new Intl.Locale(right.trim()).toString().toLowerCase().split('-');
-    if (a.join('-') === b.join('-')) return true;
-    // A base language tag is compatible with its more specific locale form
-    // (for example, "uk" and "uk-UA"), but distinct explicit regions differ.
-    return a[0] === b[0] && (a.length === 1 || b.length === 1);
-  } catch {
-    return false;
-  }
+function normalizeLanguageTag(value: string | null | undefined): string | null {
+  const normalized = value?.trim().toLowerCase().replaceAll('_', '-');
+  if (!normalized || normalized === 'x-default') return null;
+  const primary = normalized.split('-')[0];
+  return primary && /^[a-z]{2,8}$/u.test(primary) ? primary : null;
 }
 
 function pageNode(page: ProFetchedRoutePage, kind: ProGraphNodeKind): ProGraphNode {
@@ -579,7 +572,7 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
     const reciprocal = (targetPage.pageFacts.hreflang ?? []).some((alternate) =>
       alternate.resolvedUrl !== null &&
       normalizeHttpUrl(alternate.resolvedUrl) === edge.from &&
-      languageTagsCompatible(alternate.lang, sourceLanguage),
+      normalizeLanguageTag(alternate.lang) === normalizeLanguageTag(sourceLanguage),
     );
     edge.verification = reciprocal ? 'verified' : 'not_observed';
     if (!reciprocal) {
