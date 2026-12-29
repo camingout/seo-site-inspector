@@ -1,3 +1,4 @@
+import { classifyCheckResult } from '@seo-inspector/checks-engine';
 import type { CheckResult } from '@seo-inspector/checks-engine';
 import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
 import type { GenerateReportInput, ReportFinding, SeoAuditReport } from './types.js';
@@ -10,13 +11,14 @@ const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
   recommendation: 4,
 };
 
-function findingKey(result: CheckResult): string {
+function findingKey(result: CheckResult, resultClass: string): string {
   return JSON.stringify([
     result.check,
     result.category,
     result.scope,
     result.severity,
     result.status,
+    resultClass,
     result.message,
     result.recommendation,
   ]);
@@ -108,12 +110,13 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
+    const classification = classifyCheckResult(result);
     const isInformationalLinkFinding = result.scope === 'link' &&
       result.status === 'insufficient_data' &&
       ['internal_link_not_crawled', 'internal_link_target_unverified'].includes(result.check);
     if (result.status !== 'failed' && !isInformationalLinkFinding) continue;
 
-    const key = findingKey(result);
+    const key = findingKey(result, classification.resultClass);
     const existing = grouped.get(key);
     if (existing) {
       existing.occurrences += 1;
@@ -122,6 +125,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     } else {
       grouped.set(key, {
         status: result.status as 'failed' | 'insufficient_data',
+        resultClass: classification.resultClass,
+        confidence: classification.confidence,
+        visibility: classification.visibility,
         check: result.check,
         category: result.category,
         scope: result.scope,
@@ -151,6 +157,8 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   }>();
   for (const result of checkResults) {
     if (result.status !== 'failed') continue;
+    const classification = classifyCheckResult(result);
+    if (classification.resultClass !== 'critical_problem' && classification.resultClass !== 'serious_problem') continue;
     const rootCauseId = result.evidence.rootCauseId;
     if (typeof rootCauseId !== 'string' || rootCauseId.length === 0) continue;
     const confidence = result.evidence.confidence === 'confirmed' || result.evidence.confidence === 'probable'
@@ -224,14 +232,23 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
           ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
           : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     return {
-      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.status, finding.message, finding.recommendation]),
+      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.status, finding.resultClass, finding.message, finding.recommendation]),
       checks: [finding.check],
       title: finding.message,
       explanation: finding.message,
       recommendedAction: finding.recommendation,
       severity: finding.severity,
       scope: finding.scope,
-      disposition: finding.status === 'failed' ? 'problem' as const : 'coverage_note' as const,
+      disposition: finding.resultClass === 'critical_problem' || finding.resultClass === 'serious_problem'
+        ? 'problem' as const
+        : finding.resultClass === 'recommendation'
+          ? 'recommendation' as const
+          : finding.resultClass === 'heuristic_signal'
+            ? 'heuristic_signal' as const
+            : 'coverage_note' as const,
+      resultClass: finding.resultClass,
+      confidence: finding.confidence,
+      visibility: finding.visibility,
       observationConfidence: finding.status === 'failed' ? 'confirmed' as const : 'insufficient_data' as const,
       causeConfidence,
       representativeUrl,
