@@ -172,7 +172,14 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         evidence: [{ url: result.url, evidence: result.evidence }],
       });
     }
-    if (result.status === 'failed' && result.scope === 'page') affectedPages.add(result.url);
+    if (
+      result.status === 'failed' &&
+      (classification.resultClass === 'critical_problem' ||
+        classification.resultClass === 'serious_problem') &&
+      result.scope === 'page'
+    ) {
+      affectedPages.add(result.url);
+    }
   }
 
   const findings = [...grouped.values()]
@@ -307,6 +314,8 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
             ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
             : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
     const classification = classifyCheckResult({
+      check: finding.check,
+      ...(finding.affectedUrls[0] ? { url: finding.affectedUrls[0] } : {}),
       status: finding.status,
       severity: finding.severity,
       classification: {

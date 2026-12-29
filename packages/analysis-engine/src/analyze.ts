@@ -1,4 +1,5 @@
 import {
+  classifyCheckResult,
   runPageChecks,
   type CheckResult,
   type CheckRunOptions,
@@ -50,6 +51,17 @@ export function analyzeCrawledPages(input: AnalyzeCrawledPagesInput): AuditAnaly
       severity: result.severity,
       status: result.status,
       url: result.url,
+      resultClass: classifyCheckResult(result).resultClass,
+      ...(typeof result.evidence.rootCauseId === 'string'
+        ? { rootCauseId: result.evidence.rootCauseId }
+        : {}),
+      ...(Array.isArray(result.evidence.affectedUrls)
+        ? {
+            affectedUrls: result.evidence.affectedUrls.filter(
+              (url): url is string => typeof url === 'string',
+            ),
+          }
+        : {}),
     })),
   });
 

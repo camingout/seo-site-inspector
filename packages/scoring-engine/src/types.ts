@@ -2,6 +2,14 @@ export type ScoringSeverity = 'critical' | 'error' | 'warning' | 'notice' | 'rec
 
 export type ScoringResultStatus = 'passed' | 'failed' | 'skipped' | 'insufficient_data';
 
+export type ScoringResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+
 export type ScoreModuleStatus =
   | 'passed'
   | 'issues_found'
@@ -32,6 +40,12 @@ export interface ScoringCheckResult {
   url?: string | null;
   /** Explicit null excludes audit-quality diagnostics from SEO scoring. */
   scoringOwner?: ScoreModuleId | null;
+  /** Shared presentation class; scoring uses only confirmed problem classes. */
+  resultClass?: ScoringResultClass;
+  /** Stable identity for findings that describe the same underlying cause. */
+  rootCauseId?: string;
+  /** Distinct source pages affected by an aggregate/root-cause finding. */
+  affectedUrls?: string[];
   /** Optional affected-page ratio for aggregate findings whose scope is site-level. */
   affectedRatio?: number;
 }

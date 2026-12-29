@@ -49,6 +49,105 @@ describe('calculateHealthScore', () => {
     expect(highFirst.modules.find((item) => item.module === 'metadata')?.penalty).toBe(7);
   });
 
+  it('scores serious problems as errors even when the legacy severity is warning', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          severity: 'warning',
+          resultClass: 'serious_problem',
+          url: 'https://example.com/a',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'metadata')?.penalty).toBe(0.5);
+  });
+
+  it('does not score recommendations or heuristic signals', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'missing_meta_description',
+          severity: 'error',
+          resultClass: 'recommendation',
+        }),
+        result({
+          check: 'images_missing_alt',
+          severity: 'critical',
+          resultClass: 'heuristic_signal',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'metadata')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'images')?.status).toBe('not_tested');
+    expect(score.testedWeight).toBe(0);
+    expect(score.criticalIssues).toBe(0);
+  });
+
+  it('treats failed coverage notes as incomplete data, not SEO failures', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'missing_title',
+          category: 'metadata',
+          severity: 'critical',
+          resultClass: 'coverage_note',
+        }),
+      ],
+    });
+    const metadata = score.modules.find((item) => item.module === 'metadata');
+
+    expect(metadata).toMatchObject({
+      status: 'insufficient_data',
+      failedChecks: 0,
+      insufficientDataChecks: 1,
+      penalty: 0,
+      score: null,
+    });
+    expect(score.criticalIssues).toBe(0);
+  });
+
+  it('applies one root-cause penalty across multiple scoring modules', () => {
+    const affectedUrls = [
+      'https://example.com/a',
+      'https://example.com/b',
+    ];
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'canonical_redirect_root',
+          category: 'canonical',
+          severity: 'warning',
+          resultClass: 'critical_problem',
+          rootCauseId: 'redirect:target-a',
+          affectedUrls,
+          scoringOwner: 'canonical',
+        }),
+        result({
+          check: 'hreflang_redirect_root',
+          category: 'internationalization',
+          severity: 'error',
+          resultClass: 'critical_problem',
+          rootCauseId: 'redirect:target-a',
+          affectedUrls,
+          scoringOwner: 'international_seo',
+        }),
+      ],
+    });
+    const canonical = score.modules.find((item) => item.module === 'canonical');
+    const international = score.modules.find((item) => item.module === 'international_seo');
+
+    expect(canonical?.penalty).toBe(7);
+    expect(international?.penalty).toBe(0);
+    expect(score.modules.reduce((total, item) => total + item.penalty, 0)).toBe(7);
+    expect(score.criticalIssues).toBe(1);
+  });
+
   it('applies a site-level failure to the whole site even when it has no URL', () => {
     const score = calculateHealthScore({
       totalPages: 12,

@@ -10,6 +10,7 @@ export type {
   ScoreModuleStatus,
   ScoringCheckResult,
   ScoringConfig,
+  ScoringResultClass,
   ScoringResultStatus,
   ScoringSeverity,
 } from './types.js';
