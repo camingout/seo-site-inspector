@@ -296,13 +296,13 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
   const checkResults = [...enrichedRelationshipChecks, ...sitemapPresenceChecks];
   const analyzedPages = fetchedPages.filter((page) => page.pageAnalysis != null).length;
   const pageAnalysisCoverage: ProPageAnalysisCoverage = {
-    fetchedPages: fetchedPages.length,
+    // Graph traversal counts every attempted fetch, including failed requests
+    // that have no fetched-page snapshot in the checkpoint.
+    fetchedPages: graph.stats.fetchedPages,
     analyzedPages,
-    incompletePages: fetchedPages.length - analyzedPages,
+    incompletePages: Math.max(0, graph.stats.fetchedPages - analyzedPages),
     relationshipFactsPages: pages.filter((page) => page.parsed !== null).length,
-    unavailablePages: fetchedPages.filter(
-      (page) => page.status !== 200 || page.pageFacts === null,
-    ).length,
+    unavailablePages: graph.nodes.filter((node) => node.fetchState === 'unavailable').length,
   };
   const totalFindings = checkResults.filter(
     (check) => check.status === 'failed' || check.status === 'insufficient_data',
@@ -312,6 +312,7 @@ export function analyzeProCrossPageRelationships(graph: ProRouteGraph): ProCross
     status = 'insufficient_data';
   } else if (
     graph.stats.truncated ||
+    graph.stats.failedPages > 0 ||
     !sitemapInventoryComplete ||
     pageAnalysisCoverage.incompletePages > 0 ||
     pageAnalysisCoverage.unavailablePages > 0 ||
