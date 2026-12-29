@@ -31,9 +31,13 @@ function fetchedPage(
   };
 }
 
-function graph(pages: ProFetchedRoutePage[], truncated = false): ProRouteGraph {
+function graph(
+  pages: ProFetchedRoutePage[],
+  truncated = false,
+  sitemapEntries: Array<{ loc: string; sourceSitemap: string; alternates?: Array<{ lang: string; href: string }> }> = [],
+): ProRouteGraph {
   const crossPageContext = {
-    sitemapEntries: [],
+    sitemapEntries,
     sitemapInventoryComplete: true,
     robotsByOrigin: {},
   };
@@ -54,7 +58,7 @@ function graph(pages: ProFetchedRoutePage[], truncated = false): ProRouteGraph {
     stopReasons: [],
     crossPageContext,
     checkpoint: {
-      version: 2,
+      version: 3,
       primaryOrigin: origin,
       requestedTerminalUrl: origin + '/source',
       terminalUrl: origin + '/source',
@@ -127,6 +131,70 @@ describe('analyzeProCrossPageRelationships', () => {
 
     expect(result.status).toBe('partial');
     expect(result.sitemapInventoryComplete).toBe(false);
+  });
+
+  it('uses sitemap only for membership of selected pages, not sitemap SEO diagnostics', () => {
+    const sourceUrl = origin + '/source';
+    const targetUrl = origin + '/target';
+    const sitemapUrl = origin + '/sitemap.xml';
+    const source = fetchedPage(sourceUrl, {
+      pageFacts: {
+        sourceUrl,
+        canonical: targetUrl,
+        htmlLang: 'uk',
+        metaRobots: null,
+        metadataTraversalComplete: true,
+        hreflang: [],
+        links: [],
+      },
+    });
+    const target = fetchedPage(targetUrl, {
+      pageFacts: {
+        sourceUrl: targetUrl,
+        canonical: null,
+        htmlLang: 'uk',
+        metaRobots: 'noindex',
+        metadataTraversalComplete: true,
+        hreflang: [],
+        links: [],
+      },
+      indexable: false,
+    });
+
+    const result = analyzeProCrossPageRelationships(
+      graph([source, target], false, [
+        { loc: sourceUrl, sourceSitemap: sitemapUrl },
+        {
+          loc: origin + '/unselected',
+          sourceSitemap: sitemapUrl,
+          alternates: [{ lang: 'en', href: origin + '/en/unselected' }],
+        },
+      ]),
+    );
+
+    expect(result.sitemapPresence).toEqual([
+      {
+        url: sourceUrl,
+        status: 'present',
+        matchingSitemapUrls: [sourceUrl],
+        sourceSitemaps: [sitemapUrl],
+      },
+      {
+        url: targetUrl,
+        status: 'missing',
+        matchingSitemapUrls: [],
+        sourceSitemaps: [],
+      },
+    ]);
+    expect(result.checkResults).not.toContainEqual(
+      expect.objectContaining({ check: 'seo_relationship_canonical_target_missing_from_sitemap' }),
+    );
+    expect(result.checkResults).not.toContainEqual(
+      expect.objectContaining({ check: 'seo_relationship_sitemap_noindex' }),
+    );
+    expect(result.checkResults).not.toContainEqual(
+      expect.objectContaining({ check: 'seo_relationship_sitemap_hreflang_target_missing' }),
+    );
   });
 
   it('does not claim a relationship target is broken when the target was not fetched', () => {
