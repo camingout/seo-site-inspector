@@ -24,6 +24,17 @@ function findingKey(result: CheckResult, resultClass: string): string {
   ]);
 }
 
+function resolveDisposition(
+  resultClass: ReportFinding['resultClass'],
+): NonNullable<ActionableIssue['disposition']> {
+  if (resultClass === 'critical_problem' || resultClass === 'serious_problem') {
+    return 'problem';
+  }
+  if (resultClass === 'recommendation') return 'recommendation';
+  if (resultClass === 'heuristic_signal') return 'heuristic_signal';
+  return 'coverage_note';
+}
+
 function compareFindings(a: ReportFinding, b: ReportFinding): number {
   return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
     || b.affectedUrls.length - a.affectedUrls.length
@@ -250,13 +261,7 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       recommendedAction: finding.recommendation,
       severity: finding.severity,
       scope: finding.scope,
-      disposition: finding.resultClass === 'critical_problem' || finding.resultClass === 'serious_problem'
-        ? 'problem' as const
-        : finding.resultClass === 'recommendation'
-          ? 'recommendation' as const
-          : finding.resultClass === 'heuristic_signal'
-            ? 'heuristic_signal' as const
-            : 'coverage_note' as const,
+      disposition: resolveDisposition(finding.resultClass),
       resultClass: finding.resultClass,
       confidence: finding.confidence,
       visibility: finding.visibility,
