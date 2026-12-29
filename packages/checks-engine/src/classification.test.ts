@@ -84,7 +84,11 @@ describe('classifyCheckResult', () => {
     });
     expect(
       classifyCheckResult(
-        result({ check: 'seo_relationship_redirected_url', severity: 'warning' }),
+        result({
+          check: 'seo_relationship_redirected_url',
+          severity: 'warning',
+          evidence: { signalTypes: ['canonical'] },
+        }),
       ),
     ).toMatchObject({
       resultClass: 'serious_problem',
@@ -93,6 +97,30 @@ describe('classifyCheckResult', () => {
     expect(
       classifyCheckResult(
         result({ check: 'sitemap_discovered_url_coverage', severity: 'warning' }),
+      ),
+    ).toMatchObject({
+      resultClass: 'recommendation',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'seo_relationship_redirected_url',
+          severity: 'warning',
+          evidence: { signalTypes: ['internal-link'] },
+        }),
+      ),
+    ).toMatchObject({
+      resultClass: 'heuristic_signal',
+      visibility: 'details',
+    });
+    expect(
+      classifyCheckResult(
+        result({
+          check: 'seo_relationship_redirected_url',
+          severity: 'warning',
+          evidence: { signalTypes: ['sitemap'] },
+        }),
       ),
     ).toMatchObject({
       resultClass: 'recommendation',
