@@ -109,7 +109,7 @@ describe('generateSeoAuditReport', () => {
     ]);
   });
 
-  it('includes internal-link diagnostics with insufficient data without counting them as failures', () => {
+  it('keeps incomplete link diagnostics out of failed-check counts', () => {
     const report = generateSeoAuditReport({
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
@@ -622,7 +622,7 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
-  it('surfaces only critical problems in the main summary and classifies other results separately', () => {
+  it('shows only critical problems in the main summary', () => {
     const report = generateSeoAuditReport({
       audit,
       generatedAt: '2026-12-18T00:02:00.000Z',
@@ -660,7 +660,10 @@ describe('generateSeoAuditReport', () => {
       visibility: 'details',
       disposition: 'heuristic_signal',
     });
-    expect(report.actionableIssues.find((issue) => issue.checks[0] === 'incomplete_check')).toMatchObject({
+    const incompleteIssue = report.actionableIssues.find(
+      (issue) => issue.checks[0] === 'incomplete_check',
+    );
+    expect(incompleteIssue).toMatchObject({
       resultClass: 'coverage_note',
       visibility: 'details',
       disposition: 'coverage_note',
@@ -690,7 +693,7 @@ describe('generateSeoAuditReport', () => {
     });
   });
 
-  it('confirms a template cause only when multiple affected representatives share an explicit fingerprint', () => {
+  it('confirms template causes only with a shared representative fingerprint', () => {
     const urls = ['https://example.com/item-a/', 'https://example.com/item-b/'];
     const templateAudit = {
       inventoryUrlCount: 10,
