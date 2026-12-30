@@ -15,7 +15,7 @@ export interface HttpFetcherOptions {
   maxRedirects?: number;
   timeoutMs?: number;
   maxBytes?: number;
-  /** When false, validate status/redirects from headers without downloading the final response body. */
+  /** When false, validate status and redirects from headers without downloading the body. */
   readBody?: boolean;
   userAgent?: string;
   /** Returns a rejection reason when a redirect destination must not be fetched. */
