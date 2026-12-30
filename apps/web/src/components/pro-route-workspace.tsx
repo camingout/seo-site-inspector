@@ -462,6 +462,7 @@ export default function ProRouteWorkspace() {
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
 
   const loadHistory = useCallback(async (domain: string) => {
     const response = await fetch('/api/pro/analyses?domain=' + encodeURIComponent(domain), {
@@ -494,13 +495,21 @@ export default function ProRouteWorkspace() {
         if (disposed) return;
         setAnalysis(payload.analysis);
         setEvents(payload.events ?? []);
+        setRefreshWarning(null);
         if (!active(payload.analysis.status)) {
-          await loadHistory(payload.analysis.domain);
+          try {
+            await loadHistory(payload.analysis.domain);
+          } catch {
+            if (!disposed) {
+              setRefreshWarning('Звіт отримано, але історію аналізів не вдалося оновити. Сам звіт збережений і доступний нижче.');
+            }
+          }
           return;
         }
-      } catch (cause) {
-        if (!disposed)
-          setError(cause instanceof Error ? cause.message : 'Не вдалося оновити стан Pro-аналізу');
+      } catch {
+        if (!disposed) {
+          setRefreshWarning('Не вдалося оновити стан аудиту. Повторна спроба відбудеться автоматично; збережений звіт не втрачено.');
+        }
       }
       if (!disposed) timer = setTimeout(poll, 5_000);
     };
@@ -514,6 +523,7 @@ export default function ProRouteWorkspace() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setRefreshWarning(null);
     setLoading(true);
     try {
       const response = await fetch('/api/pro/analyses', {
@@ -524,7 +534,11 @@ export default function ProRouteWorkspace() {
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
       setEvents([]);
-      await loadHistory(payload.analysis.domain);
+      try {
+        await loadHistory(payload.analysis.domain);
+      } catch {
+        setRefreshWarning('Аудит створено, але історію аналізів не вдалося оновити. Результат буде доступний після завершення.');
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити Pro-аналіз');
     } finally {
@@ -536,6 +550,7 @@ export default function ProRouteWorkspace() {
     if (!analysis) return;
     setCancelling(true);
     setError(null);
+    setRefreshWarning(null);
     try {
       const response = await fetch(
         '/api/pro/analyses/' + encodeURIComponent(analysis.id) + '/cancel',
@@ -543,7 +558,11 @@ export default function ProRouteWorkspace() {
       );
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
-      await loadHistory(payload.analysis.domain);
+      try {
+        await loadHistory(payload.analysis.domain);
+      } catch {
+        setRefreshWarning('Стан аудиту оновлено, але історію аналізів не вдалося оновити.');
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося скасувати Pro-аналіз');
     } finally {
@@ -553,6 +572,7 @@ export default function ProRouteWorkspace() {
 
   async function selectHistory(item: ProAnalysis) {
     setError(null);
+    setRefreshWarning(null);
     try {
       await loadAnalysis(item.id);
       setSubmittedUrl(item.submittedUrl);
@@ -566,8 +586,10 @@ export default function ProRouteWorkspace() {
       const url = new URL(submittedUrl.trim());
       const domain = url.hostname.toLowerCase().replace(/^www\./, '');
       await loadHistory(domain);
+      setRefreshWarning(null);
     } catch {
       setHistory([]);
+      setRefreshWarning('Не вдалося завантажити історію аналізів. Спробуйте оновити її пізніше.');
     }
   }
 
@@ -651,6 +673,16 @@ export default function ProRouteWorkspace() {
           className="mt-4 rounded-lg border border-rose-900/60 bg-rose-950/20 p-3 text-sm text-rose-300"
         >
           {error}
+        </p>
+      ) : null}
+
+      {refreshWarning ? (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-3 rounded-lg border border-amber-800/60 bg-amber-950/20 p-3 text-sm text-amber-200"
+        >
+          {refreshWarning}
         </p>
       ) : null}
 
