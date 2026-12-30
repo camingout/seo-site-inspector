@@ -3,8 +3,21 @@ import { buildAllowedRedirectOrigins, checkDomainVersions } from './domain-versi
 import { describePathProbe, shouldShowPathProbe } from './domain-path-probe-label.js';
 import { HttpFetcherError, type HttpFetchResult } from '@seo-inspector/crawler';
 
-function response(url: string, finalUrl: string, status = 200, redirects: HttpFetchResult['redirectChain'] = []): HttpFetchResult {
-  return { requestedUrl: url, finalUrl, status, headers: {}, body: Buffer.alloc(0), text: '', redirectChain: redirects };
+function response(
+  url: string,
+  finalUrl: string,
+  status = 200,
+  redirects: HttpFetchResult['redirectChain'] = [],
+): HttpFetchResult {
+  return {
+    requestedUrl: url,
+    finalUrl,
+    status,
+    headers: {},
+    body: Buffer.alloc(0),
+    text: '',
+    redirectChain: redirects,
+  };
 }
 
 const primary = 'https://example.com/';
@@ -107,8 +120,16 @@ describe('checkDomainVersions', () => {
     expect(result.duplicateHosts).toBe(false);
     expect(result.probes.every((item) => item.pathPreserved)).toBe(true);
     expect(result.issues).toEqual([]);
-    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerPath), expect.any(String), undefined);
-    expect(probe).toHaveBeenCalledWith(expect.stringContaining(markerQuery), expect.any(String), undefined);
+    expect(probe).toHaveBeenCalledWith(
+      expect.stringContaining(markerPath),
+      expect.any(String),
+      undefined,
+    );
+    expect(probe).toHaveBeenCalledWith(
+      expect.stringContaining(markerQuery),
+      expect.any(String),
+      undefined,
+    );
     // Every initial and path-preservation request must establish its own scope,
     // including HTTP and www variants; no global crawler scope relaxation is needed.
     for (const [requestedUrl, startUrl] of probe.mock.calls) {
@@ -153,14 +174,18 @@ describe('checkDomainVersions', () => {
     });
     const result = await checkDomainVersions(primary, primary, probe);
     expect(result.duplicateHosts).toBe(false);
-    expect(result.warnings.some((warning) => warning.includes('окрема проблема доступності'))).toBe(true);
+    expect(result.warnings.some((warning) => warning.includes('окрема проблема доступності'))).toBe(
+      true,
+    );
     expect(result.ready).toBe(true);
   });
 
   it('allows temporary redirects when every variant converges on the selected host', async () => {
     const probe = vi.fn(async (url: string) => {
       const parsed = new URL(url);
-      return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url, 302);
+      return parsed.origin === 'https://example.com'
+        ? response(url, url)
+        : redirectResponse(url, 302);
     });
     const result = await checkDomainVersions(primary, primary, probe);
     expect(result.ready).toBe(true);
@@ -169,7 +194,9 @@ describe('checkDomainVersions', () => {
   });
 
   it('rejects a primary host that does not return 200', async () => {
-    const probe = vi.fn(async (url: string) => response(url, url, url.startsWith(primary) ? 503 : 404));
+    const probe = vi.fn(async (url: string) =>
+      response(url, url, url.startsWith(primary) ? 503 : 404),
+    );
     const result = await checkDomainVersions(primary, primary, probe);
     expect(result.ready).toBe(false);
     expect(result.issues.join(' ')).toContain('не повертає 200 OK');
@@ -177,7 +204,8 @@ describe('checkDomainVersions', () => {
 
   it('blocks redirect loops instead of treating them as an unreachable alternate host', async () => {
     const probe = vi.fn(async (url: string) => {
-      if (url.includes('www.')) throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', url);
+      if (url.includes('www.'))
+        throw new HttpFetcherError('Maximum redirect count exceeded', 'too_many_redirects', url);
       const parsed = new URL(url);
       return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
     });
@@ -209,13 +237,18 @@ describe('checkDomainVersions', () => {
   });
 
   it('rejects invalid primary addresses', async () => {
-    await expect(checkDomainVersions(primary, 'http://example.com/')).rejects.toThrow('лише https://');
-    await expect(checkDomainVersions(primary, 'https://example.com/' + 'a'.repeat(2_050))).rejects.toThrow('2048 символів');
+    await expect(checkDomainVersions(primary, 'http://example.com/')).rejects.toThrow(
+      'лише https://',
+    );
+    await expect(
+      checkDomainVersions(primary, 'https://example.com/' + 'a'.repeat(2_050)),
+    ).rejects.toThrow('2048 символів');
   });
 
   it('exposes DNS failure stage and machine-readable error code for unavailable hosts', async () => {
     const probe = vi.fn(async (url: string) => {
-      if (url.includes('www.')) throw new HttpFetcherError('DNS resolution failed', 'dns_resolution_failed', url);
+      if (url.includes('www.'))
+        throw new HttpFetcherError('DNS resolution failed', 'dns_resolution_failed', url);
       const parsed = new URL(url);
       return parsed.origin === 'https://example.com' ? response(url, url) : redirectResponse(url);
     });
@@ -238,19 +271,23 @@ describe('checkDomainVersions', () => {
     expect(result.probes.every((item) => item.pathProbeFinalUrl?.includes(markerPath))).toBe(true);
   });
 
-
   it('exposes redirect-loop diagnostics from the HTTP transport', async () => {
     const probe = vi.fn(async (url: string) => {
-      throw new HttpFetcherError('Redirect loop detected: URL repeated in redirect chain', 'redirect_loop', url, {
-        status: 302,
-        responseHeaders: { location: '/ua/' },
-        bytesReceived: 0,
-        responseComplete: false,
-        redirectChain: [
-          { from: url, to: 'https://example.com/ua/', status: 302 },
-          { from: 'https://example.com/ua/', to: 'https://example.com/ua/', status: 302 },
-        ],
-      });
+      throw new HttpFetcherError(
+        'Redirect loop detected: URL repeated in redirect chain',
+        'redirect_loop',
+        url,
+        {
+          status: 302,
+          responseHeaders: { location: '/ua/' },
+          bytesReceived: 0,
+          responseComplete: false,
+          redirectChain: [
+            { from: url, to: 'https://example.com/ua/', status: 302 },
+            { from: 'https://example.com/ua/', to: 'https://example.com/ua/', status: 302 },
+          ],
+        },
+      );
     });
     const result = await checkDomainVersions(primary, primary, probe);
     const failed = result.probes.filter((item) => item.errorCode === 'redirect_loop');
@@ -259,5 +296,4 @@ describe('checkDomainVersions', () => {
     expect(failed.every((item) => item.diagnostics?.status === 302)).toBe(true);
     expect(failed.every((item) => item.diagnostics?.redirectChain?.length === 2)).toBe(true);
   });
-
 });

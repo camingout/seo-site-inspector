@@ -64,7 +64,12 @@ export type HttpFetcherErrorCode =
 
 export interface HttpFetcherDiagnostics {
   status?: number;
-  responseHeaders?: { location?: string; contentType?: string; contentLength?: string; server?: string };
+  responseHeaders?: {
+    location?: string;
+    contentType?: string;
+    contentLength?: string;
+    server?: string;
+  };
   bytesReceived?: number;
   responseComplete?: boolean;
   redirectChain?: HttpRedirectHop[];
@@ -96,7 +101,7 @@ interface RawResponse {
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 function responseCharset(contentType: string | string[] | undefined): string | undefined {
-  const header = Array.isArray(contentType) ? contentType.join(';') : contentType ?? '';
+  const header = Array.isArray(contentType) ? contentType.join(';') : (contentType ?? '');
   const match = /(?:^|;)\s*charset\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(header);
   return (match?.[1] ?? match?.[2] ?? match?.[3])?.trim();
 }
@@ -134,17 +139,20 @@ function htmlMetaCharset(body: Buffer): string | undefined {
 }
 
 function decodeResponseText(body: Buffer, contentType: string | string[] | undefined): string {
-  const header = Array.isArray(contentType) ? contentType.join(';') : contentType ?? '';
+  const header = Array.isArray(contentType) ? contentType.join(';') : (contentType ?? '');
   const mediaType = header.split(';', 1)[0]?.trim().toLowerCase();
   const isHtml = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
 
   // A Unicode BOM is authoritative; otherwise the HTTP charset takes precedence over
   // an in-document declaration. Meta sniffing is only valid for HTML documents.
   let charset: string | undefined;
-  if (body.length >= 3 && body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf) charset = 'utf-8';
+  if (body.length >= 3 && body[0] === 0xef && body[1] === 0xbb && body[2] === 0xbf)
+    charset = 'utf-8';
   else if (body.length >= 2 && body[0] === 0xff && body[1] === 0xfe) charset = 'utf-16le';
   else if (body.length >= 2 && body[0] === 0xfe && body[1] === 0xff) charset = 'utf-16be';
-  else charset = responseCharset(contentType) ?? (isHtml ? htmlMetaCharset(body) : undefined) ?? 'utf-8';
+  else
+    charset =
+      responseCharset(contentType) ?? (isHtml ? htmlMetaCharset(body) : undefined) ?? 'utf-8';
 
   try {
     return new TextDecoder(charset).decode(body);
@@ -154,7 +162,12 @@ function decodeResponseText(body: Buffer, contentType: string | string[] | undef
   }
 }
 
-function boundedInteger(value: number | undefined, fallback: number, min: number, max: number): number {
+function boundedInteger(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(Math.floor(value), max));
 }
@@ -168,7 +181,12 @@ function abortError(url: string): HttpFetcherError {
   return new HttpFetcherError('HTTP fetch was cancelled', 'request_aborted', url);
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string, signal?: AbortSignal): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  url: string,
+  signal?: AbortSignal,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(abortError(url));
@@ -188,13 +206,24 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, url: string, sig
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     promise.then(
-      (value) => { cleanup(); resolve(value); },
-      (error: unknown) => { cleanup(); reject(error); },
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error: unknown) => {
+        cleanup();
+        reject(error);
+      },
     );
   });
 }
 
-async function resolvePinnedAddresses(hostname: string, timeoutMs: number, url: string, signal?: AbortSignal): Promise<PinnedAddress[]> {
+async function resolvePinnedAddresses(
+  hostname: string,
+  timeoutMs: number,
+  url: string,
+  signal?: AbortSignal,
+): Promise<PinnedAddress[]> {
   const ipVersion = isIP(hostname);
   if (ipVersion === 4 || ipVersion === 6) {
     return [{ address: hostname, family: ipVersion }];
@@ -202,7 +231,12 @@ async function resolvePinnedAddresses(hostname: string, timeoutMs: number, url: 
 
   let records: LookupAddress[];
   try {
-    records = await withTimeout(lookup(hostname, { all: true, verbatim: true }), timeoutMs, url, signal);
+    records = await withTimeout(
+      lookup(hostname, { all: true, verbatim: true }),
+      timeoutMs,
+      url,
+      signal,
+    );
   } catch (error) {
     if (error instanceof HttpFetcherError) throw error;
     throw new HttpFetcherError('DNS resolution failed', 'dns_resolution_failed', url);
@@ -214,7 +248,11 @@ async function resolvePinnedAddresses(hostname: string, timeoutMs: number, url: 
 
   const validation = validateResolvedAddresses(records.map((record) => record.address));
   if (!validation.ok) {
-    throw new HttpFetcherError('DNS returned a non-public or invalid address', validation.reason as HttpFetcherErrorCode, url);
+    throw new HttpFetcherError(
+      'DNS returned a non-public or invalid address',
+      validation.reason as HttpFetcherErrorCode,
+      url,
+    );
   }
 
   const addresses: PinnedAddress[] = [];
@@ -222,7 +260,11 @@ async function resolvePinnedAddresses(hostname: string, timeoutMs: number, url: 
   for (const record of records) {
     const family = isIP(record.address);
     if ((family !== 4 && family !== 6) || record.family !== family) {
-      throw new HttpFetcherError('DNS returned an unsupported or mismatched address family', 'dns_returned_invalid_address', url);
+      throw new HttpFetcherError(
+        'DNS returned an unsupported or mismatched address family',
+        'dns_returned_invalid_address',
+        url,
+      );
     }
     const key = record.address.toLowerCase();
     if (seen.has(key)) continue;
@@ -237,9 +279,11 @@ function canRetryWithAnotherAddress(error: unknown): error is HttpFetcherError {
   if (error.code !== 'request_failed' && error.code !== 'request_timeout') return false;
   // Retry only failures that occurred before any HTTP response or body bytes arrived.
   // Once a server has responded, do not replay the request against another address.
-  return error.diagnostics?.status === undefined
-    && (error.diagnostics?.bytesReceived ?? 0) === 0
-    && error.diagnostics?.responseComplete !== true;
+  return (
+    error.diagnostics?.status === undefined &&
+    (error.diagnostics?.bytesReceived ?? 0) === 0 &&
+    error.diagnostics?.responseComplete !== true
+  );
 }
 
 function requestOnce(
@@ -265,7 +309,9 @@ function requestOnce(
     let bytesReceived = 0;
     let responseComplete = false;
     const deadline = setTimeout(() => {
-      request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+      request?.destroy(
+        new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()),
+      );
     }, timeoutMs);
 
     const fail = (error: Error) => {
@@ -273,19 +319,36 @@ function requestOnce(
       settled = true;
       clearTimeout(deadline);
       signal?.removeEventListener('abort', onAbort);
-      const enriched = error instanceof HttpFetcherError ? error : new HttpFetcherError(error.message, 'request_failed', url.toString());
-      reject(new HttpFetcherError(enriched.message, enriched.code, enriched.url, {
-        ...enriched.diagnostics,
-        ...(responseStatus === undefined ? {} : { status: responseStatus }),
-        ...(responseHeaders === undefined ? {} : { responseHeaders: {
-          ...(typeof responseHeaders.location === 'string' ? { location: responseHeaders.location } : {}),
-          ...(typeof responseHeaders['content-type'] === 'string' ? { contentType: responseHeaders['content-type'] } : {}),
-          ...(typeof responseHeaders['content-length'] === 'string' ? { contentLength: responseHeaders['content-length'] } : {}),
-          ...(typeof responseHeaders.server === 'string' ? { server: responseHeaders.server } : {}),
-        } }),
-        bytesReceived,
-        responseComplete,
-      }));
+      const enriched =
+        error instanceof HttpFetcherError
+          ? error
+          : new HttpFetcherError(error.message, 'request_failed', url.toString());
+      reject(
+        new HttpFetcherError(enriched.message, enriched.code, enriched.url, {
+          ...enriched.diagnostics,
+          ...(responseStatus === undefined ? {} : { status: responseStatus }),
+          ...(responseHeaders === undefined
+            ? {}
+            : {
+                responseHeaders: {
+                  ...(typeof responseHeaders.location === 'string'
+                    ? { location: responseHeaders.location }
+                    : {}),
+                  ...(typeof responseHeaders['content-type'] === 'string'
+                    ? { contentType: responseHeaders['content-type'] }
+                    : {}),
+                  ...(typeof responseHeaders['content-length'] === 'string'
+                    ? { contentLength: responseHeaders['content-length'] }
+                    : {}),
+                  ...(typeof responseHeaders.server === 'string'
+                    ? { server: responseHeaders.server }
+                    : {}),
+                },
+              }),
+          bytesReceived,
+          responseComplete,
+        }),
+      );
     };
 
     const onAbort = () => {
@@ -302,7 +365,9 @@ function requestOnce(
       method: 'GET',
       path,
       agent: false,
-      ...(secure && isIP(url.hostname.replace(/^\[|\]$/g, '')) === 0 ? { servername: url.hostname } : {}),
+      ...(secure && isIP(url.hostname.replace(/^\[|\]$/g, '')) === 0
+        ? { servername: url.hostname }
+        : {}),
       headers: {
         host: hostHeader,
         'user-agent': userAgent,
@@ -315,89 +380,115 @@ function requestOnce(
     const normalizeRequestError = (error: unknown): HttpFetcherError =>
       error instanceof HttpFetcherError
         ? error
-        : new HttpFetcherError(error instanceof Error ? error.message : 'HTTP request failed', 'request_failed', url.toString());
+        : new HttpFetcherError(
+            error instanceof Error ? error.message : 'HTTP request failed',
+            'request_failed',
+            url.toString(),
+          );
 
     try {
       request = requestFn(requestOptions, (response) => {
-      activeResponse = response;
-      const status = response.statusCode ?? 0;
-      const headers = response.headers;
-      responseStatus = status;
-      responseHeaders = headers;
+        activeResponse = response;
+        const status = response.statusCode ?? 0;
+        const headers = response.headers;
+        responseStatus = status;
+        responseHeaders = headers;
 
-      if (REDIRECT_STATUSES.has(status) && typeof headers.location === 'string') {
-        discardRedirectResponseBody(response);
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        signal?.removeEventListener('abort', onAbort);
-        resolve({ status, headers, body: Buffer.alloc(0) });
-        return;
-      }
-
-      // These statuses do not carry a message body. In particular, a 304
-      // Content-Length describes the selected representation, not this response.
-      if (status === 204 || status === 205 || status === 304) {
-        response.destroy();
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        if (onAbort) signal?.removeEventListener('abort', onAbort);
-        resolve({ status, headers, body: Buffer.alloc(0) });
-        return;
-      }
-
-      if (!readBody) {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        signal?.removeEventListener('abort', onAbort);
-        response.destroy();
-        resolve({ status, headers, body: Buffer.alloc(0) });
-        return;
-      }
-
-      const declaredLength = Number(headers['content-length']);
-      if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-        response.destroy();
-        request?.destroy();
-        fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
-        return;
-      }
-
-      const chunks: Buffer[] = [];
-      let totalBytes = 0;
-
-      response.on('data', (chunk: Buffer | string) => {
-        if (settled) return;
-        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        totalBytes += buffer.length;
-        bytesReceived = totalBytes;
-        if (totalBytes > maxBytes) {
-          response.destroy();
-          request?.destroy();
-          fail(new HttpFetcherError('Response exceeds configured byte limit', 'response_too_large', url.toString()));
+        if (REDIRECT_STATUSES.has(status) && typeof headers.location === 'string') {
+          discardRedirectResponseBody(response);
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
+          signal?.removeEventListener('abort', onAbort);
+          resolve({ status, headers, body: Buffer.alloc(0) });
           return;
         }
-        chunks.push(buffer);
-      });
 
-      response.on('end', () => {
-        if (settled) return;
-        settled = true;
-        responseComplete = true;
-        clearTimeout(deadline);
-        if (onAbort) signal?.removeEventListener('abort', onAbort);
-        resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
-      });
-
-      response.on('aborted', () => fail(new HttpFetcherError('HTTP response was aborted', 'request_failed', url.toString())));
-      response.on('close', () => {
-        if (!response.complete) {
-          fail(new HttpFetcherError('HTTP response closed before the body was complete', 'request_failed', url.toString()));
+        // These statuses do not carry a message body. In particular, a 304
+        // Content-Length describes the selected representation, not this response.
+        if (status === 204 || status === 205 || status === 304) {
+          response.destroy();
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
+          if (onAbort) signal?.removeEventListener('abort', onAbort);
+          resolve({ status, headers, body: Buffer.alloc(0) });
+          return;
         }
-      });
-      response.on('error', (error: Error) => fail(new HttpFetcherError(error.message, 'request_failed', url.toString())));
+
+        if (!readBody) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
+          signal?.removeEventListener('abort', onAbort);
+          response.destroy();
+          resolve({ status, headers, body: Buffer.alloc(0) });
+          return;
+        }
+
+        const declaredLength = Number(headers['content-length']);
+        if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+          response.destroy();
+          request?.destroy();
+          fail(
+            new HttpFetcherError(
+              'Response exceeds configured byte limit',
+              'response_too_large',
+              url.toString(),
+            ),
+          );
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        response.on('data', (chunk: Buffer | string) => {
+          if (settled) return;
+          const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buffer.length;
+          bytesReceived = totalBytes;
+          if (totalBytes > maxBytes) {
+            response.destroy();
+            request?.destroy();
+            fail(
+              new HttpFetcherError(
+                'Response exceeds configured byte limit',
+                'response_too_large',
+                url.toString(),
+              ),
+            );
+            return;
+          }
+          chunks.push(buffer);
+        });
+
+        response.on('end', () => {
+          if (settled) return;
+          settled = true;
+          responseComplete = true;
+          clearTimeout(deadline);
+          if (onAbort) signal?.removeEventListener('abort', onAbort);
+          resolve({ status, headers, body: Buffer.concat(chunks, totalBytes) });
+        });
+
+        response.on('aborted', () =>
+          fail(new HttpFetcherError('HTTP response was aborted', 'request_failed', url.toString())),
+        );
+        response.on('close', () => {
+          if (!response.complete) {
+            fail(
+              new HttpFetcherError(
+                'HTTP response closed before the body was complete',
+                'request_failed',
+                url.toString(),
+              ),
+            );
+          }
+        });
+        response.on('error', (error: Error) =>
+          fail(new HttpFetcherError(error.message, 'request_failed', url.toString())),
+        );
       });
     } catch (error) {
       fail(normalizeRequestError(error));
@@ -413,7 +504,9 @@ function requestOnce(
 
     try {
       request.setTimeout(timeoutMs, () => {
-        request?.destroy(new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()));
+        request?.destroy(
+          new HttpFetcherError('HTTP request timed out', 'request_timeout', url.toString()),
+        );
       });
       request.end();
     } catch (error) {
@@ -431,7 +524,10 @@ function requestOnce(
  * Performs a bounded GET request with DNS validation and IP pinning.
  * Redirects are followed manually and revalidated on every hop.
  */
-export async function fetchHttpPage(input: string, options: HttpFetcherOptions): Promise<HttpFetchResult> {
+export async function fetchHttpPage(
+  input: string,
+  options: HttpFetcherOptions,
+): Promise<HttpFetchResult> {
   const maxRedirects = boundedInteger(options.maxRedirects, 5, 0, 10);
   const timeoutMs = boundedInteger(options.timeoutMs, 15_000, 1_000, 60_000);
   const maxBytes = boundedInteger(options.maxBytes, 5 * 1024 * 1024, 1_024, 20 * 1024 * 1024);
@@ -440,7 +536,11 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
 
   const startValidation = validateCrawlTargetUrl(options.startUrl);
   if (!startValidation.ok) {
-    throw new HttpFetcherError(`Invalid crawl start URL: ${startValidation.reason}`, 'invalid_target', options.startUrl);
+    throw new HttpFetcherError(
+      `Invalid crawl start URL: ${startValidation.reason}`,
+      'invalid_target',
+      options.startUrl,
+    );
   }
 
   const initial = validateCrawlTargetUrl(input);
@@ -449,7 +549,11 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
   }
 
   if (!isWithinCrawlScope(initial.url, startValidation.url, options.includeSubdomains ?? false)) {
-    throw new HttpFetcherError('Target is outside the configured crawl scope', 'invalid_target', input);
+    throw new HttpFetcherError(
+      'Target is outside the configured crawl scope',
+      'invalid_target',
+      input,
+    );
   }
 
   let currentUrl = initial.url;
@@ -466,19 +570,33 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     const current = new URL(currentUrl);
     const currentValidation = validateCrawlTargetUrl(currentUrl);
     if (!currentValidation.ok) {
-      throw new HttpFetcherError(`Target rejected: ${currentValidation.reason}`, 'invalid_target', currentUrl);
+      throw new HttpFetcherError(
+        `Target rejected: ${currentValidation.reason}`,
+        'invalid_target',
+        currentUrl,
+      );
     }
 
-    const pinnedAddresses = await resolvePinnedAddresses(currentValidation.hostname, remainingMs, currentUrl, options.signal);
+    const pinnedAddresses = await resolvePinnedAddresses(
+      currentValidation.hostname,
+      remainingMs,
+      currentUrl,
+      options.signal,
+    );
     let response: RawResponse | undefined;
     let lastTransportError: HttpFetcherError | undefined;
     for (let addressIndex = 0; addressIndex < pinnedAddresses.length; addressIndex += 1) {
       if (options.signal?.aborted) throw abortError(currentUrl);
       const requestBudgetMs = deadlineAt - Date.now();
       if (requestBudgetMs <= 0) {
-        throw new HttpFetcherError('Overall fetch deadline exceeded', 'request_timeout', currentUrl, {
-          redirectChain: [...redirectChain],
-        });
+        throw new HttpFetcherError(
+          'Overall fetch deadline exceeded',
+          'request_timeout',
+          currentUrl,
+          {
+            redirectChain: [...redirectChain],
+          },
+        );
       }
 
       const addressesRemaining = pinnedAddresses.length - addressIndex;
@@ -509,7 +627,9 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       }
     }
     if (!response) {
-      const error = lastTransportError ?? new HttpFetcherError('All validated DNS addresses failed', 'request_failed', currentUrl);
+      const error =
+        lastTransportError ??
+        new HttpFetcherError('All validated DNS addresses failed', 'request_failed', currentUrl);
       throw new HttpFetcherError(error.message, error.code, error.url, {
         ...error.diagnostics,
         redirectChain: [...redirectChain],
@@ -531,28 +651,48 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
     }
 
     if (redirectCount >= maxRedirects) {
-      throw new HttpFetcherError('Too many redirects (limit: ' + maxRedirects + ')', 'too_many_redirects', currentUrl, {
-        status: response.status,
-        responseHeaders: {
-          ...(typeof location === 'string' ? { location } : {}),
-          ...(typeof response.headers['content-type'] === 'string' ? { contentType: response.headers['content-type'] } : {}),
-          ...(typeof response.headers['content-length'] === 'string' ? { contentLength: response.headers['content-length'] } : {}),
-          ...(typeof response.headers.server === 'string' ? { server: response.headers.server } : {}),
+      throw new HttpFetcherError(
+        'Too many redirects (limit: ' + maxRedirects + ')',
+        'too_many_redirects',
+        currentUrl,
+        {
+          status: response.status,
+          responseHeaders: {
+            ...(typeof location === 'string' ? { location } : {}),
+            ...(typeof response.headers['content-type'] === 'string'
+              ? { contentType: response.headers['content-type'] }
+              : {}),
+            ...(typeof response.headers['content-length'] === 'string'
+              ? { contentLength: response.headers['content-length'] }
+              : {}),
+            ...(typeof response.headers.server === 'string'
+              ? { server: response.headers.server }
+              : {}),
+          },
+          redirectChain: [...redirectChain],
         },
-        redirectChain: [...redirectChain],
-      });
+      );
     }
 
-    const allowedRedirectOrigins = new Set((options.allowedRedirectOrigins ?? []).flatMap((origin) => {
-      try {
-        const parsed = new URL(origin);
-        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password ||
-            parsed.pathname !== '/' || parsed.search || parsed.hash) return [];
-        return [parsed.origin];
-      } catch {
-        return [];
-      }
-    }));
+    const allowedRedirectOrigins = new Set(
+      (options.allowedRedirectOrigins ?? []).flatMap((origin) => {
+        try {
+          const parsed = new URL(origin);
+          if (
+            !['http:', 'https:'].includes(parsed.protocol) ||
+            parsed.username ||
+            parsed.password ||
+            parsed.pathname !== '/' ||
+            parsed.search ||
+            parsed.hash
+          )
+            return [];
+          return [parsed.origin];
+        } catch {
+          return [];
+        }
+      }),
+    );
     let allowListedCrossOrigin = false;
     try {
       allowListedCrossOrigin = allowedRedirectOrigins.has(new URL(location, current).origin);
@@ -567,24 +707,39 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       (options.allowCrossOriginRedirects ?? false) || allowListedCrossOrigin,
     );
     if (!next.ok) {
-      throw new HttpFetcherError(`Redirect rejected: ${next.reason}`, 'redirect_rejected', currentUrl);
+      throw new HttpFetcherError(
+        `Redirect rejected: ${next.reason}`,
+        'redirect_rejected',
+        currentUrl,
+      );
     }
     const policyRejection = await options.validateRedirect?.(next.url);
     if (policyRejection) {
-      throw new HttpFetcherError(`Redirect target rejected: ${policyRejection}`, 'redirect_rejected', next.url);
+      throw new HttpFetcherError(
+        `Redirect target rejected: ${policyRejection}`,
+        'redirect_rejected',
+        next.url,
+      );
     }
 
     const hop = { from: currentUrl, to: next.url, status: response.status };
     redirectChain.push(hop);
     if (visitedUrls.has(next.url)) {
-      throw new HttpFetcherError('Redirect loop detected: URL repeated in redirect chain', 'redirect_loop', next.url, {
-        status: response.status,
-        responseHeaders: {
-          location,
-          ...(typeof response.headers.server === 'string' ? { server: response.headers.server } : {}),
+      throw new HttpFetcherError(
+        'Redirect loop detected: URL repeated in redirect chain',
+        'redirect_loop',
+        next.url,
+        {
+          status: response.status,
+          responseHeaders: {
+            location,
+            ...(typeof response.headers.server === 'string'
+              ? { server: response.headers.server }
+              : {}),
+          },
+          redirectChain: [...redirectChain],
         },
-        redirectChain: [...redirectChain],
-      });
+      );
     }
     visitedUrls.add(next.url);
     currentUrl = next.url;
