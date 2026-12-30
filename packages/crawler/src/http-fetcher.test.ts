@@ -66,16 +66,19 @@ describe('fetchHttpPage', () => {
   });
 
   it(
-    'returns final response headers and status without reading an oversized body when readBody is false',
+    'skips an oversized response body when readBody is false',
     async () => {
       let responseDestroy: ReturnType<typeof vi.fn> | undefined;
       vi.mocked(httpRequest).mockImplementation(
         ((_options: unknown, callback: (response: FakeResponse) => void) => {
-          const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+          const created = createFakeRequest(
+            callback as unknown as (response: FakeResponse) => void,
+            {
             status: 200,
             headers: { 'content-type': 'text/html', 'content-length': '9999999' },
             chunks: [Buffer.alloc(300_000, 65)],
-          });
+            },
+          );
           responseDestroy = created.response.destroy;
           return created.request as never;
         }) as never,
