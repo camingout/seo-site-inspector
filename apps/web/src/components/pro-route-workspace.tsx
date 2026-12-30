@@ -25,6 +25,7 @@ interface ProEdge {
     | 'breadcrumb_parent'
     | 'url_parent_candidate'
     | 'internal_parent_child'
+    | 'internal_link'
     | 'canonical'
     | 'hreflang';
   source: string;
@@ -421,6 +422,7 @@ const relationLabel: Record<ProEdge['relation'], string> = {
   breadcrumb_parent: 'Батьківська сторінка з breadcrumbs',
   url_parent_candidate: 'Кандидат за структурою URL',
   internal_parent_child: 'Внутрішнє посилання parent → child',
+  internal_link: 'Звичайне внутрішнє посилання (доказ для аналізу)',
   canonical: 'Canonical',
   hreflang: 'Мовна альтернатива',
 };
@@ -571,6 +573,12 @@ export default function ProRouteWorkspace() {
 
   const report = analysis?.report ?? null;
   const graph = report?.graph ?? null;
+  // Ordinary outgoing links are relationship evidence, not route hierarchy.
+  // Keep them in the persisted graph for cross-page analysis, but never dump
+  // hundreds of candidates into the route-focused UI block.
+  const routeEdges = graph?.edges.filter((edge) => edge.relation !== 'internal_link') ?? [];
+  const supportingInternalLinkCount =
+    graph?.edges.filter((edge) => edge.relation === 'internal_link').length ?? 0;
 
   return (
     <section
@@ -796,10 +804,17 @@ export default function ProRouteWorkspace() {
                     <h3 className="font-semibold text-text-primary">Зв’язки маршруту</h3>
                     <p className="mt-1 text-xs text-text-muted">
                       Breadcrumbs — задекларована ієрархія; URL-вкладеність — лише кандидат;
-                      hreflang — паралельна мовна гілка.
+                      hreflang — паралельна мовна гілка. Звичайні внутрішні посилання не є
+                      елементами маршруту.
                     </p>
+                    {supportingInternalLinkCount > 0 ? (
+                      <p className="mt-2 text-xs text-text-muted">
+                        Окремо збережено {supportingInternalLinkCount} внутрішніх посилань для
+                        аналізу перелінковки та підтвердження зв’язків між уже вибраними сторінками.
+                      </p>
+                    ) : null}
                     <div className="mt-3 space-y-2">
-                      {graph.edges.map((edge, index) => (
+                      {routeEdges.map((edge, index) => (
                         <div
                           key={edge.from + edge.to + edge.relation + index}
                           className="grid min-w-0 gap-2 rounded-lg bg-surface-2 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]"
