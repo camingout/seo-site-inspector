@@ -585,7 +585,7 @@ export default function ProRouteWorkspace() {
     let domain: string;
     try {
       const url = new URL(submittedUrl.trim());
-      domain = url.hostname.toLowerCase().replace(/^www\\./, '');
+      domain = url.hostname.toLowerCase().replace(/^www\./, '');
     } catch {
       setHistory([]);
       setRefreshWarning(null);
