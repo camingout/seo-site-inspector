@@ -26,7 +26,7 @@ export default function ScheduleCountdown() {
 
   return (
     <span
-      className="absolute right-3 top-3 text-[10px] tabular-nums text-slate-500"
+      className="absolute bottom-3 right-3 text-[10px] tabular-nums text-slate-500"
       title="До наступного спільного запуску worker за розкладом Europe/Kyiv; час орієнтовний"
       aria-label="До наступного планового запуску worker"
     >
