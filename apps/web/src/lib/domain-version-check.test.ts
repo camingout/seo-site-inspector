@@ -81,7 +81,9 @@ describe('checkDomainVersions', () => {
     expect(result.duplicateHosts).toBe(true);
     expect(result.requiresPrimaryChoice).toBe(true);
     expect(result.ready).toBe(false);
-    expect(result.issues.join(' ')).toContain('Не вдалося автоматично визначити єдину HTTPS-адресу');
+    expect(result.issues.join(' ')).toContain(
+      'Не вдалося автоматично визначити єдину HTTPS-адресу',
+    );
     expect(result.warnings.join(' ')).toContain('незалежно повертають 200 OK');
   });
 
