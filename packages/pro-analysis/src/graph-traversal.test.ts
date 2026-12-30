@@ -832,7 +832,7 @@ describe('buildProRouteGraph', () => {
     expect(graph.edges).toEqual([]);
   });
 
-  it('keeps the declaring page as hreflang provenance when a target was already queued as a URL parent candidate', async () => {
+  it('keeps hreflang provenance when a URL parent candidate is upgraded', async () => {
     const russianServiceUrl = origin + '/ru/service/ultrasonic-parts-cleaning/';
     const ukrainianServiceUrl = origin + '/service/ultrasonic-parts-cleaning/';
     const russianHomeUrl = origin + '/ru/';
@@ -919,5 +919,4 @@ describe('buildProRouteGraph', () => {
       }),
     );
   });
-
 });
