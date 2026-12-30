@@ -405,7 +405,7 @@ export default function AuditWorkspace() {
 
   async function startAudit(selectedAuditType: 'full' | 'template_deep' = auditType) {
     const selectedPrimary =
-      domainCheck?.primaryUrl ?? domainCheck?.suggestedPrimaryUrl ?? primaryUrl;
+      primaryUrl || domainCheck?.primaryUrl || domainCheck?.suggestedPrimaryUrl || '';
     if (!domainCheck?.ready || !selectedPrimary) return;
     const requestId = ++auditRequestId.current;
     setError(null); setAudit(null); setAuditId(null); setSubmitting(true);
@@ -596,10 +596,14 @@ export default function AuditWorkspace() {
               {domainCheck.duplicateHosts || !domainCheck.suggestedPrimaryUrl || !domainCheck.ready ? (
                 <div>
                   <label htmlFor="primary-url" className="mb-2 block text-sm font-medium text-slate-300">Основна адреса сайту</label>
-                  <select id="primary-url" value={primaryUrl} onChange={(event) => setPrimaryUrl(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none focus:border-sky-500">
+                  <select id="primary-url" value={primaryUrl} onChange={(event) => { const value = event.target.value; setPrimaryUrl(value); if (value) void checkDomain(value); }} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none focus:border-sky-500">
                     <option value="">Обери основну адресу</option>
-                    <option value={'https://' + domainCheck.domain + '/'}>{'https://' + domainCheck.domain}</option>
-                    <option value={'https://www.' + domainCheck.domain + '/'}>{'https://www.' + domainCheck.domain}</option>
+                    {[
+                      { value: 'https://' + domainCheck.domain + '/', label: 'https://' + domainCheck.domain },
+                      { value: 'https://www.' + domainCheck.domain + '/', label: 'https://www.' + domainCheck.domain },
+                    ].map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
                   </select>
                 </div>
               ) : null}
