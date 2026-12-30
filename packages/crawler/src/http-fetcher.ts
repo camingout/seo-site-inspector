@@ -484,7 +484,15 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       const addressesRemaining = pinnedAddresses.length - addressIndex;
       const attemptTimeoutMs = Math.max(1, Math.floor(requestBudgetMs / addressesRemaining));
       try {
-        response = await requestOnce(current, pinnedAddresses[addressIndex]!, attemptTimeoutMs, maxBytes, userAgent, options.readBody !== false, options.signal);
+        response = await requestOnce(
+          current,
+          pinnedAddresses[addressIndex]!,
+          attemptTimeoutMs,
+          maxBytes,
+          userAgent,
+          options.readBody !== false,
+          options.signal,
+        );
         break;
       } catch (error) {
         if (options.signal?.aborted) throw abortError(currentUrl);
