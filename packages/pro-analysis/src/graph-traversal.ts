@@ -426,6 +426,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         ];
         continue;
       }
+      // Preserve only a real hreflang declaration as edge provenance. A URL can
+      // belong to a language group already discovered from another page; never
+      // manufacture a declaration from the current route/parent candidate.
       const hreflangEdge = edges.find((edge) => edge.relation === 'hreflang' && edge.to === url);
       const generated: ProRouteQueueItem =
         url === sourceItem.url
@@ -433,9 +436,9 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           : {
               url,
               kind: 'language_alternate',
-              from: hreflangEdge?.from ?? sourceItem.from ?? sourceItem.url,
-              relation: 'hreflang',
-              source: 'hreflang',
+              from: hreflangEdge?.from ?? null,
+              relation: hreflangEdge ? 'hreflang' : null,
+              source: hreflangEdge?.source ?? sourceItem.source,
               ...(hreflangEdge?.language ? { language: hreflangEdge.language } : {}),
               languageGroupUrls: groupUrls,
               depth: sourceItem.depth,
@@ -529,6 +532,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
         ];
       }
       if (existing && item.relation === 'hreflang') {
+        // This queue entry may have been discovered earlier as a URL-path or
+        // breadcrumb candidate. When an explicit hreflang declaration arrives,
+        // replace all relationship provenance, including its source URL.
+        existing.from = item.from;
         existing.relation = item.relation;
         existing.source = item.source;
         existing.kind = 'language_alternate';
