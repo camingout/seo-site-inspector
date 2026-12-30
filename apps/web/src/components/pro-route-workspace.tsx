@@ -501,14 +501,18 @@ export default function ProRouteWorkspace() {
             await loadHistory(payload.analysis.domain);
           } catch {
             if (!disposed) {
-              setRefreshWarning('Звіт отримано, але історію аналізів не вдалося оновити. Сам звіт збережений і доступний нижче.');
+              setRefreshWarning(
+                'Звіт отримано, але історію аналізів не вдалося оновити. Сам звіт збережений і доступний нижче.',
+              );
             }
           }
           return;
         }
       } catch {
         if (!disposed) {
-          setRefreshWarning('Не вдалося оновити стан аудиту. Повторна спроба відбудеться автоматично; збережений звіт не втрачено.');
+          setRefreshWarning(
+            'Не вдалося оновити стан аудиту. Повторна спроба відбудеться автоматично; збережений звіт не втрачено.',
+          );
         }
       }
       if (!disposed) timer = setTimeout(poll, 5_000);
@@ -537,7 +541,9 @@ export default function ProRouteWorkspace() {
       try {
         await loadHistory(payload.analysis.domain);
       } catch {
-        setRefreshWarning('Аудит створено, але історію аналізів не вдалося оновити. Результат буде доступний після завершення.');
+        setRefreshWarning(
+          'Аудит створено, але історію аналізів не вдалося оновити. Результат буде доступний після завершення.',
+        );
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити Pro-аналіз');
@@ -596,7 +602,9 @@ export default function ProRouteWorkspace() {
       await loadHistory(domain);
       setRefreshWarning(null);
     } catch {
-      setRefreshWarning('Не вдалося завантажити історію аналізів. Спробуйте оновити її пізніше.');
+      setRefreshWarning(
+        'Не вдалося завантажити історію аналізів. Спробуйте оновити її пізніше.',
+      );
     }
   }
 
