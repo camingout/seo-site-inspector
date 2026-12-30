@@ -494,13 +494,14 @@ export default function ProRouteWorkspace() {
         if (disposed) return;
         setAnalysis(payload.analysis);
         setEvents(payload.events ?? []);
+        setError(null);
         if (!active(payload.analysis.status)) {
-          await loadHistory(payload.analysis.domain);
+          // History is auxiliary: a failed refresh must not hide a persisted audit report.
+          void loadHistory(payload.analysis.domain).catch(() => undefined);
           return;
         }
-      } catch (cause) {
-        if (!disposed)
-          setError(cause instanceof Error ? cause.message : 'Не вдалося оновити стан Pro-аналізу');
+      } catch {
+        // Status polling is retried below. A transient network failure is not an audit failure.
       }
       if (!disposed) timer = setTimeout(poll, 5_000);
     };
@@ -524,7 +525,8 @@ export default function ProRouteWorkspace() {
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
       setEvents([]);
-      await loadHistory(payload.analysis.domain);
+      // The analysis is already created; history refresh is best-effort only.
+      await loadHistory(payload.analysis.domain).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося створити Pro-аналіз');
     } finally {
@@ -543,7 +545,8 @@ export default function ProRouteWorkspace() {
       );
       const payload = await readPayload<{ analysis: ProAnalysis }>(response);
       setAnalysis(payload.analysis);
-      await loadHistory(payload.analysis.domain);
+      // The action succeeded; a history refresh failure must not overwrite its result.
+      await loadHistory(payload.analysis.domain).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не вдалося скасувати Pro-аналіз');
     } finally {
