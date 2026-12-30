@@ -1,6 +1,31 @@
-import type { CheckResult } from '@seo-inspector/checks-engine';
+import type {
+  CheckConfidence,
+  CheckResult,
+  CheckResultClass,
+  CheckVisibility,
+} from '@seo-inspector/checks-engine';
 import type { HealthScoreResult } from '@seo-inspector/scoring-engine';
 import type { SiteDiagnostics } from '@seo-inspector/shared';
+
+export type TemplateRepresentativeOutcome =
+  | 'checked'
+  | 'http_error'
+  | 'redirect'
+  | 'non_html'
+  | 'no_content'
+  | 'partial_content'
+  | 'fetch_failed'
+  | 'skipped'
+  | 'not_parsed'
+  | 'not_attempted';
+
+export type TemplateFindingClassification =
+  'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+
+export type ExpressAuditScopeReason =
+  | 'robots_missing_and_sitemap_missing'
+  | 'sitemap_inventory_incomplete'
+  | 'site_exceeds_express_threshold';
 
 export interface TemplateAuditReportMetadata {
   inventoryUrlCount: number;
@@ -17,7 +42,7 @@ export interface TemplateAuditReportMetadata {
     representativeGroups?: string[][];
     representativeResults?: Array<{
       url: string;
-      outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted';
+      outcome: TemplateRepresentativeOutcome;
       httpStatus: number | null;
       contentType: string | null;
       reason: string | null;
@@ -32,7 +57,7 @@ export interface TemplateAuditReportMetadata {
       evidence: string[];
       representativeUrls: string[];
     }>;
-  }>
+  }>;
 }
 
 export interface CrawlRetryReportDiagnostic {
@@ -75,7 +100,7 @@ export interface ReportAuditMetadata {
   /** Explicitly bounded crawl scope used when standard discovery is unavailable. */
   auditScope?: {
     kind: 'express';
-    reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
+    reason: ExpressAuditScopeReason;
     maxPages: 25;
     maxDepth: 1;
     selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
@@ -122,8 +147,11 @@ export interface ReportFindingEvidence {
 
 export interface ReportFinding {
   status: 'failed' | 'insufficient_data';
+  resultClass?: CheckResultClass;
+  confidence?: CheckConfidence;
+  visibility?: CheckVisibility;
   templateAssessment?: {
-    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+    classification: TemplateFindingClassification;
     templateKeys: string[];
     matchedRepresentativeCount: number;
     checkedRepresentativeCount: number;
@@ -166,7 +194,10 @@ export interface ActionableIssue {
   recommendedAction: string | null;
   severity: CheckResult['severity'];
   scope: CheckResult['scope'];
-  disposition: 'problem' | 'coverage_note';
+  disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
+  resultClass?: CheckResultClass;
+  confidence?: CheckConfidence;
+  visibility?: CheckVisibility;
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: ActionableIssueCauseConfidence;
   /** One URL used to explain the complete evidence chain. */
@@ -178,7 +209,7 @@ export interface ActionableIssue {
   pageGroup?: {
     key: string;
     label: string;
-    classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+    classification: TemplateFindingClassification;
   };
   causeNote: string;
 }
@@ -189,6 +220,12 @@ export interface ReportSummary {
   failedChecks: number;
   skippedChecks: number;
   insufficientDataChecks: number;
+  criticalProblemChecks?: number;
+  seriousProblemChecks?: number;
+  recommendationChecks?: number;
+  heuristicSignalChecks?: number;
+  coverageNoteChecks?: number;
+  informationChecks?: number;
   findingGroups: number;
   affectedPages: number;
 }

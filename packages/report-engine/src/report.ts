@@ -1,6 +1,12 @@
-import type { CheckResult } from '@seo-inspector/checks-engine';
+import { classifyCheckResult } from '@seo-inspector/checks-engine';
+import type { CheckResult, CheckResultClassification } from '@seo-inspector/checks-engine';
 import { deriveSiteDiagnosticInsights, siteDiagnosticsSchema } from '@seo-inspector/shared';
-import type { GenerateReportInput, ReportFinding, SeoAuditReport } from './types.js';
+import type {
+  ActionableIssue,
+  GenerateReportInput,
+  ReportFinding,
+  SeoAuditReport,
+} from './types.js';
 
 const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
   critical: 0,
@@ -10,33 +16,77 @@ const SEVERITY_ORDER: Record<CheckResult['severity'], number> = {
   recommendation: 4,
 };
 
-function findingKey(result: CheckResult): string {
+function severityForClass(
+  severity: CheckResult['severity'],
+  resultClass: CheckResultClassification['resultClass'],
+): CheckResult['severity'] {
+  switch (resultClass) {
+    case 'critical_problem':
+      return 'critical';
+    case 'serious_problem':
+      return 'error';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+    case 'coverage_note':
+    case 'information':
+      return 'notice';
+    default:
+      return severity;
+  }
+}
+
+function findingKey(
+  result: CheckResult,
+  resultClass: CheckResultClassification['resultClass'],
+): string {
   return JSON.stringify([
     result.check,
     result.category,
     result.scope,
-    result.severity,
+    severityForClass(result.severity, resultClass),
     result.status,
+    resultClass,
     result.message,
     result.recommendation,
   ]);
 }
 
-function compareFindings(a: ReportFinding, b: ReportFinding): number {
-  return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
-    || b.affectedUrls.length - a.affectedUrls.length
-    || a.check.localeCompare(b.check);
+function resolveDisposition(
+  resultClass: ReportFinding['resultClass'],
+): NonNullable<ActionableIssue['disposition']> {
+  if (resultClass === 'critical_problem' || resultClass === 'serious_problem') {
+    return 'problem';
+  }
+  if (resultClass === 'recommendation') return 'recommendation';
+  if (resultClass === 'heuristic_signal') return 'heuristic_signal';
+  return 'coverage_note';
 }
 
+function compareFindings(a: ReportFinding, b: ReportFinding): number {
+  return (
+    SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+    b.affectedUrls.length - a.affectedUrls.length ||
+    a.check.localeCompare(b.check)
+  );
+}
 
-function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInput['audit']): ReportFinding {
-  if (audit.auditType !== 'template_deep' || !audit.templateAudit || finding.scope !== 'page') return finding;
+function assessTemplateFinding(
+  finding: ReportFinding,
+  audit: GenerateReportInput['audit'],
+): ReportFinding {
+  if (audit.auditType !== 'template_deep' || !audit.templateAudit || finding.scope !== 'page') {
+    return finding;
+  }
 
   const affected = new Set(finding.affectedUrls);
-  const representativeGroupMap = new Map<string, {
-    template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number];
-    urls: string[];
-  }>();
+  const representativeGroupMap = new Map<
+    string,
+    {
+      template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number];
+      urls: string[];
+    }
+  >();
   for (const template of audit.templateAudit.templates) {
     const checked = new Set(template.checkedUrls);
     const groups = template.representativeGroups?.length
@@ -46,7 +96,9 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
       const checkedUrls = urls.filter((url) => checked.has(url)).sort();
       if (checkedUrls.length === 0) continue;
       const key = JSON.stringify(checkedUrls);
-      if (!representativeGroupMap.has(key)) representativeGroupMap.set(key, { template, urls: checkedUrls });
+      if (!representativeGroupMap.has(key)) {
+        representativeGroupMap.set(key, { template, urls: checkedUrls });
+      }
     }
   }
   const representativeGroups = [...representativeGroupMap.values()];
@@ -55,22 +107,31 @@ function assessTemplateFinding(finding: ReportFinding, audit: GenerateReportInpu
   );
   if (matchedGroups.length === 0) return finding;
 
-  const signalSignature = (template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number], urls: string[]) => {
+  const signalSignature = (
+    template: NonNullable<GenerateReportInput['audit']['templateAudit']>['templates'][number],
+    urls: string[],
+  ) => {
     if (!template.detectedSignals) return null;
     const urlSet = new Set(urls);
     const keys = template.detectedSignals
       .filter((signal) => signal.representativeUrls.some((url) => urlSet.has(url)))
-      .map((signal) => signal.key ?? JSON.stringify({
-        type: signal.type,
-        evidence: [...signal.evidence].sort(),
-      }));
+      .map(
+        (signal) =>
+          signal.key ??
+          JSON.stringify({
+            type: signal.type,
+            evidence: [...signal.evidence].sort(),
+          }),
+      );
     return keys.length > 0 ? JSON.stringify([...new Set(keys)].sort()) : null;
   };
 
   const signatures = matchedGroups.map((group) => signalSignature(group.template, group.urls));
-  const allMatchedHaveSameExplicitSignature = signatures.length >= 2
-    && signatures.every((signature) => signature !== null && signature === signatures[0]);
-  const hasConflictingExplicitSignals = new Set(signatures.filter((value): value is string => value !== null)).size > 1;
+  const allMatchedHaveSameExplicitSignature =
+    signatures.length >= 2 &&
+    signatures.every((signature) => signature !== null && signature === signatures[0]);
+  const hasConflictingExplicitSignals =
+    new Set(signatures.filter((value): value is string => value !== null)).size > 1;
   const classification = allMatchedHaveSameExplicitSignature
     ? 'confirmed_template_problem'
     : matchedGroups.length >= 2 && !hasConflictingExplicitSignals
@@ -108,12 +169,10 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
   const affectedPages = new Set<string>();
 
   for (const result of checkResults) {
-    const isInformationalLinkFinding = result.scope === 'link' &&
-      result.status === 'insufficient_data' &&
-      ['internal_link_not_crawled', 'internal_link_target_unverified'].includes(result.check);
-    if (result.status !== 'failed' && !isInformationalLinkFinding) continue;
+    const classification = classifyCheckResult(result);
+    if (result.status !== 'failed' && result.status !== 'insufficient_data') continue;
 
-    const key = findingKey(result);
+    const key = findingKey(result, classification.resultClass);
     const existing = grouped.get(key);
     if (existing) {
       existing.occurrences += 1;
@@ -122,10 +181,13 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     } else {
       grouped.set(key, {
         status: result.status as 'failed' | 'insufficient_data',
+        resultClass: classification.resultClass,
+        confidence: classification.confidence,
+        visibility: classification.visibility,
         check: result.check,
         category: result.category,
         scope: result.scope,
-        severity: result.severity,
+        severity: severityForClass(result.severity, classification.resultClass),
         message: result.message,
         recommendation: result.recommendation,
         occurrences: 1,
@@ -133,7 +195,14 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         evidence: [{ url: result.url, evidence: result.evidence }],
       });
     }
-    if (result.scope === 'page') affectedPages.add(result.url);
+    if (
+      result.status === 'failed' &&
+      (classification.resultClass === 'critical_problem' ||
+        classification.resultClass === 'serious_problem') &&
+      result.scope === 'page'
+    ) {
+      affectedPages.add(result.url);
+    }
   }
 
   const findings = [...grouped.values()]
@@ -145,22 +214,45 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
     .map((finding) => assessTemplateFinding(finding, audit))
     .sort(compareFindings);
 
-  const rootCauseGroups = new Map<string, {
+  type RootCauseFinding = {
+    check: string;
+    message: string;
+    relationshipRoles: Set<string>;
+    affectedUrls: Set<string>;
+  };
+  type RootCauseGroup = {
     confidence: 'confirmed' | 'probable' | 'unknown';
-    findings: Map<string, { check: string; message: string; relationshipRoles: Set<string>; affectedUrls: Set<string> }>;
-  }>();
+    findings: Map<string, RootCauseFinding>;
+  };
+  const rootCauseGroups = new Map<string, RootCauseGroup>();
   for (const result of checkResults) {
     if (result.status !== 'failed') continue;
+    const classification = classifyCheckResult(result);
+    if (
+      classification.resultClass !== 'critical_problem' &&
+      classification.resultClass !== 'serious_problem'
+    ) {
+      continue;
+    }
     const rootCauseId = result.evidence.rootCauseId;
     if (typeof rootCauseId !== 'string' || rootCauseId.length === 0) continue;
-    const confidence = result.evidence.confidence === 'confirmed' || result.evidence.confidence === 'probable'
-      ? result.evidence.confidence
-      : 'unknown';
+    const confidence =
+      result.evidence.confidence === 'confirmed' || result.evidence.confidence === 'probable'
+        ? result.evidence.confidence
+        : 'unknown';
     const group = rootCauseGroups.get(rootCauseId) ?? { confidence, findings: new Map() };
-    if (confidence === 'confirmed' || (confidence === 'probable' && group.confidence === 'unknown')) group.confidence = confidence;
+    if (
+      confidence === 'confirmed' ||
+      (confidence === 'probable' && group.confidence === 'unknown')
+    ) {
+      group.confidence = confidence;
+    }
     const key = JSON.stringify([result.check, result.message]);
     const finding = group.findings.get(key) ?? {
-      check: result.check, message: result.message, relationshipRoles: new Set<string>(), affectedUrls: new Set<string>(),
+      check: result.check,
+      message: result.message,
+      relationshipRoles: new Set<string>(),
+      affectedUrls: new Set<string>(),
     };
     const role = result.evidence.relationshipRole;
     if (typeof role === 'string') finding.relationshipRoles.add(role);
@@ -179,60 +271,105 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
         }))
         .sort((a, b) => a.check.localeCompare(b.check) || a.message.localeCompare(b.message));
       const affectedUrls = [...new Set(findings.flatMap((finding) => finding.affectedUrls))].sort();
-      return { id, confidence: group.confidence, findingCount: findings.length, affectedUrls, findings };
+      return {
+        id,
+        confidence: group.confidence,
+        findingCount: findings.length,
+        affectedUrls,
+        findings,
+      };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const sitemapCoverageResult = checkResults.find((result) => result.check === 'sitemap_discovered_url_coverage');
-  const sitemapCoverage = sitemapCoverageResult ? {
-    status: sitemapCoverageResult.status,
-    discoveredUrlCount: Number(sitemapCoverageResult.evidence.discoveredUrlCount ?? 0),
-    inSitemapCount: Number(sitemapCoverageResult.evidence.inSitemapCount ?? 0),
-    missingFromSitemapCount: Number(sitemapCoverageResult.evidence.missingFromSitemapCount ?? 0),
-    missingFromSitemapPercent: Number(sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0),
-    missingUrls: Array.isArray(sitemapCoverageResult.evidence.missingUrls)
-      ? sitemapCoverageResult.evidence.missingUrls.filter((url): url is string => typeof url === 'string').slice(0, 100)
-      : [],
-    missingUrlsTruncated: sitemapCoverageResult.evidence.missingUrlsTruncated === true,
-    coverageComplete: sitemapCoverageResult.evidence.coverageComplete === true,
-  } : null;
+  const sitemapCoverageResult = checkResults.find(
+    (result) => result.check === 'sitemap_discovered_url_coverage',
+  );
+  const sitemapCoverage = sitemapCoverageResult
+    ? {
+        status: sitemapCoverageResult.status,
+        discoveredUrlCount: Number(sitemapCoverageResult.evidence.discoveredUrlCount ?? 0),
+        inSitemapCount: Number(sitemapCoverageResult.evidence.inSitemapCount ?? 0),
+        missingFromSitemapCount: Number(
+          sitemapCoverageResult.evidence.missingFromSitemapCount ?? 0,
+        ),
+        missingFromSitemapPercent: Number(
+          sitemapCoverageResult.evidence.missingFromSitemapPercent ?? 0,
+        ),
+        missingUrls: Array.isArray(sitemapCoverageResult.evidence.missingUrls)
+          ? sitemapCoverageResult.evidence.missingUrls
+              .filter((url): url is string => typeof url === 'string')
+              .slice(0, 100)
+          : [],
+        missingUrlsTruncated: sitemapCoverageResult.evidence.missingUrlsTruncated === true,
+        coverageComplete: sitemapCoverageResult.evidence.coverageComplete === true,
+      }
+    : null;
 
   const actionableIssues = findings.map((finding) => {
     const representativeUrl = finding.affectedUrls[0] ?? finding.evidence[0]?.url ?? audit.siteUrl;
     const similarUrls = finding.affectedUrls.filter((url) => url !== representativeUrl);
     const assessment = finding.templateAssessment;
-    const causeConfidence = assessment?.classification === 'confirmed_template_problem'
-      ? 'confirmed' as const
-      : assessment?.classification === 'likely_systemic_problem'
-        ? 'hypothesis' as const
-        : assessment?.classification === 'individual_url_issue'
-          ? 'unknown' as const
-          : 'unknown' as const;
-    const pageGroup = assessment && assessment.templateKeys.length === 1
-      ? {
-        key: assessment.templateKeys[0]!,
-        label: audit.templateAudit?.templates.find((template) => template.key === assessment.templateKeys[0])?.label
-          ?? assessment.templateKeys[0]!,
-        classification: assessment.classification,
-      }
-      : undefined;
-    const causeNote = assessment?.classification === 'confirmed_template_problem'
-      ? 'Однакова структурна сигнатура підтверджена на кількох репрезентативних сторінках.'
-      : assessment?.classification === 'likely_systemic_problem'
-        ? 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.'
-        : assessment?.classification === 'individual_url_issue'
-          ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
-          : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
+    const causeConfidence =
+      assessment?.classification === 'confirmed_template_problem'
+        ? ('confirmed' as const)
+        : assessment?.classification === 'likely_systemic_problem'
+          ? ('hypothesis' as const)
+          : assessment?.classification === 'individual_url_issue'
+            ? ('unknown' as const)
+            : ('unknown' as const);
+    const pageGroup =
+      assessment && assessment.templateKeys.length === 1
+        ? {
+            key: assessment.templateKeys[0]!,
+            label:
+              audit.templateAudit?.templates.find(
+                (template) => template.key === assessment.templateKeys[0],
+              )?.label ?? assessment.templateKeys[0]!,
+            classification: assessment.classification,
+          }
+        : undefined;
+    const causeNote =
+      assessment?.classification === 'confirmed_template_problem'
+        ? 'Однакова структурна сигнатура підтверджена на кількох репрезентативних сторінках.'
+        : assessment?.classification === 'likely_systemic_problem'
+          ? 'Однаковий симптом повторюється на кількох репрезентативних сторінках. Спільна причина в CMS або компоненті є гіпотезою, а не підтвердженим фактом.'
+          : assessment?.classification === 'individual_url_issue'
+            ? 'Спільну шаблонну причину не встановлено; перевірте цю сторінку окремо.'
+            : 'Проблему на цій сторінці підтверджено, але її першопричину не встановлено.';
+    const classification = classifyCheckResult({
+      check: finding.check,
+      ...(finding.affectedUrls[0] ? { url: finding.affectedUrls[0] } : {}),
+      status: finding.status,
+      severity: finding.severity,
+      classification: {
+        ...(finding.resultClass ? { resultClass: finding.resultClass } : {}),
+        ...(finding.confidence ? { confidence: finding.confidence } : {}),
+        ...(finding.visibility ? { visibility: finding.visibility } : {}),
+      },
+    });
     return {
-      id: JSON.stringify([finding.check, finding.category, finding.scope, finding.severity, finding.status, finding.message, finding.recommendation]),
+      id: JSON.stringify([
+        finding.check,
+        finding.category,
+        finding.scope,
+        finding.severity,
+        finding.status,
+        finding.resultClass,
+        finding.message,
+        finding.recommendation,
+      ]),
       checks: [finding.check],
       title: finding.message,
       explanation: finding.message,
       recommendedAction: finding.recommendation,
       severity: finding.severity,
       scope: finding.scope,
-      disposition: finding.status === 'failed' ? 'problem' as const : 'coverage_note' as const,
-      observationConfidence: finding.status === 'failed' ? 'confirmed' as const : 'insufficient_data' as const,
+      disposition: resolveDisposition(classification.resultClass),
+      resultClass: classification.resultClass,
+      confidence: classification.confidence,
+      visibility: classification.visibility,
+      observationConfidence:
+        finding.status === 'failed' ? ('confirmed' as const) : ('insufficient_data' as const),
       causeConfidence,
       representativeUrl,
       similarUrls,
@@ -254,9 +391,9 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
 
   const siteDiagnostics = input.siteDiagnostics
     ? siteDiagnosticsSchema.parse({
-      ...input.siteDiagnostics,
-      insights: deriveSiteDiagnosticInsights(input.siteDiagnostics.signals, generatedAt),
-    })
+        ...input.siteDiagnostics,
+        insights: deriveSiteDiagnosticInsights(input.siteDiagnostics.signals, generatedAt),
+      })
     : undefined;
 
   return {
@@ -268,7 +405,26 @@ export function generateSeoAuditReport(input: GenerateReportInput): SeoAuditRepo
       passedChecks: checkResults.filter((result) => result.status === 'passed').length,
       failedChecks: checkResults.filter((result) => result.status === 'failed').length,
       skippedChecks: checkResults.filter((result) => result.status === 'skipped').length,
-      insufficientDataChecks: checkResults.filter((result) => result.status === 'insufficient_data').length,
+      insufficientDataChecks: checkResults.filter((result) => result.status === 'insufficient_data')
+        .length,
+      criticalProblemChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'critical_problem',
+      ).length,
+      seriousProblemChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'serious_problem',
+      ).length,
+      recommendationChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'recommendation',
+      ).length,
+      heuristicSignalChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'heuristic_signal',
+      ).length,
+      coverageNoteChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'coverage_note',
+      ).length,
+      informationChecks: checkResults.filter(
+        (result) => classifyCheckResult(result).resultClass === 'information',
+      ).length,
       findingGroups: findings.length,
       affectedPages: affectedPages.size,
     },

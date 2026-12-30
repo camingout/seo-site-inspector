@@ -1,9 +1,54 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { findingModuleId } from '@/lib/audit-report';
+import { effectiveFindingSeverity, findingModuleId } from '@/lib/audit-report';
 
 type Severity = 'critical' | 'error' | 'warning' | 'notice' | 'recommendation';
+type ResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+type ResultConfidence = 'high' | 'medium' | 'low';
+type ResultVisibility = 'main' | 'details' | 'hidden';
+type TemplateFindingClass =
+  'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+type TemplateRepresentativeOutcome =
+  | 'checked'
+  | 'http_error'
+  | 'redirect'
+  | 'non_html'
+  | 'no_content'
+  | 'partial_content'
+  | 'fetch_failed'
+  | 'skipped'
+  | 'not_parsed'
+  | 'not_attempted';
+type TemplateAuditScopeReason =
+  | 'robots_missing_and_sitemap_missing'
+  | 'sitemap_inventory_incomplete'
+  | 'site_exceeds_express_threshold';
+type TemplateRepresentativeResult = {
+  url: string;
+  outcome: TemplateRepresentativeOutcome;
+  httpStatus: number | null;
+  contentType: string | null;
+  reason: string | null;
+};
+type TemplateDetectedSignal = {
+  type: string;
+  confidence: number;
+  evidence: string[];
+  representativeUrls: string[];
+};
+type CrawlFailureDetail = {
+  requestedUrl: string;
+  finalUrl: string | null;
+  status: number | null;
+  error: string | null;
+};
 
 interface ActionableIssueView {
   id: string;
@@ -12,7 +57,10 @@ interface ActionableIssueView {
   explanation: string;
   recommendedAction: string | null;
   severity: Severity;
-  disposition: 'problem' | 'coverage_note';
+  disposition: 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note';
+  resultClass?: ResultClass;
+  confidence?: ResultConfidence;
+  visibility?: ResultVisibility;
   observationConfidence: 'confirmed' | 'insufficient_data';
   causeConfidence: 'confirmed' | 'probable' | 'hypothesis' | 'unknown';
   representativeUrl: string;
@@ -32,12 +80,16 @@ interface AuditReportResponse {
       selectedUrlCount: number;
       checkedUrlCount: number;
       templates: Array<{
-        key: string; label: string; urlCount: number; selectedUrls: string[]; checkedUrls: string[];
+        key: string;
+        label: string;
+        urlCount: number;
+        selectedUrls: string[];
+        checkedUrls: string[];
         checkedUrlCount: number;
         representativeGroups?: string[][];
-        representativeResults?: Array<{ url: string; outcome: 'checked' | 'http_error' | 'redirect' | 'non_html' | 'no_content' | 'partial_content' | 'fetch_failed' | 'skipped' | 'not_parsed' | 'not_attempted'; httpStatus: number | null; contentType: string | null; reason: string | null }>;
+        representativeResults?: TemplateRepresentativeResult[];
         selectionReason: string;
-        detectedSignals?: Array<{ type: string; confidence: number; evidence: string[]; representativeUrls: string[] }>;
+        detectedSignals?: TemplateDetectedSignal[];
         hreflangGroups?: string[][];
         hreflangOnlyUrls?: string[];
       }>;
@@ -51,7 +103,7 @@ interface AuditReportResponse {
     httpErrorUrls?: number;
     auditScope?: {
       kind: 'express';
-      reason: 'robots_missing_and_sitemap_missing' | 'sitemap_inventory_incomplete' | 'site_exceeds_express_threshold';
+      reason: TemplateAuditScopeReason;
       maxPages: 25;
       maxDepth: 1;
       selectionStrategy: 'homepage_then_first_unique_in_scope_links_in_document_order';
@@ -172,8 +224,12 @@ interface AuditReportResponse {
   }>;
   actionableIssues?: ActionableIssueView[];
   findings: Array<{
+    status?: 'failed' | 'insufficient_data';
+    resultClass?: ResultClass;
+    confidence?: ResultConfidence;
+    visibility?: ResultVisibility;
     templateAssessment?: {
-      classification: 'confirmed_template_problem' | 'likely_systemic_problem' | 'individual_url_issue';
+      classification: TemplateFindingClass;
       templateKeys: string[];
       matchedRepresentativeCount: number;
       checkedRepresentativeCount: number;
@@ -221,7 +277,7 @@ interface AuditReportResponse {
     sitemapWarningDetailsTotal?: number;
     crawlFailureDetails?: {
       failureCount: number;
-      failures: Array<{ requestedUrl: string; finalUrl: string | null; status: number | null; error: string | null }>;
+      failures: CrawlFailureDetail[];
     };
     sitemapFetchFailureDetails?: {
       failureCount: number;
@@ -257,6 +313,48 @@ const severityStyles: Record<Severity, string> = {
   notice: 'border-sky-800 bg-sky-950/40 text-sky-200',
   recommendation: 'border-slate-700 bg-slate-800/60 text-slate-300',
 };
+
+function issueSeverity(issue: ActionableIssueView): Severity {
+  return effectiveFindingSeverity(issue);
+}
+
+function findingSeverity(finding: AuditReportResponse['findings'][number]): Severity {
+  return effectiveFindingSeverity(finding);
+}
+
+function issueVisibility(issue: ActionableIssueView): 'main' | 'details' | 'hidden' {
+  return (
+    issue.visibility ??
+    (issue.resultClass === 'critical_problem' ||
+    (issue.disposition === 'problem' && issueSeverity(issue) === 'critical')
+      ? 'main'
+      : 'details')
+  );
+}
+
+function issueDisposition(
+  issue: ActionableIssueView,
+): 'problem' | 'recommendation' | 'heuristic_signal' | 'coverage_note' {
+  switch (issue.resultClass) {
+    case 'critical_problem':
+    case 'serious_problem':
+      return 'problem';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+      return 'heuristic_signal';
+    case 'coverage_note':
+      return 'coverage_note';
+    case 'information':
+      break;
+    default:
+      break;
+  }
+  if (issue.disposition === 'coverage_note') return 'coverage_note';
+  if (issue.severity === 'recommendation') return 'recommendation';
+  if (issue.severity === 'warning' || issue.severity === 'notice') return 'heuristic_signal';
+  return issue.disposition;
+}
 
 const severityRank: Record<Severity, number> = {
   critical: 0,
@@ -297,7 +395,16 @@ function ReportMetric({ label, value }: { label: string; value: string | number 
   );
 }
 
-export default function AuditReportPanel({ auditId, siteUrl, showSummary = true }: { auditId: string; siteUrl: string; showSummary?: boolean }) {
+// prettier-ignore
+export default function AuditReportPanel({
+  auditId,
+  siteUrl,
+  showSummary = true,
+}: {
+  auditId: string;
+  siteUrl: string;
+  showSummary?: boolean;
+}) {
   const [severity, setSeverity] = useState<Severity | ''>('');
   const [page, setPage] = useState(1);
   const [linkPages, setLinkPages] = useState<Record<number, number>>({});
@@ -322,8 +429,12 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
     async function load() {
       try {
         const query = new URLSearchParams({ page: String(page), pageSize: '100' });
-        for (const [key, value] of Object.entries(linkPages)) query.set('linkPage:' + key, String(value));
-        for (const [key, value] of Object.entries(affectedPages)) query.set('affectedPage:' + key, String(value));
+        for (const [key, value] of Object.entries(linkPages)) {
+          query.set('linkPage:' + key, String(value));
+        }
+        for (const [key, value] of Object.entries(affectedPages)) {
+          query.set('affectedPage:' + key, String(value));
+        }
         if (severity) query.set('severity', severity);
         const response = await fetch(
           '/api/audits/' + encodeURIComponent(auditId) + '/report?' + query.toString(),
@@ -331,7 +442,11 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
         );
         const payload = await response.json() as AuditReportResponse | { error?: string };
         if (!response.ok) {
-          throw new Error('error' in payload && payload.error ? payload.error : 'Не вдалося завантажити звіт');
+          throw new Error(
+            'error' in payload && payload.error
+              ? payload.error
+              : 'Не вдалося завантажити звіт',
+          );
         }
         if (controller.signal.aborted) return;
         const nextReport = payload as AuditReportResponse;
@@ -435,19 +550,36 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-300">Короткий підсумок</p>
                   <h4 id="actionable-overview-title" className="mt-1 text-xl font-semibold text-slate-100">З чого почати</h4>
-                  <p className="mt-1 text-sm text-slate-400">Рекомендації згруповані за однаковими результатами перевірок. Вони не змінюють технічну оцінку.</p>
+                  <p className="mt-1 text-sm text-slate-400">Тут показані лише критичні проблеми. Інші діагностики та рекомендації доступні в деталях.</p>
                 </div>
                 <div className="flex gap-4 text-sm">
-                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issue.disposition === 'problem').length}</strong> проблем</span>
-                  <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').length}</strong> приміток про покриття</span>
+                  <span className="text-slate-300"><strong className="text-slate-100">{report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').length}</strong> проблем</span>
+                  <span className="text-slate-400"><strong className="text-slate-200">{report.actionableIssues.filter((issue) => issueDisposition(issue) === 'coverage_note').length}</strong> приміток про покриття</span>
                 </div>
               </div>
-              {report.actionableIssues.some((issue) => issue.disposition === 'problem') ? (
+              {report.actionableIssues.some((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main') ? (
                 <div className="mt-5 space-y-5">
-                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem').sort((left, right) => severityRank[left.severity] - severityRank[right.severity]).slice(0, 8).map((issue) => (
+                  {report.actionableIssues
+                    .filter(
+                      (issue) =>
+                        issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main',
+                    )
+                    .sort(
+                      (left, right) =>
+                        severityRank[issueSeverity(left)] - severityRank[issueSeverity(right)],
+                    )
+                    .slice(0, 8)
+                    .map((issue) => (
                     <article key={issue.id} className="border-l-2 border-accent/40 py-1 pl-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[issue.severity]}>{severityLabels[issue.severity]}</span>
+                        <span
+                          className={
+                            'rounded-full border px-2.5 py-1 text-xs ' +
+                            severityStyles[issueSeverity(issue)]
+                          }
+                        >
+                          {severityLabels[issueSeverity(issue)]}
+                        </span>
                         <span className="text-xs text-slate-500">{issue.affectedUrlCount} сторінок</span>
                         <span className="text-xs text-slate-500">{issue.observationConfidence === 'confirmed' ? 'Проблему підтверджено' : 'Потребує перевірки'}</span>
                       </div>
@@ -473,14 +605,49 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                       </details>
                     </article>
                   ))}
-                  {report.actionableIssues.filter((issue) => issue.disposition === 'problem').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
+                  {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'problem' && issueVisibility(issue) === 'main').length > 8 ? <p className="text-xs text-slate-500">Показано 8 найпріоритетніших груп. Повний перелік залишається нижче в технічному звіті.</p> : null}
                 </div>
               ) : <p className="mt-4 text-sm text-slate-400">Підтверджених проблем у сформованих групах немає.</p>}
-              {report.actionableIssues.some((issue) => issue.disposition === 'coverage_note') ? (
+              {report.actionableIssues.some(
+                (issue) =>
+                  issueVisibility(issue) === 'details' &&
+                  (issueDisposition(issue) === 'problem' ||
+                    issueDisposition(issue) === 'recommendation' ||
+                    issueDisposition(issue) === 'heuristic_signal'),
+              ) ? (
+                <details className="mt-4 border-t border-slate-800 pt-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-300">
+                    Інші діагностики та рекомендації
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {report.actionableIssues
+                      .filter(
+                        (issue) =>
+                          issueVisibility(issue) === 'details' &&
+                          (issueDisposition(issue) === 'problem' ||
+                            issueDisposition(issue) === 'recommendation' ||
+                            issueDisposition(issue) === 'heuristic_signal'),
+                      )
+                      .map((issue) => (
+                        <article key={issue.id} className="border-b border-border/70 pb-3 last:border-0">
+                          <p className="text-sm font-medium text-slate-200">{issue.title}</p>
+                          <p className="mt-1 text-sm text-slate-400">{issue.explanation}</p>
+                          {issue.recommendedAction ? (
+                            <p className="mt-1 text-sm text-slate-300">{issue.recommendedAction}</p>
+                          ) : null}
+                          <p className="mt-1 text-xs text-slate-500">
+                            {issue.affectedUrlCount} URL · впевненість: {issue.confidence}
+                          </p>
+                        </article>
+                      ))}
+                  </div>
+                </details>
+              ) : null}
+              {report.actionableIssues.some((issue) => issueDisposition(issue) === 'coverage_note') ? (
                 <div className="mt-4 border-t border-slate-800 pt-3">
                   <h5 className="font-semibold text-slate-200">Що не вдалося повністю перевірити</h5>
                   <div className="mt-2 space-y-2">
-                    {report.actionableIssues.filter((issue) => issue.disposition === 'coverage_note').map((issue) => (
+                    {report.actionableIssues.filter((issue) => issueDisposition(issue) === 'coverage_note').map((issue) => (
                       <details key={issue.id} className="border-b border-border/70 py-3 last:border-0">
                         <summary className="cursor-pointer text-sm text-slate-300">{issue.title} <span className="text-xs text-slate-500">· {issue.affectedUrlCount} URL</span></summary>
                         <p className="mt-2 text-sm text-slate-400">{issue.explanation}</p>
@@ -690,7 +857,7 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
               {report.healthScore.modules.map((module) => {
                 const moduleFindings = report.findings.filter((finding) => findingModuleId(finding.category) === module.module);
                 const highestSeverity = report.moduleSeverities?.[module.module] ?? moduleFindings.reduce<Severity | null>((highest, finding) =>
-                  highest === null || severityRank[finding.severity] < severityRank[highest] ? finding.severity : highest, null);
+                  highest === null || severityRank[findingSeverity(finding)] < severityRank[highest] ? findingSeverity(finding) : highest, null);
                 const targetPage = report.modulePages?.[module.module] ?? 1;
                 const canNavigate = report.modulePages?.[module.module] !== undefined;
                 const className = [
@@ -988,10 +1155,26 @@ export default function AuditReportPanel({ auditId, siteUrl, showSummary = true 
                     className="scroll-mt-24 border-b border-slate-800 pb-4 last:border-0 sm:rounded-xl sm:border sm:bg-slate-950/50 sm:p-4"
                   >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={'rounded-full border px-2.5 py-1 text-xs ' + severityStyles[finding.severity]}>
-                    {severityLabels[finding.severity]}
+                  {(finding.resultClass === 'coverage_note' || finding.status === 'insufficient_data') ? (
+                    <span className="rounded-full border border-slate-700 bg-slate-800/50 px-2.5 py-1 text-xs text-slate-300">
+                      Недостатньо даних · примітка про покриття
+                    </span>
+                  ) : (
+                    <span
+                      className={
+                        'rounded-full border px-2.5 py-1 text-xs ' +
+                        severityStyles[findingSeverity(finding)]
+                      }
+                    >
+                      {severityLabels[findingSeverity(finding)]}
+                    </span>
+                  )}
+                  <span className="text-xs text-slate-500">
+                    {finding.resultClass === 'coverage_note' || finding.status === 'insufficient_data'
+                      ? 'URL у цій діагностиці: '
+                      : 'Знайдено на '}
+                    {finding.affectedUrlCount} сторінках
                   </span>
-                  <span className="text-xs text-slate-500">Знайдено на {finding.affectedUrlCount} сторінках</span>
                   {finding.templateAssessment ? (
                     <>
                       <span className="rounded-full border border-sky-800 bg-sky-950/30 px-2.5 py-1 text-xs text-sky-200">

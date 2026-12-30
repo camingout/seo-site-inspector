@@ -49,6 +49,102 @@ describe('calculateHealthScore', () => {
     expect(highFirst.modules.find((item) => item.module === 'metadata')?.penalty).toBe(7);
   });
 
+  it('scores serious problems as errors even when the legacy severity is warning', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          severity: 'warning',
+          resultClass: 'serious_problem',
+          url: 'https://example.com/a',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'metadata')?.penalty).toBe(1.38);
+  });
+
+  it('does not score recommendations or heuristic signals', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'missing_meta_description',
+          severity: 'error',
+          resultClass: 'recommendation',
+        }),
+        result({
+          check: 'images_missing_alt',
+          severity: 'critical',
+          resultClass: 'heuristic_signal',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'metadata')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'images')?.status).toBe('not_tested');
+    expect(score.testedWeight).toBe(0);
+    expect(score.criticalIssues).toBe(0);
+  });
+
+  it('treats failed coverage notes as incomplete data, not SEO failures', () => {
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'missing_title',
+          category: 'metadata',
+          severity: 'critical',
+          resultClass: 'coverage_note',
+        }),
+      ],
+    });
+    const metadata = score.modules.find((item) => item.module === 'metadata');
+
+    expect(metadata).toMatchObject({
+      status: 'insufficient_data',
+      failedChecks: 0,
+      insufficientDataChecks: 1,
+      penalty: 0,
+      score: null,
+    });
+    expect(score.criticalIssues).toBe(0);
+  });
+
+  it('applies one root-cause penalty across multiple scoring modules', () => {
+    const affectedUrls = ['https://example.com/a', 'https://example.com/b'];
+    const score = calculateHealthScore({
+      totalPages: 2,
+      results: [
+        result({
+          check: 'canonical_redirect_root',
+          category: 'canonical',
+          severity: 'warning',
+          resultClass: 'critical_problem',
+          scoringGroupId: 'redirect:target-a',
+          affectedUrls,
+          scoringOwner: 'canonical',
+        }),
+        result({
+          check: 'hreflang_redirect_root',
+          category: 'internationalization',
+          severity: 'error',
+          resultClass: 'critical_problem',
+          scoringGroupId: 'redirect:target-a',
+          affectedUrls,
+          scoringOwner: 'international_seo',
+        }),
+      ],
+    });
+    const canonical = score.modules.find((item) => item.module === 'canonical');
+    const international = score.modules.find((item) => item.module === 'international_seo');
+
+    expect(canonical?.penalty).toBe(7);
+    expect(international?.penalty).toBe(0);
+    expect(score.modules.reduce((total, item) => total + item.penalty, 0)).toBe(7);
+    expect(score.criticalIssues).toBe(1);
+  });
+
   it('applies a site-level failure to the whole site even when it has no URL', () => {
     const score = calculateHealthScore({
       totalPages: 12,
@@ -64,36 +160,85 @@ describe('calculateHealthScore', () => {
     const score = calculateHealthScore({
       totalPages: 2,
       results: [
-        result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null, affectedRatio: 0.25 }),
-        result({ check: 'crawl_blocked', category: 'crawl', scope: 'site', severity: 'error', url: null }),
-        result({ check: 'crawl_skipped_urls', category: 'crawl', scope: 'site', severity: 'warning', url: null }),
-        result({ check: 'html_extraction_incomplete', category: 'crawl', scope: 'page', severity: 'warning' }),
+        result({
+          check: 'crawl_page_errors',
+          category: 'crawl',
+          scope: 'site',
+          severity: 'error',
+          url: null,
+          affectedRatio: 0.25,
+        }),
+        result({
+          check: 'crawl_blocked',
+          category: 'crawl',
+          scope: 'site',
+          severity: 'error',
+          url: null,
+        }),
+        result({
+          check: 'crawl_skipped_urls',
+          category: 'crawl',
+          scope: 'site',
+          severity: 'warning',
+          url: null,
+        }),
+        result({
+          check: 'html_extraction_incomplete',
+          category: 'crawl',
+          scope: 'page',
+          severity: 'warning',
+        }),
       ],
     });
 
     expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
-      status: 'issues_found', failedChecks: 1, affectedPages: 1, penalty: 1.03,
+      status: 'issues_found',
+      failedChecks: 1,
+      affectedPages: 1,
+      penalty: 1.03,
     });
-    expect(score.modules.find((item) => item.module === 'crawlability_indexability')).toMatchObject({
-      status: 'not_tested', failedChecks: 0, penalty: 0,
-    });
+    expect(score.modules.find((item) => item.module === 'crawlability_indexability')).toMatchObject(
+      {
+        status: 'not_tested',
+        failedChecks: 0,
+        penalty: 0,
+      },
+    );
     expect(score.criticalIssues).toBe(0);
   });
 
   it('applies aggregate crawl errors proportionally instead of treating them as site-wide failures', () => {
     const score = calculateHealthScore({
       totalPages: 4,
-      results: [result({ check: 'crawl_page_errors', category: 'crawl', scope: 'site', severity: 'error', url: null, affectedRatio: 0.25 })],
+      results: [
+        result({
+          check: 'crawl_page_errors',
+          category: 'crawl',
+          scope: 'site',
+          severity: 'error',
+          url: null,
+          affectedRatio: 0.25,
+        }),
+      ],
     });
     expect(score.modules.find((item) => item.module === 'http_status_availability')).toMatchObject({
-      penalty: 1.03, affectedPages: 1,
+      penalty: 1.03,
+      affectedPages: 1,
     });
   });
 
   it('excludes audit completeness warnings from SEO module scoring', () => {
     const score = calculateHealthScore({
       totalPages: 1,
-      results: [result({ check: 'sitemap_truncated', category: 'sitemap', scope: 'site', severity: 'warning', scoringOwner: null })],
+      results: [
+        result({
+          check: 'sitemap_truncated',
+          category: 'sitemap',
+          scope: 'site',
+          severity: 'warning',
+          scoringOwner: null,
+        }),
+      ],
     });
 
     expect(score.modules.find((item) => item.module === 'sitemap')?.status).toBe('not_tested');
@@ -105,7 +250,11 @@ describe('calculateHealthScore', () => {
       totalPages: 1,
       results: [
         result({ status: 'passed', category: 'sitemap' }),
-        result({ check: 'sitemap_url_fetchability', category: 'sitemap', status: 'insufficient_data' }),
+        result({
+          check: 'sitemap_url_fetchability',
+          category: 'sitemap',
+          status: 'insufficient_data',
+        }),
       ],
     });
     const sitemap = score.modules.find((item) => item.module === 'sitemap');
@@ -296,7 +445,9 @@ describe('calculateHealthScore', () => {
       ],
     });
 
-    expect(score.modules.find((item) => item.module === 'semantic_structure')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'semantic_structure')?.status).toBe(
+      'not_tested',
+    );
     expect(score.modules.find((item) => item.module === 'semantic_structure')?.penalty).toBe(0);
     expect(score.overallScore).toBeNull();
   });
@@ -314,22 +465,28 @@ describe('calculateHealthScore', () => {
       ],
     });
 
-    expect(score.modules.find((item) => item.module === 'semantic_structure')?.status).toBe('not_tested');
+    expect(score.modules.find((item) => item.module === 'semantic_structure')?.status).toBe(
+      'not_tested',
+    );
     expect(score.modules.find((item) => item.module === 'semantic_structure')?.penalty).toBe(0);
     expect(score.overallScore).toBeNull();
   });
 
   it('rejects non-finite and negative module weights', () => {
-    expect(() => calculateHealthScore({
-      totalPages: 1,
-      results: [],
-      config: { moduleWeights: { metadata: Number.NaN } },
-    })).toThrow('Weight for metadata must be a finite non-negative number');
-    expect(() => calculateHealthScore({
-      totalPages: 1,
-      results: [],
-      config: { moduleWeights: { metadata: -1, canonical: 21 } },
-    })).toThrow('Weight for metadata must be a finite non-negative number');
+    expect(() =>
+      calculateHealthScore({
+        totalPages: 1,
+        results: [],
+        config: { moduleWeights: { metadata: Number.NaN } },
+      }),
+    ).toThrow('Weight for metadata must be a finite non-negative number');
+    expect(() =>
+      calculateHealthScore({
+        totalPages: 1,
+        results: [],
+        config: { moduleWeights: { metadata: -1, canonical: 21 } },
+      }),
+    ).toThrow('Weight for metadata must be a finite non-negative number');
   });
 
   it('rejects invalid page counts and non-100 weight configurations', () => {
@@ -373,6 +530,90 @@ describe('calculateHealthScore', () => {
     expect(withRecommendation.criticalIssues).toBe(0);
   });
 
+  it('excludes passed advisory and coverage results from score coverage', () => {
+    const baseline = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({
+          status: 'passed',
+          resultClass: 'information',
+          scoringEligibility: 'included',
+        }),
+      ],
+    });
+    const withAdvisoryResults = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({
+          status: 'passed',
+          resultClass: 'information',
+          scoringEligibility: 'included',
+        }),
+        result({
+          check: 'passed_recommendation',
+          status: 'passed',
+          resultClass: 'information',
+          scoringEligibility: 'excluded',
+          scoringOwner: 'metadata',
+        }),
+        result({
+          check: 'passed_coverage_note',
+          status: 'passed',
+          resultClass: 'information',
+          scoringEligibility: 'excluded',
+          scoringOwner: 'metadata',
+        }),
+      ],
+    });
+
+    expect(withAdvisoryResults.overallScore).toBe(baseline.overallScore);
+    expect(withAdvisoryResults.coverage).toBe(baseline.coverage);
+    expect(withAdvisoryResults.modules.find((item) => item.module === 'metadata')).toMatchObject({
+      totalChecks: 1,
+      testedChecks: 1,
+      status: 'passed',
+    });
+  });
+
+  it('counts skipped and insufficient-data states only for score-eligible checks', () => {
+    const score = calculateHealthScore({
+      totalPages: 1,
+      results: [
+        result({
+          status: 'passed',
+          resultClass: 'information',
+          scoringEligibility: 'included',
+        }),
+        result({
+          check: 'eligible_skipped_check',
+          status: 'skipped',
+          resultClass: 'information',
+          scoringEligibility: 'included',
+        }),
+        result({
+          check: 'eligible_insufficient_data_check',
+          status: 'insufficient_data',
+          resultClass: 'coverage_note',
+          scoringEligibility: 'included',
+        }),
+        result({
+          check: 'advisory_skipped_check',
+          status: 'skipped',
+          resultClass: 'information',
+          scoringEligibility: 'excluded',
+          scoringOwner: 'metadata',
+        }),
+      ],
+    });
+
+    expect(score.modules.find((item) => item.module === 'metadata')).toMatchObject({
+      totalChecks: 3,
+      testedChecks: 1,
+      skippedChecks: 1,
+      insufficientDataChecks: 1,
+      status: 'partially_tested',
+    });
+  });
 
   it('scores internationalization checks in the international SEO module', () => {
     const score = calculateHealthScore({
@@ -396,6 +637,4 @@ describe('calculateHealthScore', () => {
       affectedPages: 2,
     });
   });
-
-
 });

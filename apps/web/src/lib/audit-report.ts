@@ -9,6 +9,34 @@ export const REPORT_SEVERITIES: ReportSeverity[] = [
   'recommendation',
 ];
 
+export function effectiveFindingSeverity(
+  finding: Pick<ReportFinding, 'severity' | 'resultClass'>,
+): ReportSeverity {
+  switch (finding.resultClass) {
+    case 'critical_problem':
+      return 'critical';
+    case 'serious_problem':
+      return 'error';
+    case 'recommendation':
+      return 'recommendation';
+    case 'heuristic_signal':
+    case 'coverage_note':
+    case 'information':
+      return 'notice';
+    default:
+      return finding.severity;
+  }
+}
+
+export function isProblemFinding(
+  finding: Pick<ReportFinding, 'severity' | 'resultClass'>,
+): boolean {
+  if (finding.resultClass !== undefined) {
+    return finding.resultClass === 'critical_problem' || finding.resultClass === 'serious_problem';
+  }
+  return finding.severity === 'critical' || finding.severity === 'error';
+}
+
 export interface SitemapFindingDetail {
   url: string;
   count: number | null;
@@ -26,18 +54,28 @@ export function getSitemapFindingDetails(finding: ReportFinding): SitemapFinding
   const details: SitemapFindingDetail[] = [];
   for (const item of finding.evidence) {
     const evidence = item.evidence;
-    const key = finding.check === 'sitemap_duplicate_urls' ? 'duplicates'
-      : finding.check === 'sitemap_duplicate_documents' ? 'duplicates'
-        : finding.check === 'sitemap_duplicate_references' ? 'duplicates'
-          : finding.check === 'sitemap_document_aliases' ? 'aliases' : null;
+    const key =
+      finding.check === 'sitemap_duplicate_urls'
+        ? 'duplicates'
+        : finding.check === 'sitemap_duplicate_documents'
+          ? 'duplicates'
+          : finding.check === 'sitemap_duplicate_references'
+            ? 'duplicates'
+            : finding.check === 'sitemap_document_aliases'
+              ? 'aliases'
+              : null;
     if (key) {
       const groups = Array.isArray(evidence[key]) ? evidence[key] : [];
       for (const group of groups) {
         if (typeof group !== 'object' || group === null) continue;
         const value = group as Record<string, unknown>;
         details.push({
-          url: typeof value.normalizedUrl === 'string' ? value.normalizedUrl
-            : typeof value.normalizedFinalUrl === 'string' ? value.normalizedFinalUrl : item.url,
+          url:
+            typeof value.normalizedUrl === 'string'
+              ? value.normalizedUrl
+              : typeof value.normalizedFinalUrl === 'string'
+                ? value.normalizedFinalUrl
+                : item.url,
           count: typeof value.occurrenceCount === 'number' ? value.occurrenceCount : null,
           sources: asStrings(value.sources),
           sourceSitemaps: asStrings(value.sourceSitemaps),
@@ -72,7 +110,6 @@ export function isInternalLinkFinding(check: string): boolean {
   ].includes(check);
 }
 
-
 const findingModuleByCategory: Record<string, string> = {
   crawlability: 'crawlability_indexability',
   indexability: 'crawlability_indexability',
@@ -94,23 +131,34 @@ export function findingModuleId(category: string): string | null {
   return findingModuleByCategory[category.trim().toLowerCase()] ?? null;
 }
 
-
 /** Returns the highest finding severity for each module across the filtered report. */
 export function getFindingModuleSeverities(
   findings: ReportFinding[],
   severity: ReportSeverity | null = null,
 ): Record<string, ReportSeverity> {
   const rank: Record<ReportSeverity, number> = {
-    critical: 0, error: 1, warning: 2, notice: 3, recommendation: 4,
+    critical: 0,
+    error: 1,
+    warning: 2,
+    notice: 3,
+    recommendation: 4,
   };
-  const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+  const problemFindings = findings.filter(
+    (finding) => finding.status !== 'insufficient_data' && isProblemFinding(finding),
+  );
+  const filtered =
+    severity === null
+      ? problemFindings
+      : problemFindings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const severities: Record<string, ReportSeverity> = {};
   for (const finding of filtered) {
     const moduleId = findingModuleId(finding.category);
-    if (moduleId !== null && (severities[moduleId] === undefined || rank[finding.severity] < rank[severities[moduleId]])) {
-      severities[moduleId] = finding.severity;
+    if (
+      moduleId !== null &&
+      (severities[moduleId] === undefined ||
+        rank[effectiveFindingSeverity(finding)] < rank[severities[moduleId]])
+    ) {
+      severities[moduleId] = effectiveFindingSeverity(finding);
     }
   }
   return severities;
@@ -125,9 +173,10 @@ export function getFindingModulePages(
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
     throw new RangeError('pageSize must be an integer between 1 and 100');
   }
-  const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+  const filtered =
+    severity === null
+      ? findings
+      : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const pages: Record<string, number> = {};
   filtered.forEach((finding, index) => {
     const moduleId = findingModuleId(finding.category);
@@ -161,9 +210,10 @@ export function paginateReportFindings(
     throw new RangeError('pageSize must be an integer between 1 and 100');
   }
 
-  const filtered = severity === null
-    ? findings
-    : findings.filter((finding) => finding.severity === severity);
+  const filtered =
+    severity === null
+      ? findings
+      : findings.filter((finding) => effectiveFindingSeverity(finding) === severity);
   const total = filtered.length;
   const totalPages = Math.ceil(total / pageSize);
   const start = (page - 1) * pageSize;

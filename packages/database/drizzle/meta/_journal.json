@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0001_pro_route_analyses",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798329600001,
+      "tag": "0002_pro_route_checkpoints",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798329600002,
+      "tag": "0003_pro_enqueue_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798329600003,
+      "tag": "0004_pro_route_analysis_events",
+      "breakpoints": true
+    }
+  ]
+}

@@ -6,12 +6,6 @@
       "timezone": "Europe/Kyiv",
       "path": "/api/worker",
       "requestMethod": "GET"
-    },
-    "pro-route-worker": {
-      "schedule": "* * * * *",
-      "timezone": "Europe/Kyiv",
-      "path": "/api/pro/worker",
-      "requestMethod": "GET"
     }
   }
 }

@@ -2,6 +2,28 @@ export type CheckSeverity = 'critical' | 'error' | 'warning' | 'notice' | 'recom
 export type CheckStatus = 'passed' | 'failed' | 'skipped' | 'insufficient_data';
 export type CheckScope = 'page' | 'site' | 'link';
 
+export type CheckResultClass =
+  | 'critical_problem'
+  | 'serious_problem'
+  | 'recommendation'
+  | 'heuristic_signal'
+  | 'information'
+  | 'coverage_note';
+export type CheckConfidence = 'high' | 'medium' | 'low';
+export type CheckVisibility = 'main' | 'details' | 'hidden';
+export type CheckScoringEligibility = 'included' | 'excluded';
+
+export interface CheckResultClassification {
+  resultClass: CheckResultClass;
+  scoringEligibility: CheckScoringEligibility;
+  confidence: CheckConfidence;
+  visibility: CheckVisibility;
+  guidance: {
+    source: 'google' | 'web_standard' | 'internal';
+    reference?: string;
+  };
+}
+
 export interface CheckContext {
   url: string;
   page: {
@@ -10,7 +32,7 @@ export interface CheckContext {
     canonical: string | null;
     metaRobots: string | null;
     htmlLang?: string | null;
-    hreflang?: Array<{ lang: string; href: string; resolvedUrl: string | null }>; 
+    hreflang?: Array<{ lang: string; href: string; resolvedUrl: string | null }>;
     headings: Array<{ level: number; text: string }>;
     images: Array<{ alt: string | null; hasAlt: boolean }>;
     semanticStructure?: {
@@ -46,6 +68,8 @@ export interface CheckResult {
   recommendation: string | null;
   evidence: Record<string, unknown>;
   ruleVersion: string;
+  /** Optional explicit override during migration to the shared result contract. */
+  classification?: Partial<CheckResultClassification>;
 }
 
 export interface CheckDefinition {

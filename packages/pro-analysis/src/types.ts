@@ -1,19 +1,10 @@
 export type ProBreadcrumbSource = 'json_ld' | 'microdata' | 'rdfa' | 'dom';
 
 export type ProRouteEvidenceSource =
-  | 'breadcrumb'
-  | 'url_path'
-  | 'internal_link'
-  | 'hreflang'
-  | 'canonical';
+  'breadcrumb' | 'url_path' | 'internal_link' | 'hreflang' | 'canonical' | 'sitemap';
 
 export type ProRouteVerification =
-  | 'declared'
-  | 'candidate'
-  | 'verified'
-  | 'conflict'
-  | 'unavailable'
-  | 'not_observed';
+  'declared' | 'candidate' | 'verified' | 'conflict' | 'unavailable' | 'not_observed';
 
 export interface ProBreadcrumbFact {
   targetUrl: string;
@@ -25,6 +16,7 @@ export interface ProBreadcrumbFact {
 
 export interface ProHreflangFact {
   lang: string;
+  href?: string;
   resolvedUrl: string | null;
 }
 
@@ -33,6 +25,14 @@ export interface ProPageFacts {
   title?: string | null;
   canonical?: string | null;
   htmlLang?: string | null;
+  metaRobots?: string | null;
+  metadataTraversalComplete?: boolean;
+  links?: readonly {
+    href: string;
+    resolvedUrl: string | null;
+    text: string;
+    isInternal: boolean | null;
+  }[];
   breadcrumbs?: readonly ProBreadcrumbFact[];
   hreflang?: readonly ProHreflangFact[];
 }

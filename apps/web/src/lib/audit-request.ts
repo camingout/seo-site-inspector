@@ -1,6 +1,9 @@
+// prettier-ignore
 export type RequestedAuditMode = 'combined' | 'sitemap' | 'crawl';
+// prettier-ignore
 export type RequestedAuditType = 'full' | 'template_deep';
 
+// prettier-ignore
 export interface CreateAuditRequest {
   siteUrl: string;
   primaryUrl?: string;
@@ -15,14 +18,17 @@ export interface CreateAuditRequest {
   maxRedirects?: number;
 }
 
+// prettier-ignore
 type ParseResult =
   | { ok: true; value: CreateAuditRequest }
   | { ok: false; error: string };
 
+// prettier-ignore
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// prettier-ignore
 function boundedInteger(
   value: unknown,
   field: string,
@@ -37,10 +43,15 @@ function boundedInteger(
 }
 
 /** Validates the small, public contract accepted by POST /api/audits. */
+// prettier-ignore
 export function parseCreateAuditRequest(value: unknown): ParseResult {
   if (!isRecord(value)) return { ok: false, error: 'Request body must be a JSON object' };
 
-  if (typeof value.siteUrl !== 'string' || value.siteUrl.trim().length === 0 || value.siteUrl.length > 2_048) {
+  if (
+    typeof value.siteUrl !== 'string' ||
+    value.siteUrl.trim().length === 0 ||
+    value.siteUrl.length > 2_048
+  ) {
     return { ok: false, error: 'siteUrl must be a non-empty URL no longer than 2048 characters' };
   }
 
@@ -50,11 +61,18 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
   } catch {
     return { ok: false, error: 'siteUrl must be a valid absolute URL' };
   }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+  if (
+    !['http:', 'https:'].includes(parsedUrl.protocol) ||
+    parsedUrl.username ||
+    parsedUrl.password
+  ) {
     return { ok: false, error: 'siteUrl must use HTTP or HTTPS and must not contain credentials' };
   }
 
-  if (value.primaryUrl !== undefined && (typeof value.primaryUrl !== 'string' || value.primaryUrl.length > 2_048)) {
+  if (
+    value.primaryUrl !== undefined &&
+    (typeof value.primaryUrl !== 'string' || value.primaryUrl.length > 2_048)
+  ) {
     return { ok: false, error: 'primaryUrl must be a URL no longer than 2048 characters' };
   }
 
@@ -103,9 +121,11 @@ export function parseCreateAuditRequest(value: unknown): ParseResult {
 }
 
 /**
- * Rejects cross-origin browser submissions. This is a CSRF guard, not user
- * authentication; production deployments must also enable Vercel Deployment Protection.
+ * Rejects cross-origin browser submissions as a CSRF guard. Audit and Pro
+ * reports remain public; this check is not an authentication or privacy gate.
+ * Public enqueue endpoints need separate abuse and rate-limit controls.
  */
+// prettier-ignore
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return false;

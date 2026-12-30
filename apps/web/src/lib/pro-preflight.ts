@@ -1,4 +1,8 @@
-import { runProRouteAnalysis, type ProRouteAnalysisResult } from '@seo-inspector/pro-analysis';
+import {
+  runProRouteAnalysis,
+  type ProRouteAnalysisResult,
+  type ProRouteGraphCheckpoint,
+} from '@seo-inspector/pro-analysis';
 import { checkDomainVersions } from './domain-version-check.js';
 
 /**
@@ -8,14 +12,23 @@ import { checkDomainVersions } from './domain-version-check.js';
  */
 export async function runSiteProRouteAnalysis(
   submittedUrl: string,
-  options: { signal?: AbortSignal; maxPages?: number; maxLanguagePages?: number; maxDurationMs?: number } = {},
+  options: {
+    signal?: AbortSignal;
+    maxPages?: number;
+    maxLanguagePages?: number;
+    maxDurationMs?: number;
+    checkpoint?: ProRouteGraphCheckpoint | null;
+  } = {},
 ): Promise<ProRouteAnalysisResult> {
   return runProRouteAnalysis({
     submittedUrl,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
-    ...(options.maxLanguagePages !== undefined ? { maxLanguagePages: options.maxLanguagePages } : {}),
+    ...(options.maxLanguagePages !== undefined
+      ? { maxLanguagePages: options.maxLanguagePages }
+      : {}),
     ...(options.maxDurationMs !== undefined ? { maxDurationMs: options.maxDurationMs } : {}),
+    ...(options.checkpoint ? { checkpoint: options.checkpoint } : {}),
     checkRootVersions: async (variants, signal) => {
       const seed = variants[0];
       if (!seed) {
@@ -30,8 +43,11 @@ export async function runSiteProRouteAnalysis(
         const submittedHost = new URL(submittedUrl).hostname.toLowerCase();
         const submittedHttpsUrl = 'https://' + submittedHost + '/';
         const submittedProbe = check.probes.find((probe) => probe.url === submittedHttpsUrl);
-        if (submittedProbe?.status === 200 && submittedProbe.finalUrl &&
-            new URL(submittedProbe.finalUrl).origin === new URL(submittedHttpsUrl).origin) {
+        if (
+          submittedProbe?.status === 200 &&
+          submittedProbe.finalUrl &&
+          new URL(submittedProbe.finalUrl).origin === new URL(submittedHttpsUrl).origin
+        ) {
           check = await checkDomainVersions(seed, submittedHttpsUrl, undefined, signal);
         }
       }
