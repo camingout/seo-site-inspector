@@ -582,13 +582,20 @@ export default function ProRouteWorkspace() {
   }
 
   async function refreshHistoryForInput() {
+    let domain: string;
     try {
       const url = new URL(submittedUrl.trim());
-      const domain = url.hostname.toLowerCase().replace(/^www\./, '');
+      domain = url.hostname.toLowerCase().replace(/^www\\./, '');
+    } catch {
+      setHistory([]);
+      setRefreshWarning(null);
+      return;
+    }
+
+    try {
       await loadHistory(domain);
       setRefreshWarning(null);
     } catch {
-      setHistory([]);
       setRefreshWarning('Не вдалося завантажити історію аналізів. Спробуйте оновити її пізніше.');
     }
   }
