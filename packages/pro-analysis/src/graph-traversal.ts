@@ -436,14 +436,10 @@ export async function buildProRouteGraph(options: ProRouteGraphOptions): Promise
           : {
               url,
               kind: 'language_alternate',
-              ...(hreflangEdge
-                ? {
-                    from: hreflangEdge.from,
-                    relation: 'hreflang' as const,
-                    source: 'hreflang' as const,
-                    ...(hreflangEdge.language ? { language: hreflangEdge.language } : {}),
-                  }
-                : {}),
+              from: hreflangEdge?.from ?? null,
+              relation: hreflangEdge ? 'hreflang' : null,
+              source: hreflangEdge?.source ?? sourceItem.source,
+              ...(hreflangEdge?.language ? { language: hreflangEdge.language } : {}),
               languageGroupUrls: groupUrls,
               depth: sourceItem.depth,
             };
