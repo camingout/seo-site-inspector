@@ -598,8 +598,12 @@ export default function AuditWorkspace() {
                   <label htmlFor="primary-url" className="mb-2 block text-sm font-medium text-slate-300">Основна адреса сайту</label>
                   <select id="primary-url" value={primaryUrl} onChange={(event) => setPrimaryUrl(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-3 text-sm outline-none focus:border-sky-500">
                     <option value="">Обери основну адресу</option>
-                    <option value={'https://' + domainCheck.domain + '/'}>{'https://' + domainCheck.domain}</option>
-                    <option value={'https://www.' + domainCheck.domain + '/'}>{'https://www.' + domainCheck.domain}</option>
+                    {[
+                      { value: 'https://' + domainCheck.domain + '/', label: 'https://' + domainCheck.domain },
+                      { value: 'https://www.' + domainCheck.domain + '/', label: 'https://www.' + domainCheck.domain },
+                    ].map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
                   </select>
                 </div>
               ) : null}
