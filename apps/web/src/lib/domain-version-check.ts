@@ -227,7 +227,9 @@ export async function checkDomainVersions(
         domain +
         ' та www.' +
         domain +
-        ' — незалежно повертають 200 OK. Аудит продовжиться за обраною адресою, але для усунення дублів налаштуй постійне перенаправлення альтернативного хоста.',
+        ' — незалежно повертають 200 OK. ' +
+        'Аудит продовжиться за обраною адресою, але для усунення дублів ' +
+        'налаштуй постійне перенаправлення альтернативного хоста.',
     );
   }
   if (!selectedPrimary) {
@@ -251,7 +253,12 @@ export async function checkDomainVersions(
       } else if (item.pathProbeError) {
         issues.push(item.url + ': не вдалося підтвердити збереження шляху й query-параметрів (' + item.pathProbeError + '). Повтори перевірку після усунення проблеми.');
       }
-      if (item.url !== selectedPrimary && item.finalUrl && originUrl(item.finalUrl) !== selectedPrimary && !duplicateHosts) {
+      if (
+        item.url !== selectedPrimary &&
+        item.finalUrl &&
+        originUrl(item.finalUrl) !== selectedPrimary &&
+        !duplicateHosts
+      ) {
         issues.push(item.url + ' завершується на ' + originUrl(item.finalUrl) + ', а не на обраній основній адресі.');
       }
       if (item.url !== selectedPrimary && originUrl(item.finalUrl) === selectedPrimary && item.status !== 200) {
@@ -271,8 +278,12 @@ export async function checkDomainVersions(
     }
   }
 
-  const ready = Boolean(selectedPrimary && selectedProbe?.status === 200 &&
-    originUrl(selectedProbe.finalUrl) === selectedPrimary && issues.length === 0);
+  const ready = Boolean(
+    selectedPrimary &&
+      selectedProbe?.status === 200 &&
+      originUrl(selectedProbe.finalUrl) === selectedPrimary &&
+      issues.length === 0,
+  );
 
   return {
     domain,
