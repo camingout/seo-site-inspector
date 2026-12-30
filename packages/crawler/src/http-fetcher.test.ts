@@ -74,9 +74,9 @@ describe('fetchHttpPage', () => {
           const created = createFakeRequest(
             callback as unknown as (response: FakeResponse) => void,
             {
-            status: 200,
-            headers: { 'content-type': 'text/html', 'content-length': '9999999' },
-            chunks: [Buffer.alloc(300_000, 65)],
+              status: 200,
+              headers: { 'content-type': 'text/html', 'content-length': '9999999' },
+              chunks: [Buffer.alloc(300_000, 65)],
             },
           );
           responseDestroy = created.response.destroy;
