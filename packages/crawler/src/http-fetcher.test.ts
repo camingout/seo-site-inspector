@@ -65,28 +65,35 @@ describe('fetchHttpPage', () => {
     vi.mocked(httpsRequest).mockReset();
   });
 
-  it('returns final response headers and status without reading an oversized body when readBody is false', async () => {
-    let responseDestroy: ReturnType<typeof vi.fn> | undefined;
-    vi.mocked(httpRequest).mockImplementation(((_options: unknown, callback: (response: FakeResponse) => void) => {
-      const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
-        status: 200,
-        headers: { 'content-type': 'text/html', 'content-length': '9999999' },
-        chunks: [Buffer.alloc(300_000, 65)],
+  it(
+    'returns final response headers and status without reading an oversized body when readBody is false',
+    async () => {
+      let responseDestroy: ReturnType<typeof vi.fn> | undefined;
+      vi.mocked(httpRequest).mockImplementation(
+        ((_options: unknown, callback: (response: FakeResponse) => void) => {
+          const created = createFakeRequest(callback as unknown as (response: FakeResponse) => void, {
+            status: 200,
+            headers: { 'content-type': 'text/html', 'content-length': '9999999' },
+            chunks: [Buffer.alloc(300_000, 65)],
+          });
+          responseDestroy = created.response.destroy;
+          return created.request as never;
+        }) as never,
+      );
+
+      const result = await fetchHttpPage('http://example.com/', {
+        startUrl: 'http://example.com/',
+        maxBytes: 1024,
+        readBody: false,
       });
-      responseDestroy = created.response.destroy;
-      return created.request as never;
-    }) as never);
 
-    const result = await fetchHttpPage('http://example.com/', {
-      startUrl: 'http://example.com/', maxBytes: 1024, readBody: false,
-    });
-
-    expect(result.status).toBe(200);
-    expect(result.body).toHaveLength(0);
-    expect(result.text).toBe('');
-    expect(result.headers['content-length']).toBe('9999999');
-    expect(responseDestroy).toHaveBeenCalledOnce();
-  });
+      expect(result.status).toBe(200);
+      expect(result.body).toHaveLength(0);
+      expect(result.text).toBe('');
+      expect(result.headers['content-length']).toBe('9999999');
+      expect(responseDestroy).toHaveBeenCalledOnce();
+    },
+  );
 
   it('decodes response text using the declared legacy charset', async () => {
     const bytes = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]); // "Привет" in Windows-1251
