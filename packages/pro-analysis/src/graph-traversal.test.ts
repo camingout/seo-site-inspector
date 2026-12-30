@@ -831,4 +831,93 @@ describe('buildProRouteGraph', () => {
     expect(graph.stats.fetchedPages).toBe(1);
     expect(graph.edges).toEqual([]);
   });
+
+  it('keeps the declaring page as hreflang provenance when a target was already queued as a URL parent candidate', async () => {
+    const russianServiceUrl = origin + '/ru/service/ultrasonic-parts-cleaning/';
+    const ukrainianServiceUrl = origin + '/service/ultrasonic-parts-cleaning/';
+    const russianHomeUrl = origin + '/ru/';
+    const russianHome = page(russianHomeUrl, {
+      pageFacts: {
+        sourceUrl: russianHomeUrl,
+        htmlLang: 'ru',
+        hreflang: [
+          { lang: 'uk', resolvedUrl: homepageUrl },
+          { lang: 'ru', resolvedUrl: russianHomeUrl },
+        ],
+      },
+    });
+    const ukrainianHome = page(homepageUrl, {
+      pageFacts: {
+        sourceUrl: homepageUrl,
+        htmlLang: 'uk',
+        hreflang: [
+          { lang: 'uk', resolvedUrl: homepageUrl },
+          { lang: 'ru', resolvedUrl: russianHomeUrl },
+        ],
+      },
+    });
+    const ukrainianService = page(ukrainianServiceUrl, {
+      pageFacts: {
+        sourceUrl: ukrainianServiceUrl,
+        htmlLang: 'uk',
+        hreflang: [
+          { lang: 'uk', resolvedUrl: ukrainianServiceUrl },
+          { lang: 'ru', resolvedUrl: russianServiceUrl },
+        ],
+      },
+    });
+    const terminal = page(russianServiceUrl, {
+      pageFacts: {
+        sourceUrl: russianServiceUrl,
+        htmlLang: 'ru',
+        hreflang: [
+          { lang: 'uk', resolvedUrl: ukrainianServiceUrl },
+          { lang: 'ru', resolvedUrl: russianServiceUrl },
+        ],
+      },
+    });
+
+    const graph = await buildProRouteGraph({
+      preflight,
+      terminalPage: terminal,
+      fetchPage: async (url) => {
+        if (url === homepageUrl) return ukrainianHome;
+        if (url === russianHomeUrl) return russianHome;
+        if (url === ukrainianServiceUrl) return ukrainianService;
+        return page(url);
+      },
+    });
+
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: homepageUrl,
+        to: russianHomeUrl,
+        relation: 'hreflang',
+        verification: 'verified',
+      }),
+    );
+    expect(graph.edges).not.toContainEqual(
+      expect.objectContaining({
+        from: russianServiceUrl,
+        to: russianHomeUrl,
+        relation: 'hreflang',
+      }),
+    );
+    expect(graph.findings).not.toContainEqual(
+      expect.objectContaining({
+        code: 'hreflang_not_reciprocal',
+        from: russianServiceUrl,
+        to: russianHomeUrl,
+      }),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: russianServiceUrl,
+        to: ukrainianServiceUrl,
+        relation: 'hreflang',
+        verification: 'verified',
+      }),
+    );
+  });
+
 });
