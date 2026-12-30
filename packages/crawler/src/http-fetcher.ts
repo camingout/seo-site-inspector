@@ -15,6 +15,8 @@ export interface HttpFetcherOptions {
   maxRedirects?: number;
   timeoutMs?: number;
   maxBytes?: number;
+  /** When false, validate status/redirects from headers without downloading the final response body. */
+  readBody?: boolean;
   userAgent?: string;
   /** Returns a rejection reason when a redirect destination must not be fetched. */
   validateRedirect?: (targetUrl: string) => string | null | Promise<string | null>;
@@ -246,6 +248,7 @@ function requestOnce(
   timeoutMs: number,
   maxBytes: number,
   userAgent: string,
+  readBody: boolean,
   signal?: AbortSignal,
 ): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
@@ -340,6 +343,16 @@ function requestOnce(
         settled = true;
         clearTimeout(deadline);
         if (onAbort) signal?.removeEventListener('abort', onAbort);
+        resolve({ status, headers, body: Buffer.alloc(0) });
+        return;
+      }
+
+      if (!readBody) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        signal?.removeEventListener('abort', onAbort);
+        response.destroy();
         resolve({ status, headers, body: Buffer.alloc(0) });
         return;
       }
@@ -471,7 +484,7 @@ export async function fetchHttpPage(input: string, options: HttpFetcherOptions):
       const addressesRemaining = pinnedAddresses.length - addressIndex;
       const attemptTimeoutMs = Math.max(1, Math.floor(requestBudgetMs / addressesRemaining));
       try {
-        response = await requestOnce(current, pinnedAddresses[addressIndex]!, attemptTimeoutMs, maxBytes, userAgent, options.signal);
+        response = await requestOnce(current, pinnedAddresses[addressIndex]!, attemptTimeoutMs, maxBytes, userAgent, options.readBody !== false, options.signal);
         break;
       } catch (error) {
         if (options.signal?.aborted) throw abortError(currentUrl);
