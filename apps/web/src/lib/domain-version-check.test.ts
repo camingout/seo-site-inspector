@@ -81,7 +81,17 @@ describe('checkDomainVersions', () => {
     expect(result.duplicateHosts).toBe(true);
     expect(result.requiresPrimaryChoice).toBe(true);
     expect(result.ready).toBe(false);
-    expect(result.issues.join(' ')).toContain('незалежно повертають 200 OK');
+    expect(result.issues.join(' ')).toContain('Не вдалося автоматично визначити єдину HTTPS-адресу');
+    expect(result.warnings.join(' ')).toContain('незалежно повертають 200 OK');
+  });
+
+  it('allows the explicitly selected HTTPS host when apex and www are independently accessible', async () => {
+    const probe = vi.fn(async (url: string) => response(url, url));
+    const result = await checkDomainVersions(primary, primary, probe);
+    expect(result.duplicateHosts).toBe(true);
+    expect(result.ready).toBe(true);
+    expect(result.issues).toEqual([]);
+    expect(result.warnings.join(' ')).toContain('Аудит продовжиться за обраною адресою');
   });
 
   it('accepts variants permanently converging on one HTTPS host with path and query preserved', async () => {
