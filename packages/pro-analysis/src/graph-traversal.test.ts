@@ -878,7 +878,7 @@ describe('buildProRouteGraph', () => {
     });
 
     const graph = await buildProRouteGraph({
-      preflight,
+      preflight: { ...preflight, normalizedTerminalUrl: russianServiceUrl },
       terminalPage: terminal,
       fetchPage: async (url) => {
         if (url === homepageUrl) return ukrainianHome;
