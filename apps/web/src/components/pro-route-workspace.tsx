@@ -422,6 +422,7 @@ const relationLabel: Record<ProEdge['relation'], string> = {
   breadcrumb_parent: 'Батьківська сторінка з breadcrumbs',
   url_parent_candidate: 'Кандидат за структурою URL',
   internal_parent_child: 'Внутрішнє посилання parent → child',
+  internal_link: 'Звичайне внутрішнє посилання (доказ для аналізу)',
   canonical: 'Canonical',
   hreflang: 'Мовна альтернатива',
 };
