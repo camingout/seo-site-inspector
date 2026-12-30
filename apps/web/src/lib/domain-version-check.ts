@@ -107,6 +107,7 @@ async function defaultProbe(url: string, startUrl: string, signal?: AbortSignal)
     maxRedirects: 5,
     timeoutMs: 12_000,
     maxBytes: 256 * 1_024,
+    readBody: false,
     userAgent: 'SEO-Site-Inspector/1.0 (+domain-version-check)',
     allowedRedirectOrigins,
     ...(signal ? { signal } : {}),
@@ -221,7 +222,7 @@ export async function checkDomainVersions(
     : undefined;
 
   if (duplicateHosts) {
-    issues.push('Обидва хости — ' + domain + ' та www.' + domain + ' — незалежно повертають 200 OK. Потрібно налаштувати єдину основну адресу.');
+    warnings.push('Обидва хости — ' + domain + ' та www.' + domain + ' — незалежно повертають 200 OK. Аудит продовжиться за обраною адресою, але для усунення дублів налаштуй постійне перенаправлення альтернативного хоста.');
   }
   if (!selectedPrimary) {
     issues.push('Не вдалося автоматично визначити єдину HTTPS-адресу сайту. Вибери основну адресу.');
@@ -244,7 +245,7 @@ export async function checkDomainVersions(
       } else if (item.pathProbeError) {
         issues.push(item.url + ': не вдалося підтвердити збереження шляху й query-параметрів (' + item.pathProbeError + '). Повтори перевірку після усунення проблеми.');
       }
-      if (item.url !== selectedPrimary && item.finalUrl && originUrl(item.finalUrl) !== selectedPrimary) {
+      if (item.url !== selectedPrimary && item.finalUrl && originUrl(item.finalUrl) !== selectedPrimary && !duplicateHosts) {
         issues.push(item.url + ' завершується на ' + originUrl(item.finalUrl) + ', а не на обраній основній адресі.');
       }
       if (item.url !== selectedPrimary && originUrl(item.finalUrl) === selectedPrimary && item.status !== 200) {
@@ -265,7 +266,7 @@ export async function checkDomainVersions(
   }
 
   const ready = Boolean(selectedPrimary && selectedProbe?.status === 200 &&
-    originUrl(selectedProbe.finalUrl) === selectedPrimary && !duplicateHosts && issues.length === 0);
+    originUrl(selectedProbe.finalUrl) === selectedPrimary && issues.length === 0);
 
   return {
     domain,
